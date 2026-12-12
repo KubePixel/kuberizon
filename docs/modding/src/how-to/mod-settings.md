@@ -33,7 +33,8 @@ another mod pushed. The game reads and writes your config files as the `ConfigFi
 link on the path, or a file over 4 MiB, is not read.
 
 For files the hooks don't manage, `Host::config_files()` gives your mod its own files in `config/`. Paths retain
-the ownership spelling above, such as `<mod id>/extra.toml`. The service is bound to the mod whose hook or Part
+the ownership spelling above, such as `<mod id>/extra.toml`. The id part ignores ASCII case, so a mod `mousetweaks`
+may keep a Java mod's `MouseTweaks.cfg`. The service is bound to the mod whose hook or Part
 is running; you cannot reach another mod's files.
 
 ## Bulk data

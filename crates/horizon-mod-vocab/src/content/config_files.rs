@@ -113,9 +113,16 @@ impl ConfigPath {
     /// in it, or a file beside it named `<mod_id>.<ext>` or
     /// `<mod_id>-<rest>` (NeoForge's `<mod_id>-common.toml`). `.` and `-`
     /// are not id characters, so no other mod's id starts the same way.
+    /// The id is matched without regard to ASCII case, so `MouseTweaks.cfg`
+    /// is `mousetweaks`' (Java mods name their files in camel case; ids are
+    /// lowercase, so no other mod's id can match).
     pub fn owned_by(&self, mod_id: &str) -> bool {
         let (first, rest) = self.0.split_once('/').unwrap_or((&self.0, ""));
-        match first.strip_prefix(mod_id) {
+        let tail = first
+            .get(..mod_id.len())
+            .filter(|head| head.eq_ignore_ascii_case(mod_id))
+            .map(|_| &first[mod_id.len()..]);
+        match tail {
             Some("") => true,
             Some(tail) => rest.is_empty() && (tail.starts_with('.') || tail.starts_with('-')),
             None => false,
@@ -256,6 +263,8 @@ mod tests {
         assert!(owned("fd/a/b.json"));
         assert!(owned("fd.json"));
         assert!(owned("fd-common.toml"));
+        assert!(owned("FD.cfg"));
+        assert!(owned("Fd/a.json"));
         // Another mod whose id starts the same, and names under another folder.
         assert!(!owned("fdx.json"));
         assert!(!owned("fd_extra/a.json"));
