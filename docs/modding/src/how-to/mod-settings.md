@@ -45,6 +45,10 @@ Keep map tiles, waypoints, seeds and exports out of settings and config files:
 - `ServerHost::world_data_files()` is server-only, rooted at `<world>/horizon-mod-data/<mod id>/`.
   Its contents are copied, deleted and backed up with the save. Without a current world it refuses calls with
   `ConfigFileError::NoWorld`; a client has no world-folder service.
+- `ServerHost::world_saved_data_read(name)` and `world_saved_data_write(name, &data)` keep an NBT compound in
+  `<world>/data/<name>.dat`, gzipped as vanilla's `SavedData` (`{data, DataVersion}`), where a Fabric or NeoForge
+  mod's saved data lives: a world that mod saved reads as it wrote it. `name` must start with your mod id
+  (`underlays` for `underlay`). A write goes to disk at the call; call it from a save hook.
 
 Both use the same `ConfigFiles`, `ConfigPath`, `ConfigEntry` and `ConfigFileError` types as config files, on native
 and wasm. Bulk paths are relative to your implicit mod root: `tiles/overworld/0.bin`, not

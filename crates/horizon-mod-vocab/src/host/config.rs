@@ -187,6 +187,26 @@ pub trait ConfigServerHost {
     #[access(WorldOnly)]
     fn world_data_files(&self) -> &dyn ConfigFiles;
     /// Side: server.
+    /// The calling mod's saved data file `<world>/data/<name>.dat`, where vanilla's
+    /// `SavedDataStorage` (Fabric's `PersistentStateManager`) keeps a level's saved data: the
+    /// gzipped NBT root's `data` compound. `name` is the file's name without `.dat`, made of
+    /// `a-z`, `0-9`, `_`, `-` and `.`, and must start with the calling mod's id (`underlays`
+    /// for `underlay`); a name another installed mod's longer id starts is that mod's and is
+    /// refused with `NotOwned`, as is any other. `NotFound` when there is no such file,
+    /// `NoWorld` on a client or before a save is open, `Symlink` when the file or `data/` is a
+    /// link, `TooLarge` past `DATA_FILE_MAX` bytes, `Io` for a file that is not gzipped NBT.
+    /// So a Fabric world's file reads as its mod wrote it.
+    #[access(WorldOnly)]
+    fn world_saved_data_read(&self, name: &str) -> Result<Compound, ConfigFileError>;
+    /// Side: server.
+    /// Writes `data` as the calling mod's `<world>/data/<name>.dat` at the call, as vanilla
+    /// saves a `SavedData`: gzipped NBT `{data: <data>, DataVersion: <the game's>}`, through a
+    /// temporary file renamed over the old one, the old one kept as `<name>.dat_old`. The
+    /// name rules and errors are `world_saved_data_read`'s. The file is not written again with
+    /// the world: write it from a save hook (`level_save`) to keep it in step with the save.
+    #[access(WorldOnly)]
+    fn world_saved_data_write(&self, name: &str, data: &Compound) -> Result<(), ConfigFileError>;
+    /// Side: server.
     /// Every current rule in the one server-wide store, by namespaced id.
     /// Readable from `server_about_to_start`, before any level exists.
     /// Level game-rule reads use this same store once their level exists.

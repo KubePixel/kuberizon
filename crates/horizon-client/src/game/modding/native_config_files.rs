@@ -361,6 +361,85 @@ impl GameConfigFiles {
     }
 }
 
+impl Game<'_> {
+    /// The calling mod's `<world>/data/<name>.dat`'s `data` compound.
+    pub(super) fn world_saved_data_read(
+        &self,
+        name: &str,
+    ) -> Result<horizon_core::nbt::Compound, ConfigFileError> {
+        let path = self.saved_data_path(name)?;
+        let meta = std::fs::symlink_metadata(&path).map_err(io)?;
+        if meta.file_type().is_symlink() {
+            return Err(ConfigFileError::Symlink);
+        }
+        if !meta.is_file() {
+            return Err(ConfigFileError::NotAFile);
+        }
+        if meta.len() > DATA_FILE_MAX {
+            return Err(ConfigFileError::TooLarge);
+        }
+        let root = horizon_client::save::read_dat(&path)
+            .ok_or_else(|| ConfigFileError::Io(format!("{} is not gzipped NBT", path.display())))?;
+        match root.get("data") {
+            Some(horizon_core::nbt::Tag::Compound(data)) => Ok(data.clone()),
+            _ => Ok(horizon_core::nbt::Compound::new()),
+        }
+    }
+    /// Writes the calling mod's `<world>/data/<name>.dat` as `SavedData.save` does.
+    pub(super) fn world_saved_data_write(
+        &self,
+        name: &str,
+        data: &horizon_core::nbt::Compound,
+    ) -> Result<(), ConfigFileError> {
+        use horizon_core::nbt::Tag;
+        let path = self.saved_data_path(name)?;
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() => return Err(ConfigFileError::Symlink),
+            Ok(meta) if !meta.is_file() => return Err(ConfigFileError::NotAFile),
+            _ => {}
+        }
+        let root = Tag::compound([
+            ("data", Tag::Compound(data.clone())),
+            ("DataVersion", Tag::Int(horizon_world::DATA_VERSION)),
+        ]);
+        horizon_client::save::write_dat(&path, root).map_err(|e| ConfigFileError::Io(e.to_string()))
+    }
+    /// `<world>/data/<name>.dat` when `name` is the calling mod's: its id starts the name and
+    /// no longer installed mod id does.
+    fn saved_data_path(&self, name: &str) -> Result<PathBuf, ConfigFileError> {
+        let mod_id =
+            mod_api::content::crash::current_native_mod().ok_or(ConfigFileError::NoCallingMod)?;
+        let valid = !name.is_empty()
+            && name.len() <= 128
+            && !name.starts_with('.')
+            && name
+                .bytes()
+                .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.'));
+        if !valid {
+            return Err(ConfigFileError::InvalidPath);
+        }
+        let loaded = mod_api::__private::loaded_mods();
+        let owner = loaded
+            .ids()
+            .chain([mod_id])
+            .filter(|id| name.starts_with(id))
+            .max_by_key(|id| id.len());
+        if owner != Some(mod_id) {
+            return Err(ConfigFileError::NotOwned);
+        }
+        if self.remote.is_some() || self.world_root.as_os_str().is_empty() {
+            return Err(ConfigFileError::NoWorld);
+        }
+        let data = self.world_root.join("data");
+        match std::fs::symlink_metadata(&data) {
+            Ok(meta) if meta.file_type().is_symlink() => return Err(ConfigFileError::Symlink),
+            Ok(meta) if !meta.is_dir() => return Err(ConfigFileError::NotAFolder),
+            _ => {}
+        }
+        Ok(data.join(format!("{name}.dat")))
+    }
+}
+
 fn world_root(game: &Game<'_>) -> Result<FileRoot, ConfigFileError> {
     if game.world_root.as_os_str().is_empty() {
         return Err(ConfigFileError::NoWorld);
