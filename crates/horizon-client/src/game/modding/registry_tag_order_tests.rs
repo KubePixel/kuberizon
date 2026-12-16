@@ -1,6 +1,7 @@
 #![cfg(test)]
-//! `registry_tag_entries` (`Registry.getTagOrEmpty` in its order) on a server and on a client:
-//! Cycle Paintings walks `#minecraft:placeable` in its order.
+//! `registry_tag_entries` (`Registry.getTagOrEmpty` in its order) and `registry_entry_json` (an
+//! entry's fields as its codec encodes them) on a server and on a client: Cycle Paintings walks
+//! `#minecraft:placeable` in its order and compares the variants' sizes.
 use super::native_entity_refs::tests::{with_client_game, with_game};
 use std::sync::Arc;
 
@@ -37,6 +38,25 @@ fn paintings_read_as_vanilla(game: &super::Game<'_>) {
     );
     assert_eq!(
         host(game).registry_tag_entries("minecraft:nope", "minecraft:placeable"),
+        None
+    );
+    let size = |name: &str| {
+        let json = host(game)
+            .registry_entry_json("minecraft:painting_variant", name)
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(json["asset_id"], name);
+        (
+            json["width"].as_i64().unwrap(),
+            json["height"].as_i64().unwrap(),
+        )
+    };
+    // PaintingVariants: kebab 1x1, pointer 4x4, the wither 2x2.
+    assert_eq!(size("minecraft:kebab"), (1, 1));
+    assert_eq!(size("minecraft:pointer"), (4, 4));
+    assert_eq!(size("minecraft:wither"), (2, 2));
+    assert_eq!(
+        host(game).registry_entry_json("minecraft:painting_variant", "minecraft:nope"),
         None
     );
 }

@@ -411,6 +411,53 @@ impl Game<'_> {
         )
     }
 
+    /// The entry's codec-encoded data as JSON: synchronized data, a client's own data file
+    /// for an entry its known pack supplies, or a server's JSON data table.
+    pub(super) fn registry_entry_json(&self, registry: &str, id: &str) -> Option<String> {
+        let entry = self.registry_entry(registry, id)?;
+        let (registry, id) = (entry.registry.to_string(), entry.id.to_string());
+        let json = |tag: &horizon_core::nbt::Tag| {
+            horizon_core::json_nbt::tag_to_json(tag)
+                .ok()
+                .map(|json| json.to_string())
+        };
+        if let Some(remote) = &self.remote {
+            let index = network_id(&remote.builtin, &remote.registries, &registry, &id)?;
+            if let Some(tag) = remote.registries.data(&registry, index) {
+                return json(tag);
+            }
+            // A known pack's entry: the client builds it from its own data.
+            let (registry_ns, registry_path) = registry.split_once(':')?;
+            let folder = if registry_ns == "minecraft" {
+                registry_path.to_owned()
+            } else {
+                format!("{registry_ns}/{registry_path}")
+            };
+            let (ns, path) = id.split_once(':')?;
+            let file = self
+                .options
+                .resources
+                .join("data")
+                .join(ns)
+                .join(folder)
+                .join(format!("{path}.json"));
+            let bytes = horizon_core::prepared_files::read(&file).ok()?;
+            return serde_json::from_slice::<serde_json::Value>(&bytes)
+                .ok()
+                .map(|json| json.to_string());
+        }
+        if let Some(sync) = self.registry_sync()
+            && let Some(tag) = sync.entry_data(&registry, &id)
+        {
+            return json(tag);
+        }
+        match self.local_registry(&registry)? {
+            LocalRegistry::Json(table) => table.get(&id).map(ToString::to_string),
+            LocalRegistry::HashJson(table) => table.get(&id).map(ToString::to_string),
+            _ => None,
+        }
+    }
+
     pub(super) fn registry_entry_key_slot(&self, entry: &RegistryEntry) -> Option<u32> {
         if !self.registry_has_entry(&entry.registry.to_string(), &entry.id.to_string()) {
             return None;

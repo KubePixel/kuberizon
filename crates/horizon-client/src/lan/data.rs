@@ -802,6 +802,14 @@ impl SyncData {
         meta
     }
 
+    /// The data of entry `name` of a synchronized data-driven registry, as its network codec
+    /// encodes it (`RegistrySynchronization.packRegistry`, known pack or not).
+    pub fn entry_data(&self, registry: &str, name: &str) -> Option<&Tag> {
+        let (_, entries) = self.registries.iter().find(|(key, _)| key == registry)?;
+        let at = entries.names.iter().position(|n| n == name)?;
+        entries.data.get(at)
+    }
+
     /// The id of a name in a built-in or synchronized registry.
     pub fn id(&self, registry: &str, name: &str) -> Option<i32> {
         if registry == "minecraft:data_component_type"

@@ -53,6 +53,17 @@ pub trait KeysHost {
     #[access(WorldOnly)]
     fn registry_tag_entries(&self, registry: &str, tag: &str) -> Option<Vec<Identifier>>;
     /// Side: both.
+    /// The entry `id` of the data-driven `registry` as its codec encodes it, as JSON
+    /// (`painting_variant` gives `{"asset_id":..,"width":..,"height":..,"title":..}`): the fields
+    /// a handle from `registry_entry` does not carry. A synchronized registry's entry comes
+    /// through vanilla's NBT-to-JSON conversion (`NbtOps` to `JsonOps`: a boolean reads as
+    /// 0 or 1); on a client an entry the server did not send because the client knows its pack
+    /// is read from the client's own data file. The data-file registries a server keeps as JSON
+    /// (`predicate`, `item_modifier`, `slot_source`, `trade_set`) give their JSON. None for an
+    /// unknown registry or entry and for the other registries (loot tables, recipes, worldgen).
+    #[access(WorldOnly)]
+    fn registry_entry_json(&self, registry: &str, id: &str) -> Option<String>;
+    /// Side: both.
     /// Resolve a live typed key's load-owned slot, never its protocol numeric id. What
     /// `RegistryEntry::as_block_key` and its siblings call, so it crosses to a wasm guest too:
     /// a method hidden from the surface has no wire import, and the guest would panic on it.

@@ -120,7 +120,8 @@ Both lookups return `None` before their registry completes, including for vanill
 Any registry, data-driven ones included, is read by name: `host.registry_entries(registry)` lists its entries,
 `host.registry_entry_in_tag(&entry, tag)` answers membership, and `host.registry_tag_entries(registry, tag)` lists a
 tag's members in the tag's own order (`Registry.getTagOrEmpty`: `#minecraft:placeable` paintings in the order a
-painting item tries them). Both sides answer from the tables
+painting item tries them). `host.registry_entry_json(registry, id)` gives one entry's fields as its codec encodes them,
+as JSON: a painting variant's `width` and `height`, a damage type's `exhaustion`. Both sides answer from the tables
 they hold; a client reads what its server sent, and its own data for the entries of a pack it knows.
 
 ## Fluids and effects
