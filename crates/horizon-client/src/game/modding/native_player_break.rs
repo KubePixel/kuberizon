@@ -65,6 +65,30 @@ impl Game<'_> {
         broke
     }
 
+    /// Fabric's `PlayerBlockBreakEvents.BEFORE` asked on its own, as a harvest mod asks
+    /// before it changes a block (`PlatformMethods.isBreakAllowed`): `break_block` for the block
+    /// at `pos` with `player` acting, and true when no listener canceled. Nothing is broken and
+    /// nothing else is asked or changed. False for a stale or unavailable player, an unloaded
+    /// block, off a server, and inside [`MAX_NESTED_BREAKS`] breaks.
+    pub(super) fn player_break_allowed(&mut self, player: PlayerRef, pos: [i32; 3]) -> bool {
+        if !self.native_authoritative() || !self.native_player_current(player) {
+            return false;
+        }
+        let Some(_nested) = NestedBreak::enter() else {
+            return false;
+        };
+        let mut allowed = false;
+        self.native_as_player_handle(player, |game| {
+            if game.world.loaded(pos[0], pos[2]) {
+                let state = game.world.block(pos[0], pos[1], pos[2]);
+                let (mut canceled, mut exp_to_drop) = (false, None);
+                game.ask_break_block(pos, state, &mut canceled, &mut exp_to_drop);
+                allowed = !canceled;
+            }
+        });
+        allowed
+    }
+
     fn break_as_acting_player(&mut self, pos: [i32; 3], into_inventory: bool) -> bool {
         if !self.world.loaded(pos[0], pos[2]) {
             return false;
@@ -435,6 +459,53 @@ mod tests {
                     8
                 );
                 assert_eq!(block(game, pos), "minecraft:stone");
+            });
+        });
+    }
+
+    /// A protection mod that refuses every break at one block.
+    struct Protects([i32; 3]);
+
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Protects {
+        fn break_block(
+            &self,
+            host: &mut dyn mod_api::ServerHost,
+            event: &mut mod_api::BreakBlockEvent<'_>,
+        ) -> mod_api::Flow {
+            assert!(host.players().acting_player().is_some(), "the asker acts");
+            if event.pos == self.0 {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+
+    /// `PlayerBlockBreakEvents.BEFORE` asked without a break (RightClickHarvest): the protected
+    /// block answers false, another true, and both stay as they were.
+    #[test]
+    #[ignore = "daily"]
+    fn break_allowed_asks_the_break_listeners_and_breaks_nothing() {
+        let (kept, free) = ([6, 64, 4], [7, 64, 4]);
+        let mods: mod_api::Mods =
+            vec![mod_api::ModEntry::new("protects", Box::new(Protects(kept)))].into();
+        mod_platform::testing::with_mods(mods, || {
+            with_game(|game| {
+                game.world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+                );
+                let player = with_player(game, ItemStack::new("minecraft:diamond_pickaxe", 1));
+                place(game, kept, "minecraft:wheat");
+                place(game, free, "minecraft:wheat");
+                assert!(!game.player_break_allowed(player, kept));
+                assert!(game.player_break_allowed(player, free));
+                assert_eq!(block(game, kept), "minecraft:wheat");
+                assert_eq!(block(game, free), "minecraft:wheat");
+                let pickaxe = game.inventory[game.selected].as_ref().unwrap();
+                assert_eq!(pickaxe.damage, 0, "nothing was mined");
+                assert!(!game.player_break_allowed(player, [6, 64, 400]), "unloaded");
             });
         });
     }

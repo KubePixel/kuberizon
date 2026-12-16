@@ -1456,6 +1456,16 @@ pub trait PlayersBackendMut {
         pos: [i32; 3],
         into_inventory: bool,
     ) -> bool;
+    /// Side: server.
+    /// Whether the player may break the block at `pos` as far as the mods say, without breaking
+    /// it: `break_block` is asked for that block and its state with the player acting (Fabric's
+    /// `PlayerBlockBreakEvents.BEFORE` posted on its own, as RightClickHarvest does before it
+    /// harvests a crop), and this is true when no listener canceled. Nothing is broken, worn,
+    /// counted or dropped, and `break_block_canceled` is not told. A listener sees the same event
+    /// as for a real break, so a protection mod answers both alike. False for a stale handle, a
+    /// player who isn't here, an unloaded block, inside eight nested breaks and off a server.
+    #[access(WorldOnly)]
+    fn player_break_allowed(&mut self, player: PlayerRef, pos: [i32; 3]) -> bool;
     /// Side: both.
     /// Simulate one client movement tick for this server player without changing the player. Refuses stale, absent, dead, spectator or riding players and invalid input.
     #[access(WorldOnly)]

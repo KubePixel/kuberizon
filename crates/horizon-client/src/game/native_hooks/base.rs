@@ -3547,6 +3547,17 @@ impl Game<'_> {
         self.fire_break_block(pos, state, canceled, exp_to_drop);
         *exp_to_drop = exp_to_drop.or(initial);
     }
+    /// `break_block` alone, with no block part asked for the experience: a mod asking whether
+    /// the player may break the block (`PlayerRef::break_allowed`), with nothing broken.
+    pub(in crate::game) fn ask_break_block(
+        &mut self,
+        pos: [i32; 3],
+        state: BlockStateId,
+        canceled: &mut bool,
+        exp_to_drop: &mut Option<u32>,
+    ) {
+        self.fire_break_block(pos, state, canceled, exp_to_drop);
+    }
     /// A player right clicks a block (NeoForge's
     /// `PlayerInteractEvent.RightClickBlock`): once per hand, where
     /// `useItemOn` starts, on the clicking client and on the server (`click`

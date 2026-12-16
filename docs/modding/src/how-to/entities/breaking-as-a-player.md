@@ -13,6 +13,9 @@ what doesn't fit drops from them.
 A mod that changes a block its own way asks first what vanilla asks: `PlayerRef::may_interact(host, pos)` is
 `Level.mayInteract` (spawn protection for a non-operator on a dedicated server, then the world border), and
 `PlayerRef::may_build(host)` the game mode half (`Player.mayBuild`).
+Protection mods answer through `break_block`: `PlayerRef::break_allowed(host, pos)` asks every listener about the
+block at `pos` with the player acting, without breaking it (Fabric's `PlayerBlockBreakEvents.BEFORE` posted alone,
+as RightClickHarvest does before it harvests), and is true when none canceled.
 
 ## A vein miner
 
