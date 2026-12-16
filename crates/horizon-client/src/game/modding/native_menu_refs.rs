@@ -298,6 +298,11 @@ impl Game<'_> {
     /// Registry menu type; the inventory menu has no MenuType in vanilla.
     /// The outer None means an unavailable menu.
     pub(super) fn menu_kind(&self, menu: MenuRef) -> Option<Option<String>> {
+        if self.remote.is_some() {
+            // The client's menu is named by the type the server opened it with.
+            let name = self.native_client_menu_name(menu)?;
+            return Some((name != "inventory").then(|| name.to_owned()));
+        }
         let guest = self.native_menu_guest(menu)?;
         match &guest.menu {
             Some(m) => Some(Some(

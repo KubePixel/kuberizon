@@ -1647,6 +1647,8 @@ fn client_menu_reads_follow_packets_and_lifetimes() {
         }))
         .unwrap();
         assert_eq!(game.menu_carried(menu).unwrap().unwrap().count, 3);
+        // The inventory menu has no MenuType.
+        assert_eq!(game.menu_kind(menu), Some(None));
         let crafting_id = game
             .remote
             .as_ref()
@@ -1665,12 +1667,18 @@ fn client_menu_reads_follow_packets_and_lifetimes() {
         };
         game.handle_packet(open()).unwrap();
         assert_eq!(game.menu_slot_count(menu), None);
+        assert_eq!(game.menu_kind(menu), None);
         assert!(!menu.click(game, &[pickup(36)]));
         let crafting = game
             .local_player()
             .and_then(|player| game.player_container_menu(player))
             .unwrap();
         assert_eq!(game.menu_slot_count(crafting), Some(46));
+        // `minecraft.screen instanceof CraftingScreen`: the type the server opened it with.
+        assert_eq!(
+            game.menu_kind(crafting),
+            Some(Some("minecraft:crafting".into()))
+        );
         game.handle_packet(C::ContainerSetSlot(play::ContainerSetSlot {
             container: 7,
             state: 0,
