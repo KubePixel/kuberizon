@@ -22,6 +22,6 @@ impl Game<'_> {
         self.build_screen();
         self.screen_state.observed = self.observed_now();
         let none = self.screen_change_view(Screen::Playing);
-        self.native_screen_init_post(&screen_view_with_id(&none, id));
+        self.screen_init_posted(&screen_view_with_id(&none, id));
     }
 }

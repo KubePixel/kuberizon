@@ -168,6 +168,7 @@ impl Game<'_> {
         self.screen = screen;
         if let Some(owner) = owner {
             self.native_mod_screen = Some(owner.to_owned());
+            self.native_mod_screen_parent = None;
         }
         let had_grab = self.native_screen_pointer.grab;
         self.native_screen_pointer.screen_changed(screen);
@@ -314,7 +315,7 @@ impl Game<'_> {
         // Told here, so the frame's `observe_screen` sees no change to announce.
         self.screen_state.observed = self.observed_now();
         let none = self.screen_change_view(Screen::Playing);
-        self.native_screen_init_post(&screen_view_with_id(&none, id));
+        self.screen_init_posted(&screen_view_with_id(&none, id));
         true
     }
 
@@ -388,7 +389,7 @@ impl Game<'_> {
         self.build_screen();
         self.screen_state.observed = self.observed_now();
         let none = self.screen_change_view(Screen::Playing);
-        self.native_screen_init_post(&screen_view_with_id(&none, id));
+        self.screen_init_posted(&screen_view_with_id(&none, id));
     }
 
     /// Shows `title`, as `Minecraft.setScreen(new TitleScreen())` (or the
@@ -491,13 +492,13 @@ impl Game<'_> {
             }
             if let Some(new) = &current {
                 self.native_screen_init_pre(&new.view());
-                self.native_screen_init_post(&new.view());
+                self.screen_init_posted(&new.view());
             }
         } else if let (Some(old), Some(new)) = (&self.screen_state.observed, &current)
             && old.rect != new.rect
         {
             self.native_screen_init_pre(&new.view());
-            self.native_screen_init_post(&new.view());
+            self.screen_init_posted(&new.view());
         }
         self.screen_state.observed = current;
     }
@@ -939,6 +940,7 @@ impl Game<'_> {
         ]
         .into_iter()
         .any(mod_api::__private::listened)
+            || self.mod_buttons_listed()
     }
     /// `Render.Pre`: whether the screen draws. The screen owns its later phases.
     pub(super) fn screen_render_begin(&self, draw: &mut HudBatch, screen: &ScreenView<'_>) -> bool {
@@ -949,6 +951,7 @@ impl Game<'_> {
     }
     /// `Render.Post`, including when Pre cancelled the screen's drawing.
     pub(super) fn screen_render_end(&self, draw: &mut HudBatch, screen: &ScreenView<'_>) {
+        self.draw_mod_buttons(draw, screen);
         self.text_fields_drawn(draw);
         self.native_screen_render_post(draw, screen);
     }
@@ -2413,14 +2416,19 @@ impl Game<'_> {
         !debug_takes(corner, self.debug, charts)
     }
     /// A mod's own screen closes (Escape, or `mod_screen_close`).
+    /// One opened over another screen (`open_mod_screen_over`) goes back to it.
     pub(super) fn close_mod_screen(&mut self) {
         if self.screen == Screen::Mod {
-            self.set_screen(Screen::Playing);
+            let parent = self.native_mod_screen_parent.take();
+            self.set_screen(parent.unwrap_or(Screen::Playing));
             if self.screen == Screen::Mod {
                 // `screen_opening` kept it open.
+                self.native_mod_screen_parent = parent;
                 return;
             }
-            self.capture(true);
+            if self.screen == Screen::Playing && self.title.is_none() {
+                self.capture(true);
+            }
         }
         self.native_mod_screen = None;
     }

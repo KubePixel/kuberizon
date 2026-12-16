@@ -823,6 +823,29 @@ pub enum ScreenOpening {
     ModScreen,
 }
 
+/// A button a mod adds to a screen in `screen_init_post` (NeoForge's
+/// `ScreenEvent.Init.Post.addListener` with a `Button`): drawn as the game draws its buttons, over
+/// the screen, while that screen (and, on Options, that page) stays open. A left press opens the
+/// adding mod's own screen over it, as a NeoForge button's `setScreen(new ConfigScreen(parent))`
+/// does: `ClientHost::mod_screen` names the mod then, and Escape comes back to the screen the button
+/// was on. Over the title screen too.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct ScreenButton {
+    /// `[x, y, width, height]` in GUI pixels (vanilla's buttons are 20 high).
+    pub rect: [f32; 4],
+    /// What it says.
+    pub label: Text,
+}
+
+impl ScreenButton {
+    /// A button at `rect` saying `label`.
+    pub fn new(rect: [f32; 4], label: Text) -> Self {
+        Self { rect, label }
+    }
+}
+
 /// The stable identifier reported by screen hooks for an observed screen.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 // exhaustive: the game builds it with a literal; mods only read it

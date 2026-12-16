@@ -1798,6 +1798,9 @@ struct Game<'a> {
     native_mod_screen: Option<String>,
     /// Whether that mod screen pauses a single-player game (`mod_screen_set_pauses`).
     native_mod_screen_pauses: bool,
+    /// The screen a mod's own screen opened over (`open_mod_screen_over`), which Escape
+    /// comes back to; none for one opened over the world.
+    native_mod_screen_parent: Option<Screen>,
     /// The pointer grab a mod asked for on its own screen, and the motion since.
     native_screen_pointer: native_hooks::ModScreenPointer,
     /// Meshed sections waiting for an upload budget (Horizon settings).
@@ -5001,7 +5004,7 @@ impl Game<'_> {
     /// The title remains the no-level sentinel while debug options covers it.
     /// Only UI dispatch ignores it; world loading and simulation still see it.
     fn title_input_active(&self) -> bool {
-        self.title.is_some() && self.screen != Screen::DebugOptions
+        self.title.is_some() && !matches!(self.screen, Screen::DebugOptions | Screen::Mod)
     }
     fn gui_metrics(size: [u32; 2], inputs: horizon_client_render::hud::GuiScale) -> GuiMetrics {
         let gui =
@@ -5102,6 +5105,17 @@ impl Game<'_> {
             }
             self.draw_screen_with_post_hook(batch);
             self.draw_split_hud(batch, true);
+            return;
+        }
+        if !dialog && self.screen == Screen::Mod && self.title.is_some() {
+            // A mod's own screen over the title (`open_mod_screen_over`): the panorama under
+            // `Screen.renderMenuBackground`, then the mod draws it in the screen hooks.
+            if self.draw_screen_with_pre_hook(batch) {
+                let (w, h) = (batch.width, batch.height);
+                horizon_client::ui::menu_background(batch, &self.gui.atlas, 0.0, 0.0, w, h, false);
+            }
+            self.draw_screen_with_post_hook(batch);
+            self.draw_toasts(batch, false);
             return;
         }
         self.settle_title_toasts();
@@ -10093,6 +10107,17 @@ impl Game<'_> {
                 mouse_post = None;
                 return Ok(());
             }
+            // A button a mod added to the open screen (`screen_init_post`) takes the left press.
+            if let WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } = &event
+                && self.press_mod_button()
+            {
+                mouse_post = None;
+                return Ok(());
+            }
             self.key_focus_mouse_press(&event);
             match event {
                 WindowEvent::CloseRequested => {
@@ -11891,6 +11916,7 @@ impl<'a> Game<'a> {
             native_net: Default::default(),
             native_mod_screen: None,
             native_mod_screen_pauses: false,
+            native_mod_screen_parent: None,
             native_screen_pointer: Default::default(),
             sky_darken_memo: Default::default(),
             water_plane_memo: Default::default(),

@@ -50,6 +50,13 @@ mod stops cancelling. `ClientHost::request_respawn()` does what the screen's Res
 (`LocalPlayer.respawn`: the `PERFORM_RESPAWN` client command), held screen or not; it returns `false`, with
 nothing sent, while the local player is alive.
 
+## A button on a vanilla screen
+
+`screen_init_post` (NeoForge's `ScreenEvent.Init.Post.addListener`) adds buttons to the game's screens: push
+`ScreenButton::new([x, y, w, h], label)` to `event.buttons` (on Options, check `host.options_page()` for the
+page). They draw as the game's buttons while that screen and page stay open; a press opens your own screen over
+it (`ClientHost::mod_screen` names you), over the title too, and Escape comes back to the screen it was on.
+
 ## Redrawing the game's text fields
 
 `text_field_draw` tells a mod of each text field the open screen drew (`EditBox.renderWidget`), once a frame per

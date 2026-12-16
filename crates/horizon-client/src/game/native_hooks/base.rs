@@ -4746,6 +4746,7 @@ impl Game<'_> {
         }
         self.native_mod_screen = Some(mod_id.to_owned());
         self.native_mod_screen_pauses = false;
+        self.native_mod_screen_parent = None;
         self.set_screen(Screen::Mod);
         if self.screen != Screen::Mod {
             // `screen_opening` kept the world.

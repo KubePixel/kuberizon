@@ -303,6 +303,18 @@ impl ScreenBuild {
 pub(super) struct ScreenState {
     pub(super) observed: Option<ObservedScreen>,
     pub(super) build: ScreenBuildState,
+    /// The buttons mods added in the last `screen_init_post`.
+    pub(super) buttons: std::cell::RefCell<ModButtons>,
+}
+
+/// The buttons mods added to a screen in `screen_init_post`: shown while `screen` (and on
+/// Options, `page`) is the one open.
+#[derive(Default)]
+pub(super) struct ModButtons {
+    pub(super) screen: &'static str,
+    pub(super) page: Option<String>,
+    /// Each button's mod, rect in GUI pixels and label.
+    pub(super) buttons: Vec<(&'static str, [f32; 4], horizon_client::text::Text)>,
 }
 
 /// One frame's `RenderInventoryMobEffects` answer and what it was taken for.
