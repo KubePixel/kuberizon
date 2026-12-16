@@ -33,3 +33,10 @@ change the underlying fluid registry, damage, or the game's dry-land movement.
 
 Register the same policy on client and server. Movement prediction and replay use these hooks too,
 so derive the answer from the event rather than changing state or drawing randomness in a listener.
+
+## Rails a minecart sees
+
+`minecart_rail_state` is asked each time a minecart's rail logic reads a block (the track it stands on or moves onto,
+the rail below it): write another `event.state` and the cart treats `event.pos` as holding it for that read, without
+changing the level. A rail state where the level has none lays a track only carts see; the rail's parts still answer
+its shape. Reads that name no cart are not told. The host is read-only, and the hook is asked often while a mod listens.

@@ -13,7 +13,14 @@ impl Game<'_> {
     /// in `#minecraft:rails` built on `BaseRailBlock` (`BaseRailBlock.isRail`), with the shape
     /// its parts answer (`IBaseRailBlockExtension.getRailDirection`).
     pub(super) fn rail(&self, cart: Option<u32>, x: i32, y: i32, z: i32) -> Option<Rail> {
-        let state = self.world.block(x, y, z);
+        let mut state = self.world.block(x, y, z);
+        // `minecart_rail_state`: a mod may answer another state for a cart's read.
+        if let Some(cart) = cart
+            && mod_api::__private::listened(mod_api::HookId::MinecartRailState)
+            && let Some(entity) = self.entity(cart)
+        {
+            self.native_minecart_rail_state(entity, [x, y, z], &mut state);
+        }
         let name = self.res.facts().get(state).name.clone();
         let tagged = self
             .items()
