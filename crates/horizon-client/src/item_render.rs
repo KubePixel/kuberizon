@@ -250,6 +250,34 @@ impl ItemRenderState {
     pub fn uses_block_light(&self) -> bool {
         self.layers.first().is_some_and(|l| l.uses_block_light)
     }
+    /// The corner of the layers' baked quads with the greatest x + y in the model's own space,
+    /// through its layer's transform (`first_person_item_tip`): a rod's or a sword's tip. Quads
+    /// that span half the model or more along both x and y (a flat item's front and back) are
+    /// skipped; None without baked quads.
+    pub fn model_tip(&self) -> Option<Vec3> {
+        let mut best: Option<(f32, Vec3)> = None;
+        for layer in &self.layers {
+            let LayerGeometry::Quads(baked) = &layer.geometry else {
+                continue;
+            };
+            for quad in &baked.quads {
+                let span = |axis: usize| {
+                    let values = quad.positions.iter().map(|p| p[axis]);
+                    values.clone().fold(f32::MIN, f32::max) - values.fold(f32::MAX, f32::min)
+                };
+                if span(0) >= 0.5 && span(1) >= 0.5 {
+                    continue;
+                }
+                for p in quad.positions {
+                    let key = p[0] + p[1];
+                    if best.is_none_or(|(k, _)| key > k) {
+                        best = Some((key, layer.matrix.transform_point3(Vec3::from(p))));
+                    }
+                }
+            }
+        }
+        best.map(|(_, tip)| tip)
+    }
     /// `getModelBoundingBox`: the transformed extents of every layer, as
     /// (min, max); a zero box at the origin when there are none.
     pub fn bounding_box(&self) -> (Vec3, Vec3) {

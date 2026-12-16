@@ -593,3 +593,50 @@ fn external_item_atlas_oracle() {
         assert!(seen.into_iter().all(|v| v));
     }
 }
+
+/// `ItemRenderState::model_tip`: of a flat rod's quads, the pixel edge with the greatest x + y in
+/// model space, through the layer's transform; the two faces covering the sprite are skipped.
+#[test]
+fn the_model_tip_is_the_highest_x_plus_y_edge_corner() {
+    let mut state = state(
+        "test:item/rod",
+        FoilType::None,
+        DisplayContext::FirstPersonRightHand,
+    );
+    let LayerGeometry::Quads(baked) = &mut state.layers[0].geometry else {
+        unreachable!()
+    };
+    let baked = Arc::make_mut(baked);
+    let face = baked.quads[0].clone();
+    // The whole-sprite front face, then the top edge of the rod's last pixel (x 14..15, y 15/16)
+    // and the side edge of a pixel lower down.
+    let quad = |positions| horizon_assets::bake::ModelQuad {
+        positions,
+        ..face.clone()
+    };
+    baked.quads = vec![
+        quad([
+            [0.0, 1.0, 0.5],
+            [0.0, 0.0, 0.5],
+            [1.0, 0.0, 0.5],
+            [1.0, 1.0, 0.5],
+        ]),
+        quad([
+            [0.875, 0.9375, 0.53],
+            [0.875, 0.9375, 0.47],
+            [0.9375, 0.9375, 0.47],
+            [0.9375, 0.9375, 0.53],
+        ]),
+        quad([
+            [0.5, 0.5, 0.53],
+            [0.5, 0.4375, 0.53],
+            [0.5, 0.4375, 0.47],
+            [0.5, 0.5, 0.47],
+        ]),
+    ];
+    state.layers[0].matrix = Mat4::from_translation(Vec3::new(1.0, 2.0, 3.0));
+    // Of the two tip corners (back and front), the first in the quad's order.
+    assert_eq!(state.model_tip(), Some(Vec3::new(1.9375, 2.9375, 3.47)));
+    state.layers[0].geometry = LayerGeometry::Drawer(Arc::new(()));
+    assert_eq!(state.model_tip(), None);
+}

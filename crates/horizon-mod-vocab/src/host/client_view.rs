@@ -90,6 +90,19 @@ pub trait ClientViewClientHost {
     #[access(ClientSetup)]
     fn view_hit(&self) -> Option<(f32, Hit)>;
     /// Side: client.
+    /// Where a point of the item held in `hand` showed in the last drawn frame's first-person view,
+    /// as a world position (a mod drawing a fishing line from the drawn rod's tip): the corner of
+    /// the item model's quads with the greatest x + y in the model's own space (the tip of a rod
+    /// or a sword; quads covering half the model or more both ways, a flat item's two faces, are
+    /// skipped), after the frame's whole hand pose (sway, bob, equip, swing, use animation, the
+    /// display transform and the mods' hand poses), moved from the hand's projection
+    /// (`GameRenderer.getFov(.., false)`) to the world's at the same view depth, so a line drawn
+    /// in the world to it meets the drawn item on screen. None in third person, with that hand
+    /// hidden or empty, for a map, and for an item without baked quads (a special model or a
+    /// mod's drawer). The world projection's nausea warp is not undone.
+    #[access(ClientSetup)]
+    fn first_person_item_tip(&self, hand: Hand) -> Option<[f64; 3]>;
+    /// Side: client.
     /// The most recently extracted world frame's camera, if one exists.
     /// During GUI rendering this is the current frame, including bob/spin and FOV.
     #[access(ClientSetup)]

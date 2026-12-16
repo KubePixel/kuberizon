@@ -299,6 +299,13 @@ and the off arm is the opposite. Pose the part in the draw context's hand space
 (blocks, +x right, +y up, -z away). Return `Flow::Continue` to keep the default
 held item in addition to the arm you drew.
 
+## Where the held item's tip shows
+
+`ClientHost::first_person_item_tip(hand)` is the world position where the tip of the first-person item showed in
+the last frame (the corner of its quads with the greatest x + y in model space, through the whole hand pose and
+moved from the hand's projection to the world's), so a line drawn in the world to it leaves the drawn rod's tip.
+It is `None` in third person and for a hand that is hidden, empty, holds a map or an item without baked quads.
+
 ## A living entity's armour and held items
 
 `render_worn_equipment(entity, equipment)` comes right after `render_living_pre` for every mob

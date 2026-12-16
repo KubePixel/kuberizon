@@ -207,6 +207,7 @@ impl Game<'_> {
     pub(super) fn hand_geometry(&mut self, alpha: f64) -> (Vec<Vertex>, Vec<(u32, i32)>) {
         let mut out = Vec::new();
         let mut runs = Vec::new();
+        self.hand_item_tips = [None; 2];
         // F1 hides both; a native HUD mode may keep the hands visible. The
         // replay player's hands remain visible in first person; freecam has
         // no player-view hand.
@@ -510,6 +511,7 @@ impl Game<'_> {
                 block_entity_render::vertex_light(light),
                 &mut out,
             );
+            self.hand_item_tips[i] = state.model_tip().map(|tip| m.transform_point3(tip));
         }
         // The hand has its own submit storage, which never uses improved
         // transparency (`LevelRenderer` alone calls `setUseImprovedTransparency`):

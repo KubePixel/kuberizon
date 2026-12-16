@@ -226,6 +226,11 @@ impl Game<'_> {
             self.zoom_magnification(camera),
         )
     }
+    /// `ClientHost::first_person_item_tip`: where the tip of the item held in `hand` showed in
+    /// the last drawn frame, in the world.
+    pub(in crate::game) fn first_person_item_tip(&self, hand: mod_api::Hand) -> Option<[f64; 3]> {
+        self.first_person_item_tips[usize::from(hand == mod_api::Hand::Off)]
+    }
     /// `Camera.calculateHudFov`: the first-person hand's field of view, then
     /// `compute_fov` with `hand` set (the same 1..=179 check as the world's).
     pub(in crate::game) fn hud_fov_degrees(&self, partial: f32, camera: [f64; 3]) -> f32 {
@@ -362,6 +367,31 @@ mod tests {
         FovPlayer, camera_effects_enabled, field_of_view_modifier, fov_movement_speed,
         studio_draws_hand, valid_fov_modifier,
     };
+    /// A hand point lands on the same spot on screen under the world's projection: with the
+    /// hand at 70 degrees and the world at 90, x and y grow by tan(45) / tan(35) = 1.428148 at the
+    /// same depth; one behind the eye has none.
+    #[test]
+    fn a_hand_point_moves_to_the_worlds_projection() {
+        use glam::{Mat4, Vec3};
+        let at = super::hand_point_in_world(
+            Vec3::new(0.2, 0.1, -1.0),
+            Mat4::IDENTITY,
+            Mat4::IDENTITY,
+            [70.0, 90.0],
+        )
+        .unwrap();
+        assert!(
+            (at - Vec3::new(0.285_63, 0.142_815, -1.0)).length() < 1e-5,
+            "{at}"
+        );
+        // A view turned half round: the eye space point comes back through its inverse.
+        let turn = Mat4::from_rotation_y(std::f32::consts::PI);
+        let at = super::hand_point_in_world(Vec3::new(0.0, 0.0, 2.0), turn, turn, [70.0, 70.0]);
+        assert!((at.unwrap() - Vec3::new(0.0, 0.0, 2.0)).length() < 1e-5);
+        let behind =
+            super::hand_point_in_world(Vec3::Z, Mat4::IDENTITY, Mat4::IDENTITY, [70.0, 90.0]);
+        assert_eq!(behind, None);
+    }
     #[test]
     fn a_player_made_anew_in_its_boat_keeps_its_field_of_view() {
         // A dimension change makes the player anew in its boat: its movement speed attribute is
@@ -479,4 +509,24 @@ mod tests {
         assert!(!studio_draws_hand(true, true));
         assert!(!studio_draws_hand(false, false));
     }
+}
+
+/// Where a point of the first-person hand, `point` in the hand pass's camera-relative space,
+/// shows in the world: the same spot on screen and the same view depth under the world's
+/// projection. The hand draws with `hand_view` (`bob * view`) and `fovs[0]` degrees, the world
+/// with `world_view` (`bob * spin * view`) and `fovs[1]`; both share the aspect, so only the
+/// focal lengths' ratio moves the point. None for a point at or behind the eye.
+pub(in crate::game) fn hand_point_in_world(
+    point: glam::Vec3,
+    hand_view: glam::Mat4,
+    world_view: glam::Mat4,
+    [hand_fov, world_fov]: [f32; 2],
+) -> Option<glam::Vec3> {
+    let eye = hand_view.transform_point3(point);
+    if eye.z >= 0.0 {
+        return None;
+    }
+    let ratio = (world_fov.to_radians() / 2.0).tan() / (hand_fov.to_radians() / 2.0).tan();
+    let moved = glam::Vec3::new(eye.x * ratio, eye.y * ratio, eye.z);
+    Some(world_view.inverse().transform_point3(moved))
 }

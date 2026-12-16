@@ -1798,6 +1798,11 @@ struct Game<'a> {
     native_mod_screen: Option<String>,
     /// Whether that mod screen pauses a single-player game (`mod_screen_set_pauses`).
     native_mod_screen_pauses: bool,
+    /// Each hand's held item tip in this frame's hand space, camera-relative
+    /// (`ItemRenderState::model_tip` through the hand pose), and where it shows in the world
+    /// (`first_person_item_tip`).
+    hand_item_tips: [Option<glam::Vec3>; 2],
+    first_person_item_tips: [Option<[f64; 3]>; 2],
     /// The screen a mod's own screen opened over (`open_mod_screen_over`), which Escape
     /// comes back to; none for one opened over the world.
     native_mod_screen_parent: Option<Screen>,
@@ -9299,6 +9304,7 @@ impl Game<'_> {
         self.custom_sky_frame([camera.x, camera.y, camera.z], &sky, (rain, thunder), title);
         pr.lap("pr_celestial");
         let (mut hand, hand_items) = if title || self.scoping() {
+            self.hand_item_tips = [None; 2];
             Default::default()
         } else {
             self.hand_geometry(camera_alpha)
@@ -9312,6 +9318,15 @@ impl Game<'_> {
         }
         pr.lap("pr_hand");
         let hud_fov = self.hud_fov_degrees(camera_alpha as f32, camera.to_array());
+        self.first_person_item_tips = self.hand_item_tips.map(|tip| {
+            let world = fov::hand_point_in_world(
+                tip?,
+                bob * horizon_client::camera::view_matrix(yaw, pitch),
+                bob * spin * horizon_client::camera::view_matrix(yaw, pitch),
+                [hud_fov, fov_degrees],
+            )?;
+            Some(std::array::from_fn(|i| camera.to_array()[i] + f64::from(world[i])))
+        });
         let screen = if title {
             Vec::new()
         } else {
@@ -11916,6 +11931,8 @@ impl<'a> Game<'a> {
             native_net: Default::default(),
             native_mod_screen: None,
             native_mod_screen_pauses: false,
+            hand_item_tips: [None; 2],
+            first_person_item_tips: [None; 2],
             native_mod_screen_parent: None,
             native_screen_pointer: Default::default(),
             sky_darken_memo: Default::default(),
