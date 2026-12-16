@@ -997,6 +997,14 @@ load above vanilla's, as a resource pack's do (a player's selected packs stay ab
 `minecraft` may be listed, and only those three folders open: vanilla's `lang/`, `blockstates/`,
 `data/` and the rest stay fenced. Two mods overriding the same file follow the later mod in load order.
 
+A structure mod that replaces vanilla's own structure data as a data pack does (Better Village's village
+houses and its village set) opts in with `data_overrides = ["minecraft"]`: its `data/minecraft/structure/`
+templates, `data/minecraft/worldgen/template_pool/` pools and `data/minecraft/worldgen/structure_set/` sets
+then replace vanilla's under the same ids, so `/locate structure minecraft:village_plains`, advancements and
+data packs naming the vanilla ids still find them. A world's data packs stay above them, and two mods
+replacing the same id follow the later mod in load order. Only `minecraft` may be listed, and only those
+three folders open; to add to a vanilla set or pool instead of replacing it, use `horizon:add_to`.
+
 A listed namespace is the mod's as its id is: its `assets/` and `data/` files load, and the game reads its tags,
 recipes, names and loot. Blocks, items, creative tabs, mob effects, entity types and menu types may be declared in
 `data/<owned_namespace>/horizon/`. The same owned set governs code declarations.

@@ -90,6 +90,13 @@ pub struct Manifest {
     /// fenced (`content::check_namespace`).
     #[serde(default)]
     pub resource_overrides: Vec<String>,
+    /// Vanilla namespaces whose structure data the mod replaces as a data pack above vanilla
+    /// does (a later mod's file for the same id wins): only `"minecraft"`, and only its
+    /// `data/minecraft/structure/` templates, `worldgen/template_pool/` pools and
+    /// `worldgen/structure_set/` sets (Better Village's village houses). Everything else of
+    /// vanilla stays fenced (`content::check_namespace`).
+    #[serde(default)]
+    pub data_overrides: Vec<String>,
     /// Other native mods whose hooks must be available before this one.
     #[serde(default)]
     pub dependencies: std::collections::BTreeMap<String, Dependency>,
@@ -700,11 +707,16 @@ impl Manifest {
                 return Err(format!("{MANIFEST}: namespace {ns} is listed twice"));
             }
         }
-        for (i, ns) in m.resource_overrides.iter().enumerate() {
-            if ns != "minecraft" || m.resource_overrides[..i].contains(ns) {
-                return Err(format!(
-                    "{MANIFEST}: resource_overrides may list \"minecraft\" once, not {ns:?}"
-                ));
+        for (field, list) in [
+            ("resource_overrides", &m.resource_overrides),
+            ("data_overrides", &m.data_overrides),
+        ] {
+            for (i, ns) in list.iter().enumerate() {
+                if ns != "minecraft" || list[..i].contains(ns) {
+                    return Err(format!(
+                        "{MANIFEST}: {field} may list \"minecraft\" once, not {ns:?}"
+                    ));
+                }
             }
         }
         Ok(m)
@@ -2056,17 +2068,17 @@ capabilities = ["registries"]
 
     #[test]
     fn resource_overrides_name_only_minecraft_once() {
-        let with =
-            |list: &str| Manifest::parse(&format!("{EXAMPLE}resource_overrides = [{list}]\n"));
-        assert_eq!(
-            with("\"minecraft\"").unwrap().resource_overrides,
-            ["minecraft"]
-        );
-        for bad in ["\"c\"", "\"ruby\"", "\"minecraft\", \"minecraft\""] {
-            assert!(
-                with(bad).unwrap_err().contains("resource_overrides"),
-                "{bad}"
-            );
+        for field in ["resource_overrides", "data_overrides"] {
+            let with = |list: &str| Manifest::parse(&format!("{EXAMPLE}{field} = [{list}]\n"));
+            let m = with("\"minecraft\"").unwrap();
+            let listed = match field {
+                "resource_overrides" => m.resource_overrides,
+                _ => m.data_overrides,
+            };
+            assert_eq!(listed, ["minecraft"]);
+            for bad in ["\"c\"", "\"ruby\"", "\"minecraft\", \"minecraft\""] {
+                assert!(with(bad).unwrap_err().contains(field), "{field} {bad}");
+            }
         }
     }
 

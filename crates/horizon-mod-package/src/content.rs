@@ -106,14 +106,26 @@ pub(crate) fn check_namespace(name: &str, manifest: &Manifest) -> Result<(), Str
         && ["items/", "models/", "textures/"]
             .iter()
             .any(|dir| rest.starts_with(dir));
+    // `data_overrides`: a vanilla structure template, template pool or structure set, replaced as
+    // a data pack above vanilla replaces it.
+    let data_overrides = top == "data"
+        && manifest.data_overrides.iter().any(|n| n == namespace)
+        && [
+            "structure/",
+            "worldgen/template_pool/",
+            "worldgen/structure_set/",
+        ]
+        .iter()
+        .any(|dir| rest.starts_with(dir));
     let allowed = owned
         || (top == "data" && shared && rest.starts_with("tags/"))
         || atlas
         || villager_poi
-        || overrides;
+        || overrides
+        || data_overrides;
     if !allowed {
         return Err(format!(
-            "{name}: a mod adds files in its own namespaces ({top}/{id}/ and those listed in namespaces), to vanilla and convention (c) tags, to the villagers' work-block tags (data/horizon/tags/block/villager_secondary_poi/<job>.json, <job> of [a-z0-9_]), or to vanilla's atlases; resource_overrides = [\"minecraft\"] lets it replace assets/minecraft/{{items,models,textures}}/"
+            "{name}: a mod adds files in its own namespaces ({top}/{id}/ and those listed in namespaces), to vanilla and convention (c) tags, to the villagers' work-block tags (data/horizon/tags/block/villager_secondary_poi/<job>.json, <job> of [a-z0-9_]), or to vanilla's atlases; resource_overrides = [\"minecraft\"] lets it replace assets/minecraft/{{items,models,textures}}/ and data_overrides = [\"minecraft\"] data/minecraft/{{structure,worldgen/template_pool,worldgen/structure_set}}/"
         ));
     }
 
@@ -2598,6 +2610,35 @@ capabilities = ["registries"]
             "assets/minecraft/lang/en_us.json",
             "assets/minecraft/blockstates/stone.json",
             "data/minecraft/recipe/stick.json",
+        ] {
+            assert!(
+                hmod("still-fenced", &opted, &[(name, b"{}")]).is_err(),
+                "{name}"
+            );
+        }
+    }
+
+    /// `data_overrides = ["minecraft"]` opens vanilla's structure templates, template pools and
+    /// structure sets to the mod, and nothing else of vanilla's data.
+    #[test]
+    fn data_overrides_open_only_vanilla_structure_data() {
+        let set: &[(&str, &[u8])] =
+            &[("data/minecraft/worldgen/structure_set/villages.json", b"{}")];
+        let e = hmod("fenced", MANIFEST_TEXT, set).unwrap_err();
+        assert!(e.contains("data_overrides"), "{e}");
+        let opted = format!("{MANIFEST_TEXT}data_overrides = [\"minecraft\"]\n");
+        for name in [
+            "data/minecraft/structure/village/plains/houses/plains_small_house_1.nbt",
+            "data/minecraft/worldgen/template_pool/village/plains/houses.json",
+            "data/minecraft/worldgen/structure_set/villages.json",
+        ] {
+            assert!(hmod("opted", &opted, &[(name, b"{}")]).is_ok(), "{name}");
+        }
+        for name in [
+            "data/minecraft/recipe/stick.json",
+            "data/minecraft/worldgen/biome/plains.json",
+            "data/minecraft/worldgen/structure/village_plains.json",
+            "assets/minecraft/models/item/stick.json",
         ] {
             assert!(
                 hmod("still-fenced", &opted, &[(name, b"{}")]).is_err(),

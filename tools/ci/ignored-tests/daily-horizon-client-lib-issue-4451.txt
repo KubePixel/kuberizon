@@ -141,6 +141,7 @@ horizon-client-lib mod_content::tests::conditional_tag_layers_replace_only_when_
 horizon-client-lib mod_content::tests::shapes_tests::connecting_blocks_and_vanilla_fences_use_content_tags lib daily resources
 horizon-client-lib mod_content::tests::worldgen_tests::content_root_carries_a_mods_carver lib daily resources
 horizon-client-lib mod_content::tests::worldgen_tests::content_root_carries_a_structure_mod lib daily resources
+horizon-client-lib mod_content::tests::worldgen_tests::data_overrides_replace_vanilla_structure_sets_pools_and_templates lib daily resources
 horizon-client-lib mod_content::tests::biome_modifier_tests::content_root_generates_a_biome_modifier_ore lib daily resources
 horizon-client-lib mod_content::tests::content_root_is_reused_until_a_mod_changes lib daily resources
 horizon-client-lib mod_content::tests::content_root_loads_with_every_table lib daily resources

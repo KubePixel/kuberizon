@@ -80,6 +80,93 @@ fn content_root_carries_a_mods_carver() {
     let _ = fs::remove_dir_all(&scratch);
 }
 
+/// A mod with `data_overrides = ["minecraft"]` replaces vanilla's village set, a pool and a house
+/// template as a data pack above vanilla does: the later mod's file wins, and the rest of
+/// vanilla's sets and pools stay vanilla's.
+#[test]
+#[ignore = "daily"]
+fn data_overrides_replace_vanilla_structure_sets_pools_and_templates() {
+    let Some(base) = prepared() else {
+        return;
+    };
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-dataov-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let houses = base.join("worldgen/structure/minecraft/village/plains/houses");
+    // Another vanilla house's bytes stand in for the mod's replacement.
+    let replacement = fs::read(houses.join("plains_small_house_2.nbt")).unwrap();
+    let house = "data/minecraft/structure/village/plains/houses/plains_small_house_1.nbt";
+    let pool = r#"{"fallback": "minecraft:empty", "elements": [{"weight": 1, "element": {
+        "element_type": "minecraft:empty_pool_element"}}]}"#;
+    let set = |spacing: u32| {
+        format!(
+            r#"{{"structures": [{{"structure": "minecraft:village_plains", "weight": 1}}],
+            "placement": {{"type": "minecraft:random_spread", "salt": 10387312, "spacing": {spacing}, "separation": 20}}}}"#
+        )
+    };
+    // Two mods override the set: the later one wins.
+    let mods: Vec<ContentMod> = [("early", 40), ("bettervillage", 45)]
+        .into_iter()
+        .map(|(id, spacing)| {
+            let dir = scratch.join(id);
+            let manifest = format!(
+                "id = \"{id}\"\nname = \"{id}\"\nversion = \"1.0\"\napi = \"0.2\"\nside = \"both\"\ncapabilities = [\"registries\"]\ndata_overrides = [\"minecraft\"]\n"
+            );
+            let set_json = set(spacing);
+            let files: [(&str, &[u8]); 4] = [
+                ("horizon-mod.toml", manifest.as_bytes()),
+                ("data/minecraft/worldgen/structure_set/villages.json", set_json.as_bytes()),
+                ("data/minecraft/worldgen/template_pool/village/plains/houses.json", pool.as_bytes()),
+                (house, &replacement),
+            ];
+            for (name, bytes) in files {
+                let path = dir.join(name);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, bytes).unwrap();
+            }
+            let package = horizon_mod_package::Package::read(&dir).unwrap();
+            ContentMod {
+                id: id.into(),
+                content: Content::read(&dir, &package.manifest).unwrap(),
+                jars: Vec::new(),
+            }
+        })
+        .collect();
+    let root = resource_root_fixture(&base, Path::new(""), &mods, &scratch.join("cache")).unwrap();
+    let resources = resolved_resources(
+        &base,
+        root.clone(),
+        Path::new(""),
+        &mods,
+        scratch.join("cache"),
+    )
+    .unwrap();
+    let bundle = |name: &str, base: &Path| -> BTreeMap<String, String> {
+        serde_json::from_slice(&fs::read(base.join("worldgen").join(name)).unwrap()).unwrap()
+    };
+    let (sets, vanilla_sets) = (
+        bundle("structure_sets.json", &root),
+        bundle("structure_sets.json", &base),
+    );
+    assert_eq!(sets["minecraft:villages"], set(45));
+    assert_eq!(
+        sets["minecraft:strongholds"],
+        vanilla_sets["minecraft:strongholds"]
+    );
+    let (pools, vanilla_pools) = (
+        bundle("template_pools.json", &root),
+        bundle("template_pools.json", &base),
+    );
+    assert_eq!(pools["minecraft:village/plains/houses"], pool);
+    assert_eq!(
+        pools["minecraft:village/plains/streets"],
+        vanilla_pools["minecraft:village/plains/streets"]
+    );
+    // The template sits in the mods' data, which the worldgen loader reads above the prepared
+    // templates (`vanillagen::shared_data_from`).
+    assert_eq!(resources.data_changes().read(house).unwrap(), replacement);
+    let _ = fs::remove_dir_all(&scratch);
+}
+
 /// A structure mod's worldgen reaches the worldgen loader: its structure,
 /// set, pool and templates join the bundles, and its biome tag keeps only
 /// what the loader knows.
