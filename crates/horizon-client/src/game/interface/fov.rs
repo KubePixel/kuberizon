@@ -191,7 +191,7 @@ impl Game<'_> {
         );
         let vanilla = self.zoomed_fov_degrees(fov);
         let mut degrees = vanilla;
-        self.native_compute_fov(partial, camera, &mut degrees);
+        self.native_compute_fov(partial, camera, &mut degrees, false);
         if degrees.is_finite() && (1.0..=179.0).contains(&degrees) {
             degrees
         } else {
@@ -226,14 +226,22 @@ impl Game<'_> {
             self.zoom_magnification(camera),
         )
     }
-    /// `Camera.calculateHudFov`: the first-person hand's field of view.
-    pub(super) fn hud_fov_degrees(&self, partial: f32, camera: [f64; 3]) -> f32 {
-        self.view.calculate_hud_fov(
+    /// `Camera.calculateHudFov`: the first-person hand's field of view, then
+    /// `compute_fov` with `hand` set (the same 1..=179 check as the world's).
+    pub(in crate::game) fn hud_fov_degrees(&self, partial: f32, camera: [f64; 3]) -> f32 {
+        let vanilla = self.view.calculate_hud_fov(
             partial,
             self.fov_effect_scale(),
             self.death_time(),
             self.camera_fluid(camera),
-        )
+        );
+        let mut degrees = vanilla;
+        self.native_compute_fov(partial, camera, &mut degrees, true);
+        if degrees.is_finite() && (1.0..=179.0).contains(&degrees) {
+            degrees
+        } else {
+            vanilla
+        }
     }
     /// The pose `GameRenderer.renderLevel` multiplies into the projection:
     /// `bobHurt`, then `bobView` with the View Bobbing option.

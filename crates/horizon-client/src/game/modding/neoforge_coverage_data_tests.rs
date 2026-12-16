@@ -649,6 +649,8 @@ fn a_mod_hears_a_guest_take_furnace_output_with_the_item_and_count() {
 #[derive(Clone, Default)]
 struct ClientPlan {
     fov: Arc<Mutex<Option<f32>>>,
+    /// The field of view the listener answers for the hand pass.
+    hand_fov: Arc<Mutex<Option<f32>>>,
     far: Arc<Mutex<Option<f32>>>,
     framerate: Arc<Mutex<Option<i32>>>,
     music: Arc<Mutex<Vec<mod_api::MusicLayer>>>,
@@ -683,7 +685,8 @@ struct ClientListener(ClientPlan);
 #[mod_api::__subscriptions]
 impl Hooks for ClientListener {
     fn compute_fov(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::ComputeFovEvent) {
-        if let Some(degrees) = *self.0.fov.lock().unwrap() {
+        let answer = if event.hand { &self.0.hand_fov } else { &self.0.fov };
+        if let Some(degrees) = *answer.lock().unwrap() {
             event.degrees = degrees;
         }
     }
@@ -810,6 +813,12 @@ fn a_mod_sets_the_field_of_view_and_a_non_number_falls_back_to_vanilla() {
         assert_eq!(game.fov_degrees(1.0, camera), 60.0);
         // A field of view that is not a number is ignored and vanilla's stands.
         *handle.fov.lock().unwrap() = Some(f32::NAN);
+        assert_eq!(game.fov_degrees(1.0, camera), vanilla);
+        // The hand pass: vanilla's 70 degrees (`calculateHudFov`, no fluid, alive), asked with
+        // `hand` set, and answered apart from the world's.
+        assert_eq!(game.hud_fov_degrees(1.0, camera), 70.0);
+        *handle.hand_fov.lock().unwrap() = Some(50.0);
+        assert_eq!(game.hud_fov_degrees(1.0, camera), 50.0);
         assert_eq!(game.fov_degrees(1.0, camera), vanilla);
     });
 }

@@ -860,15 +860,18 @@ impl Game<'_> {
         self.fire_register_client_commands(commands);
     }
     /// World field of view, after normal calculation and zoom and before projection/Nausea.
-    /// Called for world rendering and near-plane overlays; hand/HUD FOV uses its own path.
+    /// Called for world rendering and near-plane overlays with `hand == false`, and once more
+    /// a frame for the first-person hand's projection (`Camera.calculateHudFov`, NeoForge's
+    /// `usedConfiguredFov() == false`) with `hand == true`. Client side.
     /// Only finite values in 1..=179 degrees replace the computed FOV.
     pub(in crate::game) fn native_compute_fov(
         &self,
         partial: f32,
         camera: [f64; 3],
         degrees: &mut f32,
+        hand: bool,
     ) {
-        self.fire_compute_fov(partial, camera, degrees);
+        self.fire_compute_fov(partial, camera, degrees, hand);
     }
     /// World far plane in blocks, after the engine computed it and before the projection is
     /// built. Only finite values above the 0.05 near plane replace it.

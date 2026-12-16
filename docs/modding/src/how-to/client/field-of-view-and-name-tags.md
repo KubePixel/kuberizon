@@ -16,6 +16,10 @@ Two client hooks change what the local player sees without drawing anything your
 A value that is not finite, or lies outside `0.01..=10`, falls back to `base`. The hook does not affect a spectator
 camera attached to a mob.
 
+`compute_fov` (NeoForge's `ViewportEvent.ComputeFov`) replaces the final angle in degrees (`degrees`) after zoom.
+It is asked for the world (`hand == false`) and once a frame for the first-person hand's projection
+(`hand == true`, vanilla's fixed 70 degrees); check `hand` to change only one of them.
+
 ## Name tags
 
 `render_name_tag` runs when the game decides whether to show the name tag of a player, mob, armor stand or item
