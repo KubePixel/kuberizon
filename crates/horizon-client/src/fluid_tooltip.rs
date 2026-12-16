@@ -21,9 +21,10 @@ fn prettified(path: &str) -> String {
 /// `fluid_type.<namespace>.<path>`; vanilla's own fluids are named by their block,
 /// `block.<namespace>.<path>`, else the path in words.
 fn name_parts(fluid: &str) -> (String, String) {
-    let (ns, path) = fluid.split_once(':').unwrap_or(("minecraft", fluid));
-    let fallback = crate::lang::get_or(&format!("block.{ns}.{path}"), &prettified(path));
-    (format!("fluid_type.{ns}.{path}"), fallback)
+    let path = fluid.split_once(':').map_or(fluid, |(_, path)| path);
+    let key = horizon_client_core::identifier::description_id;
+    let fallback = crate::lang::get_or(&key("block", fluid), &prettified(path));
+    (key("fluid_type", fluid), fallback)
 }
 
 /// Fluid `fluid`'s name as the lang names it, else its path in words.

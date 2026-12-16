@@ -19,6 +19,14 @@ fn with_default_namespace(path: &str) -> String {
     out
 }
 
+/// `Util.makeDescriptionId(kind, id)`: `<kind>.<namespace>.<path>` with every `/` of the path
+/// as `.` (`block.visualworkbench.minecraft.crafting_table` for
+/// `visualworkbench:minecraft/crafting_table`); an id without a namespace is `minecraft`'s.
+pub fn description_id(kind: &str, id: &str) -> String {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    format!("{kind}.{namespace}.{}", path.replace('/', "."))
+}
+
 /// Identifier.parse: `ns:path` or `path`, validated.
 pub fn parse_identifier(raw: &str) -> Option<String> {
     match raw.split_once(':') {
@@ -61,5 +69,21 @@ pub fn normalize_id(s: &str) -> Option<String> {
             .all(is_path_byte)
             .then(|| with_default_namespace(s)),
         Some(_) => unreachable!(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `Util.makeDescriptionId`: every `/` of the path becomes `.`.
+    #[test]
+    fn a_description_id_writes_each_path_separator_as_a_dot() {
+        assert_eq!(
+            super::description_id("block", "visualworkbench:minecraft/crafting_table"),
+            "block.visualworkbench.minecraft.crafting_table"
+        );
+        assert_eq!(
+            super::description_id("item", "stick"),
+            "item.minecraft.stick"
+        );
     }
 }

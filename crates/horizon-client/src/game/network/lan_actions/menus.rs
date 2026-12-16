@@ -122,7 +122,7 @@ impl Game<'_> {
                 let key = match horizon_client::containers::default_name_key(name) {
                     Some(key) => key.to_owned(),
                     None if self.mod_menu_at(k).is_some() => {
-                        format!("block.{}", name.replace(':', "."))
+                        horizon_client_core::identifier::description_id("block", name)
                     }
                     None => return MenuOpen::Refused,
                 };

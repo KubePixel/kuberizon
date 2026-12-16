@@ -1055,6 +1055,10 @@ Use `data/minecraft/tags/block/walls.json` for a narrow block that should join w
 and glass panes. The tags tell vanilla neighbours to draw their arms. Give the custom block
 its own model and shapes for any arms it needs to draw.
 
+A block's or item's name key is `block.<namespace>.<path>` (`item.` for an item) with each `/` of the path written
+as `.` (`Util.makeDescriptionId`): the block `visualworkbench:minecraft/crafting_table` reads
+`block.visualworkbench.minecraft.crafting_table` from the lang files.
+
 Enchantments use vanilla files at `data/<namespace>/enchantment/<name>.json` (subfolders keep their path in the id,
 `<namespace>:<sub>/<name>`), with the mod's own tags in `data/<namespace>/tags/enchantment/` and its English names
 (`enchantment.<namespace>.<name>`) in `assets/<namespace>/lang/en_us.json`. They join vanilla's in the enchanting

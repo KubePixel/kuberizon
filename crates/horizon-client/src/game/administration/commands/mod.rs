@@ -1346,12 +1346,11 @@ impl Game<'_> {
             head.text()
         } else {
             // Item.getDescriptionId: a block item's is the block's.
-            let (namespace, path) = item.split_once(':').unwrap_or(("minecraft", item));
-            let key = format!("item.{namespace}.{path}");
+            let key = horizon_client_core::identifier::description_id("item", item);
             let key = if self.pack.names.get(&key).is_some() {
                 key
             } else {
-                format!("block.{namespace}.{path}")
+                horizon_client_core::identifier::description_id("block", item)
             };
             Text::translate(&key, &[])
         };

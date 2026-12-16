@@ -220,10 +220,11 @@ impl Names {
         if let Some(name) = crate::item_data::default_names::of(id) {
             return name.plain();
         }
-        let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+        let path = id.split_once(':').map_or(id, |(_, path)| path);
+        let key = horizon_client_core::identifier::description_id;
         self.map
-            .get(&format!("item.{namespace}.{path}"))
-            .or_else(|| self.map.get(&format!("block.{namespace}.{path}")))
+            .get(&key("item", id))
+            .or_else(|| self.map.get(&key("block", id)))
             .cloned()
             .unwrap_or_else(|| path.replace('_', " "))
     }

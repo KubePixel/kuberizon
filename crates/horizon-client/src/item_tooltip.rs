@@ -1054,7 +1054,9 @@ pub fn adventure_lines(
         }
         for id in blocks {
             lines.push((
-                text(&format!("block.{}", id.replacen(':', ".", 1))),
+                text(&horizon_client_core::identifier::description_id(
+                    "block", &id,
+                )),
                 dark_gray,
             ));
         }
