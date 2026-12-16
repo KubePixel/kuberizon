@@ -71,6 +71,8 @@ pub enum TriggerCriterionError {
     Test(CriterionTestError),
     /// The host has no game backend (for example, a mod's test double).
     NoBackend,
+    /// The entity handle a trigger names is stale or names nothing in the level.
+    EntityUnavailable,
 }
 
 impl From<crate::StackWriteError> for TriggerCriterionError {

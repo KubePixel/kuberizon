@@ -84,6 +84,29 @@ impl Game<'_> {
         .ok_or(TriggerCriterionError::PlayerUnavailable)?
     }
 
+    /// `SummonedEntityTrigger.trigger(player, entity)`, in the player's level.
+    pub(super) fn player_trigger_summoned_entity(
+        &mut self,
+        player: PlayerRef,
+        entity: mod_api::EntityRef,
+    ) -> Result<(), TriggerCriterionError> {
+        if self.remote.is_some() {
+            return Err(TriggerCriterionError::NotServer);
+        }
+        let target = self
+            .player_handle_read(player)
+            .and_then(|_| self.native_entity_target(player.entity()))
+            .ok_or(TriggerCriterionError::PlayerUnavailable)?;
+        let summoned = self
+            .native_entity_target(entity)
+            .ok_or(TriggerCriterionError::EntityUnavailable)?;
+        let view = self.entity_view_of(summoned);
+        self.for_player(target, |g| {
+            g.trigger_entity("minecraft:summoned_entity", "entity", &view);
+        })
+        .ok_or(TriggerCriterionError::PlayerUnavailable)
+    }
+
     /// Fire only `default_block_use` for a use a mod handled.
     pub(super) fn player_trigger_block_use(
         &mut self,

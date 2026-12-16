@@ -1169,6 +1169,23 @@ pub trait PlayersBackendMut {
         trigger: &Identifier,
         test: Arc<dyn CriterionTest>,
     ) -> Result<(), TriggerCriterionError>;
+    /// Side: server.
+    /// Fires vanilla's `minecraft:summoned_entity` trigger for `player` with `entity` as the
+    /// summoned one (`SummonedEntityTrigger.trigger`): each of their criteria with that trigger
+    /// whose `entity` predicate matches it is granted ("Withering Heights", "Hired Help"), with
+    /// the toast, chat line and rewards of an advancement it completes. The game fires it itself
+    /// for the withers and golems players build; a mod that summons an entity another way
+    /// (Wither Spawn Animation's altar) fires it for each player it names, as vanilla's
+    /// `WitherSkullBlock.checkSpawn` does for every player within 50 blocks of the new wither's
+    /// box. `Ok(())` means the player was reached, whether or not anything was granted. Refuses
+    /// a remote client (`NotServer`), a stale/offline/displaced player (`PlayerUnavailable`) and
+    /// a stale entity handle (`EntityUnavailable`).
+    #[access(WorldOnly)]
+    fn player_trigger_summoned_entity(
+        &mut self,
+        player: PlayerRef,
+        entity: EntityRef,
+    ) -> Result<(), TriggerCriterionError>;
     /// Side: server. Fires only `default_block_use`, without a tool.
     /// The engine fires `any_block_use` once when the enclosing block use consumes.
     /// It sees the hand after the use; a replacement stack is visible, unlike vanilla's original object.

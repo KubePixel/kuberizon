@@ -58,3 +58,11 @@ two permission-failure cases in isolated child processes. The resource-free
 `lan::advancements::tests::advancement_icons_roundtrip_count_damage_and_opposite_glint_overrides`
 checks the LAN packet, remote stack conversion and byte differences when only
 the same icon's glint override changes.
+
+## Firing `summoned_entity`
+
+`PlayerRef::trigger_summoned_entity(host, entity)` fires vanilla's `minecraft:summoned_entity` trigger
+(`SummonedEntityTrigger.trigger`) for one player, with `entity` as the summoned one: a mod that builds a wither or a
+golem its own way grants "Withering Heights" and "Hired Help" as the game's own build does. Call it for each player
+vanilla would name (for a wither, every player within 50 blocks of its box). It refuses a client, a stale player and
+a stale entity with a `TriggerCriterionError`.
