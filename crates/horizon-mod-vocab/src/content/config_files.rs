@@ -110,9 +110,12 @@ impl ConfigPath {
     }
 
     /// Whether the path is `mod_id`'s: its folder `<mod_id>/` and anything
-    /// in it, or a file beside it named `<mod_id>.<ext>` or
-    /// `<mod_id>-<rest>` (NeoForge's `<mod_id>-common.toml`). `.` and `-`
-    /// are not id characters, so no other mod's id starts the same way.
+    /// in it, or a file beside it named `<mod_id>.<ext>`,
+    /// `<mod_id>-<rest>` (NeoForge's `<mod_id>-common.toml`) or
+    /// `<mod_id>_<digits>[.<ext>]` (libraryferret's `<mod_id>_1.properties`).
+    /// `.` and `-` are not id characters, so no other mod's id starts the
+    /// same way; a `_<digits>` name could be a mod `<mod_id>_<digits>`'s, so
+    /// the game refuses it while a mod of that id is installed.
     /// The id is matched without regard to ASCII case, so `MouseTweaks.cfg`
     /// is `mousetweaks`' (Java mods name their files in camel case; ids are
     /// lowercase, so no other mod's id can match).
@@ -124,7 +127,13 @@ impl ConfigPath {
             .map(|_| &first[mod_id.len()..]);
         match tail {
             Some("") => true,
-            Some(tail) => rest.is_empty() && (tail.starts_with('.') || tail.starts_with('-')),
+            Some(tail) => {
+                let numbered = tail.strip_prefix('_').is_some_and(|tail| {
+                    let digits = tail.split('.').next().unwrap_or(tail);
+                    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+                });
+                rest.is_empty() && (tail.starts_with('.') || tail.starts_with('-') || numbered)
+            }
             None => false,
         }
     }
@@ -265,9 +274,15 @@ mod tests {
         assert!(owned("fd-common.toml"));
         assert!(owned("FD.cfg"));
         assert!(owned("Fd/a.json"));
+        assert!(owned("fd_1.properties"));
+        assert!(owned("fd_12"));
         // Another mod whose id starts the same, and names under another folder.
         assert!(!owned("fdx.json"));
         assert!(!owned("fd_extra/a.json"));
+        assert!(!owned("fd_extra.json"));
+        assert!(!owned("fd_1x.json"));
+        assert!(!owned("fd_.json"));
+        assert!(!owned("fd_1/a.json"));
         assert!(!owned("fdx/a.json"));
         assert!(!owned("fd.json/a"));
         assert!(!owned("other/fd.json"));

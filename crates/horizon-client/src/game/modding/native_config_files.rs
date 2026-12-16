@@ -45,8 +45,8 @@ impl Game<'_> {
     /// The calling mod's own files in the game's `config/` folder, beside
     /// `options.txt` (beside `server.properties` on a dedicated server):
     /// its folder `config/<mod id>/` and the files beside it named
-    /// `<mod id>.<ext>` or `<mod id>-<rest>`, as Fabric and NeoForge mods
-    /// keep theirs. The service is bound to the mod whose hook or part is
+    /// `<mod id>.<ext>`, `<mod id>-<rest>` or `<mod id>_<digits>.<ext>`, as
+    /// Fabric and NeoForge mods keep theirs. The service is bound to the mod whose hook or part is
     /// running, so a mod never names its id and can't reach another mod's
     /// files; a world's `serverconfig/` is read only through
     /// `config_loading`.
@@ -96,7 +96,10 @@ fn resolve_for(
     create: bool,
     mod_id: &str,
 ) -> Result<(Dir, String), ConfigFileError> {
-    if !root.bulk && !path.owned_by(mod_id) {
+    // `<id>_<digits>.<ext>` is another mod's when a mod of that whole id is installed.
+    let stem = path.as_str().split(['/', '.']).next().unwrap_or("");
+    let other = !stem.eq_ignore_ascii_case(mod_id) && Game::is_loaded(&stem.to_ascii_lowercase());
+    if !root.bulk && (!path.owned_by(mod_id) || other) {
         return Err(ConfigFileError::NotOwned);
     }
     let mut directory = if root.unlinked {
@@ -635,6 +638,23 @@ mod tests {
                 .map(|e| e.name)
                 .collect();
             assert_eq!(names, ["notes.tmp", "state.json"]);
+        });
+    }
+
+    #[test]
+    fn a_mod_keeps_a_numbered_file_beside_its_folder() {
+        let root = Root::new("numbered");
+        let root = &root.0;
+        // libraryferret's `config/<mod id>_1.properties`, while no mod `fd_1` is installed.
+        as_mod("fd", || {
+            write(root, &path("fd_1.properties"), b"a=1").unwrap()
+        });
+        assert_eq!(fs::read(root.path.join("fd_1.properties")).unwrap(), b"a=1");
+        as_mod("fdx", || {
+            assert_eq!(
+                read(root, &path("fd_1.properties")),
+                Err(ConfigFileError::NotOwned)
+            )
         });
     }
 

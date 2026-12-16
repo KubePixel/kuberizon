@@ -14,7 +14,8 @@ A mod keeps its options in one of two ways:
 
 Config files sit in the game's shared `config/` folder, beside `options.txt` (beside `server.properties` on a
 dedicated server), as Fabric and NeoForge mods' do. Your mod picks its own names: a folder `config/<mod id>/`, or
-files `config/<mod id>.<ext>` and `config/<mod id>-<rest>`.
+files `config/<mod id>.<ext>`, `config/<mod id>-<rest>` and `config/<mod id>_<digits>.<ext>` (libraryferret's
+`<mod id>_1.properties`; refused while a mod with the id `<mod id>_<digits>` is installed).
 
 1. In `register_configs`, push each file with its kind (`Client`, `Common` or `Server`) and the default text to
    write when the file is missing. Push all of them every time: each game reads only its own kinds.
