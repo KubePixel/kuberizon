@@ -923,7 +923,7 @@ impl StructureState {
             if !set.structures.iter().any(|(s, _)| wanted(*s)) {
                 continue;
             }
-            match set.spacing() {
+            match self.registry.search_spacing(set, seed) {
                 None => {
                     // Rings: nearest by the chunk's (8, 32, 8) block.
                     let Some(chunks) = rings.get(&set.name) else {
@@ -970,7 +970,7 @@ impl StructureState {
                                 continue;
                             }
                             let (sx, sz) = (cx + spacing * dx, cz + spacing * dz);
-                            let Some(c) = StructureRegistry::potential_chunk(set, seed, sx, sz)
+                            let Some(c) = self.registry.search_potential_chunk(set, seed, sx, sz)
                             else {
                                 continue;
                             };

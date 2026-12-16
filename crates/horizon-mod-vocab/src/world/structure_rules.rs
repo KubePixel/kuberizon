@@ -140,6 +140,30 @@ pub trait StructurePlacementType: Send + Sync + 'static {
     /// `chunk`. The set's `frequency` and exclusion zone still apply after a `true`
     /// answer, as after vanilla's.
     fn is_placement_chunk(&self, context: &mut dyn StructurePlacementContext, chunk: ChunkPos) -> bool;
+    /// `RandomSpreadStructurePlacement.spacing()`, for a type that extends the random
+    /// spread: `/locate`, explorer maps and `findNearestMapStructure` then search the set
+    /// in squares of this many chunks, as vanilla searches a random spread. `None` (the
+    /// default): no search finds the set, as vanilla's search skips placement types that
+    /// are neither a random spread nor concentric rings. Asked on the server's worldgen
+    /// workers while a search runs.
+    fn spacing(&self, context: &mut dyn StructurePlacementContext) -> Option<i32> {
+        let _ = context;
+        None
+    }
+    /// `RandomSpreadStructurePlacement.getPotentialStructureChunk`: the one chunk of the
+    /// `spacing` square holding `chunk` where the set may start, before
+    /// [`is_placement_chunk`](Self::is_placement_chunk) is asked. `None` (the default):
+    /// the game takes the first chunk of that square, x then z, whose
+    /// `is_placement_chunk` answers true. Only asked when [`spacing`](Self::spacing)
+    /// answers.
+    fn potential_chunk(
+        &self,
+        context: &mut dyn StructurePlacementContext,
+        chunk: ChunkPos,
+    ) -> Option<ChunkPos> {
+        let _ = (context, chunk);
+        None
+    }
 }
 
 /// One piece of a jigsaw start, as `jigsaw_pool_expanded` shows it.

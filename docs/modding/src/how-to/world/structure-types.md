@@ -118,7 +118,11 @@ the mod at startup.
   `"placement": {"type": "mymod:ring", ...}` starts where
   `StructurePlacementType::is_placement_chunk(context, chunk)` answers true; the set's `frequency` and
   exclusion zone still apply, as after vanilla's `isPlacementChunk`. `minecraft:random_spread` (with
-  `horizon:ring_sections`) and the other vanilla types are unchanged.
+  `horizon:ring_sections`) and the other vanilla types are unchanged. A type that extends vanilla's random
+  spread answers `spacing` (and optionally `potential_chunk`, else the first chunk of each square its
+  `is_placement_chunk` takes): `/locate`, explorer maps and `level_find_nearest_structure` then find its
+  sets, searching squares of that size as vanilla's `findNearestMapStructure` does. Without `spacing` no
+  search finds the set, as in vanilla.
 - `disable_structure_set("minecraft:strongholds")`: the set is not decoded at all, so it never starts
   a structure and `/locate` never finds it. Naming a set that does not exist is not an error.
 

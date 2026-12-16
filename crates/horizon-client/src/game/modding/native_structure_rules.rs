@@ -285,6 +285,32 @@ impl ModPlacementType for PlacementAdapter {
         self.inner
             .is_placement_chunk(&mut call, ChunkPos::new(chunk.x, chunk.z))
     }
+    fn spacing(&self, seed: i64, salt: i32, config: &Arc<Tag>, origin: EngineChunk) -> Option<i32> {
+        let mut call = PlacementCall {
+            seed,
+            salt,
+            origin,
+            config,
+        };
+        self.inner.spacing(&mut call)
+    }
+    fn potential_chunk(
+        &self,
+        seed: i64,
+        salt: i32,
+        config: &Arc<Tag>,
+        chunk: EngineChunk,
+        origin: EngineChunk,
+    ) -> Option<EngineChunk> {
+        let mut call = PlacementCall {
+            seed,
+            salt,
+            origin,
+            config,
+        };
+        let chunk = self.inner.potential_chunk(&mut call, api_chunk(chunk))?;
+        Some(EngineChunk::new(chunk.x, chunk.z))
+    }
 }
 
 /// What the mods registered in code, for the engine's `StructureRegistry` and processors.

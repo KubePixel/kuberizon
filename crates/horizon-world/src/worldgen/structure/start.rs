@@ -671,7 +671,48 @@ impl StructureRegistry {
             _ => &NONE,
         }
     }
-    /// RandomSpreadStructurePlacement.getPotentialStructureChunk et al.
+    /// The square size in chunks a nearest-structure search steps by: a random
+    /// spread's spacing, or a mod type's that extends the random spread
+    /// (`StructurePlacementType::spacing`); `None` for sets no search walks by squares.
+    pub fn search_spacing(&self, set: &StructureSet, seed: i64) -> Option<i32> {
+        match &set.placement {
+            Placement::Mod(m) => {
+                m.ty.spacing(seed, set.salt, &m.config, self.origin)
+                    .filter(|&spacing| spacing > 0)
+            }
+            _ => set.spacing(),
+        }
+    }
+    /// [`Self::potential_chunk`], also for a mod type with a search spacing: its own
+    /// answer, else the first chunk of the square (x, then z) its `is_placement_chunk`
+    /// takes.
+    pub fn search_potential_chunk(
+        &self,
+        set: &StructureSet,
+        seed: i64,
+        x: i32,
+        z: i32,
+    ) -> Option<ChunkPos> {
+        let Placement::Mod(m) = &set.placement else {
+            return Self::potential_chunk(set, seed, x, z);
+        };
+        let spacing = self.search_spacing(set, seed)?;
+        let chunk = ChunkPos::new(x, z);
+        if let Some(found) =
+            m.ty.potential_chunk(seed, set.salt, &m.config, chunk, self.origin)
+        {
+            return Some(found);
+        }
+        let (gx, gz) = (
+            x.div_euclid(spacing) * spacing,
+            z.div_euclid(spacing) * spacing,
+        );
+        (gx..gx + spacing)
+            .flat_map(|cx| (gz..gz + spacing).map(move |cz| ChunkPos::new(cx, cz)))
+            .find(|&c| {
+                m.ty.is_placement_chunk(seed, set.salt, &m.config, c, self.origin)
+            })
+    }
     /// RandomSpreadStructurePlacement.getPotentialStructureChunk for the
     /// sector holding chunk (`x`, `z`); `None` for other placements.
     pub fn potential_chunk(set: &StructureSet, seed: i64, x: i32, z: i32) -> Option<ChunkPos> {

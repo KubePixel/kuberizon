@@ -96,6 +96,25 @@ pub trait ModPlacementType: Send + Sync {
         chunk: ChunkPos,
         origin: ChunkPos,
     ) -> bool;
+    /// `RandomSpreadStructurePlacement.spacing()` of a type extending it, for the
+    /// locate search; `None` leaves the set out of it, as vanilla does.
+    fn spacing(&self, seed: i64, salt: i32, config: &Arc<Tag>, origin: ChunkPos) -> Option<i32> {
+        let _ = (seed, salt, config, origin);
+        None
+    }
+    /// `getPotentialStructureChunk` for the square holding `chunk`; `None` lets the
+    /// registry take the square's first placement chunk.
+    fn potential_chunk(
+        &self,
+        seed: i64,
+        salt: i32,
+        config: &Arc<Tag>,
+        chunk: ChunkPos,
+        origin: ChunkPos,
+    ) -> Option<ChunkPos> {
+        let _ = (seed, salt, config, chunk, origin);
+        None
+    }
 }
 
 /// What the mods registered in code, set once before any world opens.
@@ -335,6 +354,90 @@ mod tests {
                 .collect()
             })
         })
+    }
+
+    /// A random-spread-like mod type: a start at (3, 4) of every 8-chunk square, and
+    /// its own potential chunk only in the square at the origin.
+    struct Spaced;
+    impl ModPlacementType for Spaced {
+        fn prepare_config(&self, config: &serde_json::Value) -> Result<Arc<Tag>, String> {
+            AtThreeFour.prepare_config(config)
+        }
+        fn is_placement_chunk(
+            &self,
+            _: i64,
+            _: i32,
+            _: &Arc<Tag>,
+            c: ChunkPos,
+            _: ChunkPos,
+        ) -> bool {
+            (c.x.rem_euclid(8), c.z.rem_euclid(8)) == (3, 4)
+        }
+        fn spacing(&self, _: i64, _: i32, _: &Arc<Tag>, _: ChunkPos) -> Option<i32> {
+            Some(8)
+        }
+        fn potential_chunk(
+            &self,
+            _: i64,
+            _: i32,
+            _: &Arc<Tag>,
+            c: ChunkPos,
+            _: ChunkPos,
+        ) -> Option<ChunkPos> {
+            ((c.x.div_euclid(8), c.z.div_euclid(8)) == (0, 0)).then(|| ChunkPos::new(5, 5))
+        }
+    }
+
+    /// `findNearestMapStructure` walks a mod type's squares as a random spread's: by
+    /// its spacing, at its own potential chunk or else the square's placement chunk;
+    /// a type with no spacing is left out, as vanilla leaves out other placements.
+    #[test]
+    fn a_mod_placement_with_a_spacing_is_searched_by_its_squares() {
+        let mut rules = ModStructureRules::default();
+        rules
+            .placements
+            .insert("testmod:spaced".into(), Arc::new(Spaced));
+        rules
+            .placements
+            .insert("testmod:at_three_four".into(), Arc::new(AtThreeFour));
+        let set = |ty: &str| {
+            json!({"structures": [{"structure": "testmod:tower", "weight": 1}],
+                "placement": {"type": ty, "salt": 3}})
+            .to_string()
+        };
+        let tower = json!({"type": "testmod:boxed", "biomes": "minecraft:plains"}).to_string();
+        let types: ModStructureTypes = BTreeMap::from([(
+            "testmod:boxed".to_owned(),
+            Arc::new(Boxed(vec![[0, 0, 0]])) as Arc<dyn ModStructureType>,
+        )]);
+        with_test_rules(&rules, || {
+            with_test_types(&types, || {
+                let registry = StructureRegistry::new(
+                    &BTreeMap::from([("testmod:tower".to_owned(), tower)]),
+                    &BTreeMap::from([
+                        ("testmod:spaced".to_owned(), set("testmod:spaced")),
+                        ("testmod:at".to_owned(), set("testmod:at_three_four")),
+                    ]),
+                    BTreeMap::new(),
+                    &|_| Ok(BTreeSet::from([BiomeId(0)])),
+                    &types,
+                )
+                .unwrap();
+                let by = |name: &str| registry.sets.iter().find(|s| s.name == name).unwrap();
+                let (spaced, at) = (by("testmod:spaced"), by("testmod:at"));
+                assert_eq!(registry.search_spacing(spaced, 7), Some(8));
+                assert_eq!(registry.search_spacing(at, 7), None);
+                // The type's own answer in its square, the scan of (3, 4) elsewhere.
+                assert_eq!(
+                    registry.search_potential_chunk(spaced, 7, 2, 7),
+                    Some(ChunkPos::new(5, 5))
+                );
+                assert_eq!(
+                    registry.search_potential_chunk(spaced, 7, -1, 17),
+                    Some(ChunkPos::new(-5, 20))
+                );
+            })
+        });
     }
 
     /// A mod's placement type decides its set's start chunk, and a vanilla set a mod
