@@ -515,6 +515,15 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
         self.game
             .native_draw_item(&mut *self.surface, &stack, display, owner_yaw, seed)
     }
+    fn item_bounds(
+        &mut self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+    ) -> Option<[[f32; 3]; 2]> {
+        let stack = crate::game::api_values::stack_value(stack).ok()?;
+        let display = display.try_into_engine(self.game.items()).ok()?;
+        self.game.native_draw_item_bounds(&stack, display)
+    }
     fn spin(&mut self, axis: [f32; 3], pivot: [f32; 3], degrees_per_tick: f32, phase: f32) {
         self.game
             .native_draw_spin(&mut *self.surface, axis, pivot, degrees_per_tick, phase)

@@ -204,3 +204,28 @@ fn a_drawer_that_fails_is_asked_no_more_and_its_items_draw_nothing_isolated() {
         assert_eq!(draw(game, 1), 4);
     });
 }
+
+/// `getModelBoundingBox` as the block entity draw context reads it: the box of the item state
+/// `item` would draw, in that display transform; none for an item with no model.
+#[test]
+#[ignore = "daily"]
+fn item_bounds_tell_a_block_item_from_a_flat_one() {
+    with_game(|game| {
+        for (id, display) in [
+            ("minecraft:stone", DisplayContext::Gui),
+            ("minecraft:torch", DisplayContext::Ground),
+        ] {
+            let stack = ItemStack::new(id, 1);
+            let (lo, hi) = game.resolve_item(&stack, display, None, 0).bounding_box();
+            assert_eq!(
+                game.native_draw_item_bounds(&stack, display),
+                Some([lo.to_array(), hi.to_array()]),
+                "{id}"
+            );
+        }
+        assert_eq!(
+            game.native_draw_item_bounds(&ItemStack::new("minecraft:air", 1), DisplayContext::Gui),
+            None
+        );
+    });
+}

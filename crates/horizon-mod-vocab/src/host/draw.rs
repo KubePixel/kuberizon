@@ -668,6 +668,20 @@ pub trait BlockEntityDrawContext {
     ) -> Result<(), FluidBoxError> {
         unimplemented!("BlockEntityDrawContext::draw_fluid_box_sprite")
     }
+    /// `ItemStackRenderState.getModelBoundingBox` of `stack` as [`item`](Self::item) would
+    /// draw it in `display` (no owner, seed 0): the `[min, max]` corners of its model's
+    /// layers, each through its `display` transform, in blocks around the pose's origin. A box
+    /// deeper than 1/16 along z is a 3D model, as vanilla's item renderers test it (a block
+    /// item's cube; a torch's flat sprite is not). None for an empty stack or one with no
+    /// model. Draws nothing. Client-side.
+    fn item_bounds(
+        &mut self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+    ) -> Option<[[f32; 3]; 2]> {
+        let _ = (stack, display);
+        None
+    }
 }
 /// What `block_screen_effect_draw` draws with, one per hook call: quads in camera space, in
 /// blocks, with `+x` right, `+y` up and the camera at the origin looking down `-z`. It is the

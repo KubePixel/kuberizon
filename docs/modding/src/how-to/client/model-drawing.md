@@ -340,6 +340,10 @@ fn render_worn_equipment(&self, _: &dyn ClientHost, event: &mut RenderWornEquipm
 It is a hook of its own rather than a field of `RenderLivingPreEvent` so that wasm mods built
 before it keep loading.
 
+`BlockEntityDrawContext::item_bounds(stack, display)` gives the box `item` would draw a stack in
+(`ItemStackRenderState.getModelBoundingBox`): deeper than 1/16 along z for a 3D model, the scale a
+renderer picks for block items; its minimum y lifts a flat item off a surface.
+
 ## Text and animation in block entities
 
 `BlockEntityDrawContext::text` draws a component under the current pose in font pixels,

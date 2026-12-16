@@ -5,4 +5,5 @@ horizon-client game::native_extra_worn_tests::an_extra_worn_leather_boots_holds_
 horizon-client game::native_extra_worn_tests::extra_worn_pieces_give_freeze_immunity_and_a_gaze_disguise lib daily resources
 horizon-client game::native_extra_worn_tests::the_extra_worn_stacks_are_asked_once_a_tick lib daily resources
 horizon-client game::native_item_drawers_tests::a_drawer_that_fails_is_asked_no_more_and_its_items_draw_nothing lib daily resources
+horizon-client game::native_item_drawers_tests::item_bounds_tell_a_block_item_from_a_flat_one lib daily resources
 horizon-client game::native_item_drawers_tests::a_registered_drawer_is_asked_in_the_gui_and_every_hand_with_the_display_context lib daily resources

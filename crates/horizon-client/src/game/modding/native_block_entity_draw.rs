@@ -1456,6 +1456,20 @@ impl Game<'_> {
     /// client's copy of a block entity has no item slots (`entity.items` is
     /// empty there): send the stacks you draw in
     /// `native_block_entity_update_tag` and read them from `entity.nbt`.
+    /// `getModelBoundingBox` of `stack` drawn in `display` with no owner and seed 0; None when
+    /// it has no model.
+    pub(super) fn native_draw_item_bounds(
+        &self,
+        stack: &ItemStack,
+        display: DisplayContext,
+    ) -> Option<[[f32; 3]; 2]> {
+        let item = self.resolve_item(stack, display, None, 0);
+        if item.is_empty() {
+            return None;
+        }
+        let (lo, hi) = item.bounding_box();
+        Some([lo.to_array(), hi.to_array()])
+    }
     pub(super) fn native_draw_item(
         &self,
         draw: &mut BlockEntityDraw,
