@@ -418,6 +418,10 @@ impl Game<'_> {
                     }
                     None => self.guest_death_message(conn, me),
                 };
+                // The mods may replace the message or send it to nobody; the death screen keeps
+                // the original.
+                let mut sent = Some(text.clone());
+                self.native_player_death_message(uuid, &mut sent);
                 let message = horizon_client::lan::data::component_nbt(&text.component());
                 let board = &self.score.board;
                 // A message for everyone is `broadcastSystemMessage`'s, which the mods'
@@ -425,10 +429,9 @@ impl Game<'_> {
                 let everyone = board.players_team(&name).is_none_or(|t| {
                     t.death_message_visibility == horizon_client::scoreboard::Visibility::Always
                 });
-                let shown = if everyone {
-                    self.broadcast_line(text.clone())
-                } else {
-                    Some(text.clone())
+                let shown = match sent {
+                    Some(sent) if everyone => self.broadcast_line(sent),
+                    sent => sent,
                 };
                 let Some(host) = self.lan.as_ref() else {
                     return;

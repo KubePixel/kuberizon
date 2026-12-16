@@ -488,3 +488,7 @@ advancement message as text without bundling any game file.
 `living.death_message(host)` is the death message vanilla builds for any living entity from the hits it took
 lately (`CombatTracker.getDeathMessage`): read in `living_death`, it announces a mob's or a villager's death
 the way a player's is told.
+
+`player_death_message` hands the mods a player's death message in `ServerPlayer.die`, built and not yet sent:
+replace it, or set it to `None` to send it to nobody, in the tick of the death. The team's
+`deathMessageVisibility` still picks who gets a kept or replaced message, and the death screen keeps the original.
