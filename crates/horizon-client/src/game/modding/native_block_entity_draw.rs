@@ -859,6 +859,7 @@ impl Game<'_> {
                             &mut draw.vertices,
                         );
                     }
+                    self.pose_block_entity(pos, state, start, camera, &mut draw.vertices);
                 }
                 continue;
             }
@@ -911,8 +912,43 @@ impl Game<'_> {
                 let drawn = draw.vertices.split_off(start);
                 place_turning(&drawn, &spins, draw.animation, origin, &mut draw.vertices);
             }
+            // shortcut: prepared records (`model`) keep the block's own pose; pose them too when
+            // a mod needs prepared models to move.
+            self.pose_block_entity(pos, state, start, camera, &mut draw.vertices);
         }
         *out = draw.vertices;
+    }
+
+    /// Moves `out[start..]`, the camera-relative geometry of the block entity at `pos` in
+    /// `state`, by the pose the mods' `block_entity_pose` gives it; nothing when no mod listens
+    /// or the pose stays the identity.
+    pub(in crate::game) fn pose_block_entity(
+        &self,
+        pos: [i32; 3],
+        state: u32,
+        start: usize,
+        camera: DVec3,
+        out: &mut [Vertex],
+    ) {
+        if out.len() <= start || !mod_api::__private::listened(mod_api::HookId::BlockEntityPose) {
+            return;
+        }
+        const IDENTITY: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+        let mut pose = IDENTITY;
+        self.native_block_entity_pose(pos, BlockStateId(state), &mut pose);
+        if pose == IDENTITY || !pose.iter().all(|v| v.is_finite()) {
+            return;
+        }
+        let pose = crate::world_geometry::row_major_3x4(pose);
+        let corner = DVec3::new(f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
+        let origin = (corner - camera).as_vec3();
+        for v in &mut out[start..] {
+            v.pos = (origin + pose.transform_point3(Vec3::from_array(v.pos) - origin)).to_array();
+            let [x, y, z, w] = v.normal;
+            let n = pose.transform_vector3(Vec3::new(x.into(), y.into(), z.into()));
+            let n = n.normalize_or_zero() * 127.0;
+            v.normal = [n.x as i8, n.y as i8, n.z as i8, w];
+        }
     }
 
     /// A block-entity draw for this frame at partial tick `partial`, adding to `vertices`; its

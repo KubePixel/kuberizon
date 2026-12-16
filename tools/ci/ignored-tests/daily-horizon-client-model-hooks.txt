@@ -1,4 +1,5 @@
 # The client's model draw hooks (render_entity_models, replace_layer_definitions, vanilla_block_entity_submit): these tests draw from the prepared 26.3 data.
 horizon-client game::native_model_hooks_tests::a_mod_draws_over_and_in_place_of_vanilla_block_entities lib daily resources
+horizon-client game::native_model_hooks_tests::a_mod_poses_the_block_entity_at_a_position lib daily resources
 horizon-client game::native_model_hooks_tests::a_mod_retextures_restyles_and_cancels_a_spiders_model_draws lib daily resources
 horizon-client game::native_model_hooks_tests::a_replaced_vanilla_layer_is_the_mobs_model lib daily child-process

@@ -32,6 +32,9 @@ struct Wish {
     blocks: Vec<([i32; 3], String)>,
     /// Whether `replace_layer_definitions` replaces the zombie's main layer.
     replace_zombie: bool,
+    /// Whether `block_entity_pose` lifts the block entity at 5 64 5 by a block and turns it a
+    /// quarter about y.
+    lift: bool,
 }
 
 struct Models(Arc<Mutex<Wish>>);
@@ -65,6 +68,17 @@ impl Hooks for Models {
             }
             model.emissive = emissive.map(Into::into);
             model.canceled = cancel;
+        }
+    }
+    fn block_entity_pose(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::BlockEntityPoseEvent<'_>,
+    ) {
+        if self.0.lock().unwrap().lift && event.pos == [5, 64, 5] {
+            // Row-major 3x4: x' = z, z' = 1 - x (a quarter turn about the block's west edge
+            // moved back over it), y' = y + 1.
+            *event.pose = [0., 0., 1., 0., 0., 1., 0., 1., -1., 0., 0., 1.];
         }
     }
     fn vanilla_block_entity_submit(
@@ -377,5 +391,37 @@ fn a_mod_draws_over_and_in_place_of_vanilla_block_entities() {
         // Canceled: the quads alone.
         wish.lock().unwrap().block_cancel = true;
         assert_eq!(block_entities(game, &blocks).len(), 8);
+    });
+}
+
+/// `block_entity_pose` moves the geometry of the block entity it answers for, in blocks from the
+/// block's corner, and leaves the others where they were.
+#[test]
+#[ignore = "daily"]
+fn a_mod_poses_the_block_entity_at_a_position() {
+    let wish: Arc<Mutex<Wish>> = Arc::default();
+    wish.lock().unwrap().lift = true;
+    with_models(&wish, |game| {
+        let chest = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:chest")
+            .unwrap()
+            .0;
+        let camera = glam::DVec3::new(5.0, 60.0, 5.0);
+        // A vertex at the block's (1, 0, 0) corner, camera-relative, its normal facing east.
+        let vertex = |pos: [f32; 3]| Vertex {
+            pos,
+            normal: [127, 0, 0, 0],
+            ..bytemuck::Zeroable::zeroed()
+        };
+        let mut out = vec![vertex([1.0, 4.0, 0.0])];
+        game.pose_block_entity([5, 64, 5], chest, 0, camera, &mut out);
+        assert_eq!(out[0].pos, [0.0, 5.0, 0.0]);
+        assert_eq!(out[0].normal, [0, 0, -127, 0]);
+        let mut other = vec![vertex([2.0, 4.0, 0.0])];
+        game.pose_block_entity([6, 64, 5], chest, 0, camera, &mut other);
+        assert_eq!(other[0].pos, [2.0, 4.0, 0.0]);
     });
 }
