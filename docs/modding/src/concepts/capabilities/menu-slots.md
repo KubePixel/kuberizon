@@ -87,7 +87,9 @@ the player whose menu it is, `context.pos` the block entity the menu belongs to
 (`ContainerLevelAccess`), and `context.slots` a read-only copy of the menu's own containers'
 slots as they stand while the click plans, without the player's inventory. The containers are
 keyed by `MenuContainer`: `Main` for the menu's own slots, and for a mod menu type with a crafting
-grid `Grid` (the grid's slots, row by row) and `Result` (its crafted result, slot 0).
+grid `Grid` (the grid's slots, row by row) and `Result` (its crafted result, slot 0). Such a menu
+matches its grid when it opens, as vanilla's crafting menus run `slotsChanged` in their constructor:
+a table opened on coal over a stick shows its torches at once.
 `event.container` names the container the asked slot is in, and `event.slot` indexes inside it;
 `context.slot(container, index)` reads any of them. A machine whose upgrade slot takes one card
 per kind, a cable bus that asks its block entity what a part slot holds, a grid slot that looks at

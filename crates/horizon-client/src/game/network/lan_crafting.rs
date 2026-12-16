@@ -2111,6 +2111,56 @@ mod recipe_check_tests {
         w.data
     }
 
+    /// `CraftingMenu`'s constructor runs `slotsChanged`: the host's own mod crafting menu opened
+    /// on a grid holding two planks, one over the other, shows `minecraft:stick` x4 before any
+    /// click, and a grid with no recipe shows nothing.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_crafting_menu_opened_on_a_filled_grid_shows_its_result() {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.build_registries();
+            let station: &'static ModMenuType = Box::leak(Box::new(ModMenuType {
+                id: "test:station",
+                slots: 10,
+                data_slots: 0,
+                results: vec![],
+                links: None,
+                crafting: Some(ModCrafting {
+                    grid: 1,
+                    size: 3,
+                    result: 0,
+                }),
+            }));
+            let open = |game: &mut Game<'_>, grid: &[(usize, &str)]| {
+                let mut items = vec![None; 10];
+                for &(slot, item) in grid {
+                    items[slot] = Some(ItemStack::new(item, 1));
+                }
+                game.world.block_entities.insert(
+                    STATION,
+                    BlockEntity::Mod(Box::new(ModBlockEntity::new(
+                        "test:station".into(),
+                        ModBlockEntityFields {
+                            items,
+                            ..Default::default()
+                        },
+                    ))),
+                );
+                game.mod_crafting_opened(STATION, station);
+                match game.world.block_entities.get(&STATION) {
+                    Some(BlockEntity::Mod(m)) => m.items[0].clone(),
+                    _ => unreachable!(),
+                }
+            };
+            let result = open(
+                game,
+                &[(2, "minecraft:oak_planks"), (5, "minecraft:oak_planks")],
+            );
+            assert_eq!(result, Some(ItemStack::new("minecraft:stick", 4)));
+            assert_eq!(open(game, &[(2, "minecraft:cobblestone")]), None);
+        });
+    }
+
     /// A check on a guest's mod crafting station answers as the transfer
     /// would and changes nothing: no slot, no block entity, no chunk marked
     /// changed, no packet but its reply. The transfer after it does move.

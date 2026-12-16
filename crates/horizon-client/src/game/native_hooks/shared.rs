@@ -3246,7 +3246,37 @@ impl Game<'_> {
         if m.items.len() < slots {
             m.items.resize(slots, None);
         }
+        if let Some(t) = self
+            .mod_menu_at(key)
+            .and_then(horizon_client::containers::mod_menu_type)
+        {
+            self.mod_crafting_opened(key, t);
+        }
         true
+    }
+    /// `CraftingMenu`'s constructor runs `slotsChanged(craftSlots)`: a mod crafting menu opened on
+    /// a grid that already holds a recipe shows its result at once, made as a grid click makes it.
+    pub(super) fn mod_crafting_opened(
+        &mut self,
+        key: Pos,
+        t: &'static horizon_client::containers::ModMenuType,
+    ) {
+        let Some(c) = t.crafting else {
+            return;
+        };
+        let Some(BlockEntity::Mod(m)) = self.world.block_entities.get(&key) else {
+            return;
+        };
+        let mut items = m.items.clone();
+        items.resize(t.slots, None);
+        let mut menu = horizon_client::menu::Menu::new(horizon_client::menu::Kind::Mod(t));
+        menu.load_container(&self.menu_env(), &items);
+        let result = menu.slot(c.result).cloned();
+        if let Some(BlockEntity::Mod(m)) = self.world.block_entities.get_mut(&key)
+            && let Some(slot) = m.items.get_mut(c.result)
+        {
+            *slot = result;
+        }
     }
     /// `ContainerOpenersCounter` for the mod containers of the level in place:
     /// everyone with one open, recounted every tick, so a change is heard
