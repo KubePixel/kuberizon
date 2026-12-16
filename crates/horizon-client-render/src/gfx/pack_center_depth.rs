@@ -6,6 +6,7 @@
 //! (GLES 3.0 core), while an `R32Float` target needs `EXT_color_buffer_float`, which llvmpipe
 //! and some drivers lack (arismoko/horizon#2386).
 
+use crate::gfx::PollOrLost;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -232,7 +233,7 @@ impl CenterDepth {
     /// Take the same strict sample as a screenshot sequence once its mapping is ready.
     pub(super) fn poll_completed(&mut self, device: &wgpu::Device) -> Result<Option<f32>, String> {
         device
-            .poll(wgpu::PollType::Poll)
+            .poll_or_lost(wgpu::PollType::Poll)
             .map_err(|e| e.to_string())?;
         let state = |s: &Slot| s.state.load(Ordering::Acquire);
         if self.slots.iter().any(|s| state(s) == PENDING) {
@@ -263,7 +264,7 @@ impl CenterDepth {
 
     /// The newest depth read back so far, `None` before the first arrives.
     pub fn collect(&mut self, device: &wgpu::Device) -> Option<f32> {
-        let _ = device.poll(wgpu::PollType::Poll);
+        let _ = device.poll_or_lost(wgpu::PollType::Poll);
         for slot in &self.slots {
             if slot.state.load(Ordering::Acquire) != MAPPED {
                 continue;

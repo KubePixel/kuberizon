@@ -732,6 +732,7 @@ mod screenshot_readback;
 #[doc(hidden)]
 pub mod stars;
 mod surface_setup;
+pub(crate) use surface_setup::PollOrLost;
 use surface_setup::{AdapterChoice, AdapterFailure, open_adapter, pick_adapter, set_up_surface};
 mod off_page;
 use off_page::move_off_page;
@@ -7620,7 +7621,7 @@ impl Renderer {
     /// waited for it, without a limit, as `screenshot` does.
     pub fn finish_sequence_frame(&mut self) -> Result<()> {
         self.device
-            .poll(wgpu::PollType::Wait {
+            .poll_or_lost(wgpu::PollType::Wait {
                 submission_index: None,
                 timeout: Some(std::time::Duration::from_secs(30)),
             })

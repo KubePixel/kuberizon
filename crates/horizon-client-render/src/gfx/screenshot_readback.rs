@@ -1,6 +1,7 @@
 //! Screenshot GPU waits happen on a worker; the owning thread receives mutable pixels.
 use super::screenshot::{HdrScreenshot, PendingScreenshot};
 use super::{Result, ScreenshotRequest, hdr10_to_rgb16, padded_row, square_downscale};
+use crate::gfx::PollOrLost;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 pub(super) struct Reader {
@@ -15,7 +16,7 @@ impl Reader {
             let _ = sender.send(r);
         });
         self.device
-            .poll(wgpu::PollType::wait_indefinitely())
+            .poll_or_lost(wgpu::PollType::wait_indefinitely())
             .map_err(|e| e.to_string())?;
         receiver
             .recv()

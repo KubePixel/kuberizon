@@ -2,6 +2,7 @@
 //! GPU: created at the render size they depend on, kept across frames, images cleared before a
 //! frame when the pack asks.
 
+use crate::gfx::PollOrLost;
 use std::collections::BTreeMap;
 
 use horizon_shaders::{BufferObject, CustomImage, Format, Kind};
@@ -615,7 +616,7 @@ impl Dump {
             return;
         };
         buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::Wait {
+        let _ = device.poll_or_lost(wgpu::PollType::Wait {
             submission_index: None,
             timeout: None,
         });

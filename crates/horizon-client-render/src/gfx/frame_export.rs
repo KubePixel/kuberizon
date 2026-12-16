@@ -2,6 +2,7 @@
 //! can each hold a few frames while the render thread prepares the next one.
 
 use super::{GpuChecks, Renderer, Result, copy_frame_into, drawable_size, padded_row};
+use crate::gfx::PollOrLost;
 use std::{
     io,
     sync::{
@@ -91,7 +92,7 @@ impl Readbacks {
                         let _ = mapped.try_send(status);
                     });
                     device
-                        .poll(wgpu::PollType::Wait {
+                        .poll_or_lost(wgpu::PollType::Wait {
                             submission_index: Some(copy.submission),
                             timeout: Some(Duration::from_secs(10)),
                         })

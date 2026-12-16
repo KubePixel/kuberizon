@@ -46,6 +46,7 @@
 //! rasterization: forced early depth tests in phase 1's pass (`Early`), or a
 //! separate render pass comparing against phase 1's depth in the fragment
 //! shader (`InShader`, for backends lacking forced early depth tests).
+use crate::gfx::PollOrLost;
 use std::num::NonZeroU64;
 use std::sync::{
     Arc,
@@ -1176,7 +1177,7 @@ impl Cull {
     /// Start a frame: take in the results that came back, and tell whether
     /// the frame culls.
     pub fn begin(&mut self, device: &wgpu::Device) -> bool {
-        let _ = device.poll(wgpu::PollType::Poll);
+        let _ = device.poll_or_lost(wgpu::PollType::Poll);
         for i in 0..READBACKS {
             let r = &mut self.readbacks[(self.next + i) % READBACKS];
             if r.state.load(Ordering::Acquire) != MAPPED {

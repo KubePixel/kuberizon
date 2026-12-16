@@ -236,19 +236,25 @@ impl super::Renderer {
         let parts = parts.map(|(arena, (page, start), slots, looks, packed)| PartLooks {
             held: match slots {
                 0 => Some(Vec::new()),
-                _ => arena.looks(page).map(|buffer| {
+                // None as well once the device is lost: nothing to read back then.
+                _ => arena.looks(page).and_then(|buffer| {
+                    use crate::gfx::PollOrLost;
                     let range = start * LOOK_BYTES..(start + slots) * LOOK_BYTES;
                     let (tx, rx) = std::sync::mpsc::channel();
                     wgpu::util::DownloadBuffer::read_buffer(
                         &self.device,
                         &self.queue,
                         &buffer.slice(range),
-                        move |r| tx.send(r.unwrap().to_vec()).unwrap(),
+                        move |r| {
+                            if let Ok(r) = r {
+                                let _ = tx.send(r.to_vec());
+                            }
+                        },
                     );
                     self.device
-                        .poll(wgpu::PollType::wait_indefinitely())
-                        .unwrap();
-                    bytemuck::pod_collect_to_vec(&rx.recv().unwrap())
+                        .poll_or_lost(wgpu::PollType::wait_indefinitely())
+                        .ok()?;
+                    Some(bytemuck::pod_collect_to_vec(&rx.recv().ok()?))
                 }),
             },
             handed: per_slot(looks, packed, slots),

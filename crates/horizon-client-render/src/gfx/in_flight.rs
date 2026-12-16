@@ -3,6 +3,7 @@
 //! screenshot's copy.
 
 use super::{Renderer, ScreenshotRequest, copy_frame, submit};
+use crate::gfx::PollOrLost;
 
 impl Renderer {
     /// The frame's readbacks to start right after its submission (on the submit thread when
@@ -81,7 +82,7 @@ impl Renderer {
     pub(super) fn wait_frames(&mut self) {
         while self.in_flight.len() > 2 {
             let index = self.in_flight.pop_front();
-            let _ = self.device.poll(wgpu::PollType::Wait {
+            let _ = self.device.poll_or_lost(wgpu::PollType::Wait {
                 submission_index: index,
                 timeout: Some(std::time::Duration::from_secs(5)),
             });

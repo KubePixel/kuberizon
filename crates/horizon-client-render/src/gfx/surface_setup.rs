@@ -276,6 +276,7 @@ pub(super) async fn open_adapter(
         log::warn!("Horizon renderer: the graphics device was lost ({reason:?}: {message})");
         lost.store(true, std::sync::atomic::Ordering::Relaxed);
     });
+    quiet_once_lost(&device, device_lost.clone());
     let configured = match (surface, caps) {
         (Some(surface), Some(caps)) => Some(
             set_up_surface(
@@ -311,6 +312,32 @@ pub(super) fn log_sprite_split(info: &wgpu::AdapterInfo, split: u32, layers: u32
         log::info!("Horizon: {split} block textures per array (the GPU's limit)");
     }
 }
+/// wgpu's default answer to an error nobody captured is a panic. Once the device is lost (wgpu
+/// calls the lost callback, which sets `lost`, before it reports the failure), every unmap,
+/// copy or map of its buffers is refused that way, and `recover_device` rebuilds the renderer
+/// on the flag: those errors are only logged then. Before a loss they still panic.
+pub(super) fn quiet_once_lost(device: &wgpu::Device, lost: Arc<std::sync::atomic::AtomicBool>) {
+    device.on_uncaptured_error(Arc::new(move |error| {
+        if lost.load(std::sync::atomic::Ordering::Relaxed) {
+            log::debug!("Horizon renderer: refused on the lost device: {error}");
+        } else {
+            panic!("wgpu error: {error}");
+        }
+    }));
+}
+
+/// `Device::poll` without wgpu's panic: wgpu turns a poll that finds the device lost
+/// ("Parent device is lost") into a panic, whatever handler is set; here it is an error, and
+/// the lost callback has set the flag `recover_device` rebuilds the renderer on.
+pub(crate) trait PollOrLost {
+    fn poll_or_lost(&self, poll_type: wgpu::PollType) -> Result<wgpu::PollStatus, String>;
+}
+impl PollOrLost for wgpu::Device {
+    fn poll_or_lost(&self, poll_type: wgpu::PollType) -> Result<wgpu::PollStatus, String> {
+        crate::crash::contain(|| self.poll(poll_type))?.map_err(|e| e.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{AdapterChoice, pick_adapter};
@@ -348,5 +375,49 @@ mod tests {
         let llvmpipe = [a(DiscreteGpu, true, true), a(Cpu, true, false)];
         assert_eq!(pick_adapter(&llvmpipe, false), None);
         assert_eq!(pick_adapter(&llvmpipe, true), Some(1));
+    }
+
+    /// A lost device (a driver reset in a porter client run): a buffer of it has no mapped
+    /// range, its unmap is refused as a validation error and a poll fails; none of them panics
+    /// once the lost flag is up, as `Device is lost` crashed client runs.
+    #[test]
+    fn a_lost_devices_readback_returns_errors_instead_of_panicking() {
+        use super::{PollOrLost, quiet_once_lost};
+        let _gpu = crate::gfx::test_gpu::lock();
+        let instance = crate::gfx::test_gpu::instance();
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            eprintln!("no GPU adapter: skipped");
+            return;
+        };
+        let open = || pollster::block_on(adapter.request_device(&Default::default())).ok();
+        let Some((device, _queue)) = open() else {
+            eprintln!("no GPU device: skipped");
+            return;
+        };
+        let read = |device: &wgpu::Device| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: 16,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let lost = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        quiet_once_lost(&device, lost.clone());
+        // What the lost callback does (a destroyed device does not call it).
+        lost.store(true, std::sync::atomic::Ordering::Relaxed);
+        device.destroy();
+        let after = read(&device);
+        after.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = device.poll_or_lost(wgpu::PollType::wait_indefinitely());
+        assert!(after.slice(..).get_mapped_range().is_err());
+        after.unmap();
+        // Before a loss an uncaptured error still panics, as wgpu's default does.
+        let Some((fresh, _)) = open() else { return };
+        quiet_once_lost(&fresh, std::sync::Arc::default());
+        fresh.destroy();
+        let after = read(&fresh);
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| after.unmap()));
+        assert!(panicked.is_err());
     }
 }

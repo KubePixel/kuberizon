@@ -78,6 +78,7 @@ use super::{
     submit::Queue,
     upload::Uploads,
 };
+use crate::gfx::PollOrLost;
 use crate::{graphics::GpuCullingOffer, mesher::Sides};
 use glam::{DVec3, DVec4, Mat4, Vec3};
 use std::{
@@ -1745,7 +1746,7 @@ impl GpuCulling {
     /// copy no submission took (a frame that failed on the way) is dropped.
     pub fn collect(&mut self, device: &wgpu::Device) -> Option<(u64, [usize; 3])> {
         self.current = None;
-        if device.poll(wgpu::PollType::Poll).is_err() {
+        if device.poll_or_lost(wgpu::PollType::Poll).is_err() {
             return None;
         }
         let mut newest: Option<(u64, [usize; 3])> = None;

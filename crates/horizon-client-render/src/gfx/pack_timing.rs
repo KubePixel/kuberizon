@@ -5,6 +5,7 @@
 //! write them), then read back when mapped. The next frame after that is timed again, once `gap`
 //! has passed since the last.
 
+use crate::gfx::PollOrLost;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{
@@ -831,7 +832,9 @@ fn calibrate_fragment_unit(device: &wgpu::Device, queue: &wgpu::Queue) -> Option
     encoder.copy_buffer_to_buffer(&resolve, 0, &read, 0, 8);
     queue.submit([encoder.finish()]);
     read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+    device
+        .poll_or_lost(wgpu::PollType::wait_indefinitely())
+        .ok()?;
     let count = u64::from_le_bytes(
         read.slice(..).get_mapped_range().ok()?[..8]
             .try_into()

@@ -8,6 +8,7 @@
 //! fatal (`frame_targets::made`, #13624): none is kept then, and the next load makes them.
 
 use super::PackAtlas;
+use crate::gfx::PollOrLost;
 use crate::gfx::frame_targets::{Kind, made};
 
 /// What the atlases are made from.
@@ -59,7 +60,7 @@ impl Atlases {
         // sprites. The GPU may still be using them, and what the last pack drew into, so wait
         // for it; this is rare.
         self.materials = None;
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = device.poll_or_lost(wgpu::PollType::wait_indefinitely());
         // Submitted inside the scopes too: the copies can find no room as well.
         let Some((colour, materials)) = made(device, Kind::PackAtlas, || {
             let (colour, materials, commands) = Self::make(device, sprites);

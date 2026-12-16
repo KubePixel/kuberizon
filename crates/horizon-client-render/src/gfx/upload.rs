@@ -10,6 +10,7 @@
 //! the shared atlas (112 MiB at 4096x7168) stood twice in memory while the
 //! title artwork loaded, and the world renderer staged it again beside the
 //! block sprites (#15608). Phones share that memory with the game.
+use crate::gfx::PollOrLost;
 use std::num::NonZeroU64;
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -422,7 +423,7 @@ fn create_banded(
                 if staged >= band {
                     let index = queue.submit([]);
                     if let Some(earlier) = previous.replace(index) {
-                        let _ = device.poll(wgpu::PollType::Wait {
+                        let _ = device.poll_or_lost(wgpu::PollType::Wait {
                             submission_index: Some(earlier),
                             timeout: None,
                         });

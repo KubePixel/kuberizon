@@ -11,6 +11,7 @@
 //! they are resolved in a later frame, once the GPU has finished this one.
 //! Resolved in the frame itself, the end was mostly the one an earlier frame
 //! left in the query, and frames read about 0.01 ms.
+use crate::gfx::PollOrLost;
 use std::sync::{
     Arc,
     atomic::{AtomicU8, Ordering},
@@ -243,7 +244,7 @@ impl GpuTimer {
     }
     /// GPU milliseconds of frames whose timestamps have arrived, oldest first.
     pub fn collect(&mut self, device: &wgpu::Device, out: &mut Vec<f32>) {
-        if device.poll(wgpu::PollType::Poll).is_err() {
+        if device.poll_or_lost(wgpu::PollType::Poll).is_err() {
             return;
         }
         for i in 0..SLOTS {
