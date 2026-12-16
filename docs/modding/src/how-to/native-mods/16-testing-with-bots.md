@@ -21,6 +21,9 @@ horizon-bots --server 127.0.0.1:25565 --bots 1 --accept-server-mods \
 - `--behaviour stand` stays where the server puts it (use `/tp`); `--behaviour goto --goto X,Y,Z` flies straight
   there at 0.4 blocks a tick and stays. Bots fly, so give the server `gamemode=creative` and `force-gamemode=true`,
   or `allow-flight=true` in survival.
+- `--interact UUID,...` right clicks each entity (a UUID with dashes, or a player's name) once with the main hand
+  (`ServerboundInteractPacket`, INTERACT) as soon as the server has shown it, from `--interact-after S` seconds
+  after joining (default 5), as `--attack` attacks.
 - `--report FILE` writes a JSON summary: `joined`, and per bot `error` (null when it stayed connected).
 
 From a runner crate, add `horizon-bots` as a dependency and call `horizon_bots::run(args)` with the same flags

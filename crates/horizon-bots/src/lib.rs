@@ -94,6 +94,9 @@ horizon-bots: load-test bots for a Minecraft Java Edition 26.3 server (offline m
   --attack-after S       start attacking S seconds after joining; default 5
   --attack-rounds N      stop after N rounds of attacks (each hits every target seen so far once);
                          default no limit
+  --interact UUID,...    right click each entity (a UUID, or a player's name) once with the main hand
+                         (ServerboundInteractPacket, INTERACT), as soon as the server has shown it
+  --interact-after S     start clicking S seconds after joining; default 5
   --no-swing             attack without swinging (a kill aura hiding its swing, for the anticheat's tests)
   --no-loaded            never say the level is loaded (ServerboundPlayerLoadedPacket): a vanilla server
                          ignores the player's moves and actions for its first 3 seconds
@@ -209,6 +212,9 @@ struct Options {
     attack: Option<String>,
     attack_after: f64,
     attack_rounds: u32,
+    /// --interact: the entity UUIDs or player names to right click once, and from when.
+    interact: Option<String>,
+    interact_after: f64,
     no_swing: bool,
     /// --crits: fight bots alternate jumped critical hits and sweeps at a sword's cooldown.
     crits: bool,
@@ -262,6 +268,8 @@ fn options(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, St
         attack: None,
         attack_after: 5.0,
         attack_rounds: u32::MAX,
+        interact: None,
+        interact_after: 5.0,
         no_swing: false,
         crits: false,
         flood: 100,
@@ -372,6 +380,10 @@ fn options(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, St
             "--attack" => o.attack = Some(value),
             "--attack-after" => o.attack_after = value.parse().map_err(|_| number("seconds"))?,
             "--attack-rounds" => o.attack_rounds = value.parse().map_err(|_| number("a number"))?,
+            "--interact" => o.interact = Some(value),
+            "--interact-after" => {
+                o.interact_after = value.parse().map_err(|_| number("seconds"))?
+            }
             "--name" => o.name = value,
             "--report" => o.report = Some(value),
             "--capture" => o.capture = Some(value),
@@ -520,6 +532,8 @@ struct Bot {
     deaf: AtomicBool,
     /// `--attack`: each target's UUID and, once AddEntity showed it, its entity id.
     target: Mutex<Vec<(u128, Option<i32>)>>,
+    /// `--interact`: as `target`, for the entities to right click.
+    interact: Mutex<Vec<(u128, Option<i32>)>>,
     /// The last SetHealth.
     health: Mutex<Option<f32>>,
     /// --far: the far terrain it asks for.
@@ -569,6 +583,26 @@ fn target_uuid(name: &str) -> u128 {
         Ok(uuid) if name.contains('-') && hex.len() == 32 => uuid,
         _ => offline_uuid(name),
     }
+}
+
+/// `--interact`: the entity ids of the targets the server has shown and the bot has not clicked
+/// yet, marked clicked: each is clicked once.
+fn interactions_due(targets: &[(u128, Option<i32>)], done: &mut HashSet<u128>) -> Vec<i32> {
+    (targets.iter())
+        .filter_map(|&(uuid, id)| id.filter(|_| done.insert(uuid)))
+        .collect()
+}
+
+/// `MultiPlayerGameMode.interact` with the main hand: ServerboundInteractPacket's INTERACT on
+/// entity `id`, clicked at its position (the hit location is relative to the entity), not sneaking.
+fn interact(id: i32) -> Vec<u8> {
+    play::Serverbound::Interact(play::Interact {
+        id,
+        hand: 0,
+        location: [0.0; 3],
+        secondary: false,
+    })
+    .encode()
 }
 
 /// A small deterministic generator (SplitMix64), so every run moves the bots the same way.
@@ -1244,7 +1278,10 @@ fn read(
             }
             cb::ADD_ENTITY => {
                 if let Ok(play::Clientbound::AddEntity(p)) = play::Clientbound::decode(id, &body) {
-                    for target in lock(&bot.target).iter_mut() {
+                    for target in lock(&bot.target)
+                        .iter_mut()
+                        .chain(lock(&bot.interact).iter_mut())
+                    {
                         if target.0 == p.uuid {
                             target.1 = Some(p.id);
                         }
@@ -1376,6 +1413,10 @@ fn run_bot(
         .flat_map(|names| names.split(','))
         .map(|name| (target_uuid(name), None))
         .collect();
+    *lock(&bot.interact) = (o.interact.iter())
+        .flat_map(|names| names.split(','))
+        .map(|name| (target_uuid(name), None))
+        .collect();
     bot.online.store(true, Ordering::SeqCst);
     {
         let (writer, bot) = (writer.clone(), bot.clone());
@@ -1438,6 +1479,7 @@ fn run_bot(
     }
     let mut sequence = 0;
     let mut rounds = 0;
+    let mut interacted = HashSet::new();
     let mut random = Random(o.seed ^ (index as u64).wrapping_mul(0x2545_F491_4F6C_DD1D));
     let mut pos = spawn;
     // Fight bots stay at their spawn height; the others climb to fly above the terrain.
@@ -1661,6 +1703,11 @@ fn run_bot(
                     send(play::Serverbound::Punch(Empty).encode());
                 }
                 bot.attacks.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        if joined.elapsed().as_secs_f64() >= o.interact_after {
+            for id in interactions_due(&lock(&bot.interact), &mut interacted) {
+                send(interact(id));
             }
         }
         tick += 1;
@@ -2097,6 +2144,46 @@ mod tests {
             id,
             values: vec![(HEALTH_DATA, 3, entity_data::Value::Float(health))],
         })
+    }
+
+    /// `--interact`: each target is clicked once, when the server has shown it, with an
+    /// INTERACT packet for the main hand.
+    #[test]
+    fn interacts_once_with_each_shown_target() {
+        let mut done = HashSet::new();
+        let mut targets = vec![(10, None), (11, Some(7))];
+        assert_eq!(interactions_due(&targets, &mut done), [7]);
+        assert!(interactions_due(&targets, &mut done).is_empty());
+        targets[0].1 = Some(5);
+        assert_eq!(interactions_due(&targets, &mut done), [5]);
+        let body = interact(5);
+        let mut r = Reader::new(&body);
+        let id = r.varint().unwrap();
+        assert!(matches!(
+            play::Serverbound::decode(id, r.rest()).unwrap(),
+            play::Serverbound::Interact(play::Interact {
+                id: 5,
+                hand: 0,
+                secondary: false,
+                ..
+            })
+        ));
+        let o = options(
+            [
+                "--interact",
+                "V0,00000000-0000-0000-0000-00000000000a",
+                "--interact-after",
+                "2",
+            ]
+            .map(String::from),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            o.interact.as_deref(),
+            Some("V0,00000000-0000-0000-0000-00000000000a")
+        );
+        assert_eq!(o.interact_after, 2.0);
     }
 
     /// `--attack`: a UUID names that entity, anything else a player.
