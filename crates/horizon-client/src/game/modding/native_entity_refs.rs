@@ -592,6 +592,44 @@ impl Game<'_> {
         }
         Ok(self.native_set_block(level.dimension_id(), pos, state, flags.bits()))
     }
+    /// `getStateForPlacement` / `BlockItem.getPlacementState` for a mod's resolved context, in
+    /// the level in place on a server.
+    pub(super) fn level_block_state_for_placement(
+        &mut self,
+        level: LevelRef,
+        block: Option<mod_api::BlockKey>,
+        context: &mod_api::PlacementContext,
+    ) -> Option<BlockStateId> {
+        if !self.is_logical_server()
+            || !self.level_handle_current(level)
+            || self.dim.key() != level.dimension()
+        {
+            return None;
+        }
+        let item = context
+            .item
+            .map_or_else(String::new, |item| self.item_key_id(item));
+        let block = match block {
+            Some(block) => Some(super::api_values::behavior_block(
+                block,
+                self.res.behaviours(),
+            )?),
+            None => None,
+        };
+        let ctx = horizon_world::level::PlacementContext {
+            pos: context.pos,
+            hit_pos: context.hit_pos,
+            face: context.face,
+            hit: horizon_core::geometry::Vec3::new(context.hit[0], context.hit[1], context.hit[2]),
+            inside: context.inside,
+            yaw: context.yaw,
+            pitch: context.pitch,
+            sneaking: context.sneaking,
+            item,
+            replace_clicked: context.replace_clicked,
+        };
+        self.with_level(|b, level, ticks| b.state_for_placement_at(level, ticks, block, &ctx))
+    }
     /// Remove a block in place (`Level.removeBlock`), preserving its fluid.
     pub(super) fn level_remove_block(
         &mut self,

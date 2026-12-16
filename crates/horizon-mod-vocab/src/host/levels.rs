@@ -1193,6 +1193,24 @@ pub trait LevelsBackendMut {
     #[access(WorldOnly)]
     fn level_remove_block(&mut self, level: LevelRef, pos: [i32; 3], moved: bool) -> bool;
     /// Side: server.
+    /// The state a placement described by `context` would get, without placing anything:
+    /// `block.getStateForPlacement(BlockPlaceContext)` for `Some(block)`, and with `None`
+    /// `BlockItem.getPlacementState` of `context.item`, which picks a torch's or a sign's wall
+    /// block from the click and keeps a state only where it survives and no entity stands in
+    /// it. The context is used as given (`pos` the position the state is for, `hit_pos` the
+    /// clicked block, `replace_clicked` whether it is replaced): a trapdoor's half and facing, a
+    /// slab's half, a button's face and a rail's shape come from it and from the blocks around
+    /// `pos`, as for a real placement. Underlay picks its overlays' states this way. None when
+    /// vanilla gives no state, for an item that places no block, on a client, and for a level
+    /// that is not the one in place.
+    #[access(WorldOnly)]
+    fn level_block_state_for_placement(
+        &mut self,
+        level: LevelRef,
+        block: Option<BlockKey>,
+        context: &PlacementContext,
+    ) -> Option<BlockState>;
+    /// Side: server.
     /// Remove the block entity at `pos` and keep its block (`Level.removeBlockEntity`). What
     /// it stores (a chest's items, a sign's text) is discarded for good once the removal is
     /// committed: nothing drops into the world, no neighbour is updated, and the block state

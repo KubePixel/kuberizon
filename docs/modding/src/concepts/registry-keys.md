@@ -314,6 +314,11 @@ coordinates and the placer view/flags. Its `item` is `Option<ItemKey>`: `None` i
 real empty hand, including falling-block placement contexts, not an invented air
 item. Nonempty items resolve through the load-owned item table. The game applies the returned block state.
 
+A mod asks what a placement would give with `LevelRef::block_state_for_placement(host, block, &context)` on a server:
+`Some(block)` is that block's `getStateForPlacement`, `None` the held item's `BlockItem.getPlacementState` (a torch or
+sign picks its wall block). The context is taken as given, so build it as vanilla's `BlockPlaceContext` would be:
+`pos` the position, `hit_pos` the clicked block, `hit` the click point.
+
 The `snapshots` module owns placement inputs and loot-roll facts. Placement and tool
 items are resolved `ItemKey`s. Loot context entities, damage sources, tools, biome,
 block and place facts are owned values; retaining one never retains a borrowed engine

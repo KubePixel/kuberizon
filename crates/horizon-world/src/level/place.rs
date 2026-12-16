@@ -1655,11 +1655,25 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         if binding.game_master && !input.can_use_game_master_blocks {
             return None;
         }
-        let state = match binding.kind {
+        let state = self.item_placement_state(&binding, &ctx);
+        state.map(|state| (ctx, binding, state))
+    }
+
+    /// `BlockItem.getPlacementState` of the item `binding` for `ctx`, its position already
+    /// resolved: the standing or wall block a `StandingAndWallBlockItem` picks, any other
+    /// block item's `getStateForPlacement`, kept only where it survives and no entity stands
+    /// in it (`canPlace`).
+    fn item_placement_state(
+        &mut self,
+        binding: &super::data::ItemBinding,
+        ctx: &PlacementContext,
+    ) -> Option<BlockStateId> {
+        let b = self.b;
+        match binding.kind {
             ItemKind::StandingAndWall | ItemKind::HangingSign => {
                 let wall = binding
                     .wall_block
-                    .and_then(|wall| self.state_for_placement(wall, &ctx));
+                    .and_then(|wall| self.state_for_placement(wall, ctx));
                 let attachment = binding.attachment.unwrap_or(Direction::Down);
                 let mut chosen = None;
                 for direction in ctx.nearest_looking_directions() {
@@ -1667,7 +1681,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                         continue;
                     }
                     let candidate = if direction == attachment {
-                        self.state_for_placement(binding.block, &ctx)
+                        self.state_for_placement(binding.block, ctx)
                     } else {
                         wall
                     };
@@ -1685,14 +1699,13 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             }
             _ => {
                 let must_survive = binding.kind != ItemKind::Scaffolding;
-                self.state_for_placement(binding.block, &ctx)
+                self.state_for_placement(binding.block, ctx)
                     .filter(|state| {
                         (!must_survive || self.can_survive(*state, ctx.pos))
                             && self.level.is_unobstructed(ctx.pos, *state)
                     })
             }
-        };
-        state.map(|state| (ctx, binding, state))
+        }
     }
 
     /// `BlockItem.place` (and its subclasses' overrides).
@@ -1866,6 +1879,26 @@ impl Behaviours {
             state,
             companion,
         })
+    }
+    /// `getStateForPlacement` of `block`, or with no block `BlockItem.getPlacementState` of
+    /// `ctx.item`, for a context whose position, clicked block and `replace_clicked` the
+    /// caller already resolved (a `BlockPlaceContext` a mod builds), without placing anything.
+    /// None when vanilla gives no state, and for an item that places no block.
+    pub fn state_for_placement_at<L: LevelAccess + ?Sized>(
+        &self,
+        level: &mut L,
+        ticks: &mut Ticks,
+        block: Option<BlockId>,
+        ctx: &PlacementContext,
+    ) -> Option<BlockStateId> {
+        let mut sim = self.sim(level, ticks);
+        match block {
+            Some(block) => sim.state_for_placement(block, ctx),
+            None => {
+                let binding = self.item_binding(&ctx.item).cloned()?;
+                sim.item_placement_state(&binding, ctx)
+            }
+        }
     }
     /// `getStateForPlacement` of `block` for `ctx` without placing anything
     /// (`None` when vanilla refuses the placement). The position is resolved
