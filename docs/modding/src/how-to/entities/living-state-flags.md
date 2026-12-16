@@ -77,10 +77,11 @@ tick (`setDeltaMovement(0, y, 0)`) keeps a pushed mob where it stands while grav
 
 ## Mounts
 
-`mount_interact` fires when a click on a horse, donkey, mule, zombie horse or tamed skeleton horse reaches the
-shared `AbstractHorse.mobInteract`: after leads, name tags, spawn eggs and the type's own feeding, before the
-inventory, saddle, armour and seat. Answering a result replaces that part: a consuming one uses the click, `Pass`
-leaves it unused. Camels and llamas are not told.
+`mount_interact` fires when a click on a horse, donkey, mule, llama, trader llama, zombie horse or tamed skeleton
+horse reaches the shared `AbstractHorse.mobInteract`: after leads, name tags, spawn eggs and the type's own feeding,
+before the inventory, saddle, carpet, armour and seat. Camels reach it only for a baby while the player holds a
+golden dandelion, and every baby mount's golden dandelion is told before its age is locked. Answering a result
+replaces that part: a consuming one uses the click, `Pass` leaves it unused.
 
 ## Mob flags
 

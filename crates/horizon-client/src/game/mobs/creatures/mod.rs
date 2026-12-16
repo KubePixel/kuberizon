@@ -6808,8 +6808,21 @@ impl Game<'_> {
             return Ok(true);
         }
         // AgeableMob.mobInteract: a golden dandelion on a baby freezes its
-        // growth, or lets it grow again.
-        if self.mobs[index].alive() && self.age_lock_takes(&self.mobs[index], &item) {
+        // growth, or lets it grow again. A baby mount's own mobInteract runs
+        // first and hands the click to the shared AbstractHorse.mobInteract,
+        // where `mount_interact` hears it.
+        let mount = if self.mobs[index].alive() && self.age_lock_takes(&self.mobs[index], &item) {
+            self.mount_before_age_lock(index)
+        } else {
+            None
+        };
+        if let Some(Some(used)) = mount {
+            if used {
+                self.swing_arm();
+            }
+            return Ok(used);
+        }
+        if mount.is_some() {
             let entity_id = self.mobs[index].id;
             self.set_age_locked(index);
             if let (Some(player), Some(name)) = (self.lan_acting_uuid, self.lan_acting_name.clone())

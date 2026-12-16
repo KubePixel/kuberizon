@@ -371,7 +371,7 @@ impl Game<'_> {
     }
     /// A mod's `mount_interact` answer for the mount `id`: whether the click was used, or None
     /// when no mod answered.
-    fn mount_interact_answer(&mut self, id: u32) -> Option<bool> {
+    pub(super) fn mount_interact_answer(&mut self, id: u32) -> Option<bool> {
         let entity = self.entity(id)?;
         let kind = self.mobs.iter().find(|m| m.id == id)?;
         let kind = horizon_client::command::args::normalize(&kind.kind.id);
@@ -379,6 +379,22 @@ impl Game<'_> {
         let mut result = None;
         self.native_mount_interact(entity, &kind, self.hand, stack.as_ref(), &mut result);
         result.map(mod_api::InteractionResult::consumes_action)
+    }
+    /// A golden dandelion click `AgeableMob` would take on the baby `index`, as the type's own
+    /// `mobInteract` hands it on: None when it does not reach the age lock (an untamed zombie
+    /// horse gets mad, an untamed skeleton horse passes), `Some(answer)` with the
+    /// `mount_interact` answer when it goes through the shared `AbstractHorse.mobInteract`
+    /// (every `AbstractHorse`; `Some(None)` for any other mob or no answer: lock its age).
+    pub(super) fn mount_before_age_lock(&mut self, index: usize) -> Option<Option<bool>> {
+        let m = &self.mobs[index];
+        let (species, id) = (m.species(), m.id);
+        if matches!(species, Species::ZombieHorse | Species::SkeletonHorse) && !m.extra.tame {
+            return None;
+        }
+        if !equine::is_equine(species) && !horizon_client::mobs::llama::is_llama(species) {
+            return Some(None);
+        }
+        Some(self.mount_interact_answer(id))
     }
     /// `AbstractHorse.mobInteract`. Returns whether the click was used.
     pub(super) fn interact_mount(&mut self, index: usize, item: &str) -> bool {
@@ -390,8 +406,9 @@ impl Game<'_> {
             return self.interact_steerable(index, item);
         }
         if horizon_client::mobs::llama::is_llama(species) {
+            // AbstractChestedHorse.mobInteract hands a ridden llama to the shared part.
             if self.mount_passenger_count(id) > 0 {
-                return false;
+                return self.mount_interact_answer(id).unwrap_or(false);
             }
             return self.interact_llama(index, item);
         }
@@ -439,8 +456,12 @@ impl Game<'_> {
             }
             None => {}
         }
-        // `mount_interact`: the shared `AbstractHorse.mobInteract` starts here.
-        if !matches!(species, Species::Camel | Species::CamelHusk)
+        // `mount_interact`: the shared `AbstractHorse.mobInteract` starts here. Camel.mobInteract
+        // only hands it a baby while the player holds a golden dandelion (and no camel food).
+        let m = &self.mobs[index];
+        let camel = matches!(species, Species::Camel | Species::CamelHusk);
+        let camel_shares = m.is_baby() && dandelion && !m.kind.food.iter().any(|f| f == item);
+        if (!camel || camel_shares)
             && let Some(used) = self.mount_interact_answer(id)
         {
             return used;

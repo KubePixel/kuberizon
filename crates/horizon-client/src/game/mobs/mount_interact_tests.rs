@@ -91,3 +91,80 @@ fn a_mod_answers_the_click_on_a_horse() {
     assert_eq!(consumed, (false, true, false));
     assert_eq!(seen, told);
 }
+
+/// Each mount summoned (`nbt` added) at 8.5 64 8.5 and right-clicked through `interact_mob`
+/// holding `item`: whether the click was used, the mod's answer applied.
+fn click(
+    answer: Option<InteractionResult>,
+    mob: &str,
+    item: &str,
+) -> (bool, Vec<(String, Option<String>)>) {
+    let seen = Seen::default();
+    let ride = Ride {
+        answer,
+        seen: seen.clone(),
+    };
+    let mut used = false;
+    let mods = vec![ModEntry::new("ride", Box::new(ride))].into();
+    mod_platform::testing::with_mods(mods, || {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.options.dedicated = None;
+            game.build_registries();
+            game.set_allow_commands(true);
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(8.5, 64.0, 10.5)).unwrap());
+            let (kind, nbt) = mob.split_once(' ').unwrap_or((mob, ""));
+            assert!(game.run_command(&format!("summon {kind} 8.5 64 8.5 {nbt}")));
+            let id = game.mobs[game.mobs.len() - 1].id as i32;
+            game.inventory[game.selected] =
+                (item != "minecraft:air").then(|| ItemStack::new(item, 1));
+            used = game
+                .interact_mob(Some(crate::game::InteractTarget {
+                    id,
+                    location: [0.0; 3],
+                }))
+                .unwrap();
+        })
+    });
+    let seen = seen.lock().unwrap().clone();
+    (used, seen)
+}
+
+/// Llamas and camels reach the shared `AbstractHorse.mobInteract` as vanilla's own
+/// `mobInteract` hands them on: a tamed llama's empty-hand click (`AbstractChestedHorse`), and a
+/// baby camel's golden dandelion (`Camel.mobInteract`), heard before `AgeableMob` locks its age;
+/// an untamed llama's wheat is its own feeding and a grown camel's click its own seat: not told.
+#[test]
+#[ignore = "daily"]
+fn llamas_and_a_baby_camels_golden_dandelion_reach_the_shared_part() {
+    let llama = "minecraft:llama {Tame:1b,NoAI:1b}";
+    let told = |kind: &str, item: Option<&str>| vec![(kind.to_owned(), item.map(str::to_owned))];
+    assert_eq!(
+        click(Some(InteractionResult::Consume), llama, "minecraft:air"),
+        (true, told("minecraft:llama", None))
+    );
+    let trader = "minecraft:trader_llama {Tame:1b,NoAI:1b}";
+    assert_eq!(
+        click(Some(InteractionResult::Pass), trader, "minecraft:air"),
+        (false, told("minecraft:trader_llama", None))
+    );
+    let wild = "minecraft:llama {NoAI:1b}";
+    assert_eq!(click(None, wild, "minecraft:wheat").1, []);
+    let baby_camel = "minecraft:camel {NoAI:1b,Age:-24000}";
+    let dandelion = "minecraft:golden_dandelion";
+    // Answered: the age lock never runs; not answered: it does (the click is used).
+    assert_eq!(
+        click(Some(InteractionResult::Pass), baby_camel, dandelion),
+        (false, told("minecraft:camel", Some(dandelion)))
+    );
+    assert_eq!(
+        click(None, baby_camel, dandelion),
+        (true, told("minecraft:camel", Some(dandelion)))
+    );
+    assert_eq!(
+        click(None, "minecraft:camel {NoAI:1b}", "minecraft:air").1,
+        []
+    );
+}

@@ -111,7 +111,12 @@ impl Game<'_> {
             return true;
         }
         let open_inventory = !baby && tamed && sneaking;
-        if !vehicle && !open_inventory && !item.is_empty() {
+        // A baby while the player holds a golden dandelion goes to the shared part.
+        let dandelion = [self.held(), self.offhand.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|s| &*s.item == "minecraft:golden_dandelion");
+        if !vehicle && !open_inventory && !(baby && dandelion) && !item.is_empty() {
             if self.mobs[index].kind.food.iter().any(|f| f == item) {
                 return self.feed_llama(index, item);
             }
@@ -128,7 +133,10 @@ impl Game<'_> {
                 return true;
             }
         }
-        // AbstractHorse.mobInteract.
+        // AbstractHorse.mobInteract, where `mount_interact` hears the click.
+        if let Some(used) = self.mount_interact_answer(self.mobs[index].id) {
+            return used;
+        }
         if vehicle || baby {
             return false;
         }
