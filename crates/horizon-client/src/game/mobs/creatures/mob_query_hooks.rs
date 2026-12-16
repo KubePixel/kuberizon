@@ -99,8 +99,14 @@ impl horizon_client::mobs::MobHooks for Game<'_> {
     fn tempt_goal_stop(&self, mob: &mut Mob, world: &MobWorld<'_>, calm_down: &mut i32) {
         self.native_tempt_goal_stop_in_tick(mob, world, calm_down);
     }
-    fn mob_travel(&self, mob: &mut Mob, world: &MobWorld<'_>, input: &mut [f64; 3]) -> bool {
-        self.native_mob_travel_in_tick(mob, world, input)
+    fn mob_travel(
+        &self,
+        mob: &mut Mob,
+        world: &MobWorld<'_>,
+        input: &mut [f64; 3],
+        velocity: &mut [f64; 3],
+    ) -> bool {
+        self.native_mob_travel_in_tick(mob, world, input, velocity)
     }
     fn living_visibility(&self, player: &PlayerView, looking: u32, visibility: f64) -> f64 {
         let uuid = horizon_client::lan::playerdata::ints_uuid(player.uuid);

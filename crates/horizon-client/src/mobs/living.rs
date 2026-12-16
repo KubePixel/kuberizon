@@ -1781,7 +1781,11 @@ impl Mob {
         // `mob_travel`: lent only while a mod listens.
         if let Some(hooks) = w.mob_hooks {
             let mut asked = [input.x, input.y, input.z];
-            if hooks.mob_travel(self, w, &mut asked) {
+            let v = self.velocity;
+            let mut velocity = [v.x, v.y, v.z];
+            let cancel = hooks.mob_travel(self, w, &mut asked, &mut velocity);
+            self.velocity = Vec3::new(velocity[0], velocity[1], velocity[2]);
+            if cancel {
                 return;
             }
             input = Vec3::new(asked[0], asked[1], asked[2]);

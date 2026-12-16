@@ -6,8 +6,12 @@ pub trait Hooks {
     /// forward, the `xxa`/`yya`/`zza` its AI set), which a listener may rewrite; zero it and the
     /// mob still falls, slows on its block's friction and is pushed, but walks nowhere. Set
     /// `cancel` and the mob doesn't travel at all this tick: no move, no gravity, no friction, its
-    /// velocity kept as it was. RideTogether keeps an unridden saddled horse waiting where it was
-    /// left this way. Not told for a mob its rider's client moves (`travelRidden`) or for players.
+    /// velocity kept as it was. `velocity` is the mob's motion (`getDeltaMovement`, blocks a
+    /// tick) as it stands before the travel, which a listener may rewrite too (`setDeltaMovement`):
+    /// the travel goes on from what it is set to, or keeps it when cancelled. RideTogether keeps
+    /// an unridden saddled horse waiting where it was left this way: input zeroed and horizontal
+    /// velocity zeroed every tick, so a push stops at once while gravity still pulls it down.
+    /// Not told for a mob its rider's client moves (`travelRidden`) or for players.
     /// Told only while a mod listens; it runs inside the mob's tick, so the game is read-only
     /// there and `mob` resolves through the tick's own view as in `mob_despawn` (read its
     /// equipment, passengers or kind through the host). Server-side.

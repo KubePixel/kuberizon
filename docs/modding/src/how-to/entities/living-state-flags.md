@@ -72,6 +72,9 @@ trident's write also updates the synced flag clients read. An armor stand recomp
 `Marker || NoGravity` when it is loaded, so its write is not persisted; an unsimulated kind keeps the value
 in its saved compound.
 
+`mob_travel` hands its listener the mob's `velocity` beside its `input`: setting the horizontal part to zero each
+tick (`setDeltaMovement(0, y, 0)`) keeps a pushed mob where it stands while gravity still pulls it down.
+
 ## Mob flags
 
 Through `MobRef`: `no_ai`/`set_no_ai` (`Mob.isNoAi` and `setNoAi`: the mob stands, saved as `NoAI`) and

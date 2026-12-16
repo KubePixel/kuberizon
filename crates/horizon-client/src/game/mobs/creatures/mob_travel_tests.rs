@@ -155,3 +155,60 @@ fn a_travelling_horse_reads_its_passengers() {
         "{seen:?}"
     );
 }
+
+/// RideTogether's whole replacement: the input zeroed and, with `stop`, the horizontal velocity
+/// too (`setDeltaMovement(0, y, 0)`), every travel of the cow.
+struct Hold {
+    stop: bool,
+}
+
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for Hold {
+    fn mob_travel(
+        &self,
+        _: &dyn mod_api::Host,
+        event: &mut mod_api::MobTravelEvent<'_>,
+    ) -> mod_api::Flow {
+        if event.mob.entity().id() == COW {
+            *event.input = [0.0; 3];
+            if self.stop {
+                event.velocity[0] = 0.0;
+                event.velocity[2] = 0.0;
+            }
+        }
+        mod_api::Flow::Continue
+    }
+}
+
+/// A cow standing on the floor, pushed east at 0.5 blocks a tick: where it is 3 ticks later.
+fn pushed_cow(stop: bool) -> Vec3 {
+    let mut at = Vec3::ZERO;
+    let mods = vec![ModEntry::new("hold", Box::new(Hold { stop }))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            stone_floor(game);
+            let kind = game.res.mob_types().get("minecraft:cow").unwrap().clone();
+            let mut cow = Mob::new(COW, kind, Vec3::new(8.5, 64.0, 8.5), 0.0);
+            cow.persistent = true;
+            cow.on_ground = true;
+            cow.velocity = Vec3::new(0.5, 0.0, 0.0);
+            game.mobs.push(cow);
+            for _ in 0..3 {
+                game.tick_creature_entities().unwrap();
+            }
+            at = game.mobs.iter().find(|m| m.id == COW).unwrap().position;
+        })
+    });
+    at
+}
+
+/// A zeroed input alone lets a push carry the cow off, slowing on friction; zeroing the
+/// horizontal velocity at the head of each travel keeps it on its spot.
+#[test]
+#[ignore = "daily"]
+fn a_mod_stops_a_pushed_mob_where_it_stands() {
+    let slid = pushed_cow(false);
+    assert!(slid.x > 9.0, "the push carries it: {slid:?}");
+    let held = pushed_cow(true);
+    assert_eq!((held.x, held.y, held.z), (8.5, 64.0, 8.5));
+}

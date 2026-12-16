@@ -923,6 +923,7 @@ impl Game<'_> {
         mob: &mut Mob,
         world: &MobWorld<'_>,
         input: &mut [f64; 3],
+        velocity: &mut [f64; 3],
     ) -> bool {
         if !mod_api::__private::listened(mod_api::HookId::MobTravel) {
             return false;
@@ -942,6 +943,7 @@ impl Game<'_> {
         super::native_hooks::NativeHookHost { host: &context }.native_mob_travel(
             entity,
             input,
+            velocity,
             &mut cancel,
         );
         cancel
