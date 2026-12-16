@@ -50,6 +50,14 @@ mod stops cancelling. `ClientHost::request_respawn()` does what the screen's Res
 (`LocalPlayer.respawn`: the `PERFORM_RESPAWN` client command), held screen or not; it returns `false`, with
 nothing sent, while the local player is alive.
 
+## Redrawing the game's text fields
+
+`text_field_draw` tells a mod of each text field the open screen drew (`EditBox.renderWidget`), once a frame per
+field, with the field's state (`event.field`), its shown character edges (`event.layout`) and an `id` that stays
+the same while the screen draws the same fields. Draw the field with `event.draw` (`gui_paint` with
+`GuiDraw::Push` scales or moves one string) and return `Flow::Cancel` to take the stock drawing out. What it
+draws lands over the whole screen, its tooltips too.
+
 ## Grabbing the pointer on a mod's own screen
 
 A mod's own screen (`mod_screen_open`) frees the pointer, as every screen does. A screen that turns a

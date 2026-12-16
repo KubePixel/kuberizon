@@ -1,0 +1,2 @@
+# Mod hooks on the game's own screens: a client game over the prepared 26.3 data.
+horizon-client game::native_hooks::text_field_draw_tests::a_mod_redraws_a_vanilla_text_field_and_cancels_the_stock_drawing lib daily resources

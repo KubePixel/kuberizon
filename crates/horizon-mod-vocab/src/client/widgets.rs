@@ -880,3 +880,63 @@ fn click_sound(host: &dyn ClientHost) {
 #[cfg(test)]
 #[path = "widgets_tests.rs"]
 mod tests;
+
+#[doc(hidden)]
+pub(crate) mod built {
+    #[allow(unused_imports)]
+    use super::*;
+    // exhaustive: the game builds it with a literal (a vanilla field for `text_field_draw`); mods only read it
+    #[derive(horizon_mod_api_macros::Wire)]
+    pub struct TextFieldView {
+        pub rect: [f32; 4],
+        pub value: String,
+        pub cursor: usize,
+        pub highlight: usize,
+        pub max_length: usize,
+        pub scroll: usize,
+        pub focused: bool,
+        pub caret_shown: bool,
+        pub bordered: bool,
+        pub text_color: u32,
+        pub suggestion: Option<String>,
+        pub message: String,
+        pub hint: Option<Text>,
+        pub spans: Vec<TextSpan>,
+    }
+    impl From<TextFieldView> for super::TextFieldView {
+        fn from(v: TextFieldView) -> Self {
+            let TextFieldView {
+                rect,
+                value,
+                cursor,
+                highlight,
+                max_length,
+                scroll,
+                focused,
+                caret_shown,
+                bordered,
+                text_color,
+                suggestion,
+                message,
+                hint,
+                spans,
+            } = v;
+            Self {
+                rect,
+                value,
+                cursor,
+                highlight,
+                max_length,
+                scroll,
+                focused,
+                caret_shown,
+                bordered,
+                text_color,
+                suggestion,
+                message,
+                hint,
+                spans,
+            }
+        }
+    }
+}

@@ -1332,6 +1332,62 @@ fn tooltip_box(
     }
 }
 
+/// One text field the screen drew while [`capture_text_fields`] recorded: what the
+/// `text_field_draw` hook tells mods, and the batch vertices of its stock drawing (`vertices`),
+/// which a cancel collapses.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawnTextField {
+    /// [`text_field_id`] of its narrator name and its place among the fields of that name.
+    pub id: u64,
+    pub rect: [f32; 4],
+    pub value: String,
+    pub cursor: usize,
+    pub highlight: usize,
+    pub max_length: usize,
+    /// The first character shown, after scrolling to the cursor.
+    pub scroll: usize,
+    pub focused: bool,
+    pub caret_shown: bool,
+    pub bordered: bool,
+    /// The colour the text drew in (the uneditable one for a read-only box).
+    pub text_color: u32,
+    pub suggestion: Option<String>,
+    pub message: String,
+    pub hint: Option<Text>,
+    /// The GUI x of each shown character boundary.
+    pub edges: Vec<f32>,
+    pub vertices: std::ops::Range<usize>,
+}
+
+thread_local! {
+    static DRAWN_TEXT_FIELDS: std::cell::RefCell<Option<Vec<DrawnTextField>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Starts recording the text fields this thread draws (forgetting any recorded before), until
+/// [`take_drawn_text_fields`].
+pub fn capture_text_fields() {
+    DRAWN_TEXT_FIELDS.set(Some(Vec::new()));
+}
+
+/// Stops recording and hands over the fields drawn since [`capture_text_fields`], in draw order.
+pub fn take_drawn_text_fields() -> Vec<DrawnTextField> {
+    DRAWN_TEXT_FIELDS.take().unwrap_or_default()
+}
+
+fn capturing_text_fields() -> bool {
+    DRAWN_TEXT_FIELDS.with_borrow(Option::is_some)
+}
+
+/// A text field's id: FNV-1a of its narrator name and `n`, its place among the fields of that
+/// name drawn before it in the frame.
+pub fn text_field_id(message: &str, n: usize) -> u64 {
+    let bytes = message.bytes().chain((n as u64).to_le_bytes());
+    bytes.fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 /// The EditBox text field.
 #[derive(Clone, Debug)]
 pub struct EditBox {
@@ -1862,6 +1918,7 @@ impl EditBox {
         skin: Option<&str>,
     ) {
         self.layout(atlas);
+        let first_vertex = batch.vertices.len();
         // The focus outline and a press go round the box's frame where it has one.
         let rect = self
             .frame
@@ -1985,6 +2042,42 @@ impl EditBox {
         if self.focused {
             crate::preedit::report_caret(cursor_x, ty, 10.0);
         }
+        if capturing_text_fields() {
+            self.record_drawn(atlas, caret, color, first_vertex..batch.vertices.len());
+        }
+    }
+    /// What `text_field_draw` is told of this draw, kept while [`capture_text_fields`] records.
+    fn record_drawn(
+        &self,
+        atlas: &HudAtlas,
+        caret: bool,
+        color: u32,
+        vertices: std::ops::Range<usize>,
+    ) {
+        let (scroll, edges) = self.shown_edges(atlas);
+        DRAWN_TEXT_FIELDS.with_borrow_mut(|drawn| {
+            let Some(drawn) = drawn else { return };
+            // The n-th field of its name this frame: stable while a screen draws the same fields.
+            let n = drawn.iter().filter(|f| f.message == self.message).count();
+            drawn.push(DrawnTextField {
+                id: text_field_id(&self.message, n),
+                rect: [self.x, self.y, self.width, self.height],
+                value: self.value.clone(),
+                cursor: self.cursor,
+                highlight: self.highlight,
+                max_length: self.max_length,
+                scroll,
+                focused: self.focused,
+                caret_shown: caret,
+                bordered: self.bordered,
+                text_color: color,
+                suggestion: self.suggestion.clone(),
+                message: self.message.clone(),
+                hint: self.hint.clone(),
+                edges,
+                vertices,
+            });
+        });
     }
     /// Character index under GUI x (mouse click).
     pub fn index_at(&self, atlas: &HudAtlas, x: f32) -> usize {
@@ -2698,6 +2791,52 @@ mod tests {
         assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 90.0));
         s.wheel(-2.0, 18.0, top, bottom, content);
         assert_eq!(s.amount, 36.0);
+    }
+    /// `text_field_draw`'s record: each field drawn while recording, with its state, the
+    /// vertices of its stock drawing and an id kept from one frame to the next; nothing outside.
+    #[test]
+    fn recorded_text_fields_keep_their_state_vertices_and_id() {
+        let atlas = HudAtlas::build(&horizon_assets::resource_source::ResourceSource::directory(
+            (Path::new("/nonexistent/horizon-test-assets")).to_owned(),
+        ))
+        .unwrap();
+        let mut e = EditBox::new(10.0, 20.0, 200.0, 20.0);
+        e.set_value("hello");
+        e.message = "Search".into();
+        let mut b = HudBatch::scratch([854, 480]);
+        e.draw_with_caret(&mut b, &atlas, None, true);
+        assert!(take_drawn_text_fields().is_empty(), "not recording");
+        let frame = |e: &mut EditBox, b: &mut HudBatch| {
+            capture_text_fields();
+            let before = b.vertices.len();
+            e.draw_with_caret(b, &atlas, None, true);
+            e.draw_with_caret(b, &atlas, None, true);
+            let drawn = take_drawn_text_fields();
+            (before, drawn)
+        };
+        let (before, drawn) = frame(&mut e, &mut b);
+        assert_eq!(drawn.len(), 2);
+        let f = &drawn[0];
+        assert_eq!(f.rect, [10.0, 20.0, 200.0, 20.0]);
+        assert_eq!((f.value.as_str(), f.cursor, f.scroll), ("hello", 5, 0));
+        assert_eq!((f.focused, f.caret_shown, f.bordered), (true, true, true));
+        assert_eq!(f.text_color, rgba(224, 224, 224, 255));
+        // Bordered: the text starts 4 in, one edge per shown character boundary.
+        assert_eq!(f.edges.len(), 6);
+        assert_eq!(f.edges[0], 14.0);
+        assert_eq!(f.vertices.start, before);
+        assert_eq!(drawn[1].vertices.start, f.vertices.end);
+        // FNV-1a 64 of "Search" and the little-endian place, independent of the code under test.
+        let fnv = |bytes: &[u8]| {
+            bytes.iter().fold(0xcbf29ce484222325u64, |h, b| {
+                (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
+            })
+        };
+        assert_eq!(f.id, fnv(b"Search\0\0\0\0\0\0\0\0"));
+        assert_ne!(drawn[1].id, f.id);
+        // The next frame names the same fields alike.
+        let (_, again) = frame(&mut e, &mut b);
+        assert_eq!(again.iter().map(|f| f.id).collect::<Vec<_>>(), [f.id, drawn[1].id]);
     }
     #[test]
     fn edit_box_clicks_place_the_cursor_and_select() {

@@ -926,8 +926,8 @@ impl Game<'_> {
             self.native_panel_key(name);
         }
     }
-    /// Whether a mod listens to one of the four screen render hooks; nothing
-    /// is built to fire them otherwise.
+    /// Whether a mod listens to one of the four screen render hooks or to
+    /// `text_field_draw`; nothing is built to fire them otherwise.
     pub(super) fn screen_render_listened(&self) -> bool {
         use mod_api::HookId;
         [
@@ -935,18 +935,21 @@ impl Game<'_> {
             HookId::ScreenRenderBackground,
             HookId::ScreenRenderForeground,
             HookId::ScreenRenderPost,
+            HookId::TextFieldDraw,
         ]
         .into_iter()
         .any(mod_api::__private::listened)
     }
     /// `Render.Pre`: whether the screen draws. The screen owns its later phases.
     pub(super) fn screen_render_begin(&self, draw: &mut HudBatch, screen: &ScreenView<'_>) -> bool {
+        self.record_text_fields();
         let mut canceled = false;
         self.native_screen_render_pre(draw, screen, &mut canceled);
         !canceled
     }
     /// `Render.Post`, including when Pre cancelled the screen's drawing.
     pub(super) fn screen_render_end(&self, draw: &mut HudBatch, screen: &ScreenView<'_>) {
+        self.text_fields_drawn(draw);
         self.native_screen_render_post(draw, screen);
     }
     /// The open screen as a native mod sees it (`ScreenView`): its id,
