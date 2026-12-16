@@ -362,7 +362,8 @@ impl GameConfigFiles {
 }
 
 impl Game<'_> {
-    /// The calling mod's `<world>/data/<name>.dat`'s `data` compound.
+    /// The calling mod's `<world>/data/<name>.dat`'s `data` compound, or the root of a file
+    /// without one (written with `NbtIo.writeCompressed`).
     pub(super) fn world_saved_data_read(
         &self,
         name: &str,
@@ -380,8 +381,12 @@ impl Game<'_> {
         }
         let root = horizon_client::save::read_dat(&path)
             .ok_or_else(|| ConfigFileError::Io(format!("{} is not gzipped NBT", path.display())))?;
-        match root.get("data") {
-            Some(horizon_core::nbt::Tag::Compound(data)) => Ok(data.clone()),
+        use horizon_core::nbt::Tag;
+        if let Some(Tag::Compound(data)) = root.get("data") {
+            return Ok(data.clone());
+        }
+        match root {
+            Tag::Compound(root) => Ok(root),
             _ => Ok(horizon_core::nbt::Compound::new()),
         }
     }
@@ -392,16 +397,32 @@ impl Game<'_> {
         data: &horizon_core::nbt::Compound,
     ) -> Result<(), ConfigFileError> {
         use horizon_core::nbt::Tag;
+        let root = Tag::compound([
+            ("data", Tag::Compound(data.clone())),
+            ("DataVersion", Tag::Int(horizon_world::DATA_VERSION)),
+        ]);
+        self.write_saved_data_file(name, root)
+    }
+    /// Writes the calling mod's `<world>/data/<name>.dat` with `root` as the file's root, as
+    /// `NbtIo.writeCompressed` does.
+    pub(super) fn world_saved_data_write_raw(
+        &self,
+        name: &str,
+        root: &horizon_core::nbt::Compound,
+    ) -> Result<(), ConfigFileError> {
+        self.write_saved_data_file(name, horizon_core::nbt::Tag::Compound(root.clone()))
+    }
+    fn write_saved_data_file(
+        &self,
+        name: &str,
+        root: horizon_core::nbt::Tag,
+    ) -> Result<(), ConfigFileError> {
         let path = self.saved_data_path(name)?;
         match std::fs::symlink_metadata(&path) {
             Ok(meta) if meta.file_type().is_symlink() => return Err(ConfigFileError::Symlink),
             Ok(meta) if !meta.is_file() => return Err(ConfigFileError::NotAFile),
             _ => {}
         }
-        let root = Tag::compound([
-            ("data", Tag::Compound(data.clone())),
-            ("DataVersion", Tag::Int(horizon_world::DATA_VERSION)),
-        ]);
         horizon_client::save::write_dat(&path, root).map_err(|e| ConfigFileError::Io(e.to_string()))
     }
     /// `<world>/data/<name>.dat` when `name` is the calling mod's: its id starts the name and

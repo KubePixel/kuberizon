@@ -50,6 +50,9 @@ Keep map tiles, waypoints, seeds and exports out of settings and config files:
   `<world>/data/<name>.dat`, gzipped as vanilla's `SavedData` (`{data, DataVersion}`), where a Fabric or NeoForge
   mod's saved data lives: a world that mod saved reads as it wrote it. `name` must start with your mod id
   (`underlays` for `underlay`). A write goes to disk at the call; call it from a save hook.
+- A mod that wrote its own file with `NbtIo.writeCompressed` keeps its keys at the root: `world_saved_data_read`
+  returns the whole root when it has no `data` compound, and `world_saved_data_write_raw(name, &root)` writes that
+  layout (no `data`, no `DataVersion`), so the original mod still reads the file.
 
 Both use the same `ConfigFiles`, `ConfigPath`, `ConfigEntry` and `ConfigFileError` types as config files, on native
 and wasm. Bulk paths are relative to your implicit mod root: `tiles/overworld/0.bin`, not

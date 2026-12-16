@@ -14,3 +14,4 @@ horizon-client game::minecart_rail_state_tests::a_mod_shows_a_cart_a_rail_the_le
 horizon-client game::minecart_rail_state_tests::a_moving_cart_rolls_on_rails_a_mod_answers lib daily resources
 horizon-client game::structure_template_hooks_tests::a_mod_keeps_its_data_in_a_captured_template_and_places_it_back lib daily resources
 horizon-client game::world_saved_data_tests::a_mod_keeps_its_saved_data_in_the_worlds_data_folder lib daily resources
+horizon-client game::world_saved_data_tests::a_file_with_its_keys_at_the_root_reads_and_writes_whole lib daily resources

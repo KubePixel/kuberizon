@@ -189,7 +189,8 @@ pub trait ConfigServerHost {
     /// Side: server.
     /// The calling mod's saved data file `<world>/data/<name>.dat`, where vanilla's
     /// `SavedDataStorage` (Fabric's `PersistentStateManager`) keeps a level's saved data: the
-    /// gzipped NBT root's `data` compound. `name` is the file's name without `.dat`, made of
+    /// gzipped NBT root's `data` compound, or the whole root when it has no `data` compound (a
+    /// file a mod wrote itself with `NbtIo.writeCompressed`). `name` is the file's name without `.dat`, made of
     /// `a-z`, `0-9`, `_`, `-` and `.`, and must start with the calling mod's id (`underlays`
     /// for `underlay`); a name another installed mod's longer id starts is that mod's and is
     /// refused with `NotOwned`, as is any other. `NotFound` when there is no such file,
@@ -206,6 +207,18 @@ pub trait ConfigServerHost {
     /// the world: write it from a save hook (`level_save`) to keep it in step with the save.
     #[access(WorldOnly)]
     fn world_saved_data_write(&self, name: &str, data: &Compound) -> Result<(), ConfigFileError>;
+    /// Side: server.
+    /// Writes `root` as the whole gzipped NBT root of the calling mod's `<world>/data/<name>.dat`,
+    /// as a Fabric or NeoForge mod writing its own file with `NbtIo.writeCompressed` does: no
+    /// `data` wrapper and no `DataVersion`, so that mod still reads the file. Atomic and kept as
+    /// `world_saved_data_write`'s; same name rules and errors. `world_saved_data_read` reads it
+    /// back whole, unless `root` holds a `data` compound (then that compound is read).
+    #[access(WorldOnly)]
+    fn world_saved_data_write_raw(
+        &self,
+        name: &str,
+        root: &Compound,
+    ) -> Result<(), ConfigFileError>;
     /// Side: server.
     /// Every current rule in the one server-wide store, by namespaced id.
     /// Readable from `server_about_to_start`, before any level exists.
