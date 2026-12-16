@@ -31,7 +31,9 @@ It allocates a sprite list only when called; it adds no per-tick work.
 particle's id and that one is made at once in its place, from options carrying the event's `color`.
 Version 3 adds `source` (which vanilla caller added it: `area_effect_cloud`, `arrow`, `tick_effects`,
 `level_event:2002` or `level_event:2007`, else `unknown`) and `source_entity` (the cloud's, arrow's or
-living entity's id), so a mod can swap only an effect's swirls without keying on colour.
+living entity's id), so a mod can swap only an effect's swirls without keying on colour. Version 4 adds
+`source_data`: for the two splash level events, the potion's colour (`0xRRGGBB`) before vanilla darkens each
+particle by its own random factor, so a mod need not recover it from the darkened `color`.
 
 ## Client fireworks
 

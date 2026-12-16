@@ -1146,7 +1146,7 @@ pub struct ParticleEngine {
     pub created_requests: Option<Vec<(ParticleOptions, [f64; 3], [f64; 3])>>,
     /// Who is adding particles now (`from_source`): `particle_created`'s `source` and
     /// `source_entity`.
-    source: (&'static str, Option<i32>),
+    source: (&'static str, Option<i32>, Option<i32>),
     names: Vec<String>,
     rects: Vec<Option<Rect>>,
     /// Each named sprite, and whether `SingleQuadParticle.Layer.bySprite` puts
@@ -1381,7 +1381,7 @@ impl ParticleEngine {
             animate_picks: None,
             requested: None,
             created_requests: None,
-            source: ("unknown", None),
+            source: ("unknown", None, None),
             names: Vec::new(),
             rects: Vec::new(),
             atlas: HashMap::new(),
@@ -1705,7 +1705,18 @@ impl ParticleEngine {
         entity: Option<i32>,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let outer = std::mem::replace(&mut self.source, (source, entity));
+        self.from_source_data(source, entity, None, f)
+    }
+    /// [`Self::from_source`] with the caller's `data` (a level event's), `particle_created`'s
+    /// `source_data`.
+    pub fn from_source_data<R>(
+        &mut self,
+        source: &'static str,
+        entity: Option<i32>,
+        data: Option<i32>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let outer = std::mem::replace(&mut self.source, (source, entity, data));
         let r = f(self);
         self.source = outer;
         r

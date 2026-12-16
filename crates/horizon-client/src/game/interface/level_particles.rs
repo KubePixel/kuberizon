@@ -426,7 +426,7 @@ impl Game<'_> {
         };
         for v in crumbs {
             self.particles
-                .from_source(source, None, |p| p.add(&crumb, at, v));
+                .from_source_data(source, None, Some(data), |p| p.add(&crumb, at, v));
         }
         let channel = |shift: i32| ((data >> shift) & 0xFF) as f32 / 255.0;
         let color = [channel(16), channel(8), channel(0)];
@@ -456,7 +456,7 @@ impl Game<'_> {
                 at[2] + velocity[2] * 0.1,
             ];
             self.particles
-                .from_source(source, None, |p| p.add(&options, at, velocity));
+                .from_source_data(source, None, Some(data), |p| p.add(&options, at, velocity));
         }
     }
     /// Queue and play level event `id` at `pos` (`Level.levelEvent`).

@@ -28,10 +28,15 @@ pub trait Hooks {
     /// `level_event:2002` or `level_event:2007` (`LevelEventHandler`'s potion splash, its crumbs
     /// included); every other caller gives `unknown`. `source_entity` is the cloud's, arrow's or
     /// living entity's id for the first three, None otherwise.
+    ///
+    /// Version 4: `source_data` is the level event's data for `level_event:2002` and
+    /// `level_event:2007`: the splashed potion's colour, `0xRRGGBB`, before vanilla darkens each
+    /// of the hundred effect particles by its own random 0.75 to 1 (`color` is that darkened
+    /// one); None for every other source.
     #[hook(
         side = "client",
         contract = "cancel",
-        version = 3,
+        version = 4,
         out = "cancel",
         target = "horizon_client_render::particles::hooks::native_particle_created",
         neoforge = "none (vanilla ParticleEngine.createParticle; NeoForge adds no event for it)"
@@ -45,6 +50,7 @@ pub trait Hooks {
         replacement: &mut Option<String>,
         source: &str,
         source_entity: Option<i32>,
+        source_data: Option<i32>,
         cancel: &mut bool,
     );
 }

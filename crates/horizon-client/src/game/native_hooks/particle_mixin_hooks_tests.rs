@@ -21,8 +21,8 @@ struct Listener {
     animated: Arc<Mutex<Vec<BlockPos>>>,
     /// Particles `particle_created` heard, by id.
     created: Arc<Mutex<Vec<String>>>,
-    /// Their `source` and `source_entity`, in the same order.
-    sources: Arc<Mutex<Vec<(String, Option<i32>)>>>,
+    /// Their `source`, `source_entity` and `source_data`, in the same order.
+    sources: Arc<Mutex<Vec<(String, Option<i32>, Option<i32>)>>>,
     /// Entity events heard: entity, type, event.
     events: Arc<Mutex<Vec<(u32, String, i8)>>>,
     /// Maps heard: id, centre, scale, dimension.
@@ -41,10 +41,11 @@ impl Hooks for Listener {
             .lock()
             .unwrap()
             .push(event.particle.to_string());
-        self.sources
-            .lock()
-            .unwrap()
-            .push((event.source.to_string(), event.source_entity));
+        self.sources.lock().unwrap().push((
+            event.source.to_string(),
+            event.source_entity,
+            event.source_data,
+        ));
         if *self.answer.lock().unwrap() {
             if event.particle == "minecraft:flame" {
                 return Flow::Cancel;
@@ -253,7 +254,8 @@ fn a_mod_cancels_or_recolours_each_particle_as_it_is_made() {
 }
 
 /// `LevelEventHandler.levelEvent` 2002 and 2007: a potion's splash tells `particle_created` it
-/// made its 8 crumbs and 100 spell particles, and a particle no caller marked is `unknown`.
+/// made its 8 crumbs and 100 spell particles, with the event's data (the potion's colour before
+/// each particle's random darkening), and a particle no caller marked is `unknown`.
 #[test]
 #[ignore = "daily"]
 fn a_potion_splash_names_its_level_event_as_the_source() {
@@ -282,8 +284,10 @@ fn a_potion_splash_names_its_level_event_as_the_source() {
         assert_eq!(count("level_event:2002"), 108);
         assert_eq!(count("level_event:2007"), 108);
         assert_eq!(sources.len(), 217);
-        assert_eq!(sources.last(), Some(&("unknown".to_owned(), None)));
+        assert_eq!(sources.last(), Some(&("unknown".to_owned(), None, None)));
         assert!(sources.iter().all(|s| s.1.is_none()));
+        assert!(sources[..108].iter().all(|s| s.2 == Some(0x38_5DC6)));
+        assert!(sources[108..216].iter().all(|s| s.2 == Some(0xF8_2423)));
         game.particles.clear();
     });
 }

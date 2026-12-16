@@ -5,8 +5,8 @@ use mod_api::HookId;
 
 /// Hook point for native mods (`particle_created`, vanilla's `ParticleEngine.createParticle`):
 /// the particle `particle` was made at `position` with `velocity`; `color` and `size` start as
-/// its own, and a `replacement` id makes that particle instead. `source` and `source_entity` name
-/// the caller that added it (`ParticleEngine::from_source`).
+/// its own, and a `replacement` id makes that particle instead. `source`, `source_entity` and
+/// `source_data` name the caller that added it (`ParticleEngine::from_source_data`).
 #[inline(never)]
 pub fn native_particle_created(call: mod_api::__private::ParticleCreatedCall<'_>) {
     mod_api::dispatch_particle_created(call);
@@ -41,7 +41,7 @@ pub(super) fn particle_created(
     options: &ParticleOptions,
     position: [f64; 3],
     velocity: [f64; 3],
-    (source, source_entity): (&str, Option<i32>),
+    (source, source_entity, source_data): (&str, Option<i32>, Option<i32>),
     particle: &mut Particle,
 ) -> Created {
     if !mod_api::__private::listened(HookId::ParticleCreated) {
@@ -57,6 +57,7 @@ pub(super) fn particle_created(
         replacement: &mut replacement,
         source,
         source_entity,
+        source_data,
         cancel: &mut cancel,
     });
     match (cancel, replacement) {
