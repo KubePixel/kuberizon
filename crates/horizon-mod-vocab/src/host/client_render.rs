@@ -239,4 +239,16 @@ pub trait ClientRenderClientHost {
         feature_type: &str,
         feature: &RenderFeature,
     ) -> Result<(), FeatureError>;
+    /// Side: client.
+    /// Leaves the block at `pos` out of its section's mesh (`hidden`) or puts it back: the
+    /// mesher sees air there, so the block draws nothing, its neighbours' faces toward it show
+    /// and it occludes nothing (`SectionCompiler.compile` with `getRenderShape` INVISIBLE and
+    /// `isSolidRender` false for that position, as A Good Place hides a block while its
+    /// placement animation draws it). Its section and the ones beside it remesh. The block
+    /// itself, its collision and its block entity stay; a block entity is still drawn. The mark
+    /// stays through block changes until it is cleared, and goes with the chunk when it
+    /// unloads. False where the chunk is not loaded, `pos` is outside the build height or
+    /// nothing changes.
+    #[access(WorldOnly)]
+    fn set_block_render_hidden(&mut self, pos: [i32; 3], hidden: bool) -> bool;
 }

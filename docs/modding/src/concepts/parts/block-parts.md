@@ -165,6 +165,10 @@ Bookshelf slot-occupancy flags and the last-interacted slot are transactional st
 not notification effects. Aborting restores them with the items. Changed observers, comparator
 ticks and data-send requests already issued still survive that abort.
 
+A client mod hides one position rather than a state with `ClientHost::set_block_render_hidden(pos, true)`:
+that block meshes as air (its neighbours' faces toward it show) until the mod calls it again with `false`, as a
+placement animation hides the real block while it draws its own. Its section and the ones beside it remesh each time.
+
 ## Fluid faces beside a block
 
 Client `BlockPart` methods change how a fluid draws its faces against your block. They are `collect`: set the field to

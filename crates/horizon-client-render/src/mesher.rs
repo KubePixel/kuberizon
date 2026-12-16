@@ -1888,6 +1888,23 @@ impl MeshScratch {
                 }
             }
         }
+        let Some(center) = region[1][1] else {
+            return;
+        };
+        let base_y = center.min_y() + sy * 16;
+        for (rz, row) in region.iter().enumerate() {
+            for (rx, chunk) in row.iter().enumerate() {
+                for &cell in chunk.iter().flat_map(|c| &c.render_hidden) {
+                    let x = (cell & 15) as i32 + (rx as i32 - 1) * 16;
+                    let z = (cell >> 4 & 15) as i32 + (rz as i32 - 1) * 16;
+                    let y = center.min_y() + (cell >> 12) as i32 * 16 + (cell >> 8 & 15) as i32
+                        - base_y;
+                    if [x, y, z].iter().all(|v| (-B..16 + B).contains(v)) {
+                        self.padded.blocks[pi(x, y, z)] = 0;
+                    }
+                }
+            }
+        }
     }
 }
 /// Fills `rows` with the padded section's `isSolidRender` blocks, one bit each (`MeshScratch::solid_rows`).
@@ -2626,7 +2643,12 @@ impl Mesher<'_> {
             }
             return out;
         }
-        if self.hidden_states.is_empty() && section.blocks.bits() == 0 {
+        let positions_hidden = region
+            .iter()
+            .flatten()
+            .flatten()
+            .any(|c| !c.render_hidden.is_empty());
+        if self.hidden_states.is_empty() && !positions_hidden && section.blocks.bits() == 0 {
             let id = section.blocks.get(0);
             let state = &self.tables.info[id as usize];
             if !state.block_entity && state.emission == 0 {

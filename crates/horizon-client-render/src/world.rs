@@ -765,6 +765,31 @@ impl World {
         }
         changed
     }
+    /// Hides the block at `pos` from the mesher (`hidden`) or shows it again, remeshing its
+    /// section and the ones beside it as [`Self::set_blocks_dirty`] does. False where the chunk is
+    /// not loaded, `pos` is outside the build height or nothing changes.
+    pub fn set_block_render_hidden(&mut self, (x, y, z): (i32, i32, i32), hidden: bool) -> bool {
+        let wrote = self.chunks.mutate_chunk((x >> 4, z >> 4), |chunk| {
+            let Some(cell) = chunk.dynamic_cell(x & 15, y, z & 15) else {
+                return false;
+            };
+            if chunk.render_hidden.contains(&cell) == hidden {
+                return false;
+            }
+            let cells = &mut Arc::make_mut(chunk).render_hidden;
+            if hidden {
+                cells.insert(cell);
+            } else {
+                cells.remove(&cell);
+            }
+            true
+        });
+        if wrote != Some(true) {
+            return false;
+        }
+        self.set_blocks_dirty([x, y, z], [x, y, z]);
+        true
+    }
     /// `LevelExtractor.setBlocksDirty(x0, y0, z0, x1, y1, z1)`: every loaded section holding a
     /// block of the box `min..=max` grown by one on each side remeshes, whatever its blocks.
     pub fn set_blocks_dirty(&mut self, min: [i32; 3], max: [i32; 3]) {
@@ -1312,6 +1337,37 @@ mod tests {
         weather.thundering = false;
         weather.settle_levels();
         assert_eq!(weather.levels(0.5), (0.0, 0.0));
+    }
+
+    /// A hidden position is kept on its chunk and remeshes as a block change does; hiding it
+    /// twice, or where no chunk is loaded, changes nothing.
+    #[test]
+    fn a_hidden_position_marks_its_chunk_and_remeshes() {
+        let mut world = World::new(BlockStateId(0), 0);
+        world.chunks.insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        world.dirty_sections.clear();
+        assert!(world.set_block_render_hidden((5, 70, 5), true));
+        assert!(world.dirty_sections.contains(&(0, 8, 0)));
+        let cell = world
+            .chunks
+            .get(&(0, 0))
+            .unwrap()
+            .dynamic_cell(5, 70, 5)
+            .unwrap();
+        assert!(
+            world
+                .chunks
+                .get(&(0, 0))
+                .unwrap()
+                .render_hidden
+                .contains(&cell)
+        );
+        world.dirty_sections.clear();
+        assert!(!world.set_block_render_hidden((5, 70, 5), true));
+        assert!(world.dirty_sections.is_empty());
+        assert!(!world.set_block_render_hidden((40, 70, 5), true));
+        assert!(world.set_block_render_hidden((5, 70, 5), false));
+        assert!(world.chunks.get(&(0, 0)).unwrap().render_hidden.is_empty());
     }
 
     /// `LevelExtractor.setBlocksDirty` grows the box by one block, marks only loaded

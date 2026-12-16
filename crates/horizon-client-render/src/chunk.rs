@@ -907,6 +907,10 @@ pub struct Chunk {
     /// the light engine emits the larger of this and the state's own light. Client side, dropped
     /// with the chunk, never saved; the owner of the level writes it with `World::set_aux_light`.
     pub aux_emission: crate::fast_hash::FxHashMap<u32, u8>,
+    /// The cells a client mod hides from the mesher (`set_block_render_hidden`), by
+    /// [`Self::dynamic_cell`]: meshed as air, whatever block they hold. Client side, dropped with
+    /// the chunk, never saved.
+    pub render_hidden: crate::fast_hash::FxHashSet<u32>,
     /// The chunk came in holding a `dynamic_light` state and its cells are not asked yet: no light
     /// job reads it until they are (`streaming::light_region_ready`).
     pub dynamic_pending: bool,
@@ -1032,6 +1036,7 @@ impl Chunk {
             entities: Vec::new(),
             dynamic_emission: Default::default(),
             aux_emission: Default::default(),
+            render_hidden: Default::default(),
             dynamic_pending: false,
         }
     }

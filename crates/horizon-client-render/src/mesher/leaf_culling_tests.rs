@@ -351,3 +351,42 @@ fn a_hidden_state_draws_nothing_and_shows_its_neighbours_face() {
     hidden[dirt as usize] = true;
     assert_eq!(faces(&hidden), 0);
 }
+
+/// A position a mod hides (`set_block_render_hidden`) is air to the mesher as a hidden state
+/// is, for that one block: the stone beside an equal stone still draws.
+#[test]
+#[ignore = "daily"]
+fn a_hidden_position_draws_nothing_and_shows_its_neighbours_face() {
+    let f = fixture();
+    let (stone, dirt) = (state(&f, "minecraft:stone"), state(&f, "minecraft:dirt"));
+    let mut chunk = Chunk::empty(0, 0);
+    chunk.set(8, 8, 8, stone);
+    chunk.set(9, 8, 8, dirt);
+    let faces = |chunk: &Chunk| {
+        mesh(&f, chunk, around(chunk), 4, LeafCullingMode::Off)
+            .solid
+            .len()
+            / 4
+    };
+    assert_eq!(faces(&chunk), 10);
+    let cell = chunk.dynamic_cell(8, 8, 8).unwrap();
+    chunk.render_hidden.insert(cell);
+    assert_eq!(
+        faces(&chunk),
+        6,
+        "the stone is gone and the dirt shows the face toward it"
+    );
+    // A whole section of stone, which the mesher otherwise skips, opens around the hidden block.
+    let mut full = Chunk::empty(0, 0);
+    for y in 0..16 {
+        for z in 0..16 {
+            for x in 0..16 {
+                full.set(x, y, z, stone);
+            }
+        }
+    }
+    let before = faces(&full);
+    let cell = full.dynamic_cell(8, 8, 8).unwrap();
+    full.render_hidden.insert(cell);
+    assert_eq!(faces(&full), before + 6);
+}

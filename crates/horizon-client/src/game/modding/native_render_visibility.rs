@@ -21,6 +21,10 @@ pub(super) fn positional_hooked() -> bool {
 }
 
 impl Game<'_> {
+    /// `ClientRenderClientHost::set_block_render_hidden`.
+    pub(super) fn set_block_render_hidden(&mut self, [x, y, z]: [i32; 3], hidden: bool) -> bool {
+        self.world.set_block_render_hidden((x, y, z), hidden)
+    }
     /// Asks `native_block_render_visibility` again for every state, and the fluid-face parts
     /// for every state and fluid (`resolve_part_tables`), and, when the answers differ from
     /// those in use, remeshes every loaded section with them. Call it when your answer changes (a toggle key, a scan
