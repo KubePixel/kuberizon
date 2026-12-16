@@ -914,6 +914,15 @@ impl Game<'_> {
                 .map(|c| Target::Cloud(c.id)),
         );
         candidates.extend(self.natural_knot_ids().into_iter().map(Target::Knot));
+        // A mod's general entities, once they joined the level.
+        candidates.extend(
+            self.resident_entities
+                .general
+                .rows
+                .iter()
+                .filter(|row| row.join.is_joined())
+                .map(|row| Target::General(row.id)),
+        );
         // `isRemoved` from a mod's call on, though the sweep has not taken it out.
         candidates.retain(|t| !self.target_removed(t));
         candidates
@@ -1583,8 +1592,23 @@ impl Game<'_> {
         // PositionMoveRotation.calculateAbsolute clamps pitch before setXRot.
         let rotation = rotation.map(|[yaw, pitch]| [yaw, pitch.clamp(-90.0, 90.0)]);
         match t {
-            // Stage 3's insertion joins live rows; there is nothing to place.
-            Target::General(_) => {}
+            // `Entity.teleportSetPosition`: the row stands at `pos`, turned to `rotation`; its
+            // riders follow on its next tick.
+            Target::General(id) => {
+                if let Some(row) = self
+                    .resident_entities
+                    .general
+                    .rows
+                    .iter_mut()
+                    .find(|row| row.id == id)
+                {
+                    row.position = v;
+                    row.previous = v;
+                    if let Some(rotation) = rotation {
+                        row.rotation = rotation;
+                    }
+                }
+            }
             Target::Guest(_) => {
                 self.for_player(t, |g| {
                     g.teleport_to_relative(Target::Player, pos, rotation, relative, turn_riders)
@@ -2207,8 +2231,13 @@ impl Game<'_> {
             });
         }
         match t {
-            // Stage 3's insertion joins live rows; there is nothing to kill.
-            Target::General(_) => {}
+            // `Entity.kill`: `remove(KILLED)`, as a mod's removal takes it out; the removal
+            // flush below drops the row.
+            Target::General(id) => {
+                if let Some(entity) = self.entity(id) {
+                    self.entity_remove(entity, mod_api::RemovalReason::Killed);
+                }
+            }
             Target::Guest(_) => {
                 self.for_player(t, |g| g.kill_target(Target::Player));
             }

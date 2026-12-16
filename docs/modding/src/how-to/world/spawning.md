@@ -207,6 +207,10 @@ Every mod is asked about every key, so a mod ignores keys it does not own. See [
 `Flow::Cancel` leaves the T alone: no wither, no blocks cleared, no advancement. A mod that builds its own wither later
 grants "Withering Heights" with `PlayerRef::trigger_summoned_entity(host, wither)`.
 
+A mod's general entity types are in the entity type registry the commands read: `/summon` takes the summonable ones
+(a compound without `UUID` gets a fresh one), a selector's `type=` matches every one, and `/tp` and `/kill` act on the
+rows a selector finds.
+
 ## Spawning from a level
 
 `LevelRef::spawn_mob(host, kind, pos, reason)` is `EntityType.spawn`: the mob is made as any of its type is, Parts, attachments and `entity_constructing` included, then `finalize_spawn` and `finalizeSpawn` run with `reason`, and it joins the level (`entity_join_level`; inside a transaction, at its root commit), not persistent. It returns the mob's handle, or `None` with nothing spawned: a kind that isn't a mob, a position that isn't finite, outside `Level.isInSpawnableBounds` or in an unloaded chunk, a level not in place, a client, or a mod that cancelled the spawn or kept the mob out.

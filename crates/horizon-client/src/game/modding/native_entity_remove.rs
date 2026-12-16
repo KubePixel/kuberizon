@@ -262,6 +262,14 @@ impl Game<'_> {
                     self.native_entity_left(id);
                 }
                 Target::Player | Target::Guest(_) | Target::Mob(_) => {}
+                // A general row leaves the list here, the sweep `entity_remove` left it for.
+                Target::General(id) => {
+                    self.resident_entities
+                        .general
+                        .rows
+                        .retain(|row| row.id != id);
+                    self.forget_entity(id);
+                }
                 // The remaining kinds `/kill` already removes with no death.
                 t => self.kill_target_in_level(t),
             }

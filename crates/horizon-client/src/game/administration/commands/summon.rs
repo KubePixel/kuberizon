@@ -5,7 +5,11 @@ use super::{Game, R, Target, err};
 /// `ResourceArgument.getSummonableEntityType`: `EntityType.canSummon` is false
 /// only for the two `noSummon()` types (`EntityTypes.PLAYER`, `FISHING_BOBBER`).
 pub(super) fn summonable(kind: &str) -> R<()> {
-    if matches!(kind, "minecraft:player" | "minecraft:fishing_bobber") {
+    // `EntityType.canSummon`: a mod's general type declared not summonable.
+    let unsummonable_general = mod_api::__private::general_entity_type_declarations()
+        .iter()
+        .any(|declaration| declaration.id == kind && !declaration.summonable);
+    if matches!(kind, "minecraft:player" | "minecraft:fishing_bobber") || unsummonable_general {
         return Err(err("entity.not_summonable", &[&kind]));
     }
     Ok(())

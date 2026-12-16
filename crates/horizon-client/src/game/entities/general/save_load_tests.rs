@@ -649,3 +649,48 @@ fn a_summoned_general_record_without_a_uuid_gets_a_fresh_one() {
     });
 }
 
+/// A mod's general entity type is in the entity type registry the commands read
+/// (`BuiltInRegistries.ENTITY_TYPE`): `/summon` builds one with a fresh UUID, a selector's
+/// `type=` finds it, `/tp` moves it and `/kill` removes it (Wither Spawn Animation G5).
+#[test]
+#[ignore = "daily"]
+fn commands_summon_select_teleport_and_kill_a_general_entity() {
+    with_types(|game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world.chunks.insert(
+            (0, 0),
+            std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+        );
+        game.build_registries();
+        game.set_allow_commands(true);
+        let reg = &game.ui.registries;
+        assert!(reg.summonable.iter().any(|id| id == "mymod:robot"));
+        assert!(
+            reg.ids("minecraft:entity_type")
+                .iter()
+                .any(|id| id == "mymod:ghost")
+        );
+
+        assert!(game.run_command("summon mymod:robot 1.5 64 2.5"));
+        let rows = &game.resident_entities.general.rows;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].position, Vec3::new(1.5, 64.0, 2.5));
+        assert_ne!(rows[0].uuid, [0; 4], "a fresh UUID");
+        let near = "execute positioned 1.5 64 2.5 if entity @e[type=mymod:robot,distance=..1]";
+        assert!(game.run_command(near));
+        assert!(game.run_command(
+            "execute positioned 1.5 64 2.5 if entity @e[type=!minecraft:player,distance=..1]"
+        ));
+        assert!(!game.run_command("execute if entity @e[type=mymod:ghost]"));
+
+        assert!(game.run_command("tp @e[type=mymod:robot] 4.5 65 6.5 90 0"));
+        let row = &game.resident_entities.general.rows[0];
+        assert_eq!(row.position, Vec3::new(4.5, 65.0, 6.5));
+        assert_eq!(row.rotation, [90.0, 0.0]);
+
+        assert!(game.run_command("kill @e[type=mymod:robot]"));
+        game.native_removals_flush();
+        assert!(game.resident_entities.general.rows.is_empty());
+        assert!(!game.run_command("execute if entity @e[type=mymod:robot]"));
+    });
+}

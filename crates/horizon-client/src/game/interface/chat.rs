@@ -714,6 +714,30 @@ fn ids_in(root: &Path, extension: &str, namespace: &str) -> Vec<String> {
 
 /// `SuggestionProviders.SUMMONABLE_ENTITIES`: Entity types available for
 /// `/summon` autocomplete, filtering out types that cannot be summoned.
+/// A mod's general entity types are in the entity type registry (`BuiltInRegistries.ENTITY_TYPE`),
+/// so `/summon` takes the summonable ones and a selector's `type=` every one.
+fn add_general_entity_types(reg: &mut Registries) {
+    let catalog = crate::game::general::general_type_catalog();
+    let add = |ids: &mut Vec<String>, id: &str| {
+        if let Err(at) = ids.binary_search_by(|known| known.as_str().cmp(id)) {
+            ids.insert(at, id.to_owned());
+        }
+    };
+    for declaration in mod_api::__private::general_entity_type_declarations() {
+        let id = declaration.id.as_str();
+        if catalog.slot(id).is_none() {
+            continue;
+        }
+        add(&mut reg.entity_types, id);
+        if let Some(registry) = reg.by_registry.get_mut("minecraft:entity_type") {
+            add(&mut registry.ids, id);
+        }
+        if declaration.summonable {
+            add(&mut reg.summonable, id);
+        }
+    }
+}
+
 pub(super) fn summonable_entities(
     entity_types: &[String],
     mob_types: impl IntoIterator<Item = impl AsRef<str>>,
@@ -961,6 +985,7 @@ impl Game<'_> {
         // After the export, which keys the registry with vanilla's tags.
         self.sync_stat_registries();
         self.sync_pack_tag_ids();
+        add_general_entity_types(&mut self.ui.registries);
     }
     /// The block the player is looking at, for coordinate suggestions, and
     /// the entity, for entity arguments (ClientSuggestionProvider).
