@@ -14,10 +14,16 @@ impl Game<'_> {
     /// its parts answer (`IBaseRailBlockExtension.getRailDirection`).
     pub(super) fn rail(&self, cart: Option<u32>, x: i32, y: i32, z: i32) -> Option<Rail> {
         let mut state = self.world.block(x, y, z);
-        // `minecart_rail_state`: a mod may answer another state for a cart's read.
+        // `minecart_rail_state`: a mod may answer another state for a cart's read. A ticking
+        // cart is held out of the level, so its handle does not resolve: it is told anyway.
         if let Some(cart) = cart
             && mod_api::__private::listened(mod_api::HookId::MinecartRailState)
-            && let Some(entity) = self.entity(cart)
+            && let Some(entity) = self.entity(cart).or_else(|| {
+                let epoch = self.native_lifecycle.epoch()?;
+                self.held_out
+                    .contains(&cart)
+                    .then(|| mod_api::EntityRef::new(epoch, cart))
+            })
         {
             self.native_minecart_rail_state(entity, [x, y, z], &mut state);
         }

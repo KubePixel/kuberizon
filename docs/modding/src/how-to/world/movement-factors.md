@@ -39,4 +39,5 @@ so derive the answer from the event rather than changing state or drawing random
 `minecart_rail_state` is asked each time a minecart's rail logic reads a block (the track it stands on or moves onto,
 the rail below it): write another `event.state` and the cart treats `event.pos` as holding it for that read, without
 changing the level. A rail state where the level has none lays a track only carts see; the rail's parts still answer
-its shape. Reads that name no cart are not told. The host is read-only, and the hook is asked often while a mod listens.
+its shape. Reads that name no cart are not told. A cart is held out of the level for its own tick, so reads through
+`event.cart` answer `None` then: answer from `event.pos`. The host is read-only, and the hook is asked often while a mod listens.

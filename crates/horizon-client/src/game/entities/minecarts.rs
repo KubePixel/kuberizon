@@ -53,15 +53,15 @@ pub(super) use hit::CartHit;
 // The cart state and its pure rules live in horizon-gameplay; the old paths keep working.
 pub(in crate::game) use horizon_gameplay::minecarts::*;
 impl Game<'_> {
-    /// `getCurrentBlockPosOrRailBelow`.
-    fn rail_block(&self, p: Vec3) -> [i32; 3] {
+    /// `getCurrentBlockPosOrRailBelow`, as `cart` reads it.
+    fn rail_block(&self, cart: Option<u32>, p: Vec3) -> [i32; 3] {
         let (x, y, z) = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
         let below = if self.minecart_improvements() {
             (p.y - 0.1 - f64::from(1.0e-5_f32)).floor() as i32
         } else {
             y - 1
         };
-        if self.rail(None, x, below, z).is_some() {
+        if self.rail(cart, x, below, z).is_some() {
             [x, below, z]
         } else {
             [x, y, z]
@@ -77,7 +77,7 @@ impl Game<'_> {
     /// `OldMinecartBehavior.getPos`: the point on the rail under (x, y, z), on the track the
     /// rail lays for `cart`.
     fn rail_pos(&self, cart: Option<u32>, x: f64, y: f64, z: f64) -> Option<[f64; 3]> {
-        let [xt, yt, zt] = self.rail_block(Vec3::new(x, y, z));
+        let [xt, yt, zt] = self.rail_block(cart, Vec3::new(x, y, z));
         let rail = self.rail(cart, xt, yt, zt)?;
         let (e0, e1) = rail.shape.exits();
         let (fx, fy, fz) = (f64::from(xt), f64::from(yt), f64::from(zt));
@@ -112,7 +112,7 @@ impl Game<'_> {
         mut z: f64,
         offs: f64,
     ) -> Option<[f64; 3]> {
-        let [xt, yt, zt] = self.rail_block(Vec3::new(x, y, z));
+        let [xt, yt, zt] = self.rail_block(cart, Vec3::new(x, y, z));
         let rail = self.rail(cart, xt, yt, zt)?;
         let mut y = f64::from(yt) + if rail.shape.is_slope() { 1.0 } else { 0.0 };
         let (e0, e1) = rail.shape.exits();
@@ -587,7 +587,7 @@ impl Game<'_> {
         let mut step_start = c.previous;
         while first || movement_left > f64::from(1.0e-5_f32) {
             let initial = c.velocity;
-            let pos = self.rail_block(c.position);
+            let pos = self.rail_block(Some(c.id), c.position);
             let Some(rail) = self.rail(Some(c.id), pos[0], pos[1], pos[2]) else {
                 c.on_rails = false;
                 self.come_off_track(c);
@@ -891,7 +891,7 @@ impl Game<'_> {
         }
         // NewMinecartBehavior.tick snaps a newly created cart before gravity.
         if self.minecart_improvements() && c.first_tick {
-            let pos = self.rail_block(c.position);
+            let pos = self.rail_block(Some(c.id), c.position);
             if let Some(rail) = self.rail(Some(c.id), pos[0], pos[1], pos[2]) {
                 c.on_rails = true;
                 Self::adjust_cart_to_rails(c, pos, rail.shape);
@@ -901,7 +901,7 @@ impl Game<'_> {
         }
         // applyGravity
         c.velocity.y -= c.get_gravity();
-        let pos = self.rail_block(c.position);
+        let pos = self.rail_block(Some(c.id), c.position);
         if self.minecart_improvements() {
             self.move_along_track_new(c, intent);
         } else if let Some(rail) = self.rail(Some(c.id), pos[0], pos[1], pos[2]) {
