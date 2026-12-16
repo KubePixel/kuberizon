@@ -117,6 +117,12 @@ fn resolve(host: &dyn mod_api::Host) {
 These calls are also available on `&dyn ServerHost` and `&dyn ClientHost`.
 Both lookups return `None` before their registry completes, including for vanilla names.
 
+Any registry, data-driven ones included, is read by name: `host.registry_entries(registry)` lists its entries,
+`host.registry_entry_in_tag(&entry, tag)` answers membership, and `host.registry_tag_entries(registry, tag)` lists a
+tag's members in the tag's own order (`Registry.getTagOrEmpty`: `#minecraft:placeable` paintings in the order a
+painting item tries them). Both sides answer from the tables
+they hold; a client reads what its server sent, and its own data for the entries of a pack it knows.
+
 ## Fluids and effects
 
 Declare a tank-only fluid in your own namespace with `r.declare_fluid("chocolate")`; the returned `FluidKey` identifies it for the mod load. Request vanilla or another mod's declared fluid with `r.fluid_key("minecraft:water")` or `r.fluid_key("other:chocolate")`. Requests resolve after all registrations, so declaration order does not matter; an unknown request stops the load and names the requesting mod. Tank-only fluids have no world simulation or world state. Fluid stacks and recipe ingredients use these keys.

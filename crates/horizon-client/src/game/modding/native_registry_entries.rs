@@ -368,6 +368,49 @@ impl Game<'_> {
         )
     }
 
+    /// `Registry.getTagOrEmpty` in its order: the synchronized tag's order where the side has
+    /// one, the registry's own order after it, each candidate kept when `registry_entry_in_tag`
+    /// holds it, so the two reads never disagree on membership.
+    pub(super) fn registry_tag_entries(
+        &self,
+        registry: &str,
+        tag: &str,
+    ) -> Option<Vec<Identifier>> {
+        let entries = self.registry_entries(registry)?;
+        let registry = normalized(registry);
+        let registry_id = Identifier::parse(&registry).ok()?;
+        let tag = normalized(tag);
+        let ordered = if let Some(remote) = &self.remote {
+            network_tag(&remote.builtin, &remote.registries, &registry, |reg| {
+                remote.registries.tag(reg, &tag).map(<[i32]>::to_vec)
+            })
+        } else {
+            self.registry_sync().and_then(|sync| {
+                network_tag(&sync.builtin, &sync.dynamic, &registry, |reg| {
+                    sync.tags
+                        .registries
+                        .iter()
+                        .find(|tags| tags.registry == reg)
+                        .and_then(|tags| tags.tags.iter().find(|t| t.name == tag))
+                        .map(|t| t.ids.clone())
+                })
+            })
+        };
+        let mut seen = std::collections::HashSet::new();
+        Some(
+            ordered
+                .unwrap_or_default()
+                .into_iter()
+                .chain(entries)
+                .filter(|id| seen.insert(id.to_string()))
+                .filter(|id| {
+                    let entry = RegistryEntry::new(registry_id.clone(), id.clone());
+                    self.registry_entry_in_tag(&entry, &tag) == Some(true)
+                })
+                .collect(),
+        )
+    }
+
     pub(super) fn registry_entry_key_slot(&self, entry: &RegistryEntry) -> Option<u32> {
         if !self.registry_has_entry(&entry.registry.to_string(), &entry.id.to_string()) {
             return None;
@@ -394,6 +437,26 @@ fn network_id(builtin: &Builtin, dynamic: &Dynamic, registry: &str, id: &str) ->
                 .then(|| horizon_protocol::item::custom::id(id))
                 .flatten()
         })
+}
+/// A network tag's members by name, in the order its ids came.
+fn network_tag(
+    builtin: &Builtin,
+    dynamic: &Dynamic,
+    registry: &str,
+    ids: impl FnOnce(&str) -> Option<Vec<i32>>,
+) -> Option<Vec<Identifier>> {
+    let ids = ids(registry)?;
+    let names: std::collections::HashMap<i32, Identifier> =
+        network_entries(builtin, dynamic, registry)?
+            .into_iter()
+            .filter_map(|name| {
+                Some((
+                    network_id(builtin, dynamic, registry, &name.to_string())?,
+                    name,
+                ))
+            })
+            .collect();
+    Some(ids.iter().filter_map(|id| names.get(id).cloned()).collect())
 }
 fn network_entries(
     builtin: &Builtin,

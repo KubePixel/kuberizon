@@ -2,5 +2,7 @@
 horizon-client game::living_body_rotation_tests::a_mod_turns_a_mobs_body_and_nothing_else lib daily resources
 horizon-client game::trigger_summoned_entity_tests::a_mods_wither_grants_withering_heights lib daily resources
 horizon-client game::general::save_load_tests::a_summoned_general_record_without_a_uuid_gets_a_fresh_one lib daily resources
+horizon-client game::registry_tag_order_tests::a_server_reads_a_tag_in_order_and_an_entrys_fields lib daily resources
+horizon-client game::registry_tag_order_tests::a_client_reads_the_synchronized_tag_in_order_and_its_own_data lib daily resources
 horizon-client game::buckets::bucket_spawn_protection_tests::a_mod_reads_may_interact_for_a_guest lib daily resources
 horizon-client game::creatures::mob_travel_tests::a_mod_stops_a_pushed_mob_where_it_stands lib daily resources

@@ -42,6 +42,17 @@ pub trait KeysHost {
     #[access(WorldOnly)]
     fn registry_entry_in_tag(&self, entry: &RegistryEntry, tag: &str) -> Option<bool>;
     /// Side: both.
+    /// The members of `tag` in `registry` in the merged tag's own order (`Registry.getTagOrEmpty`,
+    /// `#tag` references expanded, each member once): the order vanilla walks a tag in, which a
+    /// list of `registry_entries` filtered by `registry_entry_in_tag` loses (Cycle Paintings
+    /// cycles `#minecraft:placeable` paintings in it). The generic sibling of `Tags::items` and
+    /// `Tags::blocks`. The members are exactly those `registry_entry_in_tag` answers true for; a
+    /// registry whose tags are synchronized (every built-in and data-driven registry a client
+    /// receives) gives the order the server sends its clients, a mod's own registry its entries'
+    /// order. None for an unavailable or unknown registry; an absent tag is an empty list.
+    #[access(WorldOnly)]
+    fn registry_tag_entries(&self, registry: &str, tag: &str) -> Option<Vec<Identifier>>;
+    /// Side: both.
     /// Resolve a live typed key's load-owned slot, never its protocol numeric id. What
     /// `RegistryEntry::as_block_key` and its siblings call, so it crosses to a wasm guest too:
     /// a method hidden from the surface has no wire import, and the guest would panic on it.
