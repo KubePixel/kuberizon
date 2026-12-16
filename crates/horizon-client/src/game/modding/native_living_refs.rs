@@ -695,6 +695,36 @@ impl Game<'_> {
         self.living_last_attacker(living)
     }
 
+    /// `LivingEntity.getCombatTracker().getDeathMessage()`: how the living entity would be
+    /// said to have died now, from the hits it took lately, as a mob's or a player's death
+    /// message is built. None for an armor stand, the dragon, a stale handle or off a server.
+    pub(super) fn living_death_message(
+        &mut self,
+        living: LivingRef,
+    ) -> Option<horizon_client::text::Text> {
+        if !self.is_logical_server() {
+            return None;
+        }
+        match self.native_living_target(living)? {
+            Target::Player => {
+                let me = self.target_name(Target::Player);
+                Some(self.combat_death_message_for(me))
+            }
+            Target::Guest(conn) => {
+                let me = self.target_name(Target::Guest(conn));
+                Some(self.guest_death_message(conn, me))
+            }
+            Target::Mob(id) => {
+                let m = self.mobs.iter().find(|m| m.id == id)?.clone();
+                // As `mob_died` credits the player behind the kill.
+                let killer = (self.last_hurt_by_player.get(&id).copied())
+                    .filter(|_| m.ai.last_hurt_by_player > 0)
+                    .and_then(|credit| self.resolve_player_credit(credit));
+                Some(self.mob_death_message(&m, killer))
+            }
+            _ => None,
+        }
+    }
     /// `LivingEntity.getLastHurtByMob`: the entity that last hurt this one,
     /// within a hundred ticks of the hurt (the window of
     /// `CombatTracker.getKiller`'s credit and a mob's hurt-by memory, as
@@ -1436,6 +1466,36 @@ mod tests {
     use super::super::api_values::TryIntoApi;
     use super::*;
     use horizon_core::geometry::Vec3;
+
+    /// `CombatTracker.getDeathMessage` read on a villager (DeathFinder's villager deaths): with
+    /// no hit it is `death.attack.generic`, after a hit by lava `death.attack.lava`, both naming
+    /// the villager.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mobs_death_message_follows_its_last_hits() {
+        super::super::native_entity_refs::tests::with_game(|game| {
+            game.build_registries();
+            game.set_allow_commands(true);
+            assert!(game.run_command("summon villager 8.5 65 8.5 {NoAI:1b}"));
+            let id = game.mobs[game.mobs.len() - 1].id;
+            let living = game.living(game.entity(id).unwrap()).unwrap();
+            let read = |game: &mut Game<'_>| {
+                let text = game.living_death_message(living).unwrap();
+                let text = text.component();
+                (
+                    text["translate"].clone(),
+                    text["with"][0]["translate"].clone(),
+                )
+            };
+            let villager = serde_json::json!("entity.minecraft.villager");
+            assert_eq!(
+                read(game),
+                ("death.attack.generic".into(), villager.clone())
+            );
+            assert!(game.run_command("damage @e[type=villager,limit=1] 2 minecraft:lava"));
+            assert_eq!(read(game), ("death.attack.lava".into(), villager));
+        });
+    }
 
     #[test]
     #[ignore = "daily"]

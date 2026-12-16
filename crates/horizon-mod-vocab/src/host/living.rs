@@ -763,4 +763,14 @@ pub trait LivingBackendMut {
     /// a stale handle and a client.
     #[access(WorldOnly)]
     fn living_set_riptiding(&mut self, living: LivingRef, ticks: i32, damage: f32) -> bool;
+    /// Side: server.
+    /// `LivingEntity.getCombatTracker().getDeathMessage()`: how the living entity would be said
+    /// to have died now (`death.attack.*`, a fall, the killer's name and named weapon), built
+    /// from the hits it took lately as vanilla builds a player's or a tamed mob's death message.
+    /// A mob, a villager or a player alike, so a mod can announce any death from `living_death`.
+    /// With no recent hit it is `death.attack.generic`. None for an armor stand, the dragon, a
+    /// stale handle and off a server.
+    #[access(WorldOnly)]
+    /// Refuses text deeper than 512 component nodes.
+    fn living_death_message(&mut self, living: LivingRef) -> Result<Option<Text>, TextFormError>;
 }

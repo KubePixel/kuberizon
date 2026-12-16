@@ -842,7 +842,7 @@ impl Game<'_> {
 
     /// `ServerPlayer.die`'s message from a guest's own `CombatTracker`, which
     /// sits in `guest_combat` between turns.
-    pub(super) fn guest_death_message(
+    pub(in crate::game) fn guest_death_message(
         &mut self,
         conn: u32,
         me: horizon_client::text::Text,

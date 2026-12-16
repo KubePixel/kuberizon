@@ -484,3 +484,7 @@ same text. `text.render(host)` flattens a `Text` to plain text through it, with
 the component's `fallback`, then to the key. Styles are dropped, and a score,
 NBT value or inline object renders as nothing. Use it to log a death or
 advancement message as text without bundling any game file.
+
+`living.death_message(host)` is the death message vanilla builds for any living entity from the hits it took
+lately (`CombatTracker.getDeathMessage`): read in `living_death`, it announces a mob's or a villager's death
+the way a player's is told.

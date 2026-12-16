@@ -18,3 +18,4 @@ horizon-client game::world_saved_data_tests::a_file_with_its_keys_at_the_root_re
 horizon-client game::mount_interact_tests::llamas_and_a_baby_camels_golden_dandelion_reach_the_shared_part lib daily resources
 horizon-client game::native_player_break::tests::break_allowed_asks_the_break_listeners_and_breaks_nothing lib daily resources
 horizon-client game::native_player_food::tests::raw_points_are_added_and_taken_with_the_level_arithmetic lib daily resources
+horizon-client game::native_living_refs::tests::a_mobs_death_message_follows_its_last_hits lib daily resources
