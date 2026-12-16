@@ -14,7 +14,10 @@ horizon-bots --server 127.0.0.1:25565 --bots 1 --accept-server-mods \
 
 - `--accept-server-mods` (implies `--brand horizon`) echoes the server's both-side mod list and its 32-byte
   content identity. The server's checks run unchanged: without the flag the same server still refuses the bot, and
-  a mod that is not in the server's list is never invented. Use it for tests only.
+  a mod that is not in the server's list is never invented. It also declares the server's mod payloads as the
+  bot's own (it asks for the server's payload Offer and offers the same back), so the server takes a mod payload
+  the bot sends with `--raw TICK:ID:HEX` (the play `custom_payload` packet id, then the channel and the data)
+  instead of refusing it as `UnsupportedPeer`. The bot reads none of the payloads the server sends. Use it for tests only.
 - `--behaviour stand` stays where the server puts it (use `/tp`); `--behaviour goto --goto X,Y,Z` flies straight
   there at 0.4 blocks a tick and stays. Bots fly, so give the server `gamemode=creative` and `force-gamemode=true`,
   or `allow-flight=true` in survival.

@@ -116,7 +116,8 @@ horizon-bots: load-test bots for a Minecraft Java Edition 26.3 server (offline m
   --name PREFIX          bot names: PREFIX0, PREFIX1...; default Bot
   --brand B              the client brand sent in configuration (minecraft:brand); default none
   --accept-server-mods   test only (implies --brand horizon): declare the server's mod list as the bot's own and echo
-                         its content identity, so a server with side = \"both\" mods lets the bots in
+                         its content identity, so a server with side = \"both\" mods lets the bots in, and
+                         declare its mod payloads too, so --raw can send them
                          (a runner's tests: docs/modding/src/how-to/native-mods/test-with-bots.md)
   --goto X,Y,Z           with --behaviour goto: fly straight there at 0.4 blocks a tick and stay
   --far D                ask the server for far terrain out to D chunks, 1024 at most (horizon:lod, needs
@@ -981,6 +982,7 @@ fn join(o: &Options, name: &str) -> Result<Connection, String> {
         .map_err(err)?;
     }
     let mut held_packs = None;
+    let mut offered = false;
     loop {
         let (id, body) = c.recv().map_err(err)?;
         let reply = match id {
@@ -1005,7 +1007,12 @@ fn join(o: &Options, name: &str) -> Result<Connection, String> {
                                 Some(packs) => configuration::Serverbound::SelectKnownPacks(packs),
                                 None => continue,
                             }
-                        } else if let Some(answer) = raw_protocol_answer(o.brand.as_deref(), &p)? {
+                        } else if let Some(answer) = raw_protocol_answer(
+                            o.brand.as_deref(),
+                            o.accept_server_mods,
+                            &mut offered,
+                            &p,
+                        )? {
                             configuration::Serverbound::CustomPayload(answer)
                         } else {
                             continue;
@@ -1061,22 +1068,31 @@ fn accepted_mods(payload: &configuration::CustomPayload) -> Option<configuration
 /// `horizon:block_registry` (the client's `content_identity::CHANNEL`).
 const IDENTITY_CHANNEL: &str = "horizon:block_registry";
 
-/// Only a bot claiming Horizon support answers the fork's raw-protocol Query.
+/// Only a bot claiming Horizon support answers the fork's raw-protocol Query: with an empty
+/// Offer, or with `mirror` (`--accept-server-mods`) the server's own payload declarations, which
+/// it asks for with a Query of its own, so the server lets its mod payloads through both ways.
+/// `offered` is whether this bot sent its Offer: it answers nothing after that.
 fn raw_protocol_answer(
     brand: Option<&str>,
+    mirror: bool,
+    offered: &mut bool,
     payload: &configuration::CustomPayload,
 ) -> Result<Option<configuration::CustomPayload>, String> {
     use horizon_protocol::payload_negotiation::{CHANNEL, Control, Manifest};
-    if brand != Some("horizon") || payload.channel != CHANNEL {
+    if brand != Some("horizon") || payload.channel != CHANNEL || *offered {
         return Ok(None);
     }
-    match Control::decode(&payload.data).map_err(err)? {
-        Control::Query => Ok(Some(configuration::CustomPayload {
-            channel: CHANNEL.into(),
-            data: Control::Offer(Manifest::default()).encode().map_err(err)?,
-        })),
-        Control::Offer(_) => Ok(None),
-    }
+    let answer = match Control::decode(&payload.data).map_err(err)? {
+        Control::Query if mirror => Control::Query,
+        Control::Query => Control::Offer(Manifest::default()),
+        Control::Offer(server) if mirror => Control::Offer(server),
+        Control::Offer(_) => return Ok(None),
+    };
+    *offered = matches!(answer, Control::Offer(_));
+    Ok(Some(configuration::CustomPayload {
+        channel: CHANNEL.into(),
+        data: answer.encode().map_err(err)?,
+    }))
 }
 
 /// ChunkBatchSizeCalculator: the chunks per tick a vanilla client asks for, from how long its batches take
@@ -1904,28 +1920,78 @@ mod tests {
             channel: CHANNEL.into(),
             data: vec![0, 1],
         };
-        let answer = raw_protocol_answer(Some("horizon"), &payload)
-            .unwrap()
-            .unwrap();
-        assert_eq!(answer.channel, CHANNEL);
-        assert_eq!(answer.data, [1, 1, 0]);
+        let answer = |brand, payload: &configuration::CustomPayload| {
+            raw_protocol_answer(brand, false, &mut false, payload)
+        };
+        let offer = answer(Some("horizon"), &payload).unwrap().unwrap();
+        assert_eq!(offer.channel, CHANNEL);
+        assert_eq!(offer.data, [1, 1, 0]);
         for brand in [None, Some("vanilla")] {
-            assert!(raw_protocol_answer(brand, &payload).unwrap().is_none());
+            assert!(answer(brand, &payload).unwrap().is_none());
         }
+        let mut offered = true;
+        assert!(
+            raw_protocol_answer(Some("horizon"), false, &mut offered, &payload)
+                .unwrap()
+                .is_none(),
+            "one Offer"
+        );
         payload.data = vec![1, 1, 0];
-        assert!(
-            raw_protocol_answer(Some("horizon"), &payload)
-                .unwrap()
-                .is_none()
-        );
+        assert!(answer(Some("horizon"), &payload).unwrap().is_none());
         payload.data = vec![0, 2];
-        assert!(raw_protocol_answer(Some("horizon"), &payload).is_err());
+        assert!(answer(Some("horizon"), &payload).is_err());
         payload.channel = "other:plugin".into();
-        assert!(
-            raw_protocol_answer(Some("horizon"), &payload)
-                .unwrap()
-                .is_none()
-        );
+        assert!(answer(Some("horizon"), &payload).unwrap().is_none());
+    }
+
+    /// `--accept-server-mods` against the server's own negotiation: the bot asks for the
+    /// server's Offer and offers the same declarations back, so the server accepts every one of
+    /// them, a required mod payload to the server included, whoever queried first.
+    #[test]
+    fn a_mirroring_bot_negotiates_every_payload_the_server_declares() {
+        use horizon_protocol::payload_negotiation::{
+            CHANNEL, Control, Flow, Manifest, Negotiation, RegistrationPhase,
+        };
+        let mut builder = Manifest::builder();
+        builder
+            .register(
+                RegistrationPhase::Play,
+                "takeaseat:start_sit",
+                Flow::ToServer,
+                "1",
+                false,
+            )
+            .unwrap();
+        builder
+            .register(
+                RegistrationPhase::Play,
+                "takeaseat:sync",
+                Flow::ToClient,
+                "1",
+                true,
+            )
+            .unwrap();
+        for (manifest, count) in [(builder.finish().unwrap(), 2), (Manifest::default(), 0)] {
+            let mut server = Negotiation::new(manifest);
+            let mut offered = false;
+            // The Query a Horizon brand gets, whether or not the server declares anything.
+            let mut to_bot = vec![server.require_protocol().unwrap()];
+            while let Some(control) = to_bot.pop() {
+                let payload = configuration::CustomPayload {
+                    channel: CHANNEL.into(),
+                    data: control.encode().unwrap(),
+                };
+                let reply = raw_protocol_answer(Some("horizon"), true, &mut offered, &payload);
+                if let Some(reply) = reply.unwrap() {
+                    let control = Control::decode(&reply.data).unwrap();
+                    to_bot.extend(server.receive(control).unwrap());
+                }
+            }
+            server.finish_without_offer().unwrap();
+            let accepted = server.accepted().unwrap();
+            assert_eq!(accepted.len(), count, "{accepted:?}");
+            assert!(offered);
+        }
     }
 
     /// Exercise the production reader over framed connections. Pings are barriers
