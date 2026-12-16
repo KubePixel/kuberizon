@@ -1603,6 +1603,7 @@ impl Game<'_> {
         let mut waiting = std::mem::take(&mut self.world.loaded_entities);
         let before = self.next_entity;
         let mut tag = tag;
+        give_general_uuids(&mut tag);
         crate::game::persist::mark_fresh(&mut tag);
         self.world.queue_entity_nbt(key, vec![tag]);
         self.spawn_loaded_entities();
@@ -1705,6 +1706,22 @@ impl Game<'_> {
             return Err(err("commands.summon.failed.uuid", &[]));
         }
         Ok(target)
+    }
+}
+
+/// `EntityType.create`: a new entity has a random UUID, which a compound without `UUID` keeps
+/// (`Entity.load` reads one only when present). A general (mod) entity record refuses to load
+/// without one, so each general record of the tree, riders included, that names none gets a
+/// fresh one here, as `/summon` and `host.summon` of a vanilla kind get theirs.
+fn give_general_uuids(tag: &mut Tag) {
+    let Tag::Compound(c) = tag else { return };
+    let general = matches!(c.get(&"id".into()), Some(Tag::String(id))
+        if crate::game::general::general_type_catalog().slot(&id.to_string_lossy()).is_some());
+    if general && !c.contains_key(&"UUID".into()) {
+        c.insert("UUID".into(), Tag::IntArray(random_uuid().to_vec()));
+    }
+    if let Some(Tag::List(riders)) = c.get_mut(&"Passengers".into()) {
+        riders.iter_mut().for_each(give_general_uuids);
     }
 }
 

@@ -1,3 +1,4 @@
 # The gap/server-data hooks and host methods for Wither Spawn Animation, Cycle Paintings, RideTogether and Underlay need extracted resources.
 horizon-client game::living_body_rotation_tests::a_mod_turns_a_mobs_body_and_nothing_else lib daily resources
 horizon-client game::trigger_summoned_entity_tests::a_mods_wither_grants_withering_heights lib daily resources
+horizon-client game::general::save_load_tests::a_summoned_general_record_without_a_uuid_gets_a_fresh_one lib daily resources

@@ -606,3 +606,46 @@ fn no_save_rider_is_omitted_from_saved_tree() {
         );
     });
 }
+
+/// `host.summon` of a general type with no `UUID` in its compound: `EntityType.create` gives the
+/// new entity, and a rider of its own type, a random UUID each (Wither Spawn Animation G6), and
+/// a UUID the caller names is kept.
+#[test]
+#[ignore = "daily"]
+fn a_summoned_general_record_without_a_uuid_gets_a_fresh_one() {
+    with_types(|game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world.chunks.insert(
+            (0, 0),
+            std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+        );
+        let dim = game.dim.id();
+        let mut rider = horizon_core::nbt::Compound::new();
+        rider.insert("id".into(), Tag::String("mymod:robot".into()));
+        let mut nbt = horizon_core::nbt::Compound::new();
+        nbt.insert(
+            format::PASSENGERS.into(),
+            Tag::List(vec![Tag::Compound(rider)]),
+        );
+        let root = game.summon(dim, "mymod:robot", [0.5, 64.0, 0.5], nbt);
+        let rows = &game.resident_entities.general.rows;
+        assert_eq!(rows.len(), 2, "the record and its rider both load");
+        assert_eq!(root, Some(rows[0].id));
+        assert_ne!(rows[0].uuid, rows[1].uuid);
+        assert!(rows.iter().all(|row| row.uuid != [0; 4]));
+
+        let mut named = horizon_core::nbt::Compound::new();
+        named.insert(format::UUID.into(), Tag::IntArray(vec![5, 6, 7, 8]));
+        let id = game
+            .summon(dim, "mymod:robot", [2.5, 64.0, 0.5], named)
+            .expect("a record with its own UUID");
+        let row = game
+            .resident_entities
+            .general
+            .rows
+            .iter()
+            .find(|row| row.id == id);
+        assert_eq!(row.map(|row| row.uuid), Some([5, 6, 7, 8]));
+    });
+}
+

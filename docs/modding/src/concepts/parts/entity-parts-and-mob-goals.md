@@ -87,6 +87,8 @@ let full = Robot::edit_state(host, robot, |_, charge| {
   and the state arrives with the entity under its new id. A vehicle a player rides keeps its id, and
   its handle still resolves in the new level. Travel fires no join or leave hook, and Part state
   expects none: a mod that needs continuity follows the entity's UUID, not its `EntityRef`.
+- A general entity a mod summons (`host.summon(level, "mymod:robot", pos, nbt)`) gets a random UUID when its
+  compound names none, as `EntityType.create` gives every new entity one; riders of the compound too.
 - Inside an action that is rolled back after the entity changed level, the state stays with the
   entity under its new id, and the old handle stays `Stale`. The map's own writes inside the action
   roll back, and the old level's attachment queries still see the entity until the action ends.
