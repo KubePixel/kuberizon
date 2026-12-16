@@ -1253,6 +1253,23 @@ impl Game<'_> {
         Some(self.player_read_both(player)?.may_build())
     }
 
+    /// `ServerLevel.mayInteract` for `player` at `pos`: spawn protection, then the border.
+    pub(super) fn player_may_interact(&self, player: PlayerRef, pos: [i32; 3]) -> Option<bool> {
+        if self.remote.is_some() {
+            return None;
+        }
+        self.player_read_both(player)?;
+        let at = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
+        match self.native_entity_target(player.entity())? {
+            // The player whose turn it is: their own protection, as the game's checks read it.
+            super::commands::Target::Player => Some(self.may_interact_at(at)),
+            super::commands::Target::Guest(conn) => {
+                Some(self.shooter_may_interact_at(Some(conn), at))
+            }
+            _ => None,
+        }
+    }
+
     /// `FoodData.getFoodLevel/getSaturationLevel/getExhaustionLevel`; Paper
     /// `HumanEntity#getFoodLevel/getSaturation/getExhaustion`. None until the
     /// guest's body exists, as well as for stale or unavailable players.

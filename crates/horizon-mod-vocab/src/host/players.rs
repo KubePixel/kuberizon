@@ -605,6 +605,15 @@ pub trait PlayersBackend {
     /// `Player.mayBuild`; Paper `HumanEntity#getGameMode`.
     #[access(WorldOnly)]
     fn player_may_build(&self, player: PlayerRef) -> Option<bool>;
+    /// Side: server.
+    /// `Level.mayInteract(player, pos)` (`ServerLevel.mayInteract`): false when spawn protection
+    /// keeps the player from changing the block at `pos` (a dedicated server's spawn radius, for a
+    /// player who is not an operator, in the spawn level) or `pos` is outside the world border;
+    /// what vanilla asks before a player's use or break changes a block it did not place through
+    /// the item path (Underlay's overlays). `player_may_build` is the game mode half. None on a
+    /// client and for a stale or unavailable player.
+    #[access(WorldOnly)]
+    fn player_may_interact(&self, player: PlayerRef, pos: [i32; 3]) -> Option<bool>;
     /// Side: both.
     /// `FoodData.getFoodLevel/getSaturationLevel/getExhaustionLevel`; Paper
     /// `HumanEntity#getFoodLevel/getSaturation/getExhaustion`. None until the

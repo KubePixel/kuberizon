@@ -10,6 +10,10 @@ the exhaustion. The player needn't reach or look at the block. It is true when t
 removed. With `into_inventory`, the drops `block_drops` leaves go to the player's inventory, and
 what doesn't fit drops from them.
 
+A mod that changes a block its own way asks first what vanilla asks: `PlayerRef::may_interact(host, pos)` is
+`Level.mayInteract` (spawn protection for a non-operator on a dedicated server, then the world border), and
+`PlayerRef::may_build(host)` the game mode half (`Player.mayBuild`).
+
 ## A vein miner
 
 A vein miner keeps the drops of its own breaks with `block_drops`: it takes the item list and the

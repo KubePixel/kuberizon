@@ -275,3 +275,33 @@ fn outside_the_world_border_buckets_bottles_and_spawn_eggs_leave_the_water_alone
         "the bucket fills"
     );
 }
+
+/// `PlayerRef::may_interact` (`player_may_interact`) reads the same `ServerLevel.mayInteract`
+/// the bucket asks: spawn protection for a non-operator within 16 blocks of the spawn, then the
+/// world border (Underlay G4).
+#[test]
+#[ignore = "daily"]
+fn a_mod_reads_may_interact_for_a_guest() {
+    let mut resources = None;
+    let mut game = guest_server(&mut resources);
+    let guest = game.player(GUEST_UUID).expect("the guest's handle");
+    assert_eq!(game.player_may_interact(guest, POURED), Some(false));
+    assert_eq!(
+        game.player_may_interact(guest, OUTSIDE),
+        Some(true),
+        "17 blocks from the spawn is past the radius"
+    );
+    op(&mut game, true);
+    assert_eq!(game.player_may_interact(guest, POURED), Some(true));
+    game.border.set_center([1000.0, 1000.0]);
+    game.border.set_size(100.0);
+    assert_eq!(game.player_may_interact(guest, POURED), Some(false));
+    let stale = mod_api::__private::game::player_ref(
+        mod_api::EntityRef::new(
+            mod_api::WorldEpoch::new(guest.entity().epoch().get().wrapping_add(1)),
+            guest.entity().id(),
+        ),
+        GUEST_UUID,
+    );
+    assert_eq!(game.player_may_interact(stale, POURED), None);
+}
