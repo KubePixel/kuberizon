@@ -199,6 +199,14 @@ fn custom_spawner_tick(&self, host: &mut dyn mod_api::ServerHost, event: &mut mo
 
 Every mod is asked about every key, so a mod ignores keys it does not own. See [the custom spawner contracts](https://gitlab.com/horizon-rust/horizon/-/blob/main/crates/horizon-mod-vocab/src/hooks/custom_spawners.rs).
 
+## Taking over a wither's summoning
+
+`wither_skull_check_spawn` fires when a wither skeleton skull was placed, by a player or a dispenser, at the head of
+`WitherSkullBlock.checkSpawn`: before the Peaceful check and the pattern search, with the skull already in place.
+`event.level` and `event.pos` name the skull; the host may read and change the blocks around it. Returning
+`Flow::Cancel` leaves the T alone: no wither, no blocks cleared, no advancement. A mod that builds its own wither later
+grants "Withering Heights" with `PlayerRef::trigger_summoned_entity(host, wither)`.
+
 ## Spawning from a level
 
 `LevelRef::spawn_mob(host, kind, pos, reason)` is `EntityType.spawn`: the mob is made as any of its type is, Parts, attachments and `entity_constructing` included, then `finalize_spawn` and `finalizeSpawn` run with `reason`, and it joins the level (`entity_join_level`; inside a transaction, at its root commit), not persistent. It returns the mob's handle, or `None` with nothing spawned: a kind that isn't a mob, a position that isn't finite, outside `Level.isInSpawnableBounds` or in an unloaded chunk, a level not in place, a client, or a mod that cancelled the spawn or kept the mob out.

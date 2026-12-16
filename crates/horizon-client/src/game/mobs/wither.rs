@@ -107,7 +107,20 @@ impl Game<'_> {
     /// placed: the T of three skulls on four soul sand or soul soil, built in
     /// any orientation, becomes a wither.
     pub(super) fn check_wither_spawn(&mut self, placed: [i32; 3]) -> horizon_client::Result<()> {
-        // Nothing is built in Peaceful (`level.getDifficulty() != PEACEFUL`).
+        // Only `WitherSkullBlock` asks: a wither skeleton skull was placed.
+        if !self.is_wither_skull(placed) {
+            return Ok(());
+        }
+        // `wither_skull_check_spawn`, at the head of `checkSpawn`.
+        if let Some(level) = self.native_level_here() {
+            let mut cancel = false;
+            self.native_wither_skull_check_spawn(level, placed, &mut cancel);
+            if cancel {
+                return Ok(());
+            }
+        }
+        // Nothing is built in Peaceful (`level.getDifficulty() != PEACEFUL`); a listener may have
+        // taken the skull away.
         if self.ui.difficulty == 0 || !self.is_wither_skull(placed) {
             return Ok(());
         }
