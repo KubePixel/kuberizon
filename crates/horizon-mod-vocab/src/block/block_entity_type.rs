@@ -17,6 +17,24 @@ impl StructureTransform {
     pub fn new(rotation: crate::StructureRotation, mirror: crate::StructureMirror) -> Self {
         Self { rotation, mirror }
     }
+    /// Where `pos`, relative to a template, lands relative to the placement's origin
+    /// (`StructureTemplate.transform(pos, mirror, rotation, pivot)`): mirrored, then turned about
+    /// `pivot`.
+    pub fn apply(&self, pos: [i32; 3], pivot: [i32; 3]) -> [i32; 3] {
+        let [mut x, y, mut z] = pos;
+        match self.mirror {
+            crate::StructureMirror::LeftRight => z = -z,
+            crate::StructureMirror::FrontBack => x = -x,
+            crate::StructureMirror::None => {}
+        }
+        let [px, _, pz] = pivot;
+        match self.rotation {
+            crate::StructureRotation::Counterclockwise90 => [px - pz + z, y, px + pz - x],
+            crate::StructureRotation::Clockwise90 => [px + pz - z, y, pz - px + x],
+            crate::StructureRotation::Clockwise180 => [px + px - x, y, pz + pz - z],
+            crate::StructureRotation::None => [x, y, z],
+        }
+    }
 }
 
 /// A deterministic transform declined the saved data. Placement keeps the original.
@@ -177,5 +195,28 @@ impl crate::BlockEntityTypeAddBlocksEvent<'_> {
                     .extend(blocks.iter().map(|&block| (kind, block)));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod structure_transform_tests {
+    use super::StructureTransform;
+    use crate::{StructureMirror as M, StructureRotation as R};
+
+    /// `StructureTemplate.transform` of 2 1 3 about the origin and about 1 0 1.
+    #[test]
+    fn transform_matches_vanilla() {
+        let at = |rotation, mirror, pivot| {
+            StructureTransform::new(rotation, mirror).apply([2, 1, 3], pivot)
+        };
+        assert_eq!(at(R::None, M::None, [0; 3]), [2, 1, 3]);
+        assert_eq!(at(R::Clockwise90, M::None, [0; 3]), [-3, 1, 2]);
+        assert_eq!(at(R::Clockwise180, M::None, [0; 3]), [-2, 1, -3]);
+        assert_eq!(at(R::Counterclockwise90, M::None, [0; 3]), [3, 1, -2]);
+        assert_eq!(at(R::None, M::LeftRight, [0; 3]), [2, 1, -3]);
+        assert_eq!(at(R::None, M::FrontBack, [0; 3]), [-2, 1, 3]);
+        assert_eq!(at(R::Clockwise90, M::FrontBack, [0; 3]), [-3, 1, -2]);
+        assert_eq!(at(R::Clockwise90, M::None, [1, 0, 1]), [-1, 1, 2]);
+        assert_eq!(at(R::Counterclockwise90, M::None, [1, 0, 1]), [3, 1, 0]);
     }
 }

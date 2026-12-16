@@ -240,14 +240,35 @@ impl Game<'_> {
             Vec::new()
         };
         let transforms = self.state_transforms().expect("structure block table");
-        save_nbt(
+        let mut tag = save_nbt(
             registry,
             transforms,
             size,
             blocks,
             &entities,
             horizon_core::version::DATA_VERSION,
-        )
+        );
+        // `structure_template_capture`: mods add their keys beside vanilla's.
+        if let Some(level) = self.native_level_here() {
+            let mut data = Compound::new();
+            self.native_structure_template_capture(level, origin, size, &mut data);
+            if let Tag::Compound(root) = &mut tag {
+                const VANILLA: [&str; 6] = [
+                    "size",
+                    "palette",
+                    "palettes",
+                    "blocks",
+                    "entities",
+                    "DataVersion",
+                ];
+                for (key, value) in data.iter() {
+                    if !VANILLA.contains(&key.to_string_lossy().as_ref()) {
+                        root.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+        }
+        tag
     }
 
     /// `StructureTemplate.fillEntityList`: the entities inside the box, at
@@ -415,6 +436,27 @@ impl Game<'_> {
             .collect();
         for key in keys {
             self.mark_block_entity_updated(key);
+        }
+        // `structure_template_place`: mods place what they captured.
+        if placed
+            && let Some(level) = self.native_level_here()
+            && let Tag::Compound(root) = &entry.tag
+        {
+            use horizon_world::worldgen::structure::{Mirror, Rotation};
+            let transform = mod_api::StructureTransform::new(
+                match rotation {
+                    Rotation::None => mod_api::StructureRotation::None,
+                    Rotation::Clockwise90 => mod_api::StructureRotation::Clockwise90,
+                    Rotation::Clockwise180 => mod_api::StructureRotation::Clockwise180,
+                    Rotation::Counterclockwise90 => mod_api::StructureRotation::Counterclockwise90,
+                },
+                match mirror {
+                    Mirror::None => mod_api::StructureMirror::None,
+                    Mirror::LeftRight => mod_api::StructureMirror::LeftRight,
+                    Mirror::FrontBack => mod_api::StructureMirror::FrontBack,
+                },
+            );
+            self.native_structure_template_place(level, [at.x, at.y, at.z], root, transform);
         }
         placed
     }

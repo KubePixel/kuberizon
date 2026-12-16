@@ -127,3 +127,11 @@ start a set picked), `structure_template_placing` / `structure_template_placed` 
 template placement, with the template id, origin, rotation, mirror and box) and `jigsaw_pool_expanded`
 (the template id and processors of every pool element a jigsaw start laid out). They run on the
 worldgen workers with a `WorldgenHost` and no `Host`.
+
+## Keeping mod data in a structure template
+
+`structure_template_capture` fires when a structure block fills a template from the world: put what your mod keeps of
+the box into `event.data` (positions relative to `event.origin`), and each key lands in the template's NBT root beside
+vanilla's, in the saved `.nbt` too. `structure_template_place` fires after a template was placed (structure block load,
+`/place template`) with the whole root as `event.template`; a relative position lands at
+`event.at + event.transform.apply(pos, [0, 0, 0])`. Worldgen structures fire neither.

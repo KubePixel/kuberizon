@@ -11,4 +11,5 @@ horizon-client game::mount_interact_tests::a_mod_answers_the_click_on_a_horse li
 horizon-client game::creatures::mob_travel_tests::a_mod_stops_a_pushed_mob_where_it_stands lib daily resources
 horizon-client game::placement_state_tests::a_mod_reads_the_state_a_placement_would_get lib daily resources
 horizon-client game::minecart_rail_state_tests::a_mod_shows_a_cart_a_rail_the_level_does_not_hold lib daily resources
+horizon-client game::structure_template_hooks_tests::a_mod_keeps_its_data_in_a_captured_template_and_places_it_back lib daily resources
 horizon-client game::world_saved_data_tests::a_mod_keeps_its_saved_data_in_the_worlds_data_folder lib daily resources
