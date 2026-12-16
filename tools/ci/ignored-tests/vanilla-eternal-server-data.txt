@@ -17,3 +17,4 @@ horizon-client game::world_saved_data_tests::a_mod_keeps_its_saved_data_in_the_w
 horizon-client game::world_saved_data_tests::a_file_with_its_keys_at_the_root_reads_and_writes_whole lib daily resources
 horizon-client game::mount_interact_tests::llamas_and_a_baby_camels_golden_dandelion_reach_the_shared_part lib daily resources
 horizon-client game::native_player_break::tests::break_allowed_asks_the_break_listeners_and_breaks_nothing lib daily resources
+horizon-client game::native_player_food::tests::raw_points_are_added_and_taken_with_the_level_arithmetic lib daily resources

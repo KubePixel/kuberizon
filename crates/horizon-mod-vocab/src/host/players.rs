@@ -1378,6 +1378,13 @@ pub trait PlayersBackendMut {
     #[access(WorldOnly)]
     fn player_give_levels(&mut self, player: PlayerRef, levels: i32) -> bool;
     /// Side: server.
+    /// `Player.giveExperiencePoints` as it is: `points`, or their loss when negative, go to the
+    /// score, the progress and the total (kept at 0 or more), and a level is gained or lost for
+    /// each bar filled or emptied, as `/experience add` does. Unlike `give_experience_points`
+    /// (an orb's touch), Mending takes nothing. False, and nothing given, as the other writes.
+    #[access(WorldOnly)]
+    fn player_add_experience_points(&mut self, player: PlayerRef, points: i32) -> bool;
+    /// Side: server.
     /// `StopSoundCommand` for one player: their client stops the playing
     /// sounds that match `sound` (an event id) and `source`; `None` matches
     /// any. True means sent.

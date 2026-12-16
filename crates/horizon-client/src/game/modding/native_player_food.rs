@@ -166,6 +166,12 @@ impl Game<'_> {
     pub(super) fn player_give_levels(&mut self, player: PlayerRef, levels: i32) -> bool {
         self.native_player_write(player, |game| game.give_levels(levels))
     }
+    /// `Player.giveExperiencePoints` as it is: `points`, or their loss when negative, go to the
+    /// score, the progress and the total (kept at 0 or more), and a level is gained or lost for
+    /// each bar filled or emptied. No Mending, unlike `player_give_experience_points`.
+    pub(super) fn player_add_experience_points(&mut self, player: PlayerRef, points: i32) -> bool {
+        self.native_player_write(player, |game| game.give_experience_points(points))
+    }
 }
 
 #[cfg(test)]
@@ -228,6 +234,29 @@ mod tests {
                 game.experience.progress, 0.0,
                 "the clamp clears the progress"
             );
+        });
+    }
+
+    /// Vanilla's arithmetic: level 0 needs 7 points and level 1 needs 9, so 10 points make level 1
+    /// with 3 of 9, and taking 5 back empties that bar: level 0 with 5 of 7. Mending is not asked.
+    #[test]
+    #[ignore = "daily"]
+    fn raw_points_are_added_and_taken_with_the_level_arithmetic() {
+        with_game(|game| {
+            let player = acting_player(game);
+            let mut sword = ItemStack::new("minecraft:diamond_sword", 1);
+            sword.damage = 1000;
+            sword.enchant("minecraft:mending", 1);
+            game.inventory[game.selected] = Some(sword);
+            assert!(game.player_add_experience_points(player, 10));
+            assert_eq!((game.experience.level, game.experience.total), (1, 10));
+            assert!((game.experience.progress - 3.0 / 9.0).abs() < 1e-6);
+            assert!(game.player_add_experience_points(player, -5));
+            assert_eq!((game.experience.level, game.experience.total), (0, 5));
+            assert!((game.experience.progress - 5.0 / 7.0).abs() < 1e-6);
+            assert_eq!(game.experience.score, 5);
+            let sword = game.inventory[game.selected].as_ref().unwrap();
+            assert_eq!(sword.damage, 1000, "no Mending");
         });
     }
 
