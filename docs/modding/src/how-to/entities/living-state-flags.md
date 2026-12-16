@@ -75,6 +75,13 @@ in its saved compound.
 `mob_travel` hands its listener the mob's `velocity` beside its `input`: setting the horizontal part to zero each
 tick (`setDeltaMovement(0, y, 0)`) keeps a pushed mob where it stands while gravity still pulls it down.
 
+## Mounts
+
+`mount_interact` fires when a click on a horse, donkey, mule, zombie horse or tamed skeleton horse reaches the
+shared `AbstractHorse.mobInteract`: after leads, name tags, spawn eggs and the type's own feeding, before the
+inventory, saddle, armour and seat. Answering a result replaces that part: a consuming one uses the click, `Pass`
+leaves it unused. Camels and llamas are not told.
+
 ## Mob flags
 
 Through `MobRef`: `no_ai`/`set_no_ai` (`Mob.isNoAi` and `setNoAi`: the mob stands, saved as `NoAI`) and

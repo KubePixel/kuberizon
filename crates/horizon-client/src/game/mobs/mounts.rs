@@ -369,6 +369,17 @@ impl Game<'_> {
         };
         mob_passengers + guest_passengers + host_passenger
     }
+    /// A mod's `mount_interact` answer for the mount `id`: whether the click was used, or None
+    /// when no mod answered.
+    fn mount_interact_answer(&mut self, id: u32) -> Option<bool> {
+        let entity = self.entity(id)?;
+        let kind = self.mobs.iter().find(|m| m.id == id)?;
+        let kind = horizon_client::command::args::normalize(&kind.kind.id);
+        let stack = self.held().cloned();
+        let mut result = None;
+        self.native_mount_interact(entity, &kind, self.hand, stack.as_ref(), &mut result);
+        result.map(mod_api::InteractionResult::consumes_action)
+    }
     /// `AbstractHorse.mobInteract`. Returns whether the click was used.
     pub(super) fn interact_mount(&mut self, index: usize, item: &str) -> bool {
         let held = self.held().cloned();
@@ -399,7 +410,7 @@ impl Game<'_> {
         if !matches!(species, Species::Camel | Species::CamelHusk)
             && self.mount_passenger_count(id) > 0
         {
-            return false;
+            return self.mount_interact_answer(id).unwrap_or(false);
         }
         // SkeletonHorse.mobInteract: nothing for an untamed one.
         if species == Species::SkeletonHorse && !m.extra.tame {
@@ -427,6 +438,12 @@ impl Game<'_> {
                 return true;
             }
             None => {}
+        }
+        // `mount_interact`: the shared `AbstractHorse.mobInteract` starts here.
+        if !matches!(species, Species::Camel | Species::CamelHusk)
+            && let Some(used) = self.mount_interact_answer(id)
+        {
+            return used;
         }
         let m = &self.mobs[index];
         // AbstractHorse.mobInteract: shift + use opens a tamed adult's inventory.
