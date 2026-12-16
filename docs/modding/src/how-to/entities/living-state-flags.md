@@ -17,6 +17,10 @@ outside their own turn; guests in another dimension and fake players refuse all 
 mutation. A suspended outer actor is unavailable during a nested turn. Glide counters and stops follow the
 same authoritative body across turns. These reads do not add client tracked-entity coverage.
 
+`LivingRef::set_body_rotation(host, degrees)` sets a mob's body yaw (`LivingEntity.setYBodyRot`, the `yBodyRot`
+`EntityRef::body_yaw` reads), leaving its head, movement yaw and last tick's body yaw alone: turn a mob you just
+spawned so it faces its way from its first frame. Other living kinds keep no body yaw and answer `false`.
+
 `start_sleeping` requires a bed with an available sleep shape before changing any state (a villager also refuses an
 occupied bed). It moves the sleeper onto that shape and occupies the bed. `stop_sleeping` stands the sleeper up
 beside the bed with the normal wake animation, teleport and pose sync; the usual level pass frees a player's bed.

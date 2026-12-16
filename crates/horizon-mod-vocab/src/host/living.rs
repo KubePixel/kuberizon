@@ -489,6 +489,15 @@ pub trait LivingBackendMut {
     #[access(WorldOnly)]
     fn living_tame(&mut self, living: LivingRef, owner: PlayerRef) -> bool;
     /// Side: server.
+    /// Turns a mob's body to `degrees` (`LivingEntity.setYBodyRot`, the `yBodyRot` its model
+    /// turns with), as a mod does for a mob it has just spawned so it faces its way from the
+    /// first frame (the Wither Spawn Animation altar's wither). The yaw it had last tick, the
+    /// head and the movement yaw are left alone; its AI turns the body on from there. False for
+    /// a non-finite value, a stale handle and the other living kinds, whose body yaw Horizon does
+    /// not keep (`entity_body_yaw` reads none for them either).
+    #[access(WorldOnly)]
+    fn living_set_body_rotation(&mut self, living: LivingRef, degrees: f32) -> bool;
+    /// Side: server.
     /// Sets the entity's health (`LivingEntity.setHealth`; Paper's
     /// `Damageable#setHealth`), cut to its maximum health. No heal or damage
     /// hook runs. False for a stale handle, a non-finite value, an armor stand

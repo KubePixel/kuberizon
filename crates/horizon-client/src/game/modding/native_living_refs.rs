@@ -1357,6 +1357,19 @@ impl Game<'_> {
         }
         tamed
     }
+    /// `LivingEntity.setYBodyRot` of a mob: only `yBodyRot`. False for the other kinds.
+    pub(super) fn living_set_body_rotation(&mut self, living: LivingRef, degrees: f32) -> bool {
+        let Some(Target::Mob(id)) = self.native_living_target(living) else {
+            return false;
+        };
+        if !degrees.is_finite() {
+            return false;
+        }
+        self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
+            m.body_yaw = degrees;
+            true
+        })
+    }
     /// The owner's UUID (`OwnableEntity.getOwnerReference`): None for a wild
     /// mob, a kind that can't be tamed, or a stale handle. API @API:living_refs@.
     pub(super) fn living_owner(&self, living: LivingRef) -> Option<u128> {
