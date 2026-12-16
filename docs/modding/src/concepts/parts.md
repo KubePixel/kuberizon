@@ -50,4 +50,5 @@ impl Hooks for MyMod {
   both implementations.
 - Parts implement `Send + Sync + 'static`.
 - In `has_analog_output`, answer from the block state alone. In `analog_output`, do not change the
-  world. The game clamps the comparator signal to the range 0 to 15.
+  world. The game clamps the comparator signal to the range 0 to 15. `level.block_entity_items(pos)`
+  reads the block entity's item slots there, as `getAnalogOutputSignal` reads its container.

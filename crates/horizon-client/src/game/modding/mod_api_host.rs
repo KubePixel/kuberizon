@@ -508,6 +508,24 @@ impl mod_api::LevelHost for super::GameLevel<'_> {
     fn enabled_features(&self) -> mod_api::FeatureFlags {
         mod_api::FeatureFlags::new(self.enabled_features.clone())
     }
+    fn block_entity_items(&self, [x, y, z]: [i32; 3]) -> Option<Vec<Option<mod_api::ItemStack>>> {
+        if !self.native_authoritative {
+            return None;
+        }
+        let entity = self.world.block_entities.get(&(x, y, z))?;
+        entity
+            .slots()
+            .iter()
+            .map(|slot| {
+                // A mod can leave an empty stack in its own slots.
+                slot.as_ref()
+                    .filter(|stack| stack.count > 0)
+                    .map(|stack| stack.try_into_api())
+                    .transpose()
+            })
+            .collect::<Result<_, _>>()
+            .ok()
+    }
 }
 
 impl mod_api::AttachmentHost for Game<'_> {
@@ -712,6 +730,9 @@ impl<'a: 'b, 'b, L: std::ops::Deref<Target = super::GameLevel<'a>>> mod_api::Lev
     }
     fn enabled_features(&self) -> mod_api::FeatureFlags {
         mod_api::LevelHost::enabled_features(&*self.level)
+    }
+    fn block_entity_items(&self, pos: [i32; 3]) -> Option<Vec<Option<mod_api::ItemStack>>> {
+        mod_api::LevelHost::block_entity_items(&*self.level, pos)
     }
 }
 

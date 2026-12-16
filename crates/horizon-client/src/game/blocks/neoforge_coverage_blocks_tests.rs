@@ -1270,6 +1270,21 @@ impl BlockPart for Gauge {
     }
 }
 
+/// A barrel whose comparator signal is its count of filled slots, read from the level
+/// (`CraftingTableBlockEntity.getAnalogOutputSignal` in Visual Workbench).
+#[derive(Clone)]
+struct Tally;
+
+#[mod_api::horizon_part]
+impl BlockPart for Tally {
+    fn analog_output(&self, level: &dyn LevelHost, event: &mut mod_api::AnalogOutputEvent) {
+        let pos = [event.pos.x, event.pos.y, event.pos.z];
+        if let Some(items) = level.block_entity_items(pos) {
+            event.output = items.iter().flatten().count() as i32;
+        }
+    }
+}
+
 #[mod_api::horizon_part]
 impl BlockPart for Source {
     fn is_signal_source(&self, _: &dyn LevelHost, event: &mut mod_api::IsSignalSourceEvent) {
@@ -1316,6 +1331,8 @@ impl Hooks for Gadgets {
         r.block_part(gold, Source);
         let hay = r.block_key("minecraft:hay_block");
         r.block_part(hay, Springy);
+        let barrel = r.block_key("minecraft:barrel");
+        r.block_part(barrel, Tally);
     }
 }
 
@@ -1391,6 +1408,42 @@ fn a_block_part_gives_a_comparator_its_analog_signal_and_the_comparator_reads_it
         game.with_level(|b, level, ticks| b.scheduled_block_tick(level, ticks, comparator));
         assert_eq!(game.block_ticks.comparator_outputs.get(&comparator).copied().unwrap_or(0), 9);
     });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_reads_the_block_entitys_items_for_its_comparator_signal() {
+    isolated_gadgets(
+        "a_block_part_reads_the_block_entitys_items_for_its_comparator_signal",
+        |game| {
+            game.set_allow_commands(true);
+            game.build_registries();
+            // Three slots of one dirt: vanilla's barrel gives 1 (one 64th of a slot in 27 is
+            // more than nothing), the part counts 3.
+            assert!(game.run_command("setblock 5 64 5 minecraft:barrel{Items:[{Slot:0b,id:\"minecraft:dirt\",count:1},{Slot:4b,id:\"minecraft:dirt\",count:1},{Slot:26b,id:\"minecraft:dirt\",count:1}]}"));
+            let items =
+                game.with_level(|_, level, _| LevelHost::block_entity_items(level, [5, 64, 5]));
+            let items = items.unwrap();
+            assert_eq!(items.len(), 27);
+            assert_eq!(items.iter().flatten().count(), 3);
+            assert!(items[4].is_some() && items[5].is_none());
+            assert_eq!(
+                game.with_level(|_, level, _| LevelHost::block_entity_items(level, [7, 64, 5])),
+                None
+            );
+            assert!(game.run_command("setblock 6 64 5 minecraft:comparator[facing=west]"));
+            let comparator = BlockPos::new(6, 64, 5);
+            game.with_level(|b, level, ticks| b.scheduled_block_tick(level, ticks, comparator));
+            assert_eq!(
+                game.block_ticks
+                    .comparator_outputs
+                    .get(&comparator)
+                    .copied()
+                    .unwrap_or(0),
+                3
+            );
+        },
+    );
 }
 
 #[test]

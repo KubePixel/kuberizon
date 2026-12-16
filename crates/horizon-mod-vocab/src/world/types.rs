@@ -1585,6 +1585,14 @@ pub trait LevelHost {
     fn enabled_features(&self) -> FeatureFlags {
         unimplemented!("LevelHost::enabled_features")
     }
+    /// The item slots of the block entity at `pos`, in slot order, an empty slot as `None`:
+    /// what vanilla's `getAnalogOutputSignal` reads through `level.getBlockEntity(pos)` (a mod
+    /// block entity's `ModContainer` slots, a chest's 27). Answered on the authoritative server,
+    /// from `analog_output` and every other hook that gets a level. `Some(vec![])` for a block
+    /// entity without items, None where there is no block entity or on a client.
+    fn block_entity_items(&self, _pos: [i32; 3]) -> Option<Vec<Option<ItemStack>>> {
+        None
+    }
 }
 
 /// An entity's read-only motion and posture during a block's `entity_inside` callback.
