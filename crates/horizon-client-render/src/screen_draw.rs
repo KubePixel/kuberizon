@@ -911,6 +911,7 @@ impl TextField {
             self.width as f32,
             self.height as f32,
         ];
+        let first_draw = out.len();
         crate::widgets::target_as(rect, crate::widgets::Kind::Field);
         crate::widgets::narratable(|| {
             crate::widgets::Narratable::edit_box(self.message.clone(), self.value.clone(), rect)
@@ -1012,6 +1013,33 @@ impl TextField {
             // box, which report their own.
             crate::preedit::report_caret(cursor_x as f32, ty as f32, 10.0);
         }
+        if crate::ui::capturing_text_fields() {
+            // `text_field_draw`: placed in the batch when `paint` draws this list.
+            crate::ui::record_text_field(crate::ui::DrawnTextField {
+                id: 0,
+                rect,
+                value: self.value.clone(),
+                cursor: self.cursor,
+                highlight: self.highlight,
+                max_length: self.max_length,
+                scroll: self.display,
+                focused: self.focused,
+                caret_shown: show_cursor,
+                bordered: self.bordered,
+                text_color: color as u32,
+                suggestion: self.suggestion.clone(),
+                message: self.message.clone(),
+                hint: self.hint.clone(),
+                edges: (0..=shown_len)
+                    .map(|n| (tx + m.width_str(&sub(&displayed, 0, n))) as f32)
+                    .collect(),
+                spans: format
+                    .map(|f| crate::ui::text_spans(&f(&self.value, 0)))
+                    .unwrap_or_default(),
+                vertices: 0..0,
+                draws: Some(first_draw..out.len()),
+            });
+        }
     }
 }
 
@@ -1041,7 +1069,13 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
     let screen = [0, 0, batch.width as i32, batch.height as i32];
     let mut clips: Vec<(usize, [i32; 4])> = Vec::new();
     let mut tooltip = None;
+    // The vertex count before each draw, for the text fields drawn into the list.
+    let mut marks = Vec::new();
+    let capturing = crate::ui::capturing_text_fields();
     for (index, d) in draws.iter().enumerate() {
+        if capturing {
+            marks.push(clips.is_empty().then_some(batch.vertices.len()));
+        }
         match d {
             Draw::Sprite {
                 sprite,
@@ -1164,6 +1198,10 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
             }
             Draw::Tooltip { .. } => tooltip = Some(index),
         }
+    }
+    if capturing {
+        marks.push(clips.is_empty().then_some(batch.vertices.len()));
+        crate::ui::place_draw_list_fields(&marks);
     }
     tooltip
 }
@@ -1573,5 +1611,76 @@ mod max_length_tests {
         field.max_length = 4;
         field.insert_text(&m, "ab😀");
         assert_eq!(field.value, "ab😀", "four units, both of the emoji's");
+    }
+}
+
+#[cfg(test)]
+mod recorded_field_tests {
+    use super::*;
+    use mod_api::client::widgets::TextSpan;
+
+    /// `text_field_draw` for a field drawn into a draw list (the chat input, the command block's
+    /// command): recorded with its state and formatter colours, and placed at the vertices
+    /// `paint` gave it; a list never painted tells nothing.
+    #[test]
+    fn a_draw_list_field_is_recorded_at_the_vertices_paint_gives_it() {
+        let atlas = HudAtlas::build(&horizon_assets::resource_source::ResourceSource::directory(
+            (std::path::Path::new("/nonexistent/horizon-test-assets")).to_owned(),
+        ))
+        .unwrap();
+        let m = Measure(&atlas.font);
+        let mut field = TextField::new(10, 20, 200, 20);
+        field.value = "/say hi".into();
+        field.cursor = 7;
+        field.highlight = 7;
+        field.focused = true;
+        field.message = "Chat".into();
+        // Characters 1..4 of the whole value in aqua, as the chat colours an argument.
+        let format = |s: &str, offset: usize| {
+            s.chars().enumerate().fold(Text::empty(), |t, (i, c)| {
+                let style = if (1..4).contains(&(offset + i)) {
+                    Style::color(crate::text::AQUA)
+                } else {
+                    Style::default()
+                };
+                t.append(Text::styled(c.to_string(), style))
+            })
+        };
+        let mut out = Vec::new();
+        fill(&mut out, 0, 0, 5, 5, -1);
+        crate::ui::capture_text_fields();
+        field.draw(&mut out, &m, 0, Some(&format));
+        fill(&mut out, 0, 0, 5, 5, -1);
+        let mut batch = HudBatch::scratch([854, 480]);
+        paint(&mut batch, &atlas, &out);
+        let drawn = crate::ui::take_drawn_text_fields();
+        assert_eq!(drawn.len(), 1);
+        let f = &drawn[0];
+        // One fill's quad before the field and one after it.
+        let quad = batch.vertices.len() - f.vertices.end;
+        assert!(quad > 0);
+        assert_eq!(f.vertices.start, quad);
+        assert!(f.vertices.end > f.vertices.start);
+        assert_eq!(
+            f.spans,
+            [TextSpan {
+                start: 1,
+                end: 4,
+                argb: 0xFF55_FFFF
+            }]
+        );
+        assert_eq!(f.id, crate::ui::text_field_id("Chat", 0));
+        assert_eq!((f.value.as_str(), f.cursor, f.scroll), ("/say hi", 7, 0));
+        assert_eq!((f.focused, f.caret_shown, f.bordered), (true, true, true));
+        // -2039584, EditBox's default text colour.
+        assert_eq!(f.text_color, 0xFFE0_E0E0);
+        // Bordered: the text starts 4 in, one edge per shown character boundary.
+        assert_eq!(f.edges.len(), 8);
+        assert_eq!(f.edges[0], 14.0);
+        assert_eq!(f.rect, [10.0, 20.0, 200.0, 20.0]);
+        // Drawn but never painted: nothing to tell.
+        crate::ui::capture_text_fields();
+        field.draw(&mut Vec::new(), &m, 0, None);
+        assert!(crate::ui::take_drawn_text_fields().is_empty());
     }
 }

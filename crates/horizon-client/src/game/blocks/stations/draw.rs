@@ -382,10 +382,10 @@ impl Game<'_> {
                             oy + 45.0,
                         );
                     }
-                    if s.inputs[0].is_some() {
-                        // Drawn once this borrow of the station ends.
-                        anvil_name = true;
-                    }
+                    // AnvilScreen's name box is always a drawn widget: without an input it is
+                    // empty and read-only, and only its caret shows. Drawn once this borrow of
+                    // the station ends.
+                    anvil_name = true;
                     let cost = s.anvil.cost;
                     if cost > 0 {
                         let mut color = argb(-8323296);

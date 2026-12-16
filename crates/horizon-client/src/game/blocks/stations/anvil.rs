@@ -73,6 +73,29 @@ mod tests {
         );
         assert_eq!(station.rename.value, "Diamond Sword");
     }
+
+    /// AnvilScreen's name box is a widget drawn whether or not the input slot holds an item
+    /// (empty and read-only without one), so `text_field_draw` is told of an empty anvil's box.
+    #[test]
+    #[ignore = "daily"]
+    fn an_empty_anvils_name_box_is_drawn_and_told() {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            game.station = Some(Station::new_kind(Kind::Anvil, [0, 64, 0]));
+            horizon_client::ui::capture_text_fields();
+            let mut batch = horizon_client::hud::HudBatch::scratch([640, 480]);
+            assert!(game.draw_station(&mut batch));
+            let drawn = horizon_client::ui::take_drawn_text_fields();
+            assert_eq!(drawn.len(), 1);
+            let field = &drawn[0];
+            // `AnvilScreen.init`: unbordered, 103 by 12, focused, white, 50 characters.
+            assert_eq!(
+                (field.value.as_str(), field.bordered, field.focused),
+                ("", false, true)
+            );
+            assert_eq!(field.rect[2..], [103.0, 12.0]);
+            assert_eq!((field.text_color, field.max_length), (0xFFFF_FFFF, 50));
+        });
+    }
 }
 
 // The previews in a server session read the server's enchantments (#8688).

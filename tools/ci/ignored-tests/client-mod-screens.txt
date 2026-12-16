@@ -2,3 +2,4 @@
 horizon-client game::native_hooks::text_field_draw_tests::a_mod_redraws_a_vanilla_text_field_and_cancels_the_stock_drawing lib daily resources
 horizon-client game::native_hooks::screen_init_post_tests::a_mod_adds_a_button_to_the_options_screen_and_escape_comes_back lib daily resources
 horizon-client game::native_hooks::config_screen_tests::a_mod_declares_its_config_screen_and_hears_it_open lib daily resources
+horizon-client game::stations::anvil::tests::an_empty_anvils_name_box_is_drawn_and_told lib daily resources

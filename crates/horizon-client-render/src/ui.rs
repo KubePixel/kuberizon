@@ -1349,14 +1349,71 @@ pub struct DrawnTextField {
     pub focused: bool,
     pub caret_shown: bool,
     pub bordered: bool,
-    /// The colour the text drew in (the uneditable one for a read-only box).
+    /// The colour the text drew in, ARGB (the uneditable one for a read-only box).
     pub text_color: u32,
     pub suggestion: Option<String>,
     pub message: String,
     pub hint: Option<Text>,
     /// The GUI x of each shown character boundary.
     pub edges: Vec<f32>,
+    /// The formatter's colours (`EditBox.applyFormat`: a chat command's arguments), over the
+    /// whole value.
+    pub spans: Vec<mod_api::client::widgets::TextSpan>,
     pub vertices: std::ops::Range<usize>,
+    /// A field drawn into a [`crate::screen_draw::Draw`] list: its draws there, until
+    /// [`crate::screen_draw::paint`] turns them into `vertices`.
+    pub(crate) draws: Option<std::ops::Range<usize>>,
+}
+
+/// The coloured runs of a formatted value (`Style.color`), in characters, ARGB; uncoloured
+/// characters keep the field's own colour.
+pub fn text_spans(text: &Text) -> Vec<mod_api::client::widgets::TextSpan> {
+    let mut spans: Vec<mod_api::client::widgets::TextSpan> = Vec::new();
+    for (i, (_, style)) in text.chars().enumerate() {
+        let Some(rgb) = style.color else { continue };
+        let argb = 0xFF00_0000 | rgb;
+        match spans.last_mut() {
+            Some(last) if last.end == i && last.argb == argb => last.end = i + 1,
+            _ => spans.push(mod_api::client::widgets::TextSpan {
+                start: i,
+                end: i + 1,
+                argb,
+            }),
+        }
+    }
+    spans
+}
+
+/// Keeps `field` while [`capture_text_fields`] records, named by its place among the fields of
+/// its name drawn before it this frame (stable while a screen draws the same fields).
+pub(crate) fn record_text_field(mut field: DrawnTextField) {
+    DRAWN_TEXT_FIELDS.with_borrow_mut(|drawn| {
+        let Some(drawn) = drawn else { return };
+        let n = drawn.iter().filter(|f| f.message == field.message).count();
+        field.id = text_field_id(&field.message, n);
+        drawn.push(field);
+    });
+}
+
+/// [`crate::screen_draw::paint`] painted a draw list: `marks[i]` is the vertex count before
+/// draw `i` (`None` inside a scissor, whose clipping moves vertices), the last one after the
+/// list. Fields drawn into it take their vertex ranges; one inside a scissor is dropped.
+pub(crate) fn place_draw_list_fields(marks: &[Option<usize>]) {
+    DRAWN_TEXT_FIELDS.with_borrow_mut(|drawn| {
+        let Some(drawn) = drawn else { return };
+        drawn.retain_mut(|field| {
+            let Some(draws) = field.draws.take() else {
+                return true;
+            };
+            match (marks.get(draws.start), marks.get(draws.end)) {
+                (Some(Some(start)), Some(Some(end))) => {
+                    field.vertices = *start..*end;
+                    true
+                }
+                _ => false,
+            }
+        });
+    });
 }
 
 thread_local! {
@@ -1370,12 +1427,15 @@ pub fn capture_text_fields() {
     DRAWN_TEXT_FIELDS.set(Some(Vec::new()));
 }
 
-/// Stops recording and hands over the fields drawn since [`capture_text_fields`], in draw order.
+/// Stops recording and hands over the fields drawn since [`capture_text_fields`], in draw order
+/// (a field drawn into a draw list that was never painted is left out).
 pub fn take_drawn_text_fields() -> Vec<DrawnTextField> {
-    DRAWN_TEXT_FIELDS.take().unwrap_or_default()
+    let mut drawn = DRAWN_TEXT_FIELDS.take().unwrap_or_default();
+    drawn.retain(|field| field.draws.is_none());
+    drawn
 }
 
-fn capturing_text_fields() -> bool {
+pub(crate) fn capturing_text_fields() -> bool {
     DRAWN_TEXT_FIELDS.with_borrow(Option::is_some)
 }
 
@@ -2043,7 +2103,14 @@ impl EditBox {
             crate::preedit::report_caret(cursor_x, ty, 10.0);
         }
         if capturing_text_fields() {
-            self.record_drawn(atlas, caret, color, first_vertex..batch.vertices.len());
+            let spans = format.map(text_spans).unwrap_or_default();
+            self.record_drawn(
+                atlas,
+                caret,
+                color,
+                spans,
+                first_vertex..batch.vertices.len(),
+            );
         }
     }
     /// What `text_field_draw` is told of this draw, kept while [`capture_text_fields`] records.
@@ -2052,31 +2119,30 @@ impl EditBox {
         atlas: &HudAtlas,
         caret: bool,
         color: u32,
+        spans: Vec<mod_api::client::widgets::TextSpan>,
         vertices: std::ops::Range<usize>,
     ) {
         let (scroll, edges) = self.shown_edges(atlas);
-        DRAWN_TEXT_FIELDS.with_borrow_mut(|drawn| {
-            let Some(drawn) = drawn else { return };
-            // The n-th field of its name this frame: stable while a screen draws the same fields.
-            let n = drawn.iter().filter(|f| f.message == self.message).count();
-            drawn.push(DrawnTextField {
-                id: text_field_id(&self.message, n),
-                rect: [self.x, self.y, self.width, self.height],
-                value: self.value.clone(),
-                cursor: self.cursor,
-                highlight: self.highlight,
-                max_length: self.max_length,
-                scroll,
-                focused: self.focused,
-                caret_shown: caret,
-                bordered: self.bordered,
-                text_color: color,
-                suggestion: self.suggestion.clone(),
-                message: self.message.clone(),
-                hint: self.hint.clone(),
-                edges,
-                vertices,
-            });
+        record_text_field(DrawnTextField {
+            id: 0,
+            rect: [self.x, self.y, self.width, self.height],
+            value: self.value.clone(),
+            cursor: self.cursor,
+            highlight: self.highlight,
+            max_length: self.max_length,
+            scroll,
+            focused: self.focused,
+            caret_shown: caret,
+            bordered: self.bordered,
+            // The batch's ABGR back to ARGB (the same red/blue swap).
+            text_color: crate::hud_layout::abgr(color),
+            suggestion: self.suggestion.clone(),
+            message: self.message.clone(),
+            hint: self.hint.clone(),
+            edges,
+            spans,
+            vertices,
+            draws: None,
         });
     }
     /// Character index under GUI x (mouse click).

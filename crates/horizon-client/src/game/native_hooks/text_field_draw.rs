@@ -46,7 +46,7 @@ impl Game<'_> {
                     .hint
                     .as_ref()
                     .and_then(|hint| hint.try_into_api().ok()),
-                spans: Vec::new(),
+                spans: field.spans,
             });
             let layout = mod_api::TextFieldLayout::new(field.scroll, field.edges);
             let mut canceled = false;

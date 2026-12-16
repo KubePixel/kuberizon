@@ -70,7 +70,9 @@ back to it).
 field, with the field's state (`event.field`), its shown character edges (`event.layout`) and an `id` that stays
 the same while the screen draws the same fields. Draw the field with `event.draw` (`gui_paint` with
 `GuiDraw::Push` scales or moves one string) and return `Flow::Cancel` to take the stock drawing out. What it
-draws lands over the whole screen, its tooltips too.
+draws lands over the whole screen, its tooltips too. The chat input, the command block's command box and the
+anvil's name box are told as well; `field.spans` carries the formatter's colours (a typed command's argument
+colours), so a cancelled box can redraw them.
 
 ## Grabbing the pointer on a mod's own screen
 
