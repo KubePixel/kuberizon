@@ -68,6 +68,8 @@ pub struct Uploads {
     receiver: Mutex<mpsc::Receiver<Chunk>>,
     epoch: u64,
     last_finish_at: Instant,
+    /// A slice of this frame could not be mapped: the device is lost.
+    lost: bool,
 }
 
 impl Uploads {
@@ -91,6 +93,7 @@ impl Uploads {
             receiver: Mutex::new(receiver),
             epoch: 0,
             last_finish_at: Instant::now(),
+            lost: false,
         }
     }
     /// Power-of-two capacity for an oversized write, or `self.chunk` for regular writes.
@@ -240,10 +243,9 @@ impl Uploads {
         };
         let alignment = NonZeroU64::new(TEXTURE_COPY_OFFSET_ALIGNMENT).expect("non-zero alignment");
         let slice = self.allocate(size, alignment);
-        {
-            let mut view = slice
-                .get_mapped_range_mut()
-                .expect("staging belt slices are mapped");
+        let view = mapped(slice);
+        let lost = view.is_none();
+        if let Some(mut view) = view {
             if row == padded {
                 view.slice(..).copy_from_slice(pixels);
             } else {
@@ -269,6 +271,7 @@ impl Uploads {
                 depth_or_array_layers: 1,
             },
         );
+        self.lost |= lost;
     }
     /// Copy `bytes` into `target` at `offset`, as `Queue::write_buffer`
     /// would, in the encoder's order.
@@ -290,11 +293,10 @@ impl Uploads {
         let alignment = NonZeroU64::new(wgpu::COPY_BUFFER_ALIGNMENT).expect("non-zero alignment");
         let slice = self.allocate(size, alignment);
         encoder.copy_buffer_to_buffer(slice.buffer(), slice.offset(), target, offset, size.get());
-        slice
-            .get_mapped_range_mut()
-            .expect("staging belt slices are mapped")
-            .slice(..)
-            .copy_from_slice(bytes);
+        match mapped(slice) {
+            Some(mut view) => view.slice(..).copy_from_slice(bytes),
+            None => self.lost = true,
+        }
     }
     /// Close this frame's staging buffers: they come back for reuse once the
     /// encoder's submission finishes on the GPU, and stale burst chunks are
@@ -302,6 +304,13 @@ impl Uploads {
     pub fn finish(&mut self, encoder: &wgpu::CommandEncoder) {
         let now = Instant::now();
         self.last_finish_at = now;
+        if std::mem::take(&mut self.lost) {
+            // Unmapping a buffer made on the lost device is a validation error
+            // (uncaptured: a panic), so the frame's chunks are dropped as they are.
+            self.active_chunks.clear();
+            self.free_chunks.clear();
+            return;
+        }
         let sender = self
             .sender
             .get_mut()
@@ -322,6 +331,17 @@ impl Uploads {
         self.receive_chunks();
         self.trim_idle(now);
     }
+}
+
+/// A belt slice's bytes, or `None` once the device is lost: wgpu refuses a
+/// mapped range of any buffer of a lost device, even one still mapped. The
+/// write is dropped with its frame; the lost-device callback set the flag that
+/// `recover_device` rebuilds the renderer on, as vanilla does on a lost context.
+fn mapped(slice: wgpu::BufferSlice<'_>) -> Option<wgpu::BufferViewMut> {
+    slice
+        .get_mapped_range_mut()
+        .inspect_err(|e| log::debug!("Horizon renderer: staging write dropped: {e}"))
+        .ok()
 }
 
 /// About how much one band stages; a large upload holds at most about two.
@@ -764,6 +784,54 @@ mod tests {
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         assert_eq!(*readback.slice(..).get_mapped_range().unwrap(), payload[..]);
         readback.unmap();
+    }
+
+    /// A device lost mid-frame (a driver reset in a porter client run) made wgpu
+    /// refuse the mapped ranges of the belt's buffers, and the belt panicked
+    /// "staging belt slices are mapped": the writes are dropped instead.
+    #[test]
+    fn writes_after_device_loss_are_dropped() {
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some((device, _queue)) = device() else {
+            eprintln!("no GPU adapter: skipped");
+            return;
+        };
+        let target = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 4 * CHUNK,
+            usage: wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 16,
+                height: 16,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mut uploads = Uploads::new(&device);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        uploads.buffer(&mut encoder, &target, 0, &[1; 16]);
+        device.destroy();
+        // A chunk mapped before the loss, then one made on the lost device.
+        uploads.buffer(&mut encoder, &target, 16, &[2; 16]);
+        uploads.buffer(&mut encoder, &target, 0, &vec![3; 2 * CHUNK as usize]);
+        let at = wgpu::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        };
+        uploads.texture(&mut encoder, at, 16, 16, &[4; 16 * 16 * 4]);
+        uploads.finish(&encoder);
+        uploads.finish(&device.create_command_encoder(&Default::default()));
     }
 
     #[test]
