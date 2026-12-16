@@ -231,6 +231,8 @@ enum TaskKind {
     },
     Wait {
         until_tick: u64,
+        /// The wall clock's end (N × 50 ms), for a game paused under a pausing screen.
+        until: Instant,
     },
     Jump {
         release_tick: u64,
@@ -1878,8 +1880,9 @@ impl Game<'_> {
                 self.need_world()?;
                 let ticks: u64 = a.get(0, "TICKS")?.parse()?;
                 let until_tick = self.ticks + ticks;
+                let until = Instant::now() + Duration::from_millis(ticks.saturating_mul(50));
                 let timeout = ticks as f64 / 20.0 * 4.0 + 10.0;
-                self.start_task("wait", TaskKind::Wait { until_tick }, reply, timeout)
+                self.start_task("wait", TaskKind::Wait { until_tick, until }, reply, timeout)
             }
             "stop" => {
                 let cancelled = self.agent.task.take().map(|t| {
@@ -2070,9 +2073,11 @@ impl Game<'_> {
                              "moved": dist([from.x, from.y, from.z], to) }),
                 )
             }
-            TaskKind::Wait { until_tick } => {
+            TaskKind::Wait { until_tick, until } => {
                 if self.ticks >= *until_tick {
                     Some(json!({ "ok": true, "ticks": self.ticks }))
+                } else if wait_paused_over(self.pause, Instant::now(), *until) {
+                    Some(json!({ "ok": true, "ticks": self.ticks, "paused": true }))
                 } else if timed_out {
                     Some(
                         json!({ "error": "game ticks are not advancing (paused?)", "ticks": self.ticks }),
@@ -2424,9 +2429,37 @@ impl Game<'_> {
     }
 }
 
+/// `wait N` while the game is paused (a pausing screen over single player, where no game tick
+/// runs): over once the wall clock reaches `until`, N × 50 ms after it began.
+fn wait_paused_over(paused: bool, now: Instant, until: Instant) -> bool {
+    paused && now >= until
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A paused game's `wait` ends on the wall clock; a running one's only on its ticks.
+    #[test]
+    fn a_paused_wait_ends_after_fifty_milliseconds_a_tick() {
+        let start = Instant::now();
+        let until = start + Duration::from_millis(10 * 50);
+        assert!(!wait_paused_over(
+            true,
+            start + Duration::from_millis(499),
+            until
+        ));
+        assert!(wait_paused_over(
+            true,
+            start + Duration::from_millis(500),
+            until
+        ));
+        assert!(!wait_paused_over(
+            false,
+            start + Duration::from_millis(5000),
+            until
+        ));
+    }
 
     #[test]
     #[ignore = "daily"]
@@ -2473,7 +2506,14 @@ mod tests {
 
     #[test]
     fn only_wait_keeps_held_input() {
-        assert!(!TaskKind::Wait { until_tick: 40 }.releases_input());
+        let until = Instant::now();
+        assert!(
+            !TaskKind::Wait {
+                until_tick: 40,
+                until
+            }
+            .releases_input()
+        );
         let jump = TaskKind::Jump {
             release_tick: 4,
             from_y: 64.0,
