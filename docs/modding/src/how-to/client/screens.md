@@ -57,6 +57,13 @@ nothing sent, while the local player is alive.
 page). They draw as the game's buttons while that screen and page stay open; a press opens your own screen over
 it (`ClientHost::mod_screen` names you), over the title too, and Escape comes back to the screen it was on.
 
+## A config screen in the Mods list
+
+A config screen for Options > Mods (NeoForge's `IConfigScreenFactory`) is `config_screen`: only your mod is asked,
+with `open == false` while the list is built (set `provides` and your Config button is on) and with
+`open == true` when it is pressed (set your state; your own screen then opens over the list, and Escape comes
+back to it).
+
 ## Redrawing the game's text fields
 
 `text_field_draw` tells a mod of each text field the open screen drew (`EditBox.renderWidget`), once a frame per

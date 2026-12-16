@@ -3574,7 +3574,12 @@ impl Game<'_> {
                     category: k.category.clone(),
                 })
                 .collect();
-            row.native = Some(NativePage { mappings, settings });
+            let config_screen = self.mod_has_config_screen(&row.id);
+            row.native = Some(NativePage {
+                mappings,
+                settings,
+                config_screen,
+            });
             self.settings.mods.installed.push(row);
         }
     }

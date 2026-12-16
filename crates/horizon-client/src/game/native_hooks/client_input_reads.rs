@@ -259,6 +259,7 @@ mod keygrid_host_tests {
                     category: String::new(),
                 }],
                 settings: Vec::new(),
+                config_screen: false,
             }),
         });
         assert!(!apply_keybind_change(
@@ -361,6 +362,7 @@ mod keygrid_host_tests {
                     category: String::new(),
                 }],
                 settings: Vec::new(),
+                config_screen: false,
             }),
         });
         let find = |settings: &Settings| {

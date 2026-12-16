@@ -53,6 +53,9 @@ pub enum Action {
     Back,
     /// Config: the settings page of the native mod at this index of `ModList::installed`.
     Config(usize),
+    /// Config of a mod with a screen of its own (`NativePage::config_screen`), at this index of
+    /// `ModList::installed`: the game opens that screen.
+    ConfigScreen(usize),
     /// Homepage, Issues or the license: this link, through a confirmation.
     Link(String),
     /// A click to copy the mod id or version.
@@ -76,8 +79,10 @@ struct Entry {
     icon: Option<String>,
     /// Its place in `ModList::installed`; none for the entries every game has.
     index: Option<usize>,
-    /// It has a settings page for Config to open.
+    /// It has a settings page or a screen of its own for Config to open.
     config: bool,
+    /// Config opens its own screen (`NativePage::config_screen`), not a settings page.
+    screen: bool,
     /// Why it is not running, or that it is not on; stays above the scroller.
     status: Option<Text>,
     /// Dependency-policy notices, independently scrollable below the status.
@@ -324,7 +329,11 @@ impl ModsScreen {
                 config: installed
                     .native
                     .as_ref()
-                    .is_some_and(|page| !page.settings.is_empty()),
+                    .is_some_and(|page| !page.settings.is_empty() || page.config_screen),
+                screen: installed
+                    .native
+                    .as_ref()
+                    .is_some_and(|page| page.config_screen),
                 status,
                 note,
             });
@@ -741,6 +750,7 @@ impl ModsScreen {
                 0 => link(&e.homepage),
                 1 => link(&e.issues),
                 _ => match (e.config, e.index) {
+                    (true, Some(index)) if e.screen => Action::ConfigScreen(index),
                     (true, Some(index)) => Action::Config(index),
                     _ => Action::None,
                 },
@@ -1433,9 +1443,15 @@ mod tests {
             }],
             ..NativePage::default()
         };
+        // A mod with a config screen of its own (`config_screen`) and no settings.
+        let screen_page = NativePage {
+            config_screen: true,
+            ..NativePage::default()
+        };
         let list = mods(&[
             installed("zoom", "Zoom", Some(page)),
             installed("plain", "Plain", None),
+            installed("tweaks", "Tweaks", Some(screen_page)),
         ]);
         let links = Links {
             id: "minecraft",
@@ -1470,6 +1486,9 @@ mod tests {
         assert_eq!(press(&mut screen, 2), (Action::Config(0), true));
         click_row(&mut screen, "Plain");
         assert_eq!(press(&mut screen, 2), (Action::None, false));
+        // Its own screen: Config asks the game to open it (IConfigScreenFactory).
+        click_row(&mut screen, "Tweaks");
+        assert_eq!(press(&mut screen, 2), (Action::ConfigScreen(2), true));
         // Minecraft's links are its own.
         click_row(&mut screen, "Minecraft");
         assert_eq!(

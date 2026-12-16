@@ -99,6 +99,8 @@ pub struct NativePage {
     pub mappings: Vec<KeyMapping>,
     /// Its settings, in registration order, with the values the page shows.
     pub settings: Vec<NativeSetting>,
+    /// It has a config screen of its own (`config_screen`): Config opens that instead.
+    pub config_screen: bool,
 }
 
 /// A setting on a native mod's page: its key within the mod, the translation keys of its label

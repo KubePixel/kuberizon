@@ -1774,6 +1774,9 @@ pub enum Event {
     NativePackOptions(usize),
     /// Native mod `.0`'s page opened: the game reads its settings' kept values again.
     NativeSettings(usize),
+    /// Config of native mod `.0`, which has a screen of its own: the game opens it over the
+    /// Mods list (`config_screen`).
+    ModConfigScreen(usize),
     /// Setting `.1` of native mod `.0`'s page changed (`settings.mods`): the game keeps it and
     /// tells the mod (`setting_changed`).
     NativeSetting(usize, usize),
@@ -3340,6 +3343,7 @@ impl OptionsUi {
                     self.push(Page::NativeMod(i));
                     events.push(Event::NativeSettings(i));
                 }
+                Do::ConfigScreen(i) => events.push(Event::ModConfigScreen(i)),
                 Do::Link(url) => events.push(Event::OpenLink(url)),
                 Do::Copy(text) => events.push(Event::CopyText(text)),
             }
@@ -5922,6 +5926,7 @@ mod tests {
                     ..Default::default()
                 }],
                 settings: Vec::new(),
+                config_screen: false,
             }),
         });
         ui.show(Page::KeyBinds);
@@ -6327,6 +6332,7 @@ mod tests {
                     tooltip: None,
                     value: crate::mod_list::NativeSettingValue::Toggle(true),
                 }],
+                config_screen: false,
             }),
         });
         let labels = lang::scoped(english(), || ui.extras.row_labels(&s)).0;

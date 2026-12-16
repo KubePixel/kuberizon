@@ -1539,6 +1539,7 @@ fn coverage_page_row() -> horizon_mod_package::mod_list::Installed {
                 category: String::new(),
             }],
             settings: Vec::new(),
+            config_screen: false,
         }),
     }
 }
