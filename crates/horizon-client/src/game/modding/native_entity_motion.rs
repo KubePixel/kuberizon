@@ -246,11 +246,11 @@ impl Game<'_> {
             _ => false,
         }
     }
-    /// Whether the entity stands on a block (`Entity.onGround`).
-    /// Whether the entity stands on a block (`Entity.onGround`). API
-    /// 379.
+    /// Whether the entity stands on a block (`Entity.onGround`). On a
+    /// client, its own player's and the flag the server's last move packet
+    /// gave another entity (`handleMoveEntity`'s `setOnGround`). API 379.
     pub(super) fn entity_on_ground(&self, entity: EntityRef) -> Option<bool> {
-        let t = self.native_entity_target(entity)?;
+        let t = self.native_entity_read_target(entity)?;
         if let Some(p) = self.native_client_player(t) {
             return Some(p.ground.on_ground);
         }

@@ -1800,6 +1800,23 @@ mod tests {
         });
     }
 
+    /// `Entity.saveWithoutId` writes `OnGround` from `onGround()`, which
+    /// `handleMovePlayer` keeps from the player's move packets: `/data get`
+    /// and `@s[nbt={OnGround:1b}]` read the player standing or falling.
+    #[test]
+    #[ignore = "daily"]
+    fn a_players_on_ground_flag_is_in_its_nbt() {
+        with_game(|game| {
+            game.player =
+                Some(horizon_client::motion::PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            for (on_ground, byte) in [(true, 1), (false, 0)] {
+                game.player.as_mut().unwrap().ground.on_ground = on_ground;
+                let tag = game.player_nbt().unwrap();
+                assert_eq!(tag.get("OnGround"), Some(&Tag::Byte(byte)));
+            }
+        });
+    }
+
     /// `lan_guest_joined`'s placement-only pass, between a forced write and
     /// the tracker pass, must not spend the marks in either dimension.
     #[test]

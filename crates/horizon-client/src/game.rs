@@ -8311,6 +8311,8 @@ impl Game<'_> {
                 map.insert("attributes".into(), p.saved_attributes());
             }
             level.fall_distance = p.fall_distance;
+            // Entity.saveWithoutId: OnGround, which handleMovePlayer keeps from the move packets.
+            level.on_ground = p.ground.on_ground;
             level.food = p.health.food.food;
             level.saturation = p.health.food.saturation;
             level.flying = p.flying;

@@ -1,0 +1,2 @@
+# A player's OnGround flag in its saved NBT (mr_fall_effects G1), using prepared vanilla resources.
+horizon-client game::commands::data::tests::a_players_on_ground_flag_is_in_its_nbt lib daily resources

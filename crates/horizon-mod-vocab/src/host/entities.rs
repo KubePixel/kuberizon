@@ -282,10 +282,11 @@ pub trait EntitiesBackend {
     /// sent it (`Entity.lerpMotion`). API 379.
     #[access(WorldOnly)]
     fn entity_velocity(&self, entity: EntityRef) -> Option<[f64; 3]>;
-    /// Side: server.
-    /// Whether the entity stands on a block (`Entity.onGround`).
-    /// Whether the entity stands on a block (`Entity.onGround`). API
-    /// 379.
+    /// Side: both.
+    /// Whether the entity stands on a block (`Entity.onGround`). On a
+    /// client, its own player's (from its own movement) and, for another
+    /// entity or player, the flag the server's last move packet carried
+    /// (`ClientPacketListener.handleMoveEntity`). API 379.
     #[access(WorldOnly)]
     fn entity_on_ground(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.

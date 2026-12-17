@@ -74,3 +74,8 @@ level-dependent shape inputs come from the actual level. To query the
 stored block, first read `level.block_state(host, pos)` and pass that state.
 This server read returns block-local boxes, or `None` for a
 stale handle, closed level or client. Parked levels are supported.
+
+`entity.on_ground(host)` (`Entity.onGround`) answers on a client too: for its own player the flag
+its own movement keeps, for another entity or player the flag of the server's last move packet
+(`ClientPacketListener.handleMoveEntity`). On the server a player's flag is the one its move packets
+carry, and its saved `OnGround` (`/data get entity @s OnGround`, `@a[nbt={OnGround:1b}]`) is that flag.

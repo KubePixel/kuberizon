@@ -120,6 +120,11 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
     );
     assert_eq!(game.entity_position(me), Some([0.5, 65.0, 0.5]));
     assert_eq!(game.entity_rotation(me), Some([45.0, 10.0]));
+    // Entity.onGround on a client: its own player's, from its own movement.
+    game.player.as_mut().unwrap().ground.on_ground = true;
+    assert_eq!(game.entity_on_ground(me), Some(true));
+    game.player.as_mut().unwrap().ground.on_ground = false;
+    assert_eq!(game.entity_on_ground(me), Some(false));
     // The profile the login named (the net thread's `Joined`).
     game.remote.as_mut().unwrap().profile_name = "Steve".into();
     assert_eq!(
@@ -189,6 +194,22 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
     assert_eq!(game.entity_position(display), Some([4.0, 70.0, -3.0]));
     assert_eq!(game.entity_uuid(display), Some(5));
     assert_eq!(game.entity(99), None);
+
+    // Another living entity (another player is one too): the flag of the
+    // server's last move packet (handleMoveEntity's setOnGround).
+    game.handle_packet(add(23, 23, "minecraft:zombie", [5.5, 64.0, 5.5]))
+        .unwrap();
+    let zombie = game.entity(23).expect("the zombie is tracked");
+    for on_ground in [true, false] {
+        game.handle_packet(C::MoveEntityRot(play::MoveEntityRot(play::MoveEntity {
+            id: 23,
+            delta: None,
+            rotation: Some((64, 0)),
+            on_ground,
+        })))
+        .unwrap();
+        assert_eq!(game.entity_on_ground(zombie), Some(on_ground));
+    }
 
     // Client mods can read the actual vehicle and type, including the local
     // player's predicted ride and the other passengers the server reports.
