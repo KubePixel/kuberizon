@@ -57,6 +57,9 @@ impl<P: ?Sized> Clone for Attached<P> {
 // exhaustive: its fields are private, so mods cannot build or destructure it
 pub struct Parts {
     pub(crate) key_mappings: Vec<(&'static str, crate::KeyRegistration)>,
+    /// Custom entity model variables by owner, in registration order
+    /// (`Registrar::register_cem_variable`): owner, name, explanation.
+    pub(crate) cem_variables: Vec<(&'static str, String, String)>,
     /// Permission nodes by owner, in registration order (`Registrar::register_permission_node`).
     pub(crate) permission_nodes: Vec<(&'static str, crate::PermissionNode)>,
     /// Permission handlers by owner, in registration order (`Registrar::register_permission_handler`).

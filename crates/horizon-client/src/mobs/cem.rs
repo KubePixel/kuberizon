@@ -217,8 +217,12 @@ impl CemModels {
         self.layers.get(key)
     }
 
-    /// The layer `key` as `m` draws it: the random model variant it picked, or the file's own.
+    /// The layer `key` as `m` draws it: the random model variant it picked, or the file's own;
+    /// none while the mods' `cem_animation_start` chose the vanilla model for it.
     pub fn layer_of(&self, key: &str, m: &Mob) -> Option<&CemLayer> {
+        if super::cem_anim::vanilla_for(m.id) {
+            return None;
+        }
         self.layer_picked(key, m.random_textures.model(key))
     }
 

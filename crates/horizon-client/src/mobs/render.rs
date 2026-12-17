@@ -2415,6 +2415,60 @@ fn posed_body(
 pub fn humanoid_parts(m: &Mob, alpha: f32, data: &MobData) -> Option<mod_api::PosedParts> {
     posed_parts(&posed_body(m, alpha, data).1)
 }
+/// The mods' `cem_animation_start` and `cem_animation_end` for `m`'s body, when it is drawn
+/// with a custom model that animates: `start` gets the model's layer and the parts vanilla's
+/// animation posed, and answers the variables, the vanilla choice and the cancel; `end` the
+/// parts the pack's animation left. The scope draws every custom model of `m` as they
+/// answered until it is dropped. None when the body has no animated custom model.
+pub fn cem_mod_answer(
+    m: &Mob,
+    alpha: f32,
+    data: &MobData,
+    start: impl FnOnce(&str, &mut mod_api::CemParts, &mut Vec<(String, f32)>, &mut bool, &mut bool),
+    end: impl FnOnce(&str, &mut mod_api::CemParts, bool),
+) -> Option<super::cem_anim::ModScope> {
+    use super::cem_anim::{ModAnswer, ModScope, named_parts, written};
+    let (model_key, _) = body(m);
+    let cem = data
+        .cem
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let key = cem_key(&model_key);
+    let custom = (!cem.is_empty()).then(|| cem.layer_of(key, m)).flatten()?;
+    let animation = custom.animation.as_ref()?;
+    let s = anim::state(m, alpha);
+    let mut poses = Poses::pooled();
+    poses.reset(&custom.model);
+    anim::setup(m, &s, &mut poses, &data.animations);
+    let vanilla_posed = named_parts(&custom.model, &poses);
+    let mut parts = vanilla_posed.clone();
+    let mut answer = ModAnswer {
+        id: m.id,
+        body: animation as *const _ as usize,
+        ..ModAnswer::default()
+    };
+    start(
+        key,
+        &mut parts,
+        &mut answer.variables,
+        &mut answer.vanilla,
+        &mut answer.canceled,
+    );
+    answer.start = written(&vanilla_posed, &parts);
+    let (vanilla, canceled) = (answer.vanilla, answer.canceled);
+    let scope = ModScope::enter(answer);
+    if vanilla {
+        return Some(scope);
+    }
+    // The draw's own run, which the scope makes start from the mods' writes.
+    animation.run(m, &s, &mut poses);
+    let animated = named_parts(&custom.model, &poses);
+    let mut parts = animated.clone();
+    end(key, &mut parts, canceled);
+    let end = written(&animated, &parts);
+    scope.update(|answer| answer.end = end);
+    Some(scope)
+}
 /// The humanoid parts of a body drawn with `poses`, for the mods' post hooks and layers: read from the poses the
 /// draw already made, so nothing is posed twice; fixed-size, nothing allocated.
 fn posed_parts(poses: &Poses) -> Option<mod_api::PosedParts> {

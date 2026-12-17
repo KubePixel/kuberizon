@@ -289,6 +289,20 @@ in with `render_first_person_body` (`body.show`, `body.hidden` for the head, bod
 (`showRightItem`, `showLeftItem`, `showArmor`), and canceling `render_hand` and `render_arm` leaves vanilla's
 first-person hands out.
 
+## Resource-pack entity model animations (EMF API)
+
+When a resource pack (OptiFine CEM, Entity Model Features, Fresh Animations) gives a mob or player an
+animated `.jem` model, `cem_animation_start(entity, model, parts, variables, use_vanilla, canceled)` is
+asked once a frame before the pack's expressions run, with the model's named parts as vanilla posed them,
+and `cem_animation_end(entity, model, parts, canceled)` after them, with the parts they left: write
+`parts.get_mut("head")` in either and the body, its armour and held items are drawn that way (EMF's
+`onAnimationStart` / `onAnimationEnd`; there is no separate `onBipedPoseCopyEnd`, the armour follows the
+body). `use_vanilla` draws the vanilla model this frame (`registerVanillaModelCondition`) and `canceled`
+leaves the pack's expressions out (`registerPauseCondition`). Variables a pack's animations read
+(`registerSingletonAnimationVariable`) are registered with `Registrar::register_cem_variable(name,
+explanation)` and answered per entity by pushing `(name, value)` into `variables`; the entity
+(`getCurrentEntity`) is `entity.id`, and `host.entity(entity.id)` reads its UUID.
+
 ## A player's skin for your own model
 
 A mod that builds a player's model itself (a 3D map drawing every player from above, a

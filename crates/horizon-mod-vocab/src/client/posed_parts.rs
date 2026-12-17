@@ -317,6 +317,66 @@ impl PosedParts {
     }
 }
 
+/// One part of a resource pack's custom entity model (`.jem`, OptiFine CEM / Entity Model
+/// Features) as posed this frame, by the vanilla name the model gives it (`head`, `left_arm`,
+/// `tail`): its pose relative to its parent (texels, radians, scale; `ModelPart`'s nine
+/// numbers) and whether it draws (`ModelPart.visible`).
+#[derive(Clone, Debug, PartialEq, horizon_mod_api_macros::Wire)]
+#[non_exhaustive]
+pub struct CemPart {
+    /// The part's name in the model.
+    pub name: String,
+    /// Its pose relative to its parent.
+    pub pose: crate::PartPose,
+    /// Whether it draws.
+    pub visible: bool,
+}
+
+/// The named parts of a custom entity model, posed this frame (`cem_animation_start`,
+/// `cem_animation_end`): the model's vanilla-named parts, not the pack's own extra bones.
+#[derive(Clone, Debug, Default, PartialEq, horizon_mod_api_macros::Wire)]
+#[non_exhaustive]
+pub struct CemParts {
+    /// The parts, parents before their children.
+    pub parts: Vec<CemPart>,
+}
+
+impl CemParts {
+    /// Parts from each name, `ModelPart`'s nine numbers (x, y, z, x rot, y rot, z rot, x, y, z
+    /// scale) and whether it draws.
+    pub fn new(parts: impl IntoIterator<Item = (String, [f32; 9], bool)>) -> Self {
+        let parts = parts
+            .into_iter()
+            .map(|(name, v, visible)| CemPart {
+                name,
+                pose: crate::PartPose {
+                    x: v[0],
+                    y: v[1],
+                    z: v[2],
+                    x_rot: v[3],
+                    y_rot: v[4],
+                    z_rot: v[5],
+                    x_scale: v[6],
+                    y_scale: v[7],
+                    z_scale: v[8],
+                },
+                visible,
+            })
+            .collect();
+        Self { parts }
+    }
+
+    /// The part named `name`, if the model has it.
+    pub fn get(&self, name: &str) -> Option<&CemPart> {
+        self.parts.iter().find(|p| p.name == name)
+    }
+
+    /// The part named `name` to write, if the model has it.
+    pub fn get_mut(&mut self, name: &str) -> Option<&mut CemPart> {
+        self.parts.iter_mut().find(|p| p.name == name)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

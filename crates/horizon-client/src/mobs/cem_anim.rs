@@ -178,6 +178,8 @@ pub struct Animation {
     globals: Vec<(u32, u32)>,
     /// EMF's `nbt(key, test)` calls: the slot that holds whether the entity's NBT passes.
     nbt: Vec<(u32, horizon_optifine::random::NbtTest)>,
+    /// The mods' variables (`register_cem_variable`) it reads: slot and name.
+    mods: Vec<(u32, String)>,
     slots: usize,
     saved: Mutex<Saved>,
 }
@@ -290,6 +292,8 @@ struct Layout<'a, 'n> {
     globals: Vec<(String, u32)>,
     render: Vec<(String, u32)>,
     nbt: Vec<(String, u32, horizon_optifine::random::NbtTest)>,
+    /// The mods' registered variables the expressions name, and their slots.
+    mods: Vec<(String, u32)>,
     /// The slot every name that is nothing reads, handed out once.
     zero: Option<u32>,
 }
@@ -322,6 +326,12 @@ impl Layout<'_, '_> {
             self.next += 1;
             self.nbt.push((name.to_owned(), slot, test));
             return Some(slot);
+        }
+        if mod_api::__private::cem_variables()
+            .iter()
+            .any(|(_, n, _)| n == name)
+        {
+            return Some(named(&mut self.mods, &mut self.next, name));
         }
         let (model, var) = name.rsplit_once('.')?;
         Some(match model {
@@ -377,6 +387,7 @@ pub(super) fn compile_animation(
         globals: Vec::new(),
         render: Vec::new(),
         nbt: Vec::new(),
+        mods: Vec::new(),
         zero: None,
     };
     let mut steps = Vec::new();
@@ -433,6 +444,11 @@ pub(super) fn compile_animation(
             .into_iter()
             .map(|(_, slot, test)| (slot, test))
             .collect(),
+        mods: layout
+            .mods
+            .into_iter()
+            .map(|(name, slot)| (slot, name))
+            .collect(),
         saved: Mutex::default(),
     })
 }
@@ -456,6 +472,31 @@ impl Animation {
 
     /// `run` in `frame`.
     fn run_in(&self, frame: &Frame, m: &Mob, s: &State, poses: &mut Poses) {
+        MOD_SCOPE.with_borrow(|scope| {
+            let scope = scope.as_ref().filter(|c| c.id == m.id);
+            // The mods' writes go to the body's model only; their variables to all of it.
+            let body = scope.filter(|c| c.body == self as *const Self as usize);
+            if let Some(c) = body {
+                apply(&c.start, poses);
+            }
+            if !body.is_some_and(|c| c.canceled) {
+                self.run_unscoped(frame, m, s, scope.map_or(&[], |c| &c.variables), poses);
+            }
+            if let Some(c) = body {
+                apply(&c.end, poses);
+            }
+        });
+    }
+
+    /// `run_in` without the mods' writes, with their `variables`.
+    fn run_unscoped(
+        &self,
+        frame: &Frame,
+        m: &Mob,
+        s: &State,
+        variables: &[(String, f32)],
+        poses: &mut Poses,
+    ) {
         // The matching random-model rule's number: a grazing cow reads 2.
         let rule_index = super::cem::rule_index(&self.rules, m);
         self.run_with(
@@ -463,6 +504,12 @@ impl Animation {
             frame.frame_counter,
             |slots| {
                 params(m, s, frame, rule_index, slots);
+                for (slot, name) in &self.mods {
+                    slots[*slot as usize] = variables
+                        .iter()
+                        .find(|(n, _)| n == name)
+                        .map_or(0.0, |(_, v)| *v);
+                }
                 if !self.nbt.is_empty() {
                     // The mob's save as random textures' `nbt.<n>` rules read it, without its
                     // UUIDs (the draw has no table of them).
@@ -586,6 +633,109 @@ impl Animation {
             }
         });
     }
+}
+
+/// A part a mod wrote: its name, its pose, and whether it draws.
+pub type Written = (String, [f32; 9], bool);
+
+/// What the mods' `cem_animation_start` and `cem_animation_end` answered for one entity this
+/// frame ([`ModScope`]).
+#[derive(Default)]
+pub struct ModAnswer {
+    /// The entity's id.
+    pub id: u32,
+    /// The body's [`Animation`], by address: the one the writes go to.
+    pub body: usize,
+    /// Draw the vanilla model instead of the pack's.
+    pub vanilla: bool,
+    /// Leave the pack's expressions out.
+    pub canceled: bool,
+    /// The registered variables the mods answered.
+    pub variables: Vec<(String, f32)>,
+    /// The parts written before the animation, and after it.
+    pub start: Vec<Written>,
+    pub end: Vec<Written>,
+}
+
+thread_local!(static MOD_SCOPE: RefCell<Option<ModAnswer>> = const { RefCell::new(None) });
+
+/// Draws entity `answer.id`'s custom models on this thread as the mods answered, until it is
+/// dropped.
+#[must_use]
+pub struct ModScope(Option<ModAnswer>);
+impl ModScope {
+    pub fn enter(answer: ModAnswer) -> Self {
+        Self(MOD_SCOPE.replace(Some(answer)))
+    }
+    /// Changes what the scope answers.
+    pub fn update(&self, change: impl FnOnce(&mut ModAnswer)) {
+        MOD_SCOPE.with_borrow_mut(|scope| {
+            if let Some(answer) = scope {
+                change(answer);
+            }
+        });
+    }
+}
+impl Drop for ModScope {
+    fn drop(&mut self) {
+        MOD_SCOPE.set(self.0.take());
+    }
+}
+
+/// Whether the mods chose the vanilla model for entity `id` this frame.
+pub fn vanilla_for(id: u32) -> bool {
+    MOD_SCOPE
+        .try_with(|scope| {
+            scope
+                .borrow()
+                .as_ref()
+                .is_some_and(|c| c.id == id && c.vanilla)
+        })
+        .unwrap_or(false)
+}
+
+/// Lays the written parts over `poses`, those the model has.
+fn apply(written: &[Written], poses: &mut Poses) {
+    for (name, pose, visible) in written {
+        if poses.has(name) {
+            *poses.get(name) = *pose;
+            poses.visible(name, *visible);
+        }
+    }
+}
+
+/// The named parts of `model` as `poses` has them: the vanilla-named ones, not the pack's own
+/// bones (`cem#3`), parents first.
+pub fn named_parts(model: &Part, poses: &Poses) -> mod_api::CemParts {
+    fn walk(p: &Part, poses: &Poses, out: &mut Vec<(String, [f32; 9], bool)>) {
+        if !p.name.starts_with("cem#") && !out.iter().any(|(n, _, _)| *n == p.name) {
+            out.push((p.name.clone(), poses.pose(p), !poses.is_hidden(p)));
+        }
+        for c in &p.children {
+            walk(c, poses, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(model, poses, &mut out);
+    mod_api::CemParts::new(out)
+}
+
+/// The parts of `after` that differ from `before` (in pose or visibility), with finite poses.
+pub fn written(before: &mod_api::CemParts, after: &mod_api::CemParts) -> Vec<Written> {
+    let nine = |p: &mod_api::PartPose| {
+        [
+            p.x, p.y, p.z, p.x_rot, p.y_rot, p.z_rot, p.x_scale, p.y_scale, p.z_scale,
+        ]
+    };
+    after
+        .parts
+        .iter()
+        .filter(|a| {
+            before.get(&a.name).is_some_and(|b| b != *a)
+                && nine(&a.pose).iter().all(|v| v.is_finite())
+        })
+        .map(|a| (a.name.clone(), nine(&a.pose), a.visible))
+        .collect()
 }
 
 impl Saved {
@@ -1034,6 +1184,99 @@ mod tests {
             baby: false,
             partial: 0.0,
         }
+    }
+
+    /// Registers the variable `emfc_sitting`, as EMF Compat registers its `emfc_<state>`.
+    struct Sitting;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Sitting {
+        fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+            r.register_cem_variable("emfc_sitting", "1 while sitting");
+        }
+    }
+
+    #[test]
+    fn the_mods_answers_pose_the_body_animation_and_feed_every_one() {
+        let entry = || vec![mod_api::ModEntry::new("emfc", Box::new(Sitting))];
+        mod_platform::testing::with_mods(entry().into(), || {
+            mod_platform::__private::part_tests::install_parts_fixture(&entry()).unwrap();
+            let model = bone("root", vec![bone("head", vec![]), bone("body", vec![])]);
+            let body = animate(
+                &model,
+                &[("head.rx", "head.rx + 1"), ("head.tz", "emfc_sitting * 4")],
+            );
+            let layer = animate(&model, &[("head.tz", "emfc_sitting")]);
+            let run = |a: &Animation, id: u32| {
+                let mut m = mob();
+                m.id = id;
+                let mut poses = Poses::new(&model);
+                a.run_in(&Frame::default(), &m, &still(), &mut poses);
+                poses
+            };
+            // No mod answered: the variable reads 0.
+            assert_eq!(run(&body, 1).get("head")[..4], [1.0, 2.0, 0.0, 1.0]);
+            let scope = ModScope::enter(ModAnswer {
+                id: 1,
+                body: &body as *const Animation as usize,
+                variables: vec![("emfc_sitting".into(), 1.0)],
+                start: vec![(
+                    "head".into(),
+                    [1.0, 2.0, 3.0, 0.5, 0.0, 0.0, 1.0, 1.0, 1.0],
+                    true,
+                )],
+                end: vec![(
+                    "body".into(),
+                    [1.0, 2.0, 3.0, 0.0, 2.0, 0.0, 1.0, 1.0, 1.0],
+                    false,
+                )],
+                ..ModAnswer::default()
+            });
+            // The body's animation starts from the start write and ends with the end write.
+            let mut posed = run(&body, 1);
+            assert_eq!(posed.get("head")[..4], [1.0, 2.0, 4.0, 1.5]);
+            assert_eq!(posed.get("body")[4], 2.0);
+            assert!(posed.is_hidden_named("body"));
+            // Another model of the entity reads the variable, without the writes.
+            let mut layered = run(&layer, 1);
+            assert_eq!(layered.get("head")[..4], [1.0, 2.0, 1.0, 0.0]);
+            assert!(!layered.is_hidden_named("body"));
+            // Another entity is not answered.
+            assert_eq!(run(&body, 2).get("head")[..4], [1.0, 2.0, 0.0, 1.0]);
+            assert!(!vanilla_for(1));
+            // Canceled: the expressions are left out, the writes stay.
+            scope.update(|a| {
+                a.canceled = true;
+                a.vanilla = true;
+            });
+            let mut posed = run(&body, 1);
+            assert_eq!(posed.get("head")[..4], [1.0, 2.0, 3.0, 0.5]);
+            assert!(posed.is_hidden_named("body"));
+            assert!(vanilla_for(1) && !vanilla_for(2));
+            drop(scope);
+            assert!(!vanilla_for(1));
+        });
+    }
+
+    #[test]
+    fn the_mods_see_the_named_parts_and_write_the_changed_ones() {
+        let model = bone("root", vec![bone("head", vec![bone("cem#0", vec![])])]);
+        let mut poses = Poses::new(&model);
+        poses.visible("head", false);
+        let before = named_parts(&model, &poses);
+        let names: Vec<_> = before.parts.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["root", "head"]);
+        assert!(!before.get("head").unwrap().visible);
+        let mut after = before.clone();
+        after.get_mut("head").unwrap().pose.x_rot = 0.25;
+        after.get_mut("root").unwrap().pose.y = f32::NAN;
+        assert_eq!(
+            written(&before, &after),
+            [(
+                "head".to_owned(),
+                [1.0, 2.0, 3.0, 0.25, 0.0, 0.0, 1.0, 1.0, 1.0],
+                false
+            )]
+        );
     }
 
     #[test]

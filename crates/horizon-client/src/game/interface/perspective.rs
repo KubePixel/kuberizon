@@ -907,6 +907,8 @@ impl Game<'_> {
         };
         // Its models posed as the mods' `player_model_pose` wrote.
         let _pose = self.mod_player_model_pose(m, Some(who), alpha as f32, &mut hidden);
+        // Its custom model animated as the mods' `cem_animation_start` / `_end` answered.
+        let _cem = self.mod_cem_animation(m, true, alpha as f32);
         // What it wears and holds as a mod's `render_worn_equipment` lets it be drawn: its
         // armour, wings, held and head items read it; the screens' previews don't.
         let _equipment = self.mod_render_equipment(m, true, alpha as f32);

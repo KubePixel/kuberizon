@@ -8514,6 +8514,8 @@ impl Game<'_> {
             };
             // A player's models posed as the mods' `player_model_pose` wrote, until the next entity.
             let _pose = self.mod_player_model_pose(mob, who, alpha as f32, &mut hidden);
+            // Its custom models animated as the mods' `cem_animation_start` / `_end` answered.
+            let _cem = self.mod_cem_animation(mob, false, alpha as f32);
             // What it wears and holds as a mod's `render_worn_equipment` lets it be drawn, until
             // the next entity: its armour and body layers, wings, held and head items read it.
             let _equipment = self.mod_render_equipment(mob, false, alpha as f32);

@@ -336,6 +336,46 @@ impl Game<'_> {
         (!pose.parts.is_empty() || moved.iter().any(Option::is_some))
             .then(|| anim::PoseScope::enter(mob.id, pose))
     }
+    /// The mods' `cem_animation_start` and `cem_animation_end` for `mob` (`local` marks this
+    /// window's own player), asked after its pre hooks didn't cancel: a scope that draws its
+    /// custom models as they answered until it is dropped. None when no mod listens or its body
+    /// has no animated custom model.
+    pub(super) fn mod_cem_animation(
+        &self,
+        mob: &Mob,
+        local: bool,
+        partial: f32,
+    ) -> Option<horizon_client::mobs::cem_anim::ModScope> {
+        if !mod_api::__private::listened(HookId::CemAnimationStart)
+            && !mod_api::__private::listened(HookId::CemAnimationEnd)
+        {
+            return None;
+        }
+        let entity = mob_render(mob, render_id(mob.id, local, self.own_entity_id()), partial);
+        render::cem_mod_answer(
+            mob,
+            partial,
+            self.res.mob_data(),
+            |model, parts, variables, use_vanilla, canceled| {
+                self.native_cem_animation_start(mod_api::__private::CemAnimationStartCall {
+                    entity: &entity,
+                    model,
+                    parts,
+                    variables,
+                    use_vanilla,
+                    canceled,
+                })
+            },
+            |model, parts, canceled| {
+                self.native_cem_animation_end(mod_api::__private::CemAnimationEndCall {
+                    entity: &entity,
+                    model,
+                    parts,
+                    canceled,
+                })
+            },
+        )
+    }
     /// What the mods' `render_worn_equipment` left of what `mob` wears and holds, asked after
     /// its pre hooks didn't cancel (`local` marks this window's own player): a scope that draws
     /// its armour, body, wings and held items that way until it is dropped, or None when no mod
