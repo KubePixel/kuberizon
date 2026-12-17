@@ -1906,6 +1906,43 @@ impl NoBackend for TeamError {
     }
 }
 
+/// Whom a team shows its members' name tags or death messages to (`Team.Visibility`, as
+/// `/team modify <team> nametagVisibility|deathMessageVisibility` sets it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, horizon_mod_api_macros::Wire)]
+#[non_exhaustive]
+pub enum TeamVisibility {
+    /// `always`: everyone.
+    Always,
+    /// `never`: no one.
+    Never,
+    /// `hideForOtherTeams`: only the team's own members (a player on no team sees them too).
+    HideForOtherTeams,
+    /// `hideForOwnTeam`: everyone but the team's own members.
+    HideForOwnTeam,
+}
+
+/// A team's settings and members as `team_info` reads them (`PlayerTeam`).
+#[derive(Clone, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
+// exhaustive: the game builds it for each read and a mod only reads its fields
+pub struct TeamInfo {
+    /// `PlayerTeam.getName`.
+    pub name: String,
+    /// `PlayerTeam.getColor`; None is `reset`, no colour.
+    pub color: Option<TeamColor>,
+    /// `isAllowFriendlyFire`.
+    pub allow_friendly_fire: bool,
+    /// `canSeeFriendlyInvisibles`.
+    pub see_friendly_invisibles: bool,
+    /// `getNameTagVisibility`.
+    pub name_tag_visibility: TeamVisibility,
+    /// `getDeathMessageVisibility`: whom a member's death message goes to
+    /// (`ServerPlayer.die`).
+    pub death_message_visibility: TeamVisibility,
+    /// `getPlayers`: the scoreboard keys of its members, a player's name or an entity's UUID,
+    /// in the team's own order.
+    pub members: Vec<String>,
+}
+
 /// Which end of a riding jump `vehicle_riding_jump` tells: the released jump bar
 /// (`PlayerRideableJumping.handleStartJump`, START_RIDING_JUMP) or the jump ending
 /// (`handleStopJump`, STOP_RIDING_JUMP).

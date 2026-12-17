@@ -1,7 +1,8 @@
 //! Scoreboard teams for server mods (`/team add|join|leave|remove|modify color`).
 use super::Game;
+use horizon_client::scoreboard::Visibility;
 use mod_api::__private::game::{Fields, team_ref};
-use mod_api::{ScoreHolder, TeamColor, TeamError, TeamRef};
+use mod_api::{ScoreHolder, TeamColor, TeamError, TeamInfo, TeamRef, TeamVisibility};
 
 /// Whether the scoreboard's save keeps `text` as it is: the disk writer empties an NBT string whose modified
 /// UTF-8 form (U+0000 as two bytes, a character past the basic plane as a surrogate pair of three bytes each)
@@ -168,12 +169,68 @@ impl Game<'_> {
         self.score.board.remove_team(&name);
         true
     }
+    /// `Scoreboard.getPlayersTeam`: the team `holder` is on.
+    pub(super) fn holder_team(&mut self, holder: ScoreHolder) -> Option<TeamRef> {
+        if self.remote.is_some() {
+            return None;
+        }
+        let epoch = self.native_lifecycle.epoch()?;
+        let key = self.holder_key(&holder)?;
+        self.load_scoreboard();
+        let name = self.score.board.players_team(&key)?.name.clone();
+        Some(team_ref(epoch, name))
+    }
+    /// The team's settings and members (`PlayerTeam`).
+    pub(super) fn team_info(&self, team: TeamRef) -> Option<TeamInfo> {
+        if self.remote.is_some() || self.native_lifecycle.epoch()? != team.fields().epoch {
+            return None;
+        }
+        let t = self.score.board.team(team.fields().name)?;
+        let visibility = |v: Visibility| match v {
+            Visibility::Always => TeamVisibility::Always,
+            Visibility::Never => TeamVisibility::Never,
+            Visibility::HideForOtherTeams => TeamVisibility::HideForOtherTeams,
+            Visibility::HideForOwnTeam => TeamVisibility::HideForOwnTeam,
+        };
+        Some(TeamInfo {
+            name: t.name.clone(),
+            color: t
+                .color
+                .as_deref()
+                .and_then(|name| COLORS.into_iter().find(|&c| color_name(c) == name)),
+            allow_friendly_fire: t.allow_friendly_fire,
+            see_friendly_invisibles: t.see_friendly_invisibles,
+            name_tag_visibility: visibility(t.nametag_visibility),
+            death_message_visibility: visibility(t.death_message_visibility),
+            members: t.players.iter().cloned().collect(),
+        })
+    }
 }
+
+/// Every [`TeamColor`], to read a kept colour name back.
+const COLORS: [TeamColor; 16] = [
+    TeamColor::Black,
+    TeamColor::DarkBlue,
+    TeamColor::DarkGreen,
+    TeamColor::DarkAqua,
+    TeamColor::DarkRed,
+    TeamColor::DarkPurple,
+    TeamColor::Gold,
+    TeamColor::Gray,
+    TeamColor::DarkGray,
+    TeamColor::Blue,
+    TeamColor::Green,
+    TeamColor::Aqua,
+    TeamColor::Red,
+    TeamColor::LightPurple,
+    TeamColor::Yellow,
+    TeamColor::White,
+];
 
 #[cfg(test)]
 mod tests {
     use super::super::native_guest_turn_tests::with_guests;
-    use mod_api::{ScoreHolder, TeamColor, TeamError};
+    use mod_api::{ScoreHolder, TeamColor, TeamError, TeamVisibility};
 
     /// Teams are made, coloured, joined, left and removed in the world's scoreboard, which
     /// the next tick's sync sends to the players; refused input changes nothing.
@@ -230,6 +287,27 @@ mod tests {
                 game.score.board.players_team("guest12").unwrap().name,
                 "red"
             );
+            // reads: a player's team, keyed by name, and the team's settings
+            assert_eq!(game.holder_team(ScoreHolder::Player(a)), Some(red.clone()));
+            assert_eq!(game.holder_team(ScoreHolder::Name("nobody".into())), None);
+            assert!(game.team_set_color(red.clone(), Some(TeamColor::Gold)));
+            game.score
+                .board
+                .team_mut("red")
+                .unwrap()
+                .death_message_visibility =
+                horizon_client::scoreboard::Visibility::HideForOtherTeams;
+            let info = game.team_info(red.clone()).unwrap();
+            assert_eq!(info.name, "red");
+            assert_eq!(info.color, Some(TeamColor::Gold));
+            // `/team add`'s defaults (PlayerTeam's constructor)
+            assert!(info.allow_friendly_fire && info.see_friendly_invisibles);
+            assert_eq!(info.name_tag_visibility, TeamVisibility::Always);
+            assert_eq!(
+                info.death_message_visibility,
+                TeamVisibility::HideForOtherTeams
+            );
+            assert_eq!(info.members, ["guest12"]);
             assert!(!game.team_leave(red.clone(), ScoreHolder::Name("guest13".into())));
             assert!(game.team_leave(red.clone(), guest.clone()));
             assert!(!game.team_leave(red.clone(), guest));
@@ -240,6 +318,7 @@ mod tests {
             assert!(game.team_remove(red.clone()));
             assert!(game.score.board.players_team("guest13").is_none());
             assert!(!game.team_remove(red.clone()), "a removed team is stale");
+            assert_eq!(game.team_info(red.clone()), None);
             assert_eq!(
                 game.team_join(red, ScoreHolder::Name("guest13".into())),
                 Err(TeamError::Stale)

@@ -433,6 +433,12 @@ deletes a team and leaves its members with none. Teams are kept in the world's s
 members take the color in every client from the next tick's sync. A team handle resolves again on each call and goes
 stale when its team is removed or the world is opened again. Server only: a refused call changes nothing.
 
+`host.holder_team(holder)` reads the team a player, entity or name is on (`Entity.getTeam`), `None` for none.
+`host.team_info(team)` reads a `TeamInfo`: its name, colour, `allow_friendly_fire`, `see_friendly_invisibles`, the
+`TeamVisibility` of its name tags and of its death messages (`Always`, `Never`, `HideForOtherTeams`,
+`HideForOwnTeam`, as `/team modify` sets them) and its members' scoreboard keys. A mod that sends a death message of
+its own routes it by `death_message_visibility` as `ServerPlayer.die` does.
+
 ## Advancement progress
 
 For mods that carry a player's advancements between servers. Server only. `player.advancements(host)` returns

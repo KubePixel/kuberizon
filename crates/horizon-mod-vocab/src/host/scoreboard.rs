@@ -42,4 +42,14 @@ pub trait ScoreboardServerHost {
     /// no team. False for a stale team and on a client.
     #[access(WorldOnly)]
     fn team_remove(&mut self, team: TeamRef) -> bool;
+    /// Side: server.
+    /// `Scoreboard.getPlayersTeam` (`Entity.getTeam`): the team `holder` is on, or None for a
+    /// holder on no team, one the scoreboard cannot key, and on a client.
+    #[access(WorldOnly)]
+    fn holder_team(&mut self, holder: ScoreHolder) -> Option<TeamRef>;
+    /// Side: server.
+    /// The team's name, colour, options and members (`PlayerTeam`), as `/team list` and
+    /// `/team modify` show and set them. None for a stale team and on a client.
+    #[access(WorldOnly)]
+    fn team_info(&self, team: TeamRef) -> Option<TeamInfo>;
 }
