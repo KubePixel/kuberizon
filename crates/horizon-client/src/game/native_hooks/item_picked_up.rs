@@ -181,7 +181,8 @@ impl Game<'_> {
                     self.trigger_thrown_picked_up_by_player(&items[i].stack, thrower);
                 }
                 let item = items.remove(i);
-                self.native_take_item(item, feet);
+                let amount = item.stack.count as i32;
+                self.native_take_item(item, amount, feet);
                 continue;
             };
             let taken = before.saturating_sub(left.count);
@@ -192,18 +193,20 @@ impl Game<'_> {
                 if let Some(thrower) = thrower {
                     self.trigger_thrown_picked_up_by_player(&left, thrower);
                 }
-                self.native_take_item(items[i].clone(), feet);
+                self.native_take_item(items[i].clone(), taken as i32, feet);
             }
             items[i].stack = left;
             i += 1;
         }
     }
 
-    /// The take animation of `item` toward the host's player, and its sound at `feet`.
-    fn native_take_item(&mut self, item: ItemEntity, feet: [f64; 3]) {
-        self.add_pickup(
+    /// The take animation of `item` toward the host's player (`amount` of it taken), and its
+    /// sound at `feet`.
+    fn native_take_item(&mut self, item: ItemEntity, amount: i32, feet: [f64; 3]) {
+        self.add_pickup_of(
             crate::game::pickups::Taken::Item(Box::new(item)),
             crate::game::pickups::Collector::Player,
+            amount,
         );
         // handleTakeItemEntity: the random pitch of a full pickup.
         // `ClientPacketListener.random`, the listener's own stream, never the level's.

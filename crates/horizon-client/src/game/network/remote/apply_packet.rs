@@ -1005,13 +1005,18 @@ impl Game<'_> {
                     super::super::pickups::Collector::Mob(p.player as u32)
                 };
                 if let Some(item) = self.dropped.iter().find(|d| d.id == p.item as u32).cloned() {
-                    self.add_pickup(
+                    self.add_pickup_of(
                         super::super::pickups::Taken::Item(Box::new(item)),
                         collector,
+                        p.amount,
                     );
                 } else if let Some(orb) = self.orbs.iter().find(|o| o.id == p.item as u32).cloned()
                 {
-                    self.add_pickup(super::super::pickups::Taken::Orb(Box::new(orb)), collector);
+                    self.add_pickup_of(
+                        super::super::pickups::Taken::Orb(Box::new(orb)),
+                        collector,
+                        p.amount,
+                    );
                 } else if let Some(shot) = self
                     .creatures
                     .projectiles
@@ -1020,16 +1025,18 @@ impl Game<'_> {
                     .cloned()
                 {
                     // An arrow flies to its collector too, then goes.
-                    self.add_pickup(
+                    self.add_pickup_of(
                         super::super::pickups::Taken::Arrow(Box::new(shot)),
                         collector,
+                        p.amount,
                     );
                 } else if let Some(i) = self.tridents.iter().position(|t| t.id == p.item as u32) {
                     // So does a trident: a server's client keeps them apart.
                     let trident = self.tridents.remove(i);
-                    self.add_pickup(
+                    self.add_pickup_of(
                         super::super::pickups::Taken::Trident(Box::new(trident)),
                         collector,
+                        p.amount,
                     );
                 }
                 // An orb stays: the server may still hold merged ones in it.

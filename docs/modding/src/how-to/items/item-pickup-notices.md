@@ -21,3 +21,9 @@ run.
 
 For a quest counter or custom pickup sound, listen to both hooks and count the amount as it stood when the notice arrived: after any listener edits
 `remaining`, `original` less `remaining` need not equal what the inventory took.
+
+On the client, `take_item_entity(entity, collector, amount, item)` tells a mod each pickup the client
+sees (vanilla's `ClientPacketListener.handleTakeItemEntity`), on any server and in single player: the
+taken item entity, orb, arrow or trident, the collector's entity id (this window's player's own id
+when it took it), the amount taken and the item entity's stack. A pickup notifier (Loot Journal) shows
+its toast from it.

@@ -112,13 +112,40 @@ impl Game<'_> {
     /// `handleTakeItemEntity`: `particleEngine.add(new ItemPickupParticle(...))` when the
     /// collector is known; it joins the group at the end of the next particle tick.
     pub(in crate::game) fn add_pickup(&mut self, taken: Taken, collector: Collector) {
+        let amount = taken.amount();
+        self.add_pickup_of(taken, collector, amount);
+    }
+    /// [`Self::add_pickup`] of `amount` of the taken entity (the packet's, a partial pickup's
+    /// part), told to the mods' `take_item_entity` first.
+    pub(in crate::game) fn add_pickup_of(
+        &mut self,
+        taken: Taken,
+        collector: Collector,
+        amount: i32,
+    ) {
+        if mod_api::__private::listened(mod_api::HookId::TakeItemEntity) {
+            let item = match &taken {
+                Taken::Item(i) => crate::game::api_values::TryIntoApi::try_into_api(&i.stack).ok(),
+                _ => None,
+            };
+            let collector_id = match collector {
+                Collector::Player => u32::try_from(self.own_entity_id()).unwrap_or(0),
+                Collector::Mob(id) => id,
+            };
+            self.native_take_item_entity(mod_api::__private::TakeItemEntityCall {
+                entity: taken.entity_id(),
+                collector: collector_id,
+                amount,
+                item: item.as_ref(),
+            });
+        }
         // The clients add the particle from ClientboundTakeItemEntityPacket;
         // the server's own is never drawn, so a mob's take has to be sent (#12493).
         if let (Collector::Mob(id), Some(host), None) = (collector, &self.lan, &self.remote) {
             host.hub.take_item(
                 taken.entity_id() as i32,
                 id as i32,
-                taken.amount(),
+                amount,
                 taken.position(),
             );
         }
@@ -195,6 +222,57 @@ mod tests {
             following: None,
             fire_ticks: 0,
         }))
+    }
+
+    /// What `take_item_entity` told: entity, collector, amount and the item's id and count.
+    type Told = Vec<(u32, u32, i32, Option<(String, u32)>)>;
+    struct Notices(std::sync::Arc<std::sync::Mutex<Told>>);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Notices {
+        fn take_item_entity(
+            &self,
+            _: &dyn mod_api::ClientHost,
+            event: &mut mod_api::TakeItemEntityEvent<'_>,
+        ) {
+            let item = event.item.map(|i| {
+                let id = mod_api::__private::item_key_id(i.item()).unwrap_or_default();
+                (id.to_string(), i.count())
+            });
+            self.0
+                .lock()
+                .unwrap()
+                .push((event.entity, event.collector, event.amount, item));
+        }
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn the_mods_hear_each_take_with_its_amount_and_collector() {
+        let told = std::sync::Arc::<std::sync::Mutex<Told>>::default();
+        let mods = vec![mod_api::ModEntry::new(
+            "notices",
+            Box::new(Notices(told.clone())),
+        )]
+        .into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                let at = horizon_core::geometry::Vec3::new(0.5, 64.0, 0.5);
+                let stack = horizon_client::items::ItemStack::new("minecraft:apple", 8);
+                let apples = ItemEntity::new(7, stack, at, horizon_core::geometry::Vec3::ZERO, 0.0);
+                // A partial pickup: 5 of the 8 apples, by mob 12.
+                game.add_pickup_of(Taken::Item(Box::new(apples)), Collector::Mob(12), 5);
+                // A whole orb, by this window's player.
+                game.add_pickup(orb_at(0.0, 64.0, 0.0), Collector::Player);
+            });
+        });
+        let own = 0;
+        assert_eq!(
+            *told.lock().unwrap(),
+            [
+                (7, 12, 5, Some(("minecraft:apple".to_owned(), 8))),
+                (0, own, 1, None)
+            ]
+        );
     }
 
     #[test]
