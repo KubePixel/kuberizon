@@ -264,7 +264,7 @@ impl Game<'_> {
     }
     /// The mods' `player_model_pose` for player `mob` (`who`), asked after its pre hooks didn't
     /// cancel: a scope that draws every model of it (body, armour, cape, the arms its held items
-    /// follow) with the parts and the whole-model transform the mods wrote until it is dropped;
+    /// follow) with the parts and transforms the mods wrote until it is dropped;
     /// the parts they made invisible join `hidden`. None for a mob that is not a player, or when no mod listens or none wrote a
     /// pose.
     pub(super) fn mod_player_model_pose(
@@ -286,12 +286,31 @@ impl Game<'_> {
             render_id(mob.id, who.local, self.own_entity_id()),
             partial,
         );
-        let mut transform = IDENTITY_3X4;
-        self.native_player_model_pose(&player, &who, &mut parts, &mut transform);
-        let mut pose = anim::ModPose::default();
-        if transform != IDENTITY_3X4 && transform.iter().all(|v| v.is_finite()) {
-            pose.transform = Some(crate::world_geometry::row_major_3x4(transform));
-        }
+        // The whole model, the right and left held items, the cape and the elytra.
+        let mut m = [IDENTITY_3X4; 5];
+        let [transform, right_item, left_item, cape, elytra] = &mut m;
+        self.native_player_model_pose(mod_api::__private::PlayerModelPoseCall {
+            player: &player,
+            who: &who,
+            parts: &mut parts,
+            transform,
+            right_item,
+            left_item,
+            cape,
+            elytra,
+        });
+        let [transform, right_item, left_item, cape, elytra] = m.map(|t| {
+            (t != IDENTITY_3X4 && t.iter().all(|v| v.is_finite()))
+                .then(|| crate::world_geometry::row_major_3x4(t))
+        });
+        let mut pose = anim::ModPose {
+            parts: Vec::new(),
+            transform,
+            right_item,
+            left_item,
+            cape,
+            elytra,
+        };
         for (before, after) in vanilla.parts.iter().zip(&parts.parts) {
             let (Some(before), Some(after)) = (before, after) else {
                 continue;
@@ -307,7 +326,14 @@ impl Game<'_> {
                 hidden.hide(before.part);
             }
         }
-        (!pose.parts.is_empty() || pose.transform.is_some())
+        let moved = [
+            pose.transform,
+            pose.right_item,
+            pose.left_item,
+            pose.cape,
+            pose.elytra,
+        ];
+        (!pose.parts.is_empty() || moved.iter().any(Option::is_some))
             .then(|| anim::PoseScope::enter(mob.id, pose))
     }
     /// What the mods' `render_worn_equipment` left of what `mob` wears and holds, asked after

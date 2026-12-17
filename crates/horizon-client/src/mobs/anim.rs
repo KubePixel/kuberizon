@@ -913,6 +913,12 @@ pub struct ModPose {
     pub parts: Vec<(&'static str, [f32; 9])>,
     /// The whole model's transform, applied where `LivingEntityRenderer.submit` calls `scale`.
     pub transform: Option<glam::Mat4>,
+    /// The right and left held item's transform in the hand's space, after `translateToHand`.
+    pub right_item: Option<glam::Mat4>,
+    pub left_item: Option<glam::Mat4>,
+    /// The cape's and the elytra's transform where their layers start drawing.
+    pub cape: Option<glam::Mat4>,
+    pub elytra: Option<glam::Mat4>,
 }
 
 /// Poses every model of player or mannequin `id` drawn on this thread (its body, armour, cape,

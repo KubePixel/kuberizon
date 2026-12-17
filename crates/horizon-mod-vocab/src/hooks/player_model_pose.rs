@@ -20,12 +20,25 @@ pub trait Hooks {
     /// body with the pose stack where `LivingEntityRenderer.submit` calls `scale`: a row-major
     /// 3x4 matrix, the identity on entry, in blocks in the model's space there (origin at the
     /// feet, turned with the body; +x the player's left, +y down, -z ahead), before the player's
-    /// 0.9375 scale. A matrix with a non-finite value is ignored. Every listener sees what the
-    /// ones before it wrote.
+    /// 0.9375 scale. `right_item` and `left_item` move what that hand holds, in the hand's space
+    /// right after `translateToHand` (the arm's pivot, turned with the arm), before
+    /// `ItemInHandLayer` turns the item; `cape` and `elytra` move those layers' models where
+    /// they start drawing (the cape after its step out over a chestplate), in the model's space.
+    /// All are row-major 3x4 matrices in blocks, the identity on entry; one with a non-finite
+    /// value is ignored. Every listener sees what the ones before it wrote.
     #[hook(
         side = "client",
         contract = "listen",
         neoforge = "none (vanilla PlayerModel.setupAnim)"
     )]
-    fn player_model_pose();
+    fn player_model_pose(
+        player: &MobRender<'_>,
+        who: &PlayerRender<'_>,
+        parts: &mut PosedParts,
+        transform: &mut [f32; 12],
+        right_item: &mut [f32; 12],
+        left_item: &mut [f32; 12],
+        cape: &mut [f32; 12],
+        elytra: &mut [f32; 12],
+    );
 }

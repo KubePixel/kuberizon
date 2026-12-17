@@ -3057,6 +3057,12 @@ fn hand_base(
     } else {
         part_matrix(model, base, poses, arm, offset)?
     };
+    // A mod's `player_model_pose` item transform (Player Animation Library's item bones).
+    if let Some(Some(item)) =
+        anim::mod_pose_of(m, |p| if left { p.left_item } else { p.right_item })
+    {
+        t *= item;
+    }
     if m.species() == Species::Vex {
         // `VexModel.translateToHand`: the held item is drawn at 0.55 scale.
         t *= glam::Mat4::from_scale(glam::Vec3::splat(0.55));
@@ -4119,6 +4125,43 @@ mod tests {
                 "{species:?} off hand has no ItemInHandLayer"
             );
         }
+    }
+
+    /// A mod's `player_model_pose` item transform goes in the hand's space right after
+    /// `translateToHand`, before `ItemInHandLayer`'s turn (-90 about x, 180 about y) and its
+    /// (1/16, 2/16, -10/16) step, for that hand of that player only.
+    #[test]
+    fn a_mods_item_transform_goes_after_translate_to_hand() {
+        use crate::mobs::anim::{ModPose, PoseScope};
+        let (mob, data) = humanoid_zombie();
+        let mut kind = (*mob.kind).clone();
+        kind.id = "minecraft:player".into();
+        let mut mob = Mob::new(1, std::sync::Arc::new(kind), mob.position, 0.0);
+        for slot in [
+            horizon_items::equipment::MAINHAND,
+            horizon_items::equipment::OFFHAND,
+        ] {
+            mob.extra.set_slot_id(slot, Some("minecraft:stick".into()));
+        }
+        let vanilla =
+            |left| held_item_transform(&mob, 1.0, glam::DVec3::ZERO, &data, left).unwrap();
+        let (right, left) = (vanilla(false), vanilla(true));
+        let item = glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.25, 0.0))
+            * glam::Mat4::from_rotation_z(0.4);
+        let _scope = PoseScope::enter(
+            1,
+            ModPose {
+                right_item: Some(item),
+                ..ModPose::default()
+            },
+        );
+        let turn = glam::Mat4::from_rotation_x((-90.0f32).to_radians())
+            * glam::Mat4::from_rotation_y(PI)
+            * glam::Mat4::from_translation(glam::Vec3::new(1.0 / 16.0, 2.0 / 16.0, -10.0 / 16.0));
+        let want = right * turn.inverse() * item * turn;
+        let got = vanilla(false);
+        assert!(got.abs_diff_eq(want, 1.0e-5), "{got:?} != {want:?}");
+        assert_eq!(vanilla(true), left);
     }
     /// PhantomRenderer.scale moves the model down into its 0.5-high box:
     /// the model's origin ends 1.501 - 1.3125 blocks above the feet (times

@@ -280,7 +280,8 @@ drawn for that player takes it: the body, its armour, cape and ears, and the arm
 an animation library (Player Animation Library, emotes) animates every player, this window's own and the others.
 `visible = false` hides a part from the body as `render_player_pre`'s `hidden` does.
 `transform` (row-major 3x4, in blocks, +y down) bends the whole model and every layer on it, where
-`LivingEntityRenderer.submit` calls `scale`.
+`LivingEntityRenderer.submit` calls `scale`. `right_item`, `left_item`, `cape` and `elytra` move those layers the
+same way: the held items in the hand's space after `translateToHand`, the cape and elytra models where they start.
 
 ## A player's skin for your own model
 

@@ -1255,7 +1255,11 @@ impl Game<'_> {
             .extra
             .slot_stack(horizon_items::equipment::CHEST)
             .filter(|s| chest == Some(&*s.item));
-        let base = horizon_client::mobs::render::base_transform(m, partial, camera);
+        let mut base = horizon_client::mobs::render::base_transform(m, partial, camera);
+        // A mod's `player_model_pose` elytra transform.
+        if let Some(Some(t)) = horizon_client::mobs::anim::mod_pose_of(m, |p| p.elytra) {
+            base *= t;
+        }
         let wearer = Wearer {
             cape: m.cape.as_deref(),
             baby: false,
@@ -1491,6 +1495,10 @@ impl Game<'_> {
         let mut base = horizon_client::mobs::render::base_transform(m, partial, camera);
         if layers.is_some_and(|k| k.contains_key("humanoid")) {
             base *= glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.053125, 0.06875));
+        }
+        // A mod's `player_model_pose` cape transform.
+        if let Some(Some(t)) = horizon_client::mobs::anim::mod_pose_of(m, |p| p.cape) {
+            base *= t;
         }
         horizon_client::mobs::render::cape(
             m,
