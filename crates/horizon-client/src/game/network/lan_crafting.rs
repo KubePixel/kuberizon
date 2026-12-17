@@ -2298,6 +2298,124 @@ mod recipe_check_tests {
         });
     }
 
+    /// `CraftingMenu`'s constructor runs `slotsChanged`: a guest's mod crafting menu opened on a
+    /// grid holding two planks, one over the other, is sent `minecraft:stick` x4 in its result slot
+    /// before any click.
+    #[test]
+    #[ignore = "daily"]
+    fn a_guests_mod_crafting_menu_opened_on_a_filled_grid_is_sent_its_result() {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.build_registries();
+            game.lan_host(
+                crate::game::lan::LanSettings {
+                    port: 0,
+                    guest_commands: false,
+                    force_game_mode: false,
+                },
+                NetConfig {
+                    announce: false,
+                    ..NetConfig::loopback(0, "mod-crafting-open-test".into(), 2)
+                },
+                HubConfig {
+                    default_game_mode: 0,
+                    guest_commands: false,
+                    force_game_mode: false,
+                    hardcore: false,
+                    view_distance: 2,
+                    simulation_distance: 2,
+                    dimension: "minecraft:overworld".into(),
+                    allow_flight: false,
+                    seed: 0,
+                    max_players: 2,
+                    integrated: false,
+                    levels: Default::default(),
+                    level_seeds: Default::default(),
+                },
+            )
+            .unwrap();
+            let station: &'static ModMenuType = Box::leak(Box::new(ModMenuType {
+                id: "test:station",
+                slots: 10,
+                data_slots: 0,
+                results: vec![],
+                links: None,
+                crafting: Some(ModCrafting {
+                    grid: 0,
+                    size: 3,
+                    result: 9,
+                }),
+            }));
+            let mut items = vec![None; 10];
+            items[1] = Some(ItemStack::new("minecraft:oak_planks", 1));
+            items[4] = Some(ItemStack::new("minecraft:oak_planks", 1));
+            game.world.block_entities.insert(
+                STATION,
+                BlockEntity::Mod(Box::new(ModBlockEntity::new(
+                    "test:station".into(),
+                    ModBlockEntityFields {
+                        items,
+                        ..Default::default()
+                    },
+                ))),
+            );
+            let (tx, rx) = mpsc::channel();
+            let mut guest = Guest::new(
+                Joined {
+                    conn: 2,
+                    uuid: 2641,
+                    name: "OpenGuest".into(),
+                    properties: Vec::new(),
+                    info: ClientInformation::new(2),
+                    brand: "horizon".into(),
+                    sender: PlayerSender::new(tx, Arc::default()),
+                    latency: Arc::new(AtomicI32::new(0)),
+                    address: "127.0.0.1:25565".parse().unwrap(),
+                    expected: false,
+                },
+                2,
+                [4.5, 201.0, 4.5],
+                2,
+            );
+            guest.placed = true;
+            guest.loaded = true;
+            game.lan.as_mut().unwrap().hub.guests.push(guest);
+            // What `Slots::read` gives for the station's block: its ten slots, the result empty.
+            let items = match game.world.block_entities.get(&STATION) {
+                Some(BlockEntity::Mod(m)) => m.items.clone(),
+                _ => unreachable!(),
+            };
+            game.lan.as_mut().unwrap().hub.open_menu_window(
+                2,
+                "minecraft:crafting",
+                horizon_core::nbt::Tag::String("Station".into()),
+                Some(STATION),
+                Slots::Block(STATION),
+                items,
+                None,
+            );
+            game.lan.as_mut().unwrap().hub.guests.update(0, |g| {
+                if let Some(m) = g.menu.as_mut() {
+                    m.mod_type = Some(station);
+                }
+            });
+            sent(&rx);
+            // The game's tick: the result made, then broadcastChanges.
+            game.lan_mod_crafting_tick();
+            game.lan.as_mut().unwrap().hub.sync_containers(&game.world);
+            let stick = game
+                .lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .stack(&Some(ItemStack::new("minecraft:stick", 4)));
+            let result = sent(&rx).into_iter().find_map(|p| match p {
+                C::ContainerSetSlot(s) if s.slot == 9 => Some(s.item),
+                _ => None,
+            });
+            assert_eq!(result, Some(stick));
+        });
+    }
+
     /// Ten checks at once are answered, the next is dropped, and one more
     /// goes through once the throttle has drained.
     #[test]

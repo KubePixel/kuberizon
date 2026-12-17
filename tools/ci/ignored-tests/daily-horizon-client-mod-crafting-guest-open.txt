@@ -1,0 +1,2 @@
+# A guest's mod crafting menu opened on a filled grid is sent its result (visualworkbench G1), using prepared vanilla resources.
+horizon-client game::lan_crafting::recipe_check_tests::a_guests_mod_crafting_menu_opened_on_a_filled_grid_is_sent_its_result lib daily resources
