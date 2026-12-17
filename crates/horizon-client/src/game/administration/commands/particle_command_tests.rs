@@ -247,3 +247,41 @@ fn the_success_line_names_the_registry_key() {
         assert_eq!(made[0].0.ty, ParticleType::Item);
     });
 }
+
+/// A macro argument from a double is `DecimalFormat("#")` text (`MacroFunction.stringify`):
+/// `count:250.0d` makes the same `particle ... 250 normal` line as `count:250`, and both draw
+/// the burst a data pack's landing function asks for.
+#[test]
+#[ignore = "daily"]
+fn a_macro_particle_count_from_a_double_draws_like_an_int() {
+    let mut game = game();
+    let dir = std::env::temp_dir().join(format!("horizon-macro-count-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let data = dir.join("datapacks/fall/data/fall");
+    std::fs::create_dir_all(data.join("function")).unwrap();
+    let format = horizon_core::version::DATA_PACK_FORMAT;
+    std::fs::write(
+        dir.join("datapacks/fall/pack.mcmeta"),
+        serde_json::json!({"pack":{"description":"Fall","pack_format":format.0,"min_format":[format.0,format.1],"max_format":[format.0,format.1]}}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        data.join("function/spawn_particles.mcfunction"),
+        "execute as @a[nbt={OnGround:true}] run say landed\n\
+         $particle dust_pillar{block_state:\"minecraft:stone\"} ~ ~ ~ $(delta) 0 $(delta) $(speed) $(count) normal\n",
+    )
+    .unwrap();
+    game.world_root = dir.clone();
+    game.reload_datapacks(false, &game.level.enabled_features.clone())
+        .unwrap();
+    for args in [
+        "{delta:0.5d,speed:0.125d,count:250.0d}",
+        "{delta:0.5d,speed:0.125d,count:250}",
+    ] {
+        let line = format!("function fall:spawn_particles {args}");
+        let (ran, told, made) = run(&mut game, &line);
+        assert!(ran, "{line}: {told:?}");
+        assert_eq!(made.len(), 250, "{line}: {told:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

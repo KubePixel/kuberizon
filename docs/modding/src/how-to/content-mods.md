@@ -979,6 +979,9 @@ share (`data/c/tags/`), to the blocks villagers of each job also work at
 (`data/horizon/tags/block/villager_secondary_poi/<job>.json`), and sources added to vanilla's atlases
 (`assets/minecraft/atlases/`), which follow vanilla's own as a reload appends them.
 Templates and `sounds` name vanilla blocks; unknown keys are refused.
+A tag entry without a namespace (`"stone"`) is `minecraft:`'s, as vanilla's `Identifier.parse` reads it.
+A client that types a command checks `#tag` arguments against the tags the server sent (`handleUpdateTags`),
+so a mod's datapack tags complete and parse there too.
 
 Some Java mods ship their files under other names than their mod id (Towns and Towers, mod id `t_and_t`, under
 `kaisyn` and `towns_and_towers`). A content mod lists those in its manifest:

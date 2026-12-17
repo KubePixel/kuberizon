@@ -31,6 +31,8 @@ impl Game<'_> {
     /// Make the server's tags what native mods read, then tell them. Snapshot client
     /// enchant answers only after the tags, rebound parts and tag listeners are published.
     pub(super) fn install_remote_tags(&mut self) {
+        // The command tree's `#tag` names are the server's too.
+        self.sync_pack_tag_ids();
         if mod_api::__private::mods().is_empty() {
             self.resolve_enchant_particles();
             return;
@@ -243,6 +245,35 @@ mod tests {
                     }
                 );
             });
+        });
+    }
+
+    /// `handleUpdateTags` binds the server's tags into the registries the
+    /// client's command tree parses against: a block tag only a server-side
+    /// pack defines is a known `#tag` in a typed `execute if block`.
+    #[test]
+    #[ignore = "daily"]
+    fn a_typed_command_knows_the_servers_block_tags() {
+        with_client_game(|game| {
+            let (pipe, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(pipe, "Steve").unwrap();
+            let builtin = game.remote.as_ref().unwrap().builtin.clone();
+            game.handle_packet(login()).unwrap();
+            // What a typed `#tag` argument (`BlockPredicateArgument`) is checked against.
+            let known = |game: &crate::game::Game<'_>| {
+                game.ui
+                    .registries
+                    .tags("minecraft:block")
+                    .iter()
+                    .any(|t| t == "fall:stone_family")
+            };
+            assert!(!known(game));
+            game.handle_packet(C::UpdateTags(update(
+                &builtin,
+                &[("minecraft:block", "fall:stone_family", &["minecraft:stone"])],
+            )))
+            .unwrap();
+            assert!(known(game), "the server's tag reaches the typed commands");
         });
     }
 

@@ -3530,6 +3530,8 @@ impl Known {
                         }
                     }
             }
+            // An id without a namespace is `minecraft`'s (`Identifier.parse`).
+            None if !id.contains(':') => ids.contains(&format!("minecraft:{id}")),
             None => ids.contains(id),
         }
     }

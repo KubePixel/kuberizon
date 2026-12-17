@@ -593,17 +593,25 @@ impl Game<'_> {
     /// them into the registries before the functions compile: the item and
     /// block arguments' `#tag` and the completions read them. Recomputed from
     /// the content tables, so a tag a pack no longer defines leaves again.
+    /// A client joined to a server reads the server's tags instead
+    /// (`ClientPacketListener.handleUpdateTags` binds them into the
+    /// registries its command tree parses against).
     pub(in crate::game) fn sync_pack_tag_ids(&mut self) {
-        let tags = |ids: &std::collections::HashMap<String, std::collections::HashSet<String>>| {
+        fn tags<'a>(ids: impl Iterator<Item = &'a String>) -> Vec<String> {
             let mut out: Vec<String> = ids
-                .keys()
                 .map(|k| horizon_client::command::args::normalize(k))
                 .collect();
             out.sort();
             out
+        }
+        let sent = |registry: &str| {
+            let r = self.remote.as_ref()?;
+            Some(tags(r.registries.tags.get(registry)?.keys()))
         };
-        let item_tags = tags(&self.items().item_tags);
-        let block_tags = tags(&self.items().block_tags);
+        let item_tags =
+            sent("minecraft:item").unwrap_or_else(|| tags(self.items().item_tags.keys()));
+        let block_tags =
+            sent("minecraft:block").unwrap_or_else(|| tags(self.items().block_tags.keys()));
         if self.world_adopted
             && self.remote.is_none()
             && let Some(tables) = self.save.tables.get()

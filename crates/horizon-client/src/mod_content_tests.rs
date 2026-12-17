@@ -2813,6 +2813,37 @@ fn tags_of_mods_sharing_a_namespace_merge() {
     let _ = fs::remove_dir_all(&scratch);
 }
 
+/// A tag entry without a namespace is `minecraft`'s (`Identifier.parse`): `"stone"` stays in
+/// the tag and resolves to `minecraft:stone`, while an unknown block is still left out.
+#[test]
+fn a_tag_entry_without_a_namespace_is_minecrafts() {
+    let Some(base) = prepared() else { return };
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-bare-tag-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let tag = "data/fall/tags/block/stone_family.json";
+    let fall = folder_mod(
+        &scratch.join("fall"),
+        &[
+            ("horizon-mod.toml", &manifest("fall", "")),
+            (
+                tag,
+                r#"{"values": ["stone", "minecraft:cobblestone", "no_such_block"]}"#,
+            ),
+        ],
+    );
+    let root =
+        resource_root_fixture(&base, Path::new(""), &[fall], &scratch.join("cache")).unwrap();
+    let merged: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join(tag)).unwrap()).unwrap();
+    assert_eq!(
+        merged["values"],
+        serde_json::json!(["stone", "minecraft:cobblestone"])
+    );
+    let members = horizon_world::tag_layers::TagLayers::from_file(&merged).build(|_| Vec::new());
+    assert_eq!(members, ["minecraft:stone", "minecraft:cobblestone"]);
+    let _ = fs::remove_dir_all(&scratch);
+}
+
 /// A mod's damage type is in the root beside the vanilla tag that names it, so a load that reads
 /// the root alone resolves the tag instead of dropping it whole.
 #[test]
