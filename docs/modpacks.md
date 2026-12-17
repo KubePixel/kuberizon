@@ -790,7 +790,8 @@ Two cases the oracle fills in:
     fallbacks ignore the bounds, liquid, the Nether land search and ledge, and each
     structure's piece caps and required pieces from the mod's `*_pieces_spawn_counts` files.
     The game assembles them the mods' way and runs their post-layout steps (centring,
-    burying, the Nether land search).
+    burying, the Nether land search). `/locate` and maps check such a start as vanilla's
+    `StructureCheck` does: the start piece, the mod's start rules and its biome, no layout.
   - **Enhanced terrain adaptation.** MoogsStructureLib adds a kernel of its
     own to the Beardifier: its own size and falloff, carving or burying above and below each
     piece's floor. Carry writes it as `horizon:enhanced_terrain_adaptation` on the structure

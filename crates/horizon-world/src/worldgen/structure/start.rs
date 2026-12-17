@@ -1426,8 +1426,9 @@ pub(crate) fn try_generate(
 }
 /// `StructureCheck.canCreateStructure`: whether `structure` may start in `chunk`, by
 /// `Structure.findValidGenerationPoint` alone. A jigsaw's start piece is placed and its biome
-/// checked; its children are not laid out. Other structures answer true: their starts are
-/// cheap to build. False only where [`try_generate`] can't start it, so a search may skip
+/// checked; its children are not laid out, a piece-limited jigsaw's either (a `/locate` of
+/// one ran each candidate's whole layout, past the server's watchdog). Other structures
+/// answer true: their starts are cheap to build. False only where [`try_generate`] can't start it, so a search may skip
 /// the chunk's full starts then (#8669).
 pub(crate) fn may_start(
     registry: &StructureRegistry,
@@ -1459,9 +1460,7 @@ fn generate(
     stub_only: bool,
 ) -> Option<Generated> {
     let def = &registry.structures[structure];
-    let vanilla_jigsaw =
-        matches!(&def.kind, StructureKind::Jigsaw(jigsaw) if jigsaw.piece_limited.is_none());
-    if stub_only && !vanilla_jigsaw {
+    if stub_only && !matches!(&def.kind, StructureKind::Jigsaw(_)) {
         return Some(Generated::Stub);
     }
     context.set_valid_biomes((!any_biome).then_some(&def.biomes));
@@ -1496,16 +1495,25 @@ fn generate(
                 waterlogging: jigsaw.waterlogging,
             };
             let (position, mut pieces) = match &jigsaw.piece_limited {
-                Some(limits) => super::piece_limited::assemble(
-                    &config,
-                    limits,
-                    context,
-                    &registry.pools,
-                    resources,
-                    bindings,
-                    chunk,
-                    start,
-                )?,
+                Some(limits) => {
+                    let assembled = super::piece_limited::assemble_or_stub(
+                        &config,
+                        limits,
+                        context,
+                        &registry.pools,
+                        resources,
+                        bindings,
+                        chunk,
+                        start,
+                        stub_only,
+                    )?;
+                    if stub_only {
+                        let quart = assembled.0.map(|v| v >> 2);
+                        return (any_biome || def.biomes.contains(&context.noise_biome(quart)))
+                            .then_some(Generated::Stub);
+                    }
+                    assembled
+                }
                 None => {
                     let placed = place_start(
                         jigsaw.draws,

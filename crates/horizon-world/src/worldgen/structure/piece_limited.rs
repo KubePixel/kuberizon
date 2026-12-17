@@ -222,6 +222,26 @@ pub fn assemble(
     chunk: ChunkPos,
     start: [i32; 3],
 ) -> Option<([i32; 3], Vec<PoolPiece>)> {
+    assemble_or_stub(
+        config, limits, context, pools, resources, bindings, chunk, start, false,
+    )
+}
+
+/// [`assemble`], or with `stub_only` the start piece alone: the manager's
+/// `GenerationStub`, whose generator lays the other pieces out only once its
+/// biome passed.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn assemble_or_stub(
+    config: &JigsawConfig<'_>,
+    limits: &Config,
+    context: &mut impl StartContext,
+    pools: &Pools,
+    resources: &StructureResources,
+    bindings: &FeatureBlockBindings<'_>,
+    chunk: ChunkPos,
+    start: [i32; 3],
+    stub_only: bool,
+) -> Option<([i32; 3], Vec<PoolPiece>)> {
     let mut random = WorldgenRandom::new(LegacyRandom::new(0));
     random.set_large_feature_seed(context.seed(), chunk.x, chunk.z);
     let rotation = Rotation::random(&mut random);
@@ -258,6 +278,9 @@ pub fn assemble(
         None => start[1],
     };
     first.moved(cy - (b.min[1] + first.ground_level_delta));
+    if stub_only {
+        return Some(([cx, cy, cz], vec![first]));
+    }
     let start_box = first.bounding_box;
     let (start_position, start_rotation) = (first.position, first.rotation);
     let counts = Counts::new(limits, resources);
@@ -1094,5 +1117,153 @@ mod tests {
         // movePieceProperly sets the source X three times; Z + dz is left.
         assert_eq!(b.junctions[0].source_x, 33);
         assert_eq!(b.junctions[0].source_ground_y, 2);
+    }
+
+    /// `StructureCheck.canCreateStructure` of a piece-limited jigsaw (Moog's and Repurposed's
+    /// manager): its stub's biome decides before any piece is laid out, so a search past
+    /// chunks of other biomes (a `/locate` from the Nether of a shore structure) builds no
+    /// layouts. The start is a feature element; the layout would ask the terrain, which this
+    /// context refuses.
+    #[test]
+    fn a_piece_limited_start_in_another_biome_is_skipped_before_its_layout() {
+        use crate::{
+            registry::BlockRegistry,
+            worldgen::{
+                anchor::WorldGenerationContext,
+                biome::BiomeId,
+                structure::{
+                    StateTransforms,
+                    jigsaw::JigsawContext,
+                    start::{NoiseColumnTarget, StructureRegistry, may_start},
+                },
+            },
+        };
+        use horizon_core::nbt::Tag;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        struct Biome(BiomeId);
+        impl JigsawContext for Biome {
+            fn min_y(&self) -> i32 {
+                -64
+            }
+            fn max_y(&self) -> i32 {
+                320
+            }
+            fn base_height(&mut self, _: i32, _: i32, _: HeightmapType) -> i32 {
+                unimplemented!("no layout")
+            }
+            fn column_has_valid_biome(&mut self, _: i32, _: i32, _: i32, _: i32) -> bool {
+                unimplemented!("no layout")
+            }
+        }
+        impl StartContext for Biome {
+            fn seed(&self) -> i64 {
+                4242
+            }
+            fn sea_level(&self) -> i32 {
+                63
+            }
+            fn base_column(&mut self, _: i32, _: i32, _: HeightmapType) -> Vec<bool> {
+                unimplemented!("no layout")
+            }
+            fn base_columns_by(
+                &mut self,
+                _: i32,
+                _: i32,
+                _: usize,
+                _: &dyn Fn(usize) -> HeightmapType,
+            ) -> Vec<Vec<bool>> {
+                unimplemented!("no layout")
+            }
+            fn noise_column_into(&mut self, _: i32, _: i32, _: &mut dyn NoiseColumnTarget) {
+                unimplemented!("no layout")
+            }
+            fn cold_enough_to_snow(&mut self, _: BiomeId, _: [i32; 3]) -> bool {
+                false
+            }
+            fn generation(&self) -> WorldGenerationContext {
+                WorldGenerationContext::new(-64, 384, 63)
+            }
+            fn noise_biome(&mut self, _: [i32; 3]) -> BiomeId {
+                self.0
+            }
+            fn noise_biomes(&mut self, quarts: &[[i32; 3]]) -> Vec<BiomeId> {
+                quarts.iter().map(|_| self.0).collect()
+            }
+            fn set_valid_biomes(&mut self, _: Option<&BTreeSet<BiomeId>>) {}
+        }
+
+        let arch = json!({
+            "type": "minecraft:jigsaw",
+            "biomes": "#test:is_shore",
+            "horizon:piece_limited": {},
+            "start_pool": "test:arch",
+            "size": 5,
+            "start_height": {"absolute": 60},
+            "step": "surface_structures",
+        });
+        let pool = json!({
+            "fallback": "minecraft:empty",
+            "elements": [{"weight": 1, "element": {
+                "element_type": "minecraft:feature_pool_element",
+                "feature": "minecraft:oak",
+                "projection": "rigid",
+            }}],
+        });
+        let shore = BiomeId(7);
+        let registry = StructureRegistry::new(
+            &BTreeMap::from([("test:arch".to_owned(), arch.to_string())]),
+            &BTreeMap::new(),
+            BTreeMap::from([("test:arch".to_owned(), pool.to_string())]),
+            &|_| Ok(BTreeSet::from([shore])),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        let names = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"];
+        let blocks: &'static _ = Box::leak(Box::new(
+            BlockRegistry::from_nbt(&Tag::compound([
+                ("DataVersion", Tag::Int(crate::DATA_VERSION)),
+                (
+                    "states",
+                    Tag::List(
+                        names
+                            .iter()
+                            .map(|n| Tag::compound([("id", Tag::String((*n).into()))]))
+                            .collect(),
+                    ),
+                ),
+                (
+                    "defaults",
+                    Tag::Compound(
+                        names
+                            .iter()
+                            .enumerate()
+                            .map(|(i, n)| ((*n).into(), Tag::Int(i as i32)))
+                            .collect(),
+                    ),
+                ),
+            ]))
+            .unwrap(),
+        ));
+        let resources = StructureResources::new(
+            blocks,
+            StateTransforms::default(),
+            std::path::Path::new("unused"),
+            BTreeMap::new(),
+            &BTreeMap::new(),
+        );
+        let bindings = FeatureBlockBindings::new(blocks, BTreeSet::new()).unwrap();
+        let may = |biome| {
+            may_start(
+                &registry,
+                &resources,
+                &bindings,
+                &mut Biome(biome),
+                0,
+                ChunkPos::new(3, -2),
+            )
+        };
+        assert!(!may(BiomeId(1)), "a start in another biome is skipped");
+        assert!(may(shore), "a start in its biome may start");
     }
 }
