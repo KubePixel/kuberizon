@@ -312,17 +312,24 @@ impl Game<'_> {
             Some(Holder::Knot(pos)) => LeashHolder::Knot(pos),
             Some(Holder::Mob(id)) => {
                 let entity = self.entity(id)?;
-                if !matches!(self.native_entity_target(entity), Some(Target::Mob(_))) {
+                if !matches!(self.native_entity_read_target(entity), Some(Target::Mob(_))) {
                     return None;
                 }
                 LeashHolder::Entity(entity)
             }
             Some(Holder::Boat(id)) => {
                 let entity = self.entity(id)?;
-                if !matches!(self.native_entity_target(entity), Some(Target::Boat(_))) {
+                if !matches!(
+                    self.native_entity_read_target(entity),
+                    Some(Target::Boat(_))
+                ) {
                     return None;
                 }
                 LeashHolder::Entity(entity)
+            }
+            // A client's `Holder::Player` is its own player (`handleEntityLinkPacket` by id).
+            Some(Holder::Player) if !self.is_logical_server() => {
+                LeashHolder::Entity(self.entity(u32::try_from(self.own_entity_id()).ok()?)?)
             }
             Some(Holder::Player) => LeashHolder::Entity(self.player(ints_uuid(player?))?.entity()),
         })
@@ -331,7 +338,7 @@ impl Game<'_> {
     /// when no lead exists. `None` means an entity that takes no lead, or that the entity,
     /// holder or saved holder is unavailable, stale or in a parked level. Does not load a level.
     pub(super) fn entity_leash_holder(&self, entity: EntityRef) -> Option<LeashHolder> {
-        match self.native_entity_target(entity)? {
+        match self.native_entity_read_target(entity)? {
             Target::Mob(id) => {
                 let mob = self.mobs.iter().find(|m| m.id == id)?;
                 if mob.extra.leash_pending.is_some() {
@@ -348,6 +355,37 @@ impl Game<'_> {
             }
             _ => None,
         }
+    }
+    /// Where a lead ties to the leashed mob or boat at frame fraction `partial`, on a client.
+    pub(super) fn entity_leash_attach_point(
+        &self,
+        entity: EntityRef,
+        partial: f32,
+    ) -> Option<[f64; 3]> {
+        if self.is_logical_server() || !partial.is_finite() {
+            return None;
+        }
+        let target = self.native_client_entity_target(entity)?;
+        self.leash_attach_point(target, f64::from(partial.clamp(0.0, 1.0)))
+            .map(|p| p.to_array())
+    }
+    /// `Entity.getRopeHoldPosition(partial)` of the entity, on a client.
+    pub(super) fn entity_rope_hold_position(
+        &self,
+        entity: EntityRef,
+        partial: f32,
+    ) -> Option<[f64; 3]> {
+        if self.is_logical_server() || !partial.is_finite() {
+            return None;
+        }
+        let holder = match self.native_client_entity_target(entity)? {
+            Target::Mob(id) => Holder::Mob(id),
+            Target::Boat(id) => Holder::Boat(id),
+            Target::Player => Holder::Player,
+            _ => return None,
+        };
+        self.rope_hold(holder, f64::from(partial.clamp(0.0, 1.0)))
+            .map(|p| p.to_array())
     }
     /// Gives the holder the mob's or boat's lead (`Leashable.setLeashedTo`): the entity lets go
     /// of any other holder and gets off its vehicle, where a mod's `mob_ride` lets it. As

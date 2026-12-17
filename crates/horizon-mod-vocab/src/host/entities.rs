@@ -481,12 +481,32 @@ pub trait EntitiesBackend {
         vehicle: EntityRef,
         passenger: LivingRef,
     ) -> Option<[f64; 3]>;
-    /// Side: server.
+    /// Side: both.
     /// The live holder of a mob's or boat's lead (`Leashable.getLeashHolder`), or `Unleashed`
     /// when no lead exists. `None` means an entity that takes no lead, or that the entity,
     /// holder or saved holder is unavailable, stale or in a parked level. Does not load a level.
+    /// On a client, the holder the server's last `ClientboundSetEntityLinkPacket` named, for the
+    /// mobs and boats the server shows this window: its own player, another player or mob, a
+    /// boat, or a fence knot.
     #[access(WorldOnly)]
     fn entity_leash_holder(&self, entity: EntityRef) -> Option<LeashHolder>;
+    /// Side: client.
+    /// Where a lead ties to this leashed mob or boat at frame fraction `partial` (0 to 1), in the
+    /// world: `getPosition(partial)` plus `Leashable.getLeashOffset(partial)` turned by its body
+    /// yaw (`yRot(-bodyRot)`), the start `EntityRenderer.extractRenderState` gives its lead.
+    /// Vanilla's per-type offsets (a llama's, a wolf's, a camel's...). None for an entity that
+    /// takes no lead, a stale handle, a non-finite `partial`, or on a server.
+    #[access(WorldOnly)]
+    fn entity_leash_attach_point(&self, entity: EntityRef, partial: f32) -> Option<[f64; 3]>;
+    /// Side: client.
+    /// `Entity.getRopeHoldPosition(partial)`: the world point a lead held by this entity runs
+    /// to. This window's own player holds it in its hand (`Player.getRopeHoldPosition`, the first
+    /// person one in first person), a boat at its bow, any other entity at 0.7 of its eye height
+    /// above its feet. A fence knot holder comes as `LeashHolder::Knot(pos)`: its point is the
+    /// block's centre 0.575 up. None for a stale handle, an entity Horizon does not draw a lead
+    /// to, a non-finite `partial`, or on a server.
+    #[access(WorldOnly)]
+    fn entity_rope_hold_position(&self, entity: EntityRef, partial: f32) -> Option<[f64; 3]>;
     /// Side: server.
     /// `Entity.getSoundSource`: the group an entity's sounds play under.
     /// Players are `Players`; `Monster`s, the dragon, hoglins, ghasts,

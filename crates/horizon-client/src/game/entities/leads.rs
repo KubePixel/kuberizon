@@ -60,6 +60,18 @@ fn abgr(r: f32, g: f32, b: f32) -> u32 {
     let c = |v: f32| (v * 255.0) as u32 & 255;
     0xFF00_0000 | c(b) << 16 | c(g) << 8 | c(r)
 }
+fn lerp3(a: horizon_core::geometry::Vec3, b: horizon_core::geometry::Vec3, t: f64) -> glam::DVec3 {
+    glam::DVec3::new(
+        a.x + (b.x - a.x) * t,
+        a.y + (b.y - a.y) * t,
+        a.z + (b.z - a.z) * t,
+    )
+}
+/// `getPreciseBodyRotation(partialTick)` in radians.
+fn body_at(previous: f32, current: f32, t: f64) -> f64 {
+    f64::from(previous + horizon_client::mobs::living::wrap(current - previous) * t as f32)
+        .to_radians()
+}
 /// One leashed entity's rope, as `EntityRenderer.extractRenderState` reads it.
 struct Rope {
     holder: Holder,
@@ -841,28 +853,18 @@ impl Game<'_> {
         // A Polytone pack's `entity/lead.png`: each of the 24 segments, from the leashed end,
         // takes its row of the texture, unshaded (measured on the real mod).
         let lead = atlas.sprites.get("entity/lead").copied();
-        let lerp3 = |a: horizon_core::geometry::Vec3, b: horizon_core::geometry::Vec3| {
-            glam::DVec3::new(
-                a.x + (b.x - a.x) * alpha,
-                a.y + (b.y - a.y) * alpha,
-                a.z + (b.z - a.z) * alpha,
-            )
-        };
+        let lerp3 = |a, b| lerp3(a, b, alpha);
         let mut knots: Vec<[i32; 3]> = Vec::new();
         // EntityRenderer.extractRenderState: a leashed mob or boat (an
         // `AbstractBoat` is `Leashable` too) with where it hangs.
-        let body_of = |previous: f32, current: f32| {
-            f64::from(
-                previous + horizon_client::mobs::living::wrap(current - previous) * alpha as f32,
-            )
-            .to_radians()
-        };
+        let body_of = |previous, current| body_at(previous, current, alpha);
         let mut ropes: Vec<Rope> = Vec::new();
         for m in &self.mobs {
             if let Some(holder) = m.extra.leash {
                 // A mob a mod's pre hook canceled draws no lead (it is part of the mob's own
-                // render), but the fence knot it hangs from is an entity of its own.
-                if self.render_canceled(m.id) {
+                // render), nor one whose `leashStates` a mod's render state modifier cleared
+                // (`hide_leash`), but the fence knot it hangs from is an entity of its own.
+                if self.render_canceled(m.id) || self.leash_hidden(m, alpha as f32) {
                     if let Holder::Knot(p) = holder
                         && !knots.contains(&p)
                     {
@@ -924,36 +926,13 @@ impl Game<'_> {
             } else {
                 let offset = rot_y(glam::DVec3::from_array(offset), -body);
                 let start = here + offset;
-                let end = match holder {
-                    Holder::Knot(p) => {
-                        if !knots.contains(&p) {
-                            knots.push(p);
-                        }
-                        glam::DVec3::new(
-                            f64::from(p[0]) + 0.5,
-                            f64::from(p[1]) + 0.375 + 0.2,
-                            f64::from(p[2]) + 0.5,
-                        )
-                    }
-                    Holder::Mob(id) => {
-                        let Some(o) = self.mobs.iter().find(|o| o.id == id) else {
-                            continue;
-                        };
-                        lerp3(o.previous, o.position)
-                            + glam::DVec3::new(0.0, o.eye_height() * 0.7, 0.0)
-                    }
-                    Holder::Boat(id) => {
-                        let Some(o) = self.boats.iter().find(|o| o.id == id) else {
-                            continue;
-                        };
-                        lerp3(o.previous, o.position) + boat_hold()
-                    }
-                    Holder::Player => {
-                        let Some(p) = self.player.as_ref() else {
-                            continue;
-                        };
-                        self.player_rope_hold(p, alpha)
-                    }
+                if let Holder::Knot(p) = holder
+                    && !knots.contains(&p)
+                {
+                    knots.push(p);
+                }
+                let Some(end) = self.rope_hold(holder, alpha) else {
+                    continue;
                 };
                 ends.push((start, end, true));
             }
@@ -1054,6 +1033,55 @@ impl Game<'_> {
             );
         }
         self.lit_entity(start..out.len());
+    }
+    /// `Entity.getRopeHoldPosition(partialTick)` of a lead's holder: a knot's centre, a mob's
+    /// 0.7 of its eye height, a boat's bow, this window's own player's hand.
+    pub(in crate::game) fn rope_hold(&self, holder: Holder, alpha: f64) -> Option<glam::DVec3> {
+        Some(match holder {
+            Holder::Knot(p) => glam::DVec3::new(
+                f64::from(p[0]) + 0.5,
+                f64::from(p[1]) + 0.375 + 0.2,
+                f64::from(p[2]) + 0.5,
+            ),
+            Holder::Mob(id) => {
+                let o = self.mobs.iter().find(|o| o.id == id)?;
+                lerp3(o.previous, o.position, alpha)
+                    + glam::DVec3::new(0.0, o.eye_height() * 0.7, 0.0)
+            }
+            Holder::Boat(id) => {
+                let o = self.boats.iter().find(|o| o.id == id)?;
+                lerp3(o.previous, o.position, alpha) + boat_hold()
+            }
+            Holder::Player => self.player_rope_hold(self.player.as_ref()?, alpha),
+        })
+    }
+    /// Where a lead ties to a mob or boat (`EntityRenderer.extractRenderState`'s start:
+    /// `getPosition(partialTick)` plus `getLeashOffset` turned by the body yaw).
+    pub(in crate::game) fn leash_attach_point(
+        &self,
+        target: Target,
+        alpha: f64,
+    ) -> Option<glam::DVec3> {
+        let (here, body, offset) = match target {
+            Target::Mob(id) => {
+                let m = self.mobs.iter().find(|m| m.id == id)?;
+                (
+                    lerp3(m.previous, m.position, alpha),
+                    body_at(m.previous_body_yaw, m.body_yaw, alpha),
+                    leash::leash_offset(m),
+                )
+            }
+            Target::Boat(id) => {
+                let b = self.boats.iter().find(|b| b.id == id)?;
+                (
+                    lerp3(b.previous, b.position, alpha),
+                    body_at(b.previous_yaw, b.yaw, alpha),
+                    leash::boat_leash_offset(),
+                )
+            }
+            _ => return None,
+        };
+        Some(here + rot_y(glam::DVec3::from_array(offset), -body))
     }
     /// `Player.getRopeHoldPosition` (and `LocalPlayer`'s in first person).
     fn player_rope_hold(

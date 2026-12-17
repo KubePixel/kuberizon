@@ -8,6 +8,11 @@ pub trait Hooks {
     /// draws read in the same frame through `BlockEntityDrawContext::render_data`. Client-only,
     /// noncancellable; nothing is built when no mod listens. Mod block entities have
     /// `extract_block_entity_render_state`.
+    ///
+    /// It is also asked for each leashed mob before its vanilla lead is drawn: set `hide_leash`
+    /// to clear the entity's `leashStates` (`EntityRenderState.leashStates = null`), so this
+    /// frame draws no vanilla lead from it, as a mod that draws its own rope does. Its fence
+    /// knot, an entity of its own, still draws.
     #[hook(
         side = "client",
         contract = "listen",

@@ -16,6 +16,8 @@ use std::cell::RefCell;
 struct Store {
     level: RenderData,
     entities: FxHashMap<u32, RenderData>,
+    /// The entities whose vanilla lead a modifier hid this frame (`hide_leash`).
+    hidden_leashes: Vec<u32>,
     entity_listened: bool,
 }
 
@@ -29,6 +31,7 @@ pub(in crate::game) fn begin_entity_frame() {
     let listened = mod_api::__private::listened(HookId::ExtractEntityRenderState);
     STORE.with_borrow_mut(|s| {
         s.entities.clear();
+        s.hidden_leashes.clear();
         s.entity_listened = listened;
     });
 }
@@ -53,8 +56,23 @@ impl Game<'_> {
             return;
         }
         let mut data = RenderData::default();
-        self.native_extract_entity_render_state(&entity_render_state(mob, id, partial), &mut data);
-        STORE.with_borrow_mut(|s| s.entities.insert(id, data));
+        let mut hide_leash = false;
+        self.native_extract_entity_render_state(
+            &entity_render_state(mob, id, partial),
+            &mut data,
+            &mut hide_leash,
+        );
+        STORE.with_borrow_mut(|s| {
+            s.entities.insert(id, data);
+            if hide_leash {
+                s.hidden_leashes.push(id);
+            }
+        });
+    }
+    /// Whether a modifier cleared `mob`'s `leashStates` this frame: its vanilla lead isn't drawn.
+    pub(in crate::game) fn leash_hidden(&self, mob: &Mob, partial: f32) -> bool {
+        self.extract_entity_render_data(mob, mob.id, partial);
+        STORE.with_borrow(|s| s.hidden_leashes.contains(&mob.id))
     }
 
     /// The render data of the mod block entity at `pos` for the draw about to submit it

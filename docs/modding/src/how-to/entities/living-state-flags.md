@@ -52,6 +52,12 @@ reach them once that kind has its own owner decision.
 is a definite absence; `Entity` holds an existing entity handle for a player, mob or boat, and `Knot` holds
 fence coordinates. `None` means an entity that takes no lead, that the entity or holder is unavailable, that the
 level is parked, or that a saved holder has not resolved; this read neither loads a level nor changes the lead.
+On a client it reads the holder the server's last `ClientboundSetEntityLinkPacket` named, for the mobs and boats
+the server shows the window. A client mod drawing its own rope reads its ends at the frame's partial tick:
+`ClientHost::entity_leash_attach_point(entity, partial)` (the position plus `getLeashOffset` turned by the body
+yaw) and `entity_rope_hold_position(holder, partial)` (`Entity.getRopeHoldPosition`: the own player's hand, a
+boat's bow, 0.7 of a mob's eye height; a knot holder's point is its block centre 0.575 up). Setting `hide_leash`
+in `extract_entity_render_state` drops that mob's vanilla lead from the frame.
 
 `EntityRef::leash_to` and `leash_to_knot` take `&mut dyn ServerHost` and hand the lead to a player, mob, boat or
 fence as `Leashable.setLeashedTo` does: the entity lets go of any other holder and gets off its vehicle, and neither

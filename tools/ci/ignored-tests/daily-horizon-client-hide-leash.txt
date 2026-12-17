@@ -1,0 +1,2 @@
+# A modifier hides one mob's vanilla lead (leadphysics G2), using prepared vanilla resources.
+horizon-client game::native_render_data_tests::a_modifier_hides_one_mobs_vanilla_lead lib daily resources

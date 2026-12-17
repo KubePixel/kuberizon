@@ -243,3 +243,59 @@ fn block_entity_data_set_at_extraction_is_read_by_its_renderer_that_frame_only()
     });
     assert_eq!(*SUBMITTED.lock().unwrap(), [Some(15), None]);
 }
+
+/// Clears `leashStates` of mob 91 while `hide` is set (Lead Physics' `EntityRendererMixin`).
+struct HideLeash(Arc<std::sync::atomic::AtomicBool>);
+
+#[mod_api::__subscriptions]
+impl Hooks for HideLeash {
+    fn extract_entity_render_state(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ExtractEntityRenderStateEvent<'_>,
+    ) {
+        event.hide_leash =
+            event.entity.id == 91 && self.0.load(std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// `hide_leash` drops one mob's vanilla lead from the frame (its 24 segments, both faces, two
+/// strips: 384 vertices) and leaves the other leashed mob's.
+#[test]
+#[ignore = "daily"]
+fn a_modifier_hides_one_mobs_vanilla_lead() {
+    let hide = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mods = vec![mod_api::ModEntry::new(
+        "hide_leash",
+        Box::new(HideLeash(hide.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        super::native_entity_refs::tests::with_client_game(|game: &mut Game<'_>| {
+            game.mobs.clear();
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
+            for (id, x) in [(91, 0.5), (92, 3.5)] {
+                let at = horizon_core::geometry::Vec3::new(x, 64.0, 0.5);
+                let mut mob = horizon_client::mobs::Mob::new(id, kind.clone(), at, 0.0);
+                mob.extra.leash = Some(horizon_client::mobs::leash::Holder::Knot([2, 65, 2]));
+                game.mobs.push(mob);
+            }
+            let camera = glam::DVec3::new(0.5, 64.0, -4.5);
+            let lead = |game: &mut Game<'_>| {
+                game.prepare_entity_culling(glam::DVec3::ZERO);
+                let mut out: Vec<Vertex> = Vec::new();
+                game.leash_geometry(camera, 1.0, &mut out);
+                out.len()
+            };
+            let both = lead(game);
+            hide.store(true, std::sync::atomic::Ordering::Relaxed);
+            let one = lead(game);
+            assert_eq!(both - one, 384);
+        });
+    });
+}

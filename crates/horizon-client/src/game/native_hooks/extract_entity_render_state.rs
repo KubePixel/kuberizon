@@ -7,7 +7,8 @@ impl Game<'_> {
         &self,
         entity: &mod_api::EntityRenderState,
         data: &mut mod_api::RenderData,
+        hide_leash: &mut bool,
     ) {
-        self.fire_extract_entity_render_state(entity, data);
+        self.fire_extract_entity_render_state(entity, data, hide_leash);
     }
 }

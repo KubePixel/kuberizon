@@ -211,6 +211,36 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
         assert_eq!(game.entity_on_ground(zombie), Some(on_ground));
     }
 
+    // Leashable.getLeashHolder on a client: the holder handleEntityLinkPacket named.
+    assert_eq!(
+        game.entity_leash_holder(zombie),
+        Some(mod_api::LeashHolder::Unleashed)
+    );
+    game.handle_packet(C::SetEntityLink(play::SetEntityLink {
+        source: 23,
+        dest: 7,
+    }))
+    .unwrap();
+    assert_eq!(
+        game.entity_leash_holder(zombie),
+        Some(mod_api::LeashHolder::Entity(me))
+    );
+    // The rope's start: the zombie's getLeashOffset (0, eye height 1.74, 0.4 of its 0.6
+    // width) turned by its body yaw, here 0, from its feet.
+    if let Some(m) = game.mobs.iter_mut().find(|m| m.id == 23) {
+        m.body_yaw = 0.0;
+        m.previous_body_yaw = 0.0;
+        m.previous = m.position;
+    }
+    let close = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-4);
+    let start = game.entity_leash_attach_point(zombie, 0.5).unwrap();
+    assert!(close(start, [5.5, 65.74, 5.74]), "{start:?}");
+    // A mob holding a lead holds it at 0.7 of its eye height (Entity.getRopeHoldPosition).
+    let held = game.entity_rope_hold_position(zombie, 0.5).unwrap();
+    assert!(close(held, [5.5, 64.0 + 1.74 * 0.7, 5.5]), "{held:?}");
+    assert!(game.entity_rope_hold_position(me, 1.0).is_some());
+    assert_eq!(game.entity_leash_attach_point(me, 1.0), None);
+
     // Client mods can read the actual vehicle and type, including the local
     // player's predicted ride and the other passengers the server reports.
     game.handle_packet(add(22, 22, "minecraft:oak_boat", [3.5, 64.0, 3.5]))
