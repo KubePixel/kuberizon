@@ -69,7 +69,7 @@ params! {
     "is_using_item" => UsingItem, "is_holding_item_right" => HoldingRight,
     "is_holding_item_left" => HoldingLeft, "is_paused" => Paused, "is_hovered" => Hovered,
     "is_player_first_person" => FirstPerson, "is_player_third_person" => ThirdPerson,
-    "is_player_third_person_reversed" => ThirdPersonReversed,
+    "is_player_third_person_reversed" => ThirdPersonReversed, "is_gliding" => Gliding,
 }
 
 /// What every entity of a frame shares, set once per frame by the game.
@@ -176,6 +176,8 @@ pub struct Animation {
     vars: Vec<u32>,
     /// The `global_var.*` and `global_varb.*` slots and their index in `GLOBALS`.
     globals: Vec<(u32, u32)>,
+    /// EMF's `nbt(key, test)` calls: the slot that holds whether the entity's NBT passes.
+    nbt: Vec<(u32, horizon_optifine::random::NbtTest)>,
     slots: usize,
     saved: Mutex<Saved>,
 }
@@ -287,6 +289,7 @@ struct Layout<'a, 'n> {
     vars: Vec<(String, u32)>,
     globals: Vec<(String, u32)>,
     render: Vec<(String, u32)>,
+    nbt: Vec<(String, u32, horizon_optifine::random::NbtTest)>,
     /// The slot every name that is nothing reads, handed out once.
     zero: Option<u32>,
 }
@@ -306,6 +309,19 @@ impl Layout<'_, '_> {
     fn slot(&mut self, name: &str, this: &str, part: &str) -> Option<u32> {
         if let Some(i) = PARAMS.iter().position(|(n, _)| *n == name) {
             return Some(i as u32);
+        }
+        // `nbt(key,test)`, as `cem::expr` hands the call over: the test random textures'
+        // `nbt.<n>.<key>=<test>` makes. One that doesn't parse is nothing (reads 0).
+        if let Some(call) = name.strip_prefix("nbt(").and_then(|c| c.strip_suffix(')')) {
+            if let Some((_, slot, _)) = self.nbt.iter().find(|(n, _, _)| n == name) {
+                return Some(*slot);
+            }
+            let (key, test) = call.split_once(',')?;
+            let test = horizon_optifine::random::NbtTest::parse(key, test)?;
+            let slot = self.next;
+            self.next += 1;
+            self.nbt.push((name.to_owned(), slot, test));
+            return Some(slot);
         }
         let (model, var) = name.rsplit_once('.')?;
         Some(match model {
@@ -360,6 +376,7 @@ pub(super) fn compile_animation(
         vars: Vec::new(),
         globals: Vec::new(),
         render: Vec::new(),
+        nbt: Vec::new(),
         zero: None,
     };
     let mut steps = Vec::new();
@@ -411,6 +428,11 @@ pub(super) fn compile_animation(
             .into_iter()
             .map(|(name, slot)| (slot, global(&name)))
             .collect(),
+        nbt: layout
+            .nbt
+            .into_iter()
+            .map(|(_, slot, test)| (slot, test))
+            .collect(),
         saved: Mutex::default(),
     })
 }
@@ -439,7 +461,19 @@ impl Animation {
         self.run_with(
             m.id,
             frame.frame_counter,
-            |slots| params(m, s, frame, rule_index, slots),
+            |slots| {
+                params(m, s, frame, rule_index, slots);
+                if !self.nbt.is_empty() {
+                    // The mob's save as random textures' `nbt.<n>` rules read it, without its
+                    // UUIDs (the draw has no table of them).
+                    // shortcut: built per draw; cache it per entity if crowds of such models show in profiles.
+                    let tag = crate::entity_nbt::mob_to_nbt(m, [0; 4], None, None, |_| None);
+                    for (slot, test) in &self.nbt {
+                        slots[*slot as usize] =
+                            flag(crate::cit::entity_nbt_test(test, &tag) != test.negate);
+                    }
+                }
+            },
             poses,
         );
     }
@@ -701,6 +735,8 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             Tamed => flag(m.extra.tame),
             Sprinting => flag(m.extra.sprinting),
             Sneaking => flag(m.extra.crouching),
+            // `LivingEntity.isFallFlying`: the synced shared flag, an elytra glide.
+            Gliding => flag(m.extra.fall_flying),
             // A player's `isBlocking`: the item in use blocks attacks.
             Blocking => flag(m.extra.use_animation == UseAnimation::Block),
             // `isVisuallyCrawling`: the swimming pose out of water.
@@ -1038,6 +1074,28 @@ mod tests {
             poses.get("root")[0],
             (31 + 64 + 128 + 256 + 512 + 2048 + 8192 + 16384) as f32
         );
+    }
+
+    #[test]
+    fn is_gliding_and_nbt_read_the_mob() {
+        let mut m = mob();
+        m.extra.fall_flying = true;
+        let model = bone("root", vec![]);
+        let animation = animate(
+            &model,
+            &[
+                ("root.tx", "is_gliding"),
+                // The mob's save has its health and no `Sheared`.
+                (
+                    "root.ty",
+                    "nbt(Health, exists:true) + nbt(Sheared, exists:true) * 2",
+                ),
+                ("root.tz", "nbt(Sheared, !exists:true) + nbt(Health)"),
+            ],
+        );
+        let mut poses = Poses::new(&model);
+        animation.run_in(&Frame::default(), &m, &still(), &mut poses);
+        assert_eq!(poses.get("root")[..3], [1.0, 1.0, 1.0]);
     }
 
     /// EMF's `id`: the UUID's low 31 bits modulo 27720, the entity id before the UUID is known.

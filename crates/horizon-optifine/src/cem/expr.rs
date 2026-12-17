@@ -496,8 +496,10 @@ impl<'a> Parser<'a, '_> {
         }
     }
 
-    /// Skips the raw text of a call, which isn't an expression, to its closing bracket.
-    fn skip_call(&mut self) -> Result<(), Error> {
+    /// Skips the raw text of a call, which isn't an expression, to its closing bracket, and
+    /// gives that text.
+    fn skip_call(&mut self) -> Result<&'a str, Error> {
+        let start = self.pos;
         let b = self.src.as_bytes();
         let mut open = 1;
         while open > 0 {
@@ -509,15 +511,26 @@ impl<'a> Parser<'a, '_> {
             }
             self.pos += 1;
         }
-        self.next()
+        let raw = &self.src[start..self.pos - 1];
+        self.next()?;
+        Ok(raw)
     }
 
     fn call(&mut self, name: &str, at: usize) -> Result<Node, Error> {
         if name == "nbt" {
-            // EMF's `nbt(key, test)` needs the entity's NBT, which the client model doesn't
-            // have; its test (`exists:false`...) isn't an expression either.
-            self.skip_call()?;
-            return Ok(Node::Num(0.0));
+            // EMF's `nbt(key, test)`: its test (`exists:false`...) isn't an expression. The
+            // caller resolves the whole call, `nbt(key,test)` with the spaces around both
+            // trimmed, to a slot that holds 1 while the entity's NBT passes the test; one it
+            // doesn't resolve reads 0.
+            let raw = self.skip_call()?;
+            let call = match raw.split_once(',') {
+                Some((key, test)) => format!("nbt({},{})", key.trim(), test.trim()),
+                None => format!("nbt({})", raw.trim()),
+            };
+            return Ok(match (self.resolve)(&call) {
+                Some(slot) => Node::Slot(slot),
+                None => Node::Num(0.0),
+            });
         }
         self.enter(self.at)?;
         self.expect("(")?;
@@ -890,9 +903,17 @@ mod tests {
         // `ifb` is a boolean.
         let ifb = expr("ifb(a, 5, 0)");
         assert_eq!([1.0, 0.0].map(|a| ifb.eval(&[a])), [1.0, 0.0]);
-        // EMF's form; the client has no NBT, so never a match.
+        // EMF's form; a call the caller doesn't resolve reads 0, one it does its slot.
         assert_eq!(value("nbt(SaddleItem, exists:false)"), 0.0);
         assert_eq!(eval("a + nbt(Tags, raw:(x)) + 1", &[2.0]), 3.0);
+        let mut asked = Vec::new();
+        let read = compile("nbt( Sheared , true ) * 2", &mut |n| {
+            asked.push(n.to_owned());
+            Some(0)
+        })
+        .unwrap();
+        assert_eq!(read.eval(&[1.0]), 2.0);
+        assert_eq!(asked, ["nbt(Sheared,true)"]);
         // The runtime path of the maths.
         let atan2 = expr("atan2(a, 1)");
         assert!(close(atan2.eval(&[1.0]), pi / 4.0));

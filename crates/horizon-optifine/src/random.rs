@@ -88,6 +88,30 @@ pub struct NbtTest {
     pub negate: bool,
 }
 
+impl NbtTest {
+    /// `path=value` as `nbt.<n>.<path>=<value>` holds it (and EMF's `nbt(path, value)`):
+    /// `None` for an empty path segment or a value that doesn't parse.
+    pub fn parse(path: &str, value: &str) -> Option<Self> {
+        // `~` is the minecraft namespace where it starts a segment, as in CIT's paths.
+        let path: Vec<String> = path
+            .split('.')
+            .map(|s| match s.strip_prefix('~') {
+                Some(rest) => format!("minecraft:{rest}"),
+                None => s.to_owned(),
+            })
+            .collect();
+        if path.iter().any(String::is_empty) {
+            return None;
+        }
+        let (value, negate) = ValueTest::parse(value)?;
+        Some(Self {
+            path,
+            value,
+            negate,
+        })
+    }
+}
+
 /// How a caller answers an [`NbtTest`] for one entity.
 #[derive(Clone, Copy)]
 pub struct Nbt<'a>(pub &'a dyn Fn(&NbtTest) -> bool);
@@ -289,25 +313,7 @@ impl Rule {
         }
         let nbt = props
             .with_prefix(&format!("nbt.{n}."))
-            .map(|(path, value)| {
-                // `~` is the minecraft namespace where it starts a segment, as in CIT's paths.
-                let path: Vec<String> = path
-                    .split('.')
-                    .map(|s| match s.strip_prefix('~') {
-                        Some(rest) => format!("minecraft:{rest}"),
-                        None => s.to_owned(),
-                    })
-                    .collect();
-                if path.iter().any(String::is_empty) {
-                    return None;
-                }
-                let (value, negate) = ValueTest::parse(value)?;
-                Some(NbtTest {
-                    path,
-                    value,
-                    negate,
-                })
-            })
+            .map(|(path, value)| NbtTest::parse(path, value))
             .collect::<Option<Vec<_>>>()?;
         // `Some(None)` for a missing key, `None` for one that doesn't parse.
         fn read<T>(
@@ -1054,7 +1060,11 @@ nbt.1.Brain.memories.~home=exists:true",
             ..Default::default()
         };
         assert_eq!(sheep.matching(&facts, 0), Some(3));
-        assert_eq!(sheep.matching(&Facts::default(), 0), Some(1), "no tags known");
+        assert_eq!(
+            sheep.matching(&Facts::default(), 0),
+            Some(1),
+            "no tags known"
+        );
         let not_ocean = rules("textures.1=2\nbiomeTag.1=!#minecraft:is_ocean");
         assert_eq!(not_ocean.matching(&facts, 0), Some(2));
         let ocean = |t: &str| t == "minecraft:is_ocean";
@@ -1089,8 +1099,16 @@ nbt.1.Brain.memories.~home=exists:true",
             now: Some(&morning),
             ..night.clone()
         };
-        assert_eq!(ghast.matching(&seen_at_night, 0), Some(100), "it is day now");
-        assert_eq!(ghast.matching(&day, 0), Some(104), "night now, day when first seen");
+        assert_eq!(
+            ghast.matching(&seen_at_night, 0),
+            Some(100),
+            "it is day now"
+        );
+        assert_eq!(
+            ghast.matching(&day, 0),
+            Some(104),
+            "night now, day when first seen"
+        );
         // Without `update` the first sighting's time holds.
         let fixed = rules("textures.1=104\ndayTime.1=12000-24000");
         assert_eq!(fixed.matching(&seen_at_night, 0), Some(104));
