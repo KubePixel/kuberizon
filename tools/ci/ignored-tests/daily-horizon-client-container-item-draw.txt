@@ -1,0 +1,3 @@
+# Client mods scale and move a container screen's slot items and carried stack: prepared resources.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities.
+horizon-client game::inventory_slots::container_item_draw_tests::the_mods_scale_and_move_container_items_about_their_centre lib daily resources

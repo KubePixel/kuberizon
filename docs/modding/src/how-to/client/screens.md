@@ -217,6 +217,11 @@ when the server reuses the same window id.
 pixels to draw markers for locked slots as well as the highlight above. A hidden slot has no
 box; while a narrow recipe book covers the menu there are no boxes to draw.
 
+To animate the game's own items instead (a pickup that pops), `container_item_draw` asks before each slot
+item and the carried stack draw, with the item's top-left corner (`at`, a slot box's corner) and whether it is the
+carried stack. Write `scale` to grow or shrink the item, its count and its damage bar about the item's centre,
+and `offset` to move them.
+
 ## Replacing the title splash
 
 Native and Wasm mods can call `host.title_splash()` from the title's screen render hooks

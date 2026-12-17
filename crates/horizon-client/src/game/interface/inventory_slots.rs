@@ -39,10 +39,29 @@ impl Game<'_> {
             None => (stack.as_ref(), false),
         };
         if let Some(stack) = stack {
+            let start = batch.vertices.len();
+            let pose = self.container_item_pose(false, x, y);
             self.draw_item_model(batch, stack, x, y);
             let text = capped.then(|| format!("\u{a7}e{}", stack.count));
             self.draw_item_decorations(batch, stack, x, y, text);
+            pose_item_since(batch, start, x, y, pose);
         }
+    }
+    /// The offset and scale the mods' `container_item_draw` gives the item about to draw at
+    /// (x, y); None when no mod moves it.
+    fn container_item_pose(&self, carried: bool, x: f32, y: f32) -> Option<([f32; 2], f32)> {
+        if !mod_api::__private::listened(mod_api::HookId::ContainerItemDraw) {
+            return None;
+        }
+        let (mut offset, mut scale) = ([0.0f32; 2], 1.0f32);
+        self.native_container_item_draw(mod_api::__private::ContainerItemDrawCall {
+            carried,
+            at: [x, y],
+            offset: &mut offset,
+            scale: &mut scale,
+        });
+        let finite = offset.iter().all(|v| v.is_finite()) && scale.is_finite();
+        (finite && (offset != [0.0; 2] || scale != 1.0)).then_some((offset, scale))
     }
     /// `extractCarriedItem`: the carried stack at the cursor, showing what a
     /// quick craft drag over several slots leaves in hand.
@@ -56,7 +75,11 @@ impl Game<'_> {
             }
             stack.count = left;
         }
-        self.draw_item(batch, &stack, self.cursor.0 - 8.0, self.cursor.1 - 8.0);
+        let (x, y) = (self.cursor.0 - 8.0, self.cursor.1 - 8.0);
+        let start = batch.vertices.len();
+        let pose = self.container_item_pose(true, x, y);
+        self.draw_item(batch, &stack, x, y);
+        pose_item_since(batch, start, x, y, pose);
     }
     /// The quick craft drag in progress, as the menu engine previews it.
     pub(super) fn drag_view(&mut self) -> Option<DragView> {
@@ -789,5 +812,119 @@ impl Game<'_> {
             }
         }
         v
+    }
+}
+
+/// Scales the vertices drawn since `start` about the centre of the item at (x, y), then moves
+/// them, as `container_item_draw` asked (a pose push around `renderSlot`).
+fn pose_item_since(
+    batch: &mut HudBatch,
+    start: usize,
+    x: f32,
+    y: f32,
+    pose: Option<([f32; 2], f32)>,
+) {
+    let Some(([dx, dy], scale)) = pose else {
+        return;
+    };
+    let (cx, cy) = (x + 8.0, y + 8.0);
+    for v in &mut batch.vertices[start..] {
+        let [vx, vy] = v.pos;
+        v.pos = [cx + (vx - cx) * scale + dx, cy + (vy - cy) * scale + dy];
+    }
+}
+
+#[cfg(test)]
+mod container_item_draw_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// Grows slot items 1.5 times and moves the carried stack 4 px right; keeps what it heard.
+    struct Grow(Arc<Mutex<Vec<(bool, [f32; 2])>>>);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Grow {
+        fn container_item_draw(
+            &self,
+            _: &dyn mod_api::ClientHost,
+            event: &mut mod_api::ContainerItemDrawEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push((event.carried, event.at));
+            if event.carried {
+                *event.offset = [4.0, 0.0];
+            } else {
+                event.scale = 1.5;
+            }
+        }
+    }
+
+    /// The box of the vertices a draw added.
+    fn bounds(batch: &HudBatch) -> [f32; 4] {
+        batch.vertices.iter().fold(
+            [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
+            |[x0, y0, x1, y1], v| {
+                [
+                    x0.min(v.pos[0]),
+                    y0.min(v.pos[1]),
+                    x1.max(v.pos[0]),
+                    y1.max(v.pos[1]),
+                ]
+            },
+        )
+    }
+
+    fn draws(game: &mut Game<'_>) -> ([f32; 4], [f32; 4]) {
+        let stack = Some(ItemStack::new("minecraft:diamond_sword", 1));
+        let mut slot = HudBatch::scratch([320, 240]);
+        game.draw_slot_item(&mut slot, None, 0, &stack, 40.0, 60.0);
+        game.carried = stack;
+        game.cursor = (100.0, 100.0);
+        let mut carried = HudBatch::scratch([320, 240]);
+        game.draw_carried(&mut carried);
+        game.carried = None;
+        (bounds(&slot), bounds(&carried))
+    }
+
+    /// `container_item_draw`: a slot's item scales about its centre, the carried stack moves,
+    /// and each is asked with its top-left corner.
+    #[test]
+    #[ignore = "daily"]
+    fn the_mods_scale_and_move_container_items_about_their_centre() {
+        let mut plain = None;
+        mod_platform::testing::with_mods(Vec::new().into(), || {
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                plain = Some(draws(game));
+            });
+        });
+        let (slot, carried) = plain.unwrap();
+        assert!(slot[0] < slot[2] && carried[0] < carried[2], "both drew");
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+            "grow",
+            Box::new(Grow(Arc::clone(&heard))),
+        )]
+        .into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                let (grown, moved) = draws(game);
+                let about = |v: f32, c: f32| c + (v - c) * 1.5;
+                assert_eq!(
+                    grown,
+                    [
+                        about(slot[0], 48.0),
+                        about(slot[1], 68.0),
+                        about(slot[2], 48.0),
+                        about(slot[3], 68.0)
+                    ]
+                );
+                assert_eq!(
+                    moved,
+                    [carried[0] + 4.0, carried[1], carried[2] + 4.0, carried[3]]
+                );
+            });
+        });
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [(false, [40.0, 60.0]), (true, [92.0, 92.0])]
+        );
     }
 }
