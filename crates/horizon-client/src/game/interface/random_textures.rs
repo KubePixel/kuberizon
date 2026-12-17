@@ -36,7 +36,8 @@ impl Game<'_> {
             let m = &self.mobs[i];
             let uuid = self.persist.uuids.get(&id).copied();
             let seed = seed(m, uuid);
-            let seen = (!m.random_textures.has_seen()).then(|| self.seen_at(m.position));
+            // Now, as well as at first sight: ETF's `update.<n>` rules read the time and place now.
+            let seen = Some(self.seen_at(m.position));
             // The tables on their own: `choose` takes the mob mutably after.
             let worn = worn_equipment_layers(m, self.res.items(), &self.armor_stand_assets);
             let uuids = &self.persist.uuids;

@@ -60,6 +60,22 @@ pub struct Facts<'a> {
     /// Answers an `nbt.<n>` test against the entity's saved NBT, before the test's `!`. `None`
     /// when the caller has no NBT for the entity, which fails every `nbt` rule.
     pub nbt: Option<Nbt<'a>>,
+    /// Answers ETF's `biomeTag.<n>`: whether the biome the entity was first seen in is in the
+    /// tag (`minecraft:is_ocean`). `None` fails every `biomeTag` rule.
+    pub biome_tag: Option<Tag<'a>>,
+    /// The same facts with the spawn-time ones (biome, height, blocks, moon, time, weather) read
+    /// now: what a rule with ETF's `update.<n>=true` checks. `None` reads these facts.
+    pub now: Option<&'a Facts<'a>>,
+}
+
+/// Whether a tag (`minecraft:is_ocean`) holds the entity's biome.
+#[derive(Clone, Copy)]
+pub struct Tag<'a>(pub &'a dyn Fn(&str) -> bool);
+
+impl std::fmt::Debug for Tag<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Tag(..)")
+    }
 }
 
 /// One `nbt.<n>.<path>=<value>` condition.
@@ -112,6 +128,10 @@ struct Rule {
     seed_offset: i32,
     /// Ids (`plains`, `mymod:bog`), or ETF's `pattern:`/`regex:` forms; each with `!`.
     biomes: Vec<(Name, bool)>,
+    /// ETF's `biomeTag`: namespaced tag ids, each with `!`.
+    biome_tags: Vec<(String, bool)>,
+    /// ETF's `update`: checked against [`Facts::now`].
+    update: bool,
     heights: Option<RangeList>,
     /// Each with whether it is negated (`!`).
     names: Vec<(Name, bool)>,
@@ -139,6 +159,8 @@ const KEYS: &[&str] = &[
     "seedOffset",
     "seedSource",
     "biomes",
+    "biomeTag",
+    "update",
     "heights",
     "minHeight",
     "maxHeight",
@@ -210,6 +232,7 @@ impl Rules {
                 || r.baby.is_some()
                 || r.health.is_some()
                 || !r.nbt.is_empty()
+                || r.update
         })
     }
 
@@ -343,6 +366,16 @@ impl Rule {
                     .collect()
             })?
             .unwrap_or_default(),
+            biome_tags: read(get("biomeTag"), |v| {
+                v.split_whitespace()
+                    .map(|t| {
+                        let (t, negated) = negation(t)?;
+                        Some((namespaced(t.strip_prefix('#').unwrap_or(t)), negated))
+                    })
+                    .collect()
+            })?
+            .unwrap_or_default(),
+            update: read(get("update"), parse_bool)?.unwrap_or(false),
             heights,
             names,
             professions: read(get("professions"), parse_professions)?.unwrap_or_default(),
@@ -380,6 +413,10 @@ impl Rule {
     }
 
     fn matches(&self, f: &Facts) -> bool {
+        let f = match f.now {
+            Some(now) if self.update => now,
+            _ => f,
+        };
         self.matches_facts(f)
             && (self.nbt.is_empty()
                 || f.nbt
@@ -397,6 +434,9 @@ impl Rule {
                 let path = b.split_once(':').map_or(b.as_str(), |(_, p)| p);
                 included(&self.biomes, |n| n.matches(&b) || n.matches(path))
             }))
+            && (self.biome_tags.is_empty()
+                || f.biome_tag
+                    .is_some_and(|Tag(has)| included(&self.biome_tags, |t| has(t))))
             && ranged(&self.heights, f.y)
             && (self.names.is_empty()
                 || match f.name {
@@ -997,6 +1037,63 @@ nbt.1.Brain.memories.~home=exists:true",
         );
         assert_eq!(seed(1, 2), 2);
         assert_eq!(seed(1 << 32, -1), i32::MAX);
+    }
+
+    #[test]
+    fn biome_tags_and_update_rules() {
+        // FA+Details' sheep.properties: warm, cold, else the weighted default.
+        let sheep = rules(
+            "skins.1=2\nbiomeTag.1=spawns_warm_variant_farm_animals\n\
+             skins.2=3\nbiomeTag.2=spawns_cold_variant_farm_animals\n\
+             skins.3=1 2\nweights.3=8 3",
+        );
+        assert!(!sheep.updates(), "a biome tag is a spawn-time fact");
+        let cold = |t: &str| t == "minecraft:spawns_cold_variant_farm_animals";
+        let facts = Facts {
+            biome_tag: Some(Tag(&cold)),
+            ..Default::default()
+        };
+        assert_eq!(sheep.matching(&facts, 0), Some(3));
+        assert_eq!(sheep.matching(&Facts::default(), 0), Some(1), "no tags known");
+        let not_ocean = rules("textures.1=2\nbiomeTag.1=!#minecraft:is_ocean");
+        assert_eq!(not_ocean.matching(&facts, 0), Some(2));
+        let ocean = |t: &str| t == "minecraft:is_ocean";
+        let at_sea = Facts {
+            biome_tag: Some(Tag(&ocean)),
+            ..Default::default()
+        };
+        assert_eq!(not_ocean.matching(&at_sea, 0), None);
+
+        // 3D Harness x FA's happy_ghast.properties: the night balloon follows the time now.
+        let ghast = rules(
+            "textures.1=104\nname.1=pumpkinballoon\ndayTime.1=12000-24000\nupdate.1=true\n\
+             textures.2=100\nname.2=pumpkinballoon",
+        );
+        assert!(ghast.updates());
+        let night = Facts {
+            name: Some("pumpkinballoon"),
+            day_time: Some(13000),
+            ..Default::default()
+        };
+        let day = Facts {
+            day_time: Some(1000),
+            now: Some(&night),
+            ..night.clone()
+        };
+        assert_eq!(ghast.matching(&night, 0), Some(104));
+        let morning = Facts {
+            day_time: Some(1000),
+            ..night.clone()
+        };
+        let seen_at_night = Facts {
+            now: Some(&morning),
+            ..night.clone()
+        };
+        assert_eq!(ghast.matching(&seen_at_night, 0), Some(100), "it is day now");
+        assert_eq!(ghast.matching(&day, 0), Some(104), "night now, day when first seen");
+        // Without `update` the first sighting's time holds.
+        let fixed = rules("textures.1=104\ndayTime.1=12000-24000");
+        assert_eq!(fixed.matching(&seen_at_night, 0), Some(104));
     }
 
     #[test]

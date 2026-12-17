@@ -132,8 +132,9 @@ pub fn seed(m: &Mob, uuid: Option<[i32; 4]>) -> i32 {
 }
 
 /// Chooses the variant of each texture `m` draws now (its custom models' from `data`).
-/// `seen` describes its surroundings the first time (when [`Choice::has_seen`] is false);
-/// later calls keep that. `uuid_of` gives the UUID the world keeps for an entity id (`m`'s own,
+/// `seen` describes its surroundings now: the first time (when [`Choice::has_seen`] is false)
+/// they are kept as its first sighting, later only rules with ETF's `update.<n>=true` read them
+/// (`None` reads the first sighting). `biomeTag.<n>` rules ask `data`'s biome tags. `uuid_of` gives the UUID the world keeps for an entity id (`m`'s own,
 /// and the ones its save names, such as an anger target), as a save writes them into the NBT
 /// that `nbt.<n>` rules read, which is built only when a rule file asks for it.
 pub fn choose(
@@ -146,8 +147,9 @@ pub fn choose(
     uuid_of: &dyn Fn(u32) -> Option<[i32; 4]>,
 ) {
     let mut choice = std::mem::take(&mut m.random_textures);
+    let now = seen;
     if choice.seen.is_none() {
-        choice.seen = seen;
+        choice.seen = now.clone();
     }
     let Some(seen) = choice.seen.take() else {
         m.random_textures = choice;
@@ -157,17 +159,10 @@ pub fn choose(
     choice.generation = textures.generation();
     choice.picks.clear();
     choice.primary = None;
-    let states: Vec<Vec<(&str, &str)>> = seen
-        .blocks
-        .iter()
-        .map(|(_, s)| s.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect())
-        .collect();
-    let blocks: Vec<Block> = seen
-        .blocks
-        .iter()
-        .zip(&states)
-        .map(|((id, _), states)| Block { id, states })
-        .collect();
+    let states = block_states(&seen);
+    let blocks = blocks_of(&seen, &states);
+    let now_states = now.as_ref().map(block_states);
+    let now_blocks = now.as_ref().zip(now_states.as_deref()).map(|(n, s)| blocks_of(n, s));
     let profession =
         matches!(m.species(), Species::Villager | Species::ZombieVillager).then(|| {
             let name = super::villager::profession(m.extra.profession.index().unwrap_or(0))
@@ -184,6 +179,8 @@ pub fn choose(
         });
         crate::cit::entity_nbt_test(test, tag)
     };
+    let has_tag = |tag: &str| tagged(data, seen.biome.as_deref(), tag);
+    let now_has_tag = |tag: &str| tagged(data, now.as_ref().and_then(|n| n.biome.as_deref()), tag);
     let facts = Facts {
         biome: seen.biome.as_deref(),
         y: Some(seen.y),
@@ -198,6 +195,22 @@ pub fn choose(
         weather: Some(seen.weather),
         size: size(m),
         nbt: Some(random::Nbt(&nbt)),
+        biome_tag: Some(random::Tag(&has_tag)),
+        now: None,
+    };
+    let now_facts = now.as_ref().zip(now_blocks.as_deref()).map(|(n, blocks)| Facts {
+        biome: n.biome.as_deref(),
+        y: Some(n.y),
+        blocks,
+        moon_phase: Some(n.moon_phase),
+        day_time: Some(n.day_time),
+        weather: Some(n.weather),
+        biome_tag: Some(random::Tag(&now_has_tag)),
+        ..facts.clone()
+    });
+    let facts = Facts {
+        now: now_facts.as_ref(),
+        ..facts
     };
     // The model variants first: the textures drawn depend on them.
     choice.models.clear();
@@ -238,6 +251,27 @@ pub fn choose(
     }
     choice.seen = Some(seen);
     m.random_textures = choice;
+}
+
+/// The state properties of `seen`'s blocks, borrowed as [`Block`] wants them.
+fn block_states(seen: &Seen) -> Vec<Vec<(&str, &str)>> {
+    seen.blocks
+        .iter()
+        .map(|(_, s)| s.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect())
+        .collect()
+}
+
+fn blocks_of<'a>(seen: &'a Seen, states: &'a [Vec<(&'a str, &'a str)>]) -> Vec<Block<'a>> {
+    seen.blocks
+        .iter()
+        .zip(states)
+        .map(|((id, _), states)| Block { id, states })
+        .collect()
+}
+
+/// Whether the biome tag `tag` (`minecraft:is_ocean`) holds `biome`.
+fn tagged(data: &MobData, biome: Option<&str>, tag: &str) -> bool {
+    biome.is_some_and(|b| data.biome_has(tag, b))
 }
 
 /// The atlas name of the variant `m` wears for `texture`, or `None` for the texture itself.
