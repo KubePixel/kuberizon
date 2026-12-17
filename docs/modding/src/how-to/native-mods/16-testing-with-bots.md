@@ -18,6 +18,8 @@ horizon-bots --server 127.0.0.1:25565 --bots 1 --accept-server-mods \
   bot's own (it asks for the server's payload Offer and offers the same back), so the server takes a mod payload
   the bot sends with `--raw TICK:ID:HEX` (the play `custom_payload` packet id, then the channel and the data)
   instead of refusing it as `UnsupportedPeer`. The bot reads none of the payloads the server sends. Use it for tests only.
+  As a Horizon client does, it answers the server's known packs only after its mod list and its Offer: a client that
+  answers them before its Offer is refused with "the client sent its known packs before its Offer".
 - `--behaviour stand` stays where the server puts it (use `/tp`); `--behaviour goto --goto X,Y,Z` flies straight
   there at 0.4 blocks a tick and stays. Bots fly, so give the server `gamemode=creative` and `force-gamemode=true`,
   or `allow-flight=true` in survival.

@@ -1017,6 +1017,9 @@ fn join(o: &Options, name: &str) -> Result<Connection, String> {
     }
     let mut held_packs = None;
     let mut offered = false;
+    // A client announces its mods and, once it asked for the server's Offer, sends its own before
+    // the known-packs reply, the server's barrier for both (`finish_without_offer`).
+    let (mut listed, mut asked) = (false, false);
     loop {
         let (id, body) = c.recv().map_err(err)?;
         let reply = match id {
@@ -1033,28 +1036,34 @@ fn join(o: &Options, name: &str) -> Result<Connection, String> {
                         if o.accept_server_mods
                             && let Some(echo) = accepted_mods(&p)
                         {
-                            let is_list = echo.channel == horizon_protocol::mod_list::CHANNEL;
+                            listed |= echo.channel == horizon_protocol::mod_list::CHANNEL;
                             c.send(&configuration::Serverbound::CustomPayload(echo).encode())
                                 .map_err(err)?;
-                            // The pack reply that waited for the list (a client announces its mods first).
-                            match held_packs.take().filter(|_| is_list) {
-                                Some(packs) => configuration::Serverbound::SelectKnownPacks(packs),
-                                None => continue,
-                            }
                         } else if let Some(answer) = raw_protocol_answer(
                             o.brand.as_deref(),
                             o.accept_server_mods,
                             &mut offered,
                             &p,
                         )? {
-                            configuration::Serverbound::CustomPayload(answer)
+                            asked |= !offered;
+                            c.send(&configuration::Serverbound::CustomPayload(answer).encode())
+                                .map_err(err)?;
                         } else {
                             continue;
                         }
+                        // The pack reply that waited for the list and the Offer.
+                        match held_packs.take_if(|_| listed && (offered || !asked)) {
+                            Some(packs) => configuration::Serverbound::SelectKnownPacks(packs),
+                            None => continue,
+                        }
                     }
                     configuration::Clientbound::SelectKnownPacks(p) if o.accept_server_mods => {
-                        held_packs = Some(p);
-                        continue;
+                        if listed && (offered || !asked) {
+                            configuration::Serverbound::SelectKnownPacks(p)
+                        } else {
+                            held_packs = Some(p);
+                            continue;
+                        }
                     }
                     configuration::Clientbound::SelectKnownPacks(p) => {
                         configuration::Serverbound::SelectKnownPacks(p)

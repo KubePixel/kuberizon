@@ -1783,7 +1783,16 @@ fn login_and_configure(
             cfg::Serverbound::SelectKnownPacks(p) => {
                 // A Horizon client that never answered predates the negotiation.
                 if let Err(error) = payload_negotiation.finish_without_offer() {
-                    return Err(negotiation_disconnect(c, error));
+                    // A client that spoke on horizon:payloads is no older build: it sent its
+                    // known packs before its Offer.
+                    return Err(if payload_negotiation.heard() {
+                        payload_disconnect(
+                            c,
+                            format!("{error}: the client sent its known packs before its Offer"),
+                        )
+                    } else {
+                        negotiation_disconnect(c, error)
+                    });
                 }
                 if payload_transport.epoch().is_none()
                     && let Err(error) =
@@ -3821,9 +3830,11 @@ mod tests {
 
     #[test]
     fn horizon_client_raw_protocol_admission_at_known_packs() {
-        for mode in [0, 1, 2] {
+        for mode in [0, 1, 2, 3] {
             let wrong_version = mode == 1;
             let compatible = mode == 2;
+            // A client that asks for the server's Offer, then answers known packs before its own.
+            let early_packs = mode == 3;
             let config = crate::lan::NetConfig {
                 announce: false,
                 listen: false,
@@ -3876,6 +3887,22 @@ mod tests {
                 let (id, payload) = c.recv().unwrap();
                 match cfg::Clientbound::decode(id, &payload).unwrap() {
                     cfg::Clientbound::CustomPayload(p)
+                        if early_packs
+                            && p.channel == horizon_protocol::payload_negotiation::CHANNEL =>
+                    {
+                        use horizon_protocol::payload_negotiation::{CHANNEL, Control};
+                        if Control::decode(&p.data).unwrap() == Control::Query {
+                            c.send(
+                                &cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                    channel: CHANNEL.into(),
+                                    data: Control::Query.encode().unwrap(),
+                                })
+                                .encode(),
+                            )
+                            .unwrap();
+                        }
+                    }
+                    cfg::Clientbound::CustomPayload(p)
                         if compatible
                             && p.channel == horizon_protocol::payload_negotiation::CHANNEL =>
                     {
@@ -3897,6 +3924,15 @@ mod tests {
                     cfg::Clientbound::Disconnect(d) => {
                         assert!(!compatible, "compatible empty Horizon peer refused");
                         let text = horizon_protocol::text::plain(&d.reason, &Default::default());
+                        if early_packs {
+                            // The reason says what failed, not that the game is older.
+                            assert!(
+                                text.contains("missing response on horizon:payloads: the client sent its known packs before its Offer"),
+                                "{text}"
+                            );
+                            assert!(!text.contains("older Horizon build"), "{text}");
+                            break;
+                        }
                         assert!(text.contains(if wrong_version {
                             "protocol version"
                         } else {

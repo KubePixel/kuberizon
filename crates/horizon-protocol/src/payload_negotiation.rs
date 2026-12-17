@@ -367,6 +367,11 @@ impl Negotiation {
         self.queried |= query;
         query.then_some(Control::Query)
     }
+    /// Whether the peer sent any control message: a peer that did is no build predating the
+    /// negotiation, whatever else it got wrong.
+    pub fn heard(&self) -> bool {
+        self.heard
+    }
     pub fn accepted(&self) -> Option<&[Entry]> {
         self.frozen.as_deref()
     }
