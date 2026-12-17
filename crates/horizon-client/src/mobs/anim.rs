@@ -901,20 +901,28 @@ pub fn setup(
 }
 
 thread_local! {
-    /// The player whose models a mod posed on this thread, and the parts it wrote ([`PoseScope`]).
-    static MOD_POSE: std::cell::RefCell<Option<(u32, Vec<(&'static str, [f32; 9])>)>> =
+    /// The player whose models a mod posed on this thread, and what it wrote ([`PoseScope`]).
+    static MOD_POSE: std::cell::RefCell<Option<(u32, ModPose)>> =
         const { std::cell::RefCell::new(None) };
 }
 
+/// What a mod's `player_model_pose` wrote for one player this frame.
+#[derive(Clone, Debug, Default)]
+pub struct ModPose {
+    /// Each written part's name and pose (x, y, z, x/y/z rotation, x/y/z scale).
+    pub parts: Vec<(&'static str, [f32; 9])>,
+    /// The whole model's transform, applied where `LivingEntityRenderer.submit` calls `scale`.
+    pub transform: Option<glam::Mat4>,
+}
+
 /// Poses every model of player or mannequin `id` drawn on this thread (its body, armour, cape,
-/// ears, and the arm its held items follow) with the parts a mod's `player_model_pose` wrote,
-/// after their vanilla animation (`PlayerModel.setupAnim`'s return), until it is dropped.
+/// ears, and the arm its held items follow) as a mod's `player_model_pose` wrote, after their
+/// vanilla animation (`PlayerModel.setupAnim`'s return), until it is dropped.
 #[must_use]
-pub struct PoseScope(Option<(u32, Vec<(&'static str, [f32; 9])>)>);
+pub struct PoseScope(Option<(u32, ModPose)>);
 impl PoseScope {
-    /// `parts`: each written part's name and pose (x, y, z, x/y/z rotation, x/y/z scale).
-    pub fn enter(id: u32, parts: Vec<(&'static str, [f32; 9])>) -> Self {
-        Self(MOD_POSE.replace(Some((id, parts))))
+    pub fn enter(id: u32, pose: ModPose) -> Self {
+        Self(MOD_POSE.replace(Some((id, pose))))
     }
 }
 impl Drop for PoseScope {
@@ -923,18 +931,24 @@ impl Drop for PoseScope {
     }
 }
 
+/// `f` of what the scope holds, when it names `m` (a player or mannequin).
+pub fn mod_pose_of<R>(m: &Mob, f: impl FnOnce(&ModPose) -> R) -> Option<R> {
+    MOD_POSE
+        .try_with(|scope| match &*scope.borrow() {
+            Some((id, pose)) if *id == m.id && super::render::avatar(m) => Some(f(pose)),
+            _ => None,
+        })
+        .ok()
+        .flatten()
+}
+
 /// Lays the scope's parts over `m`'s model, those the model has (an armour model's legs, a
 /// cape model's body), when `m` is the player it names.
 fn mod_pose(m: &Mob, p: &mut Poses) {
-    let _ = MOD_POSE.try_with(|scope| {
-        if let Some((id, parts)) = &*scope.borrow()
-            && *id == m.id
-            && super::render::avatar(m)
-        {
-            for (name, pose) in parts {
-                if p.has(name) {
-                    *p.get(name) = *pose;
-                }
+    mod_pose_of(m, |pose| {
+        for (name, v) in &pose.parts {
+            if p.has(name) {
+                *p.get(name) = *v;
             }
         }
     });
@@ -1292,7 +1306,14 @@ mod body_pose_tests {
             (p, armour)
         };
         {
-            let _scope = PoseScope::enter(7, vec![("right_arm", raised), ("hat", rest(0.0, -1.0))]);
+            let parts = vec![("right_arm", raised), ("hat", rest(0.0, -1.0))];
+            let _scope = PoseScope::enter(
+                7,
+                ModPose {
+                    parts,
+                    ..ModPose::default()
+                },
+            );
             let (mut p, mut armour) = posed(&player);
             assert_eq!(*p.get("right_arm"), raised);
             assert_eq!(*armour.get("right_arm"), raised);

@@ -23,6 +23,9 @@ use mod_api::{
 };
 use std::cell::RefCell;
 
+/// A row-major 3x4 pose that moves nothing.
+const IDENTITY_3X4: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+
 /// Which of the four mob/player render hooks have at least one listener this frame.
 #[derive(Clone, Copy, Default)]
 pub(in crate::game) struct MobRenderHooks {
@@ -261,8 +264,8 @@ impl Game<'_> {
     }
     /// The mods' `player_model_pose` for player `mob` (`who`), asked after its pre hooks didn't
     /// cancel: a scope that draws every model of it (body, armour, cape, the arms its held items
-    /// follow) with the parts the mods wrote until it is dropped; the parts they made invisible
-    /// join `hidden`. None for a mob that is not a player, or when no mod listens or none wrote a
+    /// follow) with the parts and the whole-model transform the mods wrote until it is dropped;
+    /// the parts they made invisible join `hidden`. None for a mob that is not a player, or when no mod listens or none wrote a
     /// pose.
     pub(super) fn mod_player_model_pose(
         &self,
@@ -283,24 +286,29 @@ impl Game<'_> {
             render_id(mob.id, who.local, self.own_entity_id()),
             partial,
         );
-        self.native_player_model_pose(&player, &who, &mut parts);
-        let mut written = Vec::new();
+        let mut transform = IDENTITY_3X4;
+        self.native_player_model_pose(&player, &who, &mut parts, &mut transform);
+        let mut pose = anim::ModPose::default();
+        if transform != IDENTITY_3X4 && transform.iter().all(|v| v.is_finite()) {
+            pose.transform = Some(crate::world_geometry::row_major_3x4(transform));
+        }
         for (before, after) in vanilla.parts.iter().zip(&parts.parts) {
             let (Some(before), Some(after)) = (before, after) else {
                 continue;
             };
             let p = after.pose;
-            let pose = [
+            let v = [
                 p.x, p.y, p.z, p.x_rot, p.y_rot, p.z_rot, p.x_scale, p.y_scale, p.z_scale,
             ];
-            if p != before.pose && pose.iter().all(|v| v.is_finite()) {
-                written.push((before.part.model_name(), pose));
+            if p != before.pose && v.iter().all(|v| v.is_finite()) {
+                pose.parts.push((before.part.model_name(), v));
             }
             if before.visible && !after.visible {
                 hidden.hide(before.part);
             }
         }
-        (!written.is_empty()).then(|| anim::PoseScope::enter(mob.id, written))
+        (!pose.parts.is_empty() || pose.transform.is_some())
+            .then(|| anim::PoseScope::enter(mob.id, pose))
     }
     /// What the mods' `render_worn_equipment` left of what `mob` wears and holds, asked after
     /// its pre hooks didn't cancel (`local` marks this window's own player): a scope that draws

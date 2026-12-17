@@ -1421,6 +1421,10 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
     }
     base *= species_rotations(m, alpha);
     base *= glam::Mat4::from_scale(glam::Vec3::new(-1.0, -1.0, 1.0));
+    // A mod's `player_model_pose` transform, where Player Animation Library bends the body.
+    if let Some(Some(t)) = anim::mod_pose_of(m, |pose| pose.transform) {
+        base *= t;
+    }
     base *= species_scale(m, alpha);
     base * glam::Mat4::from_translation(glam::Vec3::new(0.0, -1.501, 0.0))
 }
@@ -5174,6 +5178,40 @@ mod random_texture_tests {
                 "{axis:?} scales by {length}, not 2 * 0.9375"
             );
         }
+    }
+
+    /// A mod's `player_model_pose` transform goes where `LivingEntityRenderer.submit` calls
+    /// `scale`: after the (-1, -1, 1) flip, before `AvatarRenderer.scale`'s 0.9375 and the
+    /// model's 1.501 drop, for that player only.
+    #[test]
+    fn a_mods_whole_model_transform_goes_before_the_avatars_scale() {
+        use crate::mobs::anim::{ModPose, PoseScope};
+        use horizon_core::geometry::Vec3;
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.id = "minecraft:player".into();
+        let kind = std::sync::Arc::new(kind);
+        let m = Mob::new(1, kind.clone(), Vec3::ZERO, 0.0);
+        let other = Mob::new(2, kind, Vec3::ZERO, 0.0);
+        let vanilla = base_transform_at(&m, 0.5, glam::Mat4::IDENTITY);
+        let bend = glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.75, 0.0))
+            * glam::Mat4::from_rotation_x(0.5)
+            * glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.75, 0.0));
+        let _scope = PoseScope::enter(
+            1,
+            ModPose {
+                transform: Some(bend),
+                ..ModPose::default()
+            },
+        );
+        let tail = glam::Mat4::from_scale(glam::Vec3::splat(0.9375))
+            * glam::Mat4::from_translation(glam::Vec3::new(0.0, -1.501, 0.0));
+        let want = vanilla * tail.inverse() * bend * tail;
+        let got = base_transform_at(&m, 0.5, glam::Mat4::IDENTITY);
+        assert!(got.abs_diff_eq(want, 1.0e-5), "{got:?} != {want:?}");
+        assert_eq!(
+            base_transform_at(&other, 0.5, glam::Mat4::IDENTITY),
+            vanilla
+        );
     }
 }
 

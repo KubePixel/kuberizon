@@ -279,6 +279,8 @@ with `parts` as vanilla posed them (`PlayerModel.setupAnim`). Write a part throu
 drawn for that player takes it: the body, its armour, cape and ears, and the arm its held items follow, as
 an animation library (Player Animation Library, emotes) animates every player, this window's own and the others.
 `visible = false` hides a part from the body as `render_player_pre`'s `hidden` does.
+`transform` (row-major 3x4, in blocks, +y down) bends the whole model and every layer on it, where
+`LivingEntityRenderer.submit` calls `scale`.
 
 ## A player's skin for your own model
 

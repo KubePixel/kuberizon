@@ -15,7 +15,12 @@ pub trait Hooks {
     /// parts (`Hat`, `Jacket`, the sleeves and pants) are children of the part they cover and
     /// move with it. Setting `visible` false leaves the part (and its children) out of the body
     /// as `render_player_pre`'s `hidden` does; setting it true does not show a part vanilla
-    /// hid. Non-finite values leave the part as vanilla posed it. Every listener sees what the
+    /// hid. Non-finite values leave the part as vanilla posed it. `transform` moves the whole
+    /// model and every layer drawn on it (armour, held items, cape, elytra), as a mod bends the
+    /// body with the pose stack where `LivingEntityRenderer.submit` calls `scale`: a row-major
+    /// 3x4 matrix, the identity on entry, in blocks in the model's space there (origin at the
+    /// feet, turned with the body; +x the player's left, +y down, -z ahead), before the player's
+    /// 0.9375 scale. A matrix with a non-finite value is ignored. Every listener sees what the
     /// ones before it wrote.
     #[hook(
         side = "client",
