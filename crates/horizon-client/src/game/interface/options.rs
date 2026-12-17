@@ -59,10 +59,19 @@ impl Game<'_> {
                 };
                 let mut options = serde_json::Map::new();
                 for key in wanted {
-                    let described = file.describe(key).ok_or_else(|| {
-                        format!("unknown option {key}; options-get lists them all")
-                    })?;
+                    let described = file
+                        .describe(key)
+                        .or_else(|| self.describe_mod_key(key))
+                        .ok_or_else(|| {
+                            format!("unknown option {key}; options-get lists them all")
+                        })?;
                     options.insert(key.to_owned(), described);
+                }
+                if words.len() == 1 {
+                    for key in self.mod_key_options() {
+                        let described = self.describe_mod_key(&key);
+                        options.insert(key, described.unwrap_or_default());
+                    }
                 }
                 Ok(Some(json!({ "options": options })))
             }
@@ -76,6 +85,27 @@ impl Game<'_> {
                     .map(str::trim)
                     .filter(|v| !v.is_empty())
                     .ok_or("options-set KEY VALUE: missing the value")?;
+                if let Some((owner, id)) = mod_key_option(key) {
+                    let refused = || {
+                        format!(
+                            "{key} refuses {value:?}; it takes a key name such as key.keyboard.j"
+                        )
+                    };
+                    let name = horizon_client::options_file::canonical_key(value)
+                        .map_err(|_| refused())?;
+                    if !self.set_keybind(owner, id, &name, 0) {
+                        return Err(if self.describe_mod_key(key).is_some() {
+                            refused()
+                        } else {
+                            format!("unknown option {key}; options-get lists them all")
+                        }
+                        .into());
+                    }
+                    self.ui_wait.clicked();
+                    return Ok(Some(
+                        json!({ "ok": true, "key": key, "option": self.describe_mod_key(key) }),
+                    ));
+                }
                 let narrator = self.settings.narrator();
                 let reduced = self.settings.reduced_debug_info;
                 self.settings = self.settings.with_option(key, value)?;
@@ -101,6 +131,31 @@ impl Game<'_> {
             }
             _ => Ok(None),
         }
+    }
+    /// The mods' key mappings as `options-get` names them: `key_<mod>:<id>` (vanilla's
+    /// `key_<name>`, with the owning mod), in registration order.
+    fn mod_key_options(&self) -> Vec<String> {
+        self.all_keybinds()
+            .into_iter()
+            .filter(|b| !b.owner.is_empty())
+            .map(|b| format!("key_{}:{}", b.owner, b.id))
+            .collect()
+    }
+    /// A mod key mapping for `options-get`: its key, modifiers and default.
+    fn describe_mod_key(&self, key: &str) -> Option<Value> {
+        let (owner, id) = mod_key_option(key)?;
+        let b = self
+            .all_keybinds()
+            .into_iter()
+            .find(|b| b.owner == owner && b.id == id)?;
+        Some(json!({
+            "type": "key",
+            "example": "key.keyboard.w",
+            "value": b.key,
+            "modifiers": b.modifiers,
+            "default": b.default_key,
+            "label": b.label,
+        }))
     }
     /// This player's `options.txt`: in the game folder, or in `--player-dir` when several
     /// players share one (`logging::set_player_dir`).
@@ -1141,4 +1196,22 @@ mod controller_context_tests {
             GlyphStyle::PlayStation
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn mod_key_options_name_their_mod_and_mapping() {
+    assert_eq!(
+        mod_key_option("key_bridgingmod:toggle"),
+        Some(("bridgingmod", "toggle"))
+    );
+    assert_eq!(mod_key_option("key_key.jump"), None);
+    assert_eq!(mod_key_option("key_:toggle"), None);
+    assert_eq!(mod_key_option("fov"), None);
+}
+
+/// `key_<mod>:<id>`, a mod key mapping's `options-get` name: (mod, id).
+fn mod_key_option(key: &str) -> Option<(&str, &str)> {
+    let (owner, id) = key.strip_prefix("key_")?.split_once(':')?;
+    (!owner.is_empty() && !id.is_empty() && !owner.contains('.')).then_some((owner, id))
 }

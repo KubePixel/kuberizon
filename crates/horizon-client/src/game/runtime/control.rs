@@ -1969,8 +1969,23 @@ fn key_code(name: &str) -> Option<KeyCode> {
         return match c {
             b'a'..=b'z' => Some(letters[usize::from(c - b'a')]),
             b'0'..=b'9' => Some(digits[usize::from(c - b'0')]),
+            b',' => Some(KeyCode::Comma),
+            b'.' => Some(KeyCode::Period),
+            b';' => Some(KeyCode::Semicolon),
+            b'\'' => Some(KeyCode::Quote),
+            b'-' => Some(KeyCode::Minus),
+            b'=' => Some(KeyCode::Equal),
+            b'[' => Some(KeyCode::BracketLeft),
+            b']' => Some(KeyCode::BracketRight),
+            b'\\' => Some(KeyCode::Backslash),
+            b'`' => Some(KeyCode::Backquote),
+            b'/' => Some(KeyCode::Slash),
             _ => None,
         };
+    }
+    // The rest of vanilla's names without `key.keyboard.` (`comma`, `period`, `left.bracket`).
+    if let Some(code) = horizon_client::keybinds::key_code(&format!("key.keyboard.{name}")) {
+        return Some(code);
     }
     Some(match name.as_str() {
         "space" => KeyCode::Space,
@@ -1988,7 +2003,12 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "f5" => KeyCode::F5,
         "f6" => KeyCode::F6,
         "f11" => KeyCode::F11,
-        "slash" | "/" => KeyCode::Slash,
+        "slash" => KeyCode::Slash,
+        "lbracket" | "left_bracket" => KeyCode::BracketLeft,
+        "rbracket" | "right_bracket" => KeyCode::BracketRight,
+        "quote" => KeyCode::Quote,
+        "grave" | "backtick" => KeyCode::Backquote,
+        "equals" => KeyCode::Equal,
         "backspace" => KeyCode::Backspace,
         "pageup" => KeyCode::PageUp,
         "pagedown" => KeyCode::PageDown,
@@ -2055,6 +2075,36 @@ pub(super) fn title_owns_text(screen: &Screen, title_up: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Punctuation keys by character, by vanilla's name without `key.keyboard.`, and in full.
+    #[test]
+    fn punctuation_keys_have_names() {
+        for (names, code) in [
+            ([",", "comma", "key.keyboard.comma"], KeyCode::Comma),
+            ([".", "period", "key.keyboard.period"], KeyCode::Period),
+            (["[", "left.bracket", "lbracket"], KeyCode::BracketLeft),
+            (["]", "right.bracket", "rbracket"], KeyCode::BracketRight),
+            (
+                [";", "semicolon", "key.keyboard.semicolon"],
+                KeyCode::Semicolon,
+            ),
+            (["'", "apostrophe", "quote"], KeyCode::Quote),
+            (["`", "grave.accent", "backtick"], KeyCode::Backquote),
+            (["-", "minus", "key.keyboard.minus"], KeyCode::Minus),
+            (["=", "equal", "equals"], KeyCode::Equal),
+            (
+                ["\\", "backslash", "key.keyboard.backslash"],
+                KeyCode::Backslash,
+            ),
+            (["/", "slash", "key.keyboard.slash"], KeyCode::Slash),
+        ] {
+            for name in names {
+                assert_eq!(key_code(name), Some(code), "{name}");
+            }
+        }
+        assert_eq!(key_code("key.keyboard.comma.nope"), None);
+        assert_eq!(key_code("~"), None);
+    }
 
     #[test]
     #[ignore = "daily"]
