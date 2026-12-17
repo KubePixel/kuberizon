@@ -163,6 +163,17 @@ pub struct ConfigStat {
     pub modified_millis: u64,
 }
 
+impl ConfigStat {
+    /// A stat as the game reports it, for a test's own `ConfigFiles`.
+    pub fn new(kind: ConfigEntryKind, len: u64, modified_millis: u64) -> Self {
+        Self {
+            kind,
+            len,
+            modified_millis,
+        }
+    }
+}
+
 /// One entry of a folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]

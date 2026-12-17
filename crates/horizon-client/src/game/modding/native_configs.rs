@@ -179,6 +179,23 @@ impl NativeConfigs {
         true
     }
 
+    /// Writes `text` over the file `config` was read from, for `running`, the calling mod.
+    fn save(&self, running: &str, config: &ConfigFile, text: &str) -> Result<(), ConfigFileError> {
+        if running != config.mod_id {
+            return Err(ConfigFileError::NotOwned);
+        }
+        let tracked = self
+            .files
+            .iter()
+            .find(|t| {
+                t.config.mod_id == config.mod_id
+                    && t.config.kind == config.kind
+                    && t.config.file == config.file
+            })
+            .ok_or(ConfigFileError::NotFound)?;
+        write_config(&tracked.dir, running, &tracked.file, text.as_bytes())
+    }
+
     /// Drops the server's configs and answers them.
     fn drop_server(&mut self) -> Vec<ConfigFile> {
         let (server, rest) = std::mem::take(&mut self.files)
@@ -250,6 +267,17 @@ impl Game<'_> {
         for file in self.native_configs.drop_server() {
             self.native_config_unloading(&file);
         }
+    }
+
+    /// `Host::save_config`: the calling mod's loaded config written back where it was read.
+    pub(super) fn save_config(
+        &self,
+        config: &ConfigFile,
+        text: &str,
+    ) -> Result<(), ConfigFileError> {
+        let running =
+            mod_api::content::crash::current_native_mod().ok_or(ConfigFileError::NoCallingMod)?;
+        self.native_configs.save(running, config, text)
     }
 
     /// Hands changed files over again, at most once a second.
@@ -466,8 +494,29 @@ mod tests {
         );
         // The world's copy stands for the default: nothing is written beside it.
         assert!(!config.join("gt/ores.toml").exists());
+        // A corrected file goes back where it was read; another mod's or an unloaded one is refused.
+        configs.save("gt", &loaded[0], "veins = 4\n").unwrap();
+        configs.save("gt", &loaded[1], "tiers = 5\n").unwrap();
+        assert_eq!(
+            fs::read_to_string(world.join("serverconfig/gt/ores.toml")).unwrap(),
+            "veins = 4\n"
+        );
+        assert_eq!(
+            fs::read_to_string(config.join("gt-server.toml")).unwrap(),
+            "tiers = 5\n"
+        );
+        assert!(!config.join("gt/ores.toml").exists());
+        assert_eq!(
+            configs.save("other", &loaded[0], "veins = 1\n"),
+            Err(ConfigFileError::NotOwned)
+        );
         assert_eq!(configs.drop_server().len(), 2);
         assert!(configs.files.is_empty());
+        assert_eq!(
+            configs.save("gt", &loaded[0], "veins = 1\n"),
+            Err(ConfigFileError::NotFound),
+            "unloaded"
+        );
     }
 
     #[cfg(unix)]

@@ -48,6 +48,16 @@ pub trait ConfigHost {
     #[access(WorldOnly)]
     #[static_call]
     fn config_files(&self) -> &'static dyn ConfigFiles;
+    /// Side: both.
+    /// Writes `text` over the file `config` (from `config_loading` or `config_reloading`) was read
+    /// from, as `ModConfig.save` does after a correction: a `Server` config's copy in the world's
+    /// `serverconfig/` when the game read that one, else its file in `config/`. The game's next
+    /// look at the file (within a second) hands the new text to `config_reloading`. Only the
+    /// calling mod's own loaded configs: `NoCallingMod` outside a mod's hook, `NotOwned` for
+    /// another mod's, `NotFound` for one this side has not loaded (or that has unloaded),
+    /// `TooLarge` past `CONFIG_FILE_MAX` bytes.
+    #[access(WorldOnly)]
+    fn save_config(&self, config: &ConfigFile, text: &str) -> Result<(), ConfigFileError>;
     /// Side: both. The calling mod's bulk files in
     /// `horizon-mod-data/<mod id>/` in the game folder, never scanned as
     /// settings or config. Paths omit the mod id; `ConfigPath::root()` names

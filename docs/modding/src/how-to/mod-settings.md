@@ -26,6 +26,9 @@ files `config/<mod id>.<ext>`, `config/<mod id>-<rest>` and `config/<mod id>_<di
 4. A `Server` config is per world: it loads before `server_about_to_start` from the world's `serverconfig/`, and
    `config_unloading` drops it after `server_stopping`. `Client` and `Common` configs load once and stay until the
    game quits.
+5. A file your mod corrected (a value out of range, a key missing) goes back with `host.save_config(&event.config,
+   &text)`: to the world's `serverconfig/` copy when the game read that one, else to `config/`, as NeoForge's
+   `ModConfig.save` does. The next look at the file hands the new text to `config_reloading`.
 
 These hooks run in the Config [load phase](../concepts/load-phases.md): settings reads and config files are
 available, world handles and transactions are not. A file outside `config/`, or one already registered, is
