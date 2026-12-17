@@ -2699,6 +2699,26 @@ impl Mesher<'_> {
             }
         }
         scratch.fill_pad(region, sy, self.hidden_states);
+        // A position a mod hides (`set_block_render_hidden`) meshes as air, but the block stays:
+        // its block entity still draws and its light still shines.
+        for &cell in &center.render_hidden {
+            if (cell >> 12) as i32 != sy {
+                continue;
+            }
+            let id = section.blocks.get((cell & 4095) as usize);
+            let state = &self.tables.info[id as usize];
+            let at = [
+                center.x * 16 + (cell & 15) as i32,
+                base_y + (cell >> 8 & 15) as i32,
+                center.z * 16 + (cell >> 4 & 15) as i32,
+            ];
+            if state.block_entity {
+                out.block_entities.push((at, id));
+            }
+            if state.emission > 0 {
+                out.lights.push((at, id));
+            }
+        }
         let pad = &scratch.padded;
         solid_rows(pad, &self.tables.solid, &mut scratch.solid_rows);
         let opaque = &scratch.solid_rows;

@@ -390,3 +390,27 @@ fn a_hidden_position_draws_nothing_and_shows_its_neighbours_face() {
     full.render_hidden.insert(cell);
     assert_eq!(faces(&full), before + 6);
 }
+
+/// `set_block_render_hidden` hides the block's own geometry only: a chest at a hidden position is
+/// still listed for the block entity renderer, and a hidden lantern still gives its light.
+#[test]
+#[ignore = "daily"]
+fn a_hidden_positions_block_entity_and_light_stay() {
+    let f = fixture();
+    let (chest, lantern) = (state(&f, "minecraft:chest"), state(&f, "minecraft:lantern"));
+    let mut chunk = Chunk::empty(0, 0);
+    chunk.set(8, 8, 8, chest);
+    chunk.set(3, 8, 3, lantern);
+    let listed = |chunk: &Chunk| {
+        let out = mesh(&f, chunk, around(chunk), 4, LeafCullingMode::Off);
+        (out.block_entities, out.lights)
+    };
+    let shown = listed(&chunk);
+    assert_eq!(shown.0, [([8, 8, 8], chest)]);
+    assert_eq!(shown.1, [([3, 8, 3], lantern)]);
+    for (x, z) in [(8, 8), (3, 3)] {
+        let cell = chunk.dynamic_cell(x, 8, z).unwrap();
+        chunk.render_hidden.insert(cell);
+    }
+    assert_eq!(listed(&chunk), shown);
+}

@@ -1,0 +1,2 @@
+# A hidden position keeps its block entity and light (a_good_place G3), using prepared vanilla resources.
+horizon-client-render mesher::leaf_culling_tests::a_hidden_positions_block_entity_and_light_stay lib daily resources

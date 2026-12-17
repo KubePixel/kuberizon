@@ -168,6 +168,8 @@ ticks and data-send requests already issued still survive that abort.
 A client mod hides one position rather than a state with `ClientHost::set_block_render_hidden(pos, true)`:
 that block meshes as air (its neighbours' faces toward it show) until the mod calls it again with `false`, as a
 placement animation hides the real block while it draws its own. Its section and the ones beside it remesh each time.
+Only the block's own model is hidden: its block entity still draws (posed by `block_entity_pose` when a mod poses
+it) and its light still shines.
 The `block_entity_pose` hook moves every block entity at a position, vanilla's and the mods', by a pose in blocks from
 the block's corner, asked each frame before it is drawn.
 
