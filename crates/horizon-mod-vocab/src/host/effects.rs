@@ -125,6 +125,21 @@ pub trait EffectsClientHost {
     fn add_particle(&mut self, options: &ParticleOptions, at: [f64; 3], velocity: [f64; 3])
     -> bool;
     /// Side: client.
+    /// `ClientLevel.addParticle(options, overrideLimiter, alwaysShow, x, y, z, ...)`: `add_particle`
+    /// with vanilla's two flags. `override_limiter` draws the particle past the 32-block camera
+    /// distance and a Minimal Particles setting; `always_show` (`addAlwaysVisibleParticle`, an
+    /// explosion's "important" particle) still shows one in ten under Minimal and is dropped a third
+    /// as often under Decreased. Both false is `add_particle`. Same refusals as `add_particle`.
+    #[access(WorldOnly)]
+    fn add_particle_with(
+        &mut self,
+        options: &ParticleOptions,
+        at: [f64; 3],
+        velocity: [f64; 3],
+        override_limiter: bool,
+        always_show: bool,
+    ) -> bool;
+    /// Side: client.
     /// `ClientLevel.createFireworks`: draws a firework's explosions in this client's world as a
     /// bursting rocket draws them (`FireworkParticles.Starter`): each explosion's shape, colours,
     /// fade colours, trail and twinkle, one every other tick. The blast, and the crackle after a

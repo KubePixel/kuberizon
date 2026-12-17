@@ -88,6 +88,8 @@ pub(super) struct Provided {
     /// `ModParticle::physics`, `spawn_on_remove`, kept from one tick to the next.
     physics: bool,
     spawn_on_remove: Option<mod_api::ParticleOptions>,
+    /// The spawn's `params`, copied into each tick's view.
+    params: Vec<f32>,
 }
 impl Debug for Provided {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -98,13 +100,14 @@ impl Debug for Provided {
     }
 }
 impl Provided {
-    pub(super) fn new(provider: Arc<dyn ParticleProvider>, frame: u32) -> Self {
+    pub(super) fn new(provider: Arc<dyn ParticleProvider>, frame: u32, params: Vec<f32>) -> Self {
         Self {
             provider,
             state: [0.0; 4],
             frame,
             physics: false,
             spawn_on_remove: None,
+            params,
         }
     }
 }
@@ -127,10 +130,16 @@ impl ParticleController for Provided {
             physics: self.physics,
             on_ground: self.physics && particle.on_ground,
             spawn_on_remove: self.spawn_on_remove.take(),
+            // A copy: a tick's edits are not kept (no allocation for a particle without params).
+            params: self.params.clone(),
+            emissive: particle.light == super::Light::FullBright,
         };
         let from = particle.position;
         self.provider.tick(&mut view);
         self.spawn_on_remove = view.spawn_on_remove.take();
+        if view.emissive != (particle.light == super::Light::FullBright) {
+            particle.set_full_bright(view.emissive);
+        }
         let finite = |v: &[f64; 3]| v.iter().all(|c| c.abs() <= LIMIT);
         if view.removed
             || !finite(&view.position)
@@ -504,6 +513,48 @@ pub(super) mod tests {
         e.tick_particle(&mut again, &level);
         e.tick_particle(&mut again, &level);
         assert_eq!(again.position, [1.0, -1.0, 1.0]);
+    }
+    /// Copies its spawn's `params` into `state` and tries to change them; lights up a particle
+    /// whose first param is 1.
+    struct Params;
+    impl ParticleProvider for Params {
+        fn tick(&self, particle: &mut ModParticle) {
+            for (slot, v) in particle.state.iter_mut().zip(&particle.params) {
+                *slot = f64::from(*v);
+            }
+            particle.emissive = particle.params.first() == Some(&2.5);
+            particle.params.push(9.0);
+        }
+    }
+    /// A mod's options carry per-spawn numbers (the fields of its `ParticleOptions` subclass),
+    /// read by its provider on every tick of that particle; a tick's edit is not kept.
+    #[test]
+    fn a_provider_reads_the_params_its_particle_spawned_with() {
+        let scene = Scene::new();
+        let level = scene.level();
+        let mut e = engine();
+        e.mod_sets.get_mut("example:orbit").unwrap().provider = Some(Arc::new(Params));
+        let mut options = ParticleOptions::named("example:orbit");
+        options.params = vec![2.5, 1.0];
+        let mut p = e.make(&options, [1.0; 3], [0.0; 3], 5).unwrap();
+        p.lifetime = 20;
+        let mut plain = provided(&mut e, Arc::new(Params));
+        plain.lifetime = 20;
+        for _ in 0..2 {
+            e.tick_particle(&mut p, &level);
+            e.tick_particle(&mut plain, &level);
+        }
+        // The provider's kept `state`, as its controller prints it.
+        let state = |p: &Particle| format!("{:?}", p.controller);
+        assert!(state(&p).contains("[2.5, 1.0, 0.0, 0.0]"), "{}", state(&p));
+        assert!(
+            state(&plain).contains("[0.0, 0.0, 0.0, 0.0]"),
+            "{}",
+            state(&plain)
+        );
+        // `emissive` is the provider's `getLightColor` choice, kept on the particle.
+        assert_eq!(p.light, super::super::Light::FullBright);
+        assert_eq!(plain.light, super::super::Light::World);
     }
     #[test]
     fn a_provider_cannot_hand_the_renderer_a_bad_number() {

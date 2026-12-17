@@ -57,6 +57,14 @@ pub struct ModParticle {
     /// of its lifetime or by `removed`. Not added when the tick's numbers were not finite or left the
     /// world. Kept from one tick to the next; None spawns nothing.
     pub spawn_on_remove: Option<crate::ParticleOptions>,
+    /// The `params` of the options that spawned this particle (`ParticleOptions::with_params`):
+    /// the per-spawn fields of a mod's own options, the same every tick. A tick's edit is
+    /// ignored.
+    pub params: Vec<f32>,
+    /// `getLightColor` returning 15728880: drawn at full brightness whatever the world's light,
+    /// as an explosion's emissive fireball. Starts as the type's `emissive` declaration (false
+    /// without one); a tick's change is kept.
+    pub emissive: bool,
 }
 
 /// A mod's particle provider: NeoForge's `ParticleProvider`, held by the game for every particle
@@ -130,6 +138,8 @@ mod tests {
             physics: false,
             on_ground: false,
             spawn_on_remove: None,
+            params: Vec::new(),
+            emissive: false,
         }
     }
 

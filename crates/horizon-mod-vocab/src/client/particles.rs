@@ -61,6 +61,10 @@ pub struct ParticleOptions {
     /// (broken, landed or run on, brushed, dusting down), or None when it has no source
     /// block. Kept on this client: vanilla's network codec carries only the state.
     pub block_pos: Option<[i32; 3]>,
+    /// A mod particle's own numbers for this one spawn (the fields of a mod's `ParticleOptions`
+    /// subclass: a scale, flags as 0 or 1), which its provider reads as [`crate::ModParticle`]'s
+    /// `params`. Empty by default; kept on this client, never sent over the network.
+    pub params: Vec<f32>,
 }
 impl ParticleOptions {
     /// Construct an option for a retained vanilla or custom sprite-provider key.
@@ -79,7 +83,13 @@ impl ParticleOptions {
             item_stack: None,
             geyser: None,
             vibration: None,
+            params: Vec::new(),
         }
+    }
+    /// These options with a mod particle's own per-spawn numbers (`params`), as a mod's
+    /// `ParticleOptions` subclass carries its fields to its `ParticleProvider`.
+    pub fn with_params(self, params: Vec<f32>) -> Self {
+        Self { params, ..self }
     }
     /// `GeyserParticleOptions(type, waterBlocks)`.
     pub fn geyser(ty: ParticleKey, water_blocks: i32) -> Self {

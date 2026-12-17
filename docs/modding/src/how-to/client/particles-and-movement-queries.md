@@ -35,6 +35,21 @@ living entity's id), so a mod can swap only an effect's swirls without keying on
 `source_data`: for the two splash level events, the potion's colour (`0xRRGGBB`) before vanilla darkens each
 particle by its own random factor, so a mod need not recover it from the darkened `color`.
 
+`ClientHost::add_particle_with(options, at, velocity, override_limiter, always_show)` is
+`ClientLevel.addParticle` with vanilla's two flags: `override_limiter` draws past 32 blocks and under
+Minimal particles, `always_show` keeps an explosion-style "important" particle (one in ten under Minimal).
+
+A mod particle's own numbers (the fields of its Java `ParticleOptions` subclass, such as a blast
+wave's radius) travel in `ParticleOptions::with_params(vec![...])`: its `ParticleProvider` reads them as
+`ModParticle::params` on every tick of that particle. `ModParticle::emissive` draws it at full
+brightness (`getLightColor` 15728880). Its `particles/<name>.json` may also declare `"emissive": true`
+and `"orientation"`: `look_at_xyz` (default, faces the camera), `look_at_y`, `look_up` (flat on the
+ground, as a shockwave ring), `movement_aligned` or `none`.
+
+`Hooks::client_explosion` hears each explosion a client draws (`ClientPacketListener.handleExplosion`):
+centre, radius, emitter particle id and block count. Set `vanilla_centre_particle` or
+`vanilla_block_particles` false to draw the mod's own instead of vanilla's emitter or debris.
+
 ## Client fireworks
 
 `ClientHost::create_fireworks` draws a firework's explosions from a `FireworksRequest`: the

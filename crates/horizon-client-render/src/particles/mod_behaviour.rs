@@ -16,6 +16,22 @@ enum ModAnimation {
     /// The first sprite, kept.
     First,
 }
+/// How a mod particle's quad is turned (Polytone's names): `SingleQuadParticle.FacingCameraMode`
+/// and the fixed rotations `extractRotatedQuad` gives a flat or upright particle.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ModOrientation {
+    /// Faces the camera (the default).
+    LookAtXyz,
+    /// Turns around Y only.
+    LookAtY,
+    /// Lies flat, facing up (a ring on the ground).
+    LookUp,
+    /// Stands along its velocity.
+    MovementAligned,
+    /// Fixed in the world's axes, facing south.
+    None,
+}
 #[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct ModBehaviour {
@@ -30,6 +46,9 @@ pub(super) struct ModBehaviour {
     lifetime: Option<i32>,
     size: Option<[f32; 2]>,
     alpha: Option<[f32; 2]>,
+    orientation: Option<ModOrientation>,
+    /// Drawn at full brightness whatever the world's light (`getLightColor` 15728880).
+    emissive: Option<bool>,
 }
 impl ModBehaviour {
     /// Whether the particle begins on the first sprite of its set instead of a random one.
@@ -94,6 +113,17 @@ impl ModBehaviour {
         }
         if let Some(lifetime) = self.lifetime {
             particle.lifetime = lifetime;
+        }
+        use super::polytone_gpu::Orientation;
+        particle.orientation = match self.orientation {
+            None | Some(ModOrientation::LookAtXyz) => Orientation::Camera,
+            Some(ModOrientation::LookAtY) => Orientation::AroundY,
+            Some(ModOrientation::LookUp) => Orientation::Flat,
+            Some(ModOrientation::MovementAligned) => Orientation::Movement,
+            Some(ModOrientation::None) => Orientation::Fixed,
+        };
+        if self.emissive == Some(true) {
+            particle.set_full_bright(true);
         }
         match self.animation {
             Some(ModAnimation::Loop) => particle.frame_ticks = self.frame_ticks.unwrap_or(2),

@@ -720,6 +720,26 @@ fn mod_behaviour_validates_declarations() {
     assert_eq!(particle.behaviour, original.behaviour);
 }
 
+/// A mod particle's declared `orientation` (Polytone's quad modes; `look_up` lies flat, as a
+/// blast wave's ring) and `emissive` (`getLightColor` 15728880).
+#[test]
+fn mod_orientation_and_emissive_are_declared() {
+    use serde_json::json;
+    let mut flat = Particle::blank(ParticleType::Smoke, [0.0; 3]);
+    ModBehaviour::parse(&json!({"orientation": "look_up", "emissive": true}))
+        .unwrap()
+        .apply(&mut flat, [0.0; 3], &mut LegacyRandom::new(1));
+    assert_eq!(flat.orientation, polytone_gpu::Orientation::Flat);
+    assert_eq!(flat.light, Light::FullBright);
+    let mut plain = Particle::blank(ParticleType::Smoke, [0.0; 3]);
+    ModBehaviour::parse(&json!({}))
+        .unwrap()
+        .apply(&mut plain, [0.0; 3], &mut LegacyRandom::new(1));
+    assert_eq!(plain.orientation, polytone_gpu::Orientation::Camera);
+    assert_eq!(plain.light, Light::World);
+    assert!(ModBehaviour::parse(&json!({"orientation": "sideways"})).is_none());
+}
+
 #[test]
 fn mod_velocity_adds_the_spawn_velocity_and_jitters_deterministically() {
     use serde_json::json;

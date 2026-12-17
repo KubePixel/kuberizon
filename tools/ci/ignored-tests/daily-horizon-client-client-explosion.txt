@@ -1,0 +1,2 @@
+# The client explosion hook (explosiveenhancement G1), using prepared vanilla resources.
+horizon-client game::native_hooks::client_explosion_tests::a_client_mod_hears_an_explosion_and_keeps_vanilla_particles_out lib daily resources

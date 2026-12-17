@@ -44,6 +44,9 @@ pub struct ParticleOptions {
     /// Never on the wire: vanilla's codec carries only the state.
     pub block_pos: Option<[i32; 3]>,
     pub source: Option<std::sync::Arc<str>>,
+    /// A mod particle's per-spawn numbers (`mod_api::ParticleOptions::params`), handed to its
+    /// provider as `ModParticle::params`. Never on the wire.
+    pub params: Vec<f32>,
     pub polytone_seed: Option<std::sync::Arc<super::polytone::Seed>>,
 }
 impl ParticleOptions {
@@ -65,6 +68,7 @@ impl ParticleOptions {
             legacy_trail_lifetime: false,
             polytone_seed: None,
             source: None,
+            params: Vec::new(),
         }
     }
     /// A native mod's `SimpleParticleType`: the sprite set of

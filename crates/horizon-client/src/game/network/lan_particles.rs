@@ -618,7 +618,11 @@ impl Game<'_> {
                 pitch,
             );
         }
-        if let Some(options) = self.received_particle(&p.particle, p.center) {
+        let emitter = self.received_particle(&p.particle, p.center);
+        // A mod's `client_explosion` may leave either part out.
+        let (centre, blocks) =
+            self.client_explosion_parts(p.center, p.radius, emitter.as_ref(), p.block_count);
+        if let Some(options) = emitter.filter(|_| centre) {
             self.particles.add(&options, p.center, [1.0, 0.0, 0.0]);
         }
         // A wind charge's burst lists none, and one this client can't draw is left out.
@@ -634,12 +638,14 @@ impl Game<'_> {
                 })
             })
             .collect();
-        self.particles.track_explosion(
-            p.center,
-            p.radius,
-            p.block_count.max(0) as usize,
-            &block_particles,
-        );
+        if blocks {
+            self.particles.track_explosion(
+                p.center,
+                p.radius,
+                p.block_count.max(0) as usize,
+                &block_particles,
+            );
+        }
         // Entity.pushFromExplosion.
         if let (Some(push), Some(player)) = (p.knockback, self.player.as_mut()) {
             player.velocity = Vec3::new(

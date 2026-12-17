@@ -11,6 +11,7 @@ fn finite_options(options: &ParticleOptions) -> bool {
     options.color.into_iter().all(f32::is_finite)
         && options.to_color.into_iter().all(f32::is_finite)
         && options.scale.is_finite()
+        && options.params.iter().all(|v| v.is_finite())
         && options
             .trail
             .as_ref()
@@ -41,6 +42,18 @@ impl Game<'_> {
         at: [f64; 3],
         velocity: [f64; 3],
     ) -> bool {
+        self.add_particle_with(options, at, velocity, false, false)
+    }
+    /// `ClientLevel.addParticle(options, overrideLimiter, alwaysShow, ...)`: `add_particle` with
+    /// vanilla's distance and Particles-setting overrides.
+    pub(super) fn add_particle_with(
+        &mut self,
+        options: &ParticleOptions,
+        at: [f64; 3],
+        velocity: [f64; 3],
+        override_limiter: bool,
+        always_show: bool,
+    ) -> bool {
         if !self.native_window()
             || self.player.is_none()
             || !at.into_iter().all(f64::is_finite)
@@ -49,7 +62,8 @@ impl Game<'_> {
         {
             return false;
         }
-        self.particles.add(options, at, velocity);
+        self.particles
+            .add_with(options, at, velocity, override_limiter, always_show);
         true
     }
     /// `ClientLevel.createFireworks`: queue a firework's explosions in this client's loaded

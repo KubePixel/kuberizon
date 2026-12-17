@@ -1800,13 +1800,16 @@ impl Game<'_> {
         let block_count = targets.len();
         let small = radius < 2.0 || interaction == BlockInteraction::Keep;
         let emitter = effects.emitter(small);
-        self.particles.explosion(
-            center,
-            emitter,
-            block_count,
-            radius,
-            &effects.block_particles,
-        );
+        // The window's own client draws them: a mod's `client_explosion` may leave either out.
+        let (centre, blocks) =
+            self.client_explosion_parts(center, radius, Some(emitter), block_count as i32);
+        if centre {
+            self.particles.add(emitter, center, [1.0, 0.0, 0.0]);
+        }
+        if blocks {
+            self.particles
+                .track_explosion(center, radius, block_count, &effects.block_particles);
+        }
         self.lan_explode(center, small, radius, block_count, pushed, effects);
         Ok(())
     }

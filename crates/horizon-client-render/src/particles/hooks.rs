@@ -29,7 +29,7 @@ pub fn native_rain_particle(particle: &mut String, position: [f64; 3], cancel: &
 }
 
 /// The registry id a particle of `options` has: a mod type's own name, else `minecraft:<type>`.
-pub(super) fn particle_id(options: &ParticleOptions) -> std::borrow::Cow<'static, str> {
+pub fn particle_id(options: &ParticleOptions) -> std::borrow::Cow<'static, str> {
     match &options.mod_particle {
         Some(name) => name.clone(),
         None => format!("minecraft:{}", options.ty.name()).into(),

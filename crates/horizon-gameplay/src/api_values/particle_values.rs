@@ -98,6 +98,7 @@ impl<C: ParticleItems + ?Sized> TryIntoEngine<C> for ApiOptions {
             vibration: self.vibration.clone(),
             legacy_entity_effect: self.legacy_entity_effect,
             legacy_trail_lifetime: self.legacy_trail_lifetime,
+            params: self.params.clone(),
         })
     }
 }
@@ -132,6 +133,7 @@ impl TryIntoApi for EngineOptions {
             vibration: self.vibration.clone(),
             legacy_entity_effect: self.legacy_entity_effect,
             legacy_trail_lifetime: self.legacy_trail_lifetime,
+            params: self.params.clone(),
         })
     }
 }

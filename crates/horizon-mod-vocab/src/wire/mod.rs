@@ -1611,6 +1611,8 @@ mod tests {
             physics: true,
             on_ground: true,
             spawn_on_remove: None,
+            params: vec![2.5, 1.0],
+            emissive: true,
         });
     }
 
