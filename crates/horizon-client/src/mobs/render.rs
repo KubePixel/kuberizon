@@ -1573,6 +1573,7 @@ pub fn draw_scrolled(
         ModelNormals::new(base),
         poses,
         uv,
+        &[],
         scroll,
         color,
         light,
@@ -1587,6 +1588,7 @@ fn draw_normals(
     normals: ModelNormals,
     poses: &Poses,
     uv: [f32; 4],
+    sprites: &[(String, [f32; 4])],
     scroll: f32,
     color: u32,
     light: u32,
@@ -1635,7 +1637,14 @@ fn draw_normals(
         }
     }
     for c in &part.children {
-        draw_normals(c, m, normals, poses, uv, scroll, color, light, overlay, out);
+        // A custom model's bone with a texture of its own: it and its children draw with it.
+        let uv = sprites
+            .iter()
+            .find(|(name, _)| *name == c.name)
+            .map_or(uv, |s| s.1);
+        draw_normals(
+            c, m, normals, poses, uv, sprites, scroll, color, light, overlay, out,
+        );
     }
 }
 /// A part's matrix under `base` for its pose (`ModelPart.translateAndRotate`
@@ -1686,6 +1695,45 @@ pub fn put(
     }
     draw_scrolled(part, base, poses, uv, scroll, color, light, overlay, out);
 }
+/// `put` for a custom model whose bones in `sprites` (by `cem#<n>` name) draw with their own
+/// atlas rects: on the CPU when there are any.
+#[allow(clippy::too_many_arguments)]
+fn put_sprites(
+    skin: &mut Option<&mut super::skin::Skin>,
+    part: &std::sync::Arc<Part>,
+    base: glam::Mat4,
+    poses: &Poses,
+    uv: [f32; 4],
+    sprites: &[(String, [f32; 4])],
+    scroll: f32,
+    color: u32,
+    light: u32,
+    overlay: u32,
+    out: &mut Vec<Vertex>,
+) {
+    if sprites.is_empty() {
+        return put(
+            skin, part, base, poses, uv, scroll, color, light, overlay, out,
+        );
+    }
+    // shortcut: the GPU path (`super::skin`) paints a model with one rect; such models draw on
+    // the CPU until its jobs carry a rect per part.
+    let normals = ModelNormals::new(base);
+    draw_normals(
+        part, base, normals, poses, uv, sprites, scroll, color, light, overlay, out,
+    );
+}
+
+/// The atlas rects of `custom`'s bones with a texture of their own, those the atlas has.
+fn part_sprites(custom: Option<&super::cem::CemLayer>, atlas: Atlas) -> Vec<(String, [f32; 4])> {
+    custom.map_or_else(Vec::new, |c| {
+        c.part_textures
+            .iter()
+            .filter_map(|(part, texture)| Some((part.clone(), atlas(texture)?)))
+            .collect()
+    })
+}
+
 /// Render a mob with its variant model, texture and layers.
 pub fn render(
     m: &Mob,
@@ -2599,6 +2647,7 @@ fn render_visible(
     {
         *parts = posed_parts(body_poses);
     }
+    let body_sprites = part_sprites(custom_body, atlas);
     let draw_body = |out: &mut Vec<Vertex>, skin: &mut Option<&mut super::skin::Skin>| {
         if answer(0).is_some_and(|a| a.canceled) {
             return;
@@ -2625,12 +2674,13 @@ fn render_visible(
             let light = if bright { FULL_BRIGHT } else { light };
             let start = out.len();
             let first_job = skin.as_deref().map(|skin| skin.frame.jobs.len());
-            put(
+            put_sprites(
                 skin,
                 &model,
                 base,
                 body_poses,
                 uv,
+                &body_sprites,
                 0.0,
                 tint,
                 light,
@@ -2791,12 +2841,13 @@ fn render_visible(
         };
         let start = out.len();
         let first_job = skin.as_deref().map(|skin| skin.frame.jobs.len());
-        put(
+        put_sprites(
             &mut skin,
             &part,
             base,
             active_poses,
             uv,
+            &part_sprites(custom, atlas),
             layer.scroll,
             color,
             light,

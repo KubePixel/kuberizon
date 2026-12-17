@@ -52,6 +52,10 @@ pub struct Bone {
     pub attachments: Vec<(String, [f32; 3])>,
     pub quads: Vec<Quad>,
     pub children: Vec<Bone>,
+    /// The bone's own `texture` (a resource path with its `.png`): it and its children draw
+    /// with it instead of the model's, their UVs measured against its `textureSize`. None:
+    /// the parent's.
+    pub texture: Option<String>,
 }
 
 /// One entry of a `.jem`'s `models`.
@@ -75,7 +79,7 @@ pub struct EntityModel {
     pub texture: Option<String>,
     pub parts: Vec<PartModel>,
     /// What was left out and why: entries whose `.jpm` is missing or broken, a `baseId` naming
-    /// no model, what is past the limits, per-part textures and sprites (not drawn yet).
+    /// no model, what is past the limits, sprites (not drawn yet).
     pub warnings: Vec<String>,
 }
 
@@ -138,6 +142,8 @@ struct Bake {
     left: usize,
     cut: bool,
     unread: bool,
+    /// The `.jem`'s path, which a bone's `texture` is relative to.
+    path: String,
 }
 impl Bake {
     /// Takes `cost`; when less is left, takes the rest, notes the cut and says false.
@@ -179,6 +185,7 @@ pub fn parse_jem(
         left: MAX_NODES,
         cut: false,
         unread: false,
+        path: path.to_owned(),
     };
     let size = size2(root.get("textureSize"), &mut bake).unwrap_or(DEFAULT_TEXTURE_SIZE);
     let texture = root
@@ -274,9 +281,8 @@ pub fn parse_jem(
         ));
     }
     if bake.unread {
-        out.warnings.push(format!(
-            "{path}: per-part textures and sprites aren't drawn yet"
-        ));
+        out.warnings
+            .push(format!("{path}: sprites aren't drawn yet"));
     }
     Ok(out)
 }
@@ -403,7 +409,8 @@ fn size2(v: Option<&Json>, bake: &mut Bake) -> Option<[f32; 2]> {
 /// it pays for the walk of its keys; its strings, boxes and submodels what [`Bake`] says.
 fn bone(def: &(impl Def + ?Sized), size: [f32; 2], bake: &mut Bake) -> Bone {
     bake.left -= 1;
-    bake.unread |= def.key("texture").is_some() || def.key("sprites").is_some();
+    bake.unread |= def.key("sprites").is_some();
+    let own_texture = string(def.key("texture"), bake).map(str::to_owned);
     let axes = string(def.key("invertAxis"), bake).unwrap_or("");
     let invert = [axes.contains('x'), axes.contains('y'), axes.contains('z')];
     let sign = |i: usize| if invert[i] { -1.0 } else { 1.0 };
@@ -448,6 +455,7 @@ fn bone(def: &(impl Def + ?Sized), size: [f32; 2], bake: &mut Bake) -> Bone {
         rotation: std::array::from_fn(|i| sign(i) * rotate[i].to_radians()),
         scale,
         attachments,
+        texture: own_texture.and_then(|t| texture(&bake.path, &t)),
         ..Bone::default()
     };
     let shape = Shape {
@@ -1356,12 +1364,29 @@ mod tests {
     #[test]
     fn unread_keys_are_named_once() {
         let model = parse(
-            r#"{"models": [{"part": "head", "texture": "a"}, {"part": "body", "sprites": []}]}"#,
+            r#"{"models": [{"part": "head", "sprites": []}, {"part": "body", "sprites": []}]}"#,
         );
         assert_eq!(model.warnings.len(), 1);
-        assert!(model.warnings[0].contains("textures and sprites"));
-        let model = parse(r#"{"models": [{"part": "head", "submodels": [{"texture": "a"}]}]}"#);
-        assert_eq!(model.warnings.len(), 1);
-        assert!(model.warnings[0].contains("textures and sprites"));
+        assert!(model.warnings[0].contains("sprites"));
+    }
+
+    #[test]
+    fn bones_carry_their_own_texture() {
+        let model = parse(
+            r#"{"models": [{"part": "body", "texture": "textures/entity/equipment/horse_chests",
+                "submodels": [{"id": "a"}, {"id": "b", "texture": "pouch.png"}]}]}"#,
+        );
+        assert!(model.warnings.is_empty(), "{:?}", model.warnings);
+        let body = &model.parts[0].bone;
+        assert_eq!(
+            body.texture.as_deref(),
+            Some("assets/minecraft/textures/entity/equipment/horse_chests.png")
+        );
+        // A child without one takes its parent's when drawn; a relative path is the `.jem`'s.
+        assert_eq!(body.children[0].texture, None);
+        assert_eq!(
+            body.children[1].texture.as_deref(),
+            Some("assets/minecraft/optifine/cem/pouch.png")
+        );
     }
 }

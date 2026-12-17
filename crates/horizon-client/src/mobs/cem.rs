@@ -57,6 +57,9 @@ pub struct CemLayer {
     /// The `attachments` the pack's bones declare, by the bone's `cem#<n>` name: the item
     /// anchors a renderer looks up (`right_handheld_item`, `left_handheld_item`, `fox_item`).
     pub anchors: Vec<(String, String, [f32; 3])>,
+    /// The bones with a `texture` of their own, by `cem#<n>` name, and its atlas name: the
+    /// bone and its children draw with it.
+    pub part_textures: Vec<(String, String)>,
     /// The packs' pre-1.21.5 textures this layer paints with, by the vanilla texture they
     /// stand for without its climate ([`legacy_stem`]): `entity/cow/mooshroom_red`
     /// is drawn as `entity/cow/red_mooshroom`.
@@ -731,6 +734,7 @@ impl CemLayer {
         let mut count = 0;
         let mut ids = HashMap::new();
         let mut anchors = Vec::new();
+        let mut part_textures = Vec::new();
         // The vanilla nodes this file names, resolved before any is replaced: what a
         // replaced node's own children are measured against (an entry can name a part below
         // one an earlier entry replaced). The same resolution an entry's own target takes,
@@ -757,7 +761,13 @@ impl CemLayer {
             } else {
                 p.part.clone()
             };
-            let bone = part(&p.bone, &mut count, &mut ids, &mut anchors);
+            let bone = part(
+                &p.bone,
+                &mut count,
+                &mut ids,
+                &mut anchors,
+                &mut part_textures,
+            );
             let Some(node) = find_mut(&mut out, &target) else {
                 log::warn!("Horizon: custom entity model {name}: no part {}", p.part);
                 continue;
@@ -787,6 +797,7 @@ impl CemLayer {
             animation,
             texture: jem.texture.as_deref().and_then(atlas_name),
             anchors,
+            part_textures,
             legacy: Vec::new(),
             variants: Variants::default(),
         }
@@ -898,6 +909,7 @@ impl Legacy {
                     animation: None,
                     texture: None,
                     anchors: Vec::new(),
+                    part_textures: Vec::new(),
                     legacy: Vec::new(),
                     variants: Variants::default(),
                 },
@@ -976,9 +988,13 @@ fn part(
     count: &mut usize,
     ids: &mut HashMap<String, String>,
     anchors: &mut Vec<(String, String, [f32; 3])>,
+    textures: &mut Vec<(String, String)>,
 ) -> Part {
     let name = format!("cem#{count}");
     *count += 1;
+    if let Some(texture) = bone.texture.as_deref().and_then(atlas_name) {
+        textures.push((name.clone(), texture));
+    }
     if let Some(id) = &bone.id {
         ids.insert(name.clone(), id.clone());
     }
@@ -1003,7 +1019,7 @@ fn part(
         children: bone
             .children
             .iter()
-            .map(|c| part(c, count, ids, anchors))
+            .map(|c| part(c, count, ids, anchors, textures))
             .collect(),
     }
 }
@@ -1780,6 +1796,26 @@ mod tests {
         // The wool's custom box in the `.jem`'s texture; the vanilla body's one face.
         assert_eq!(sprite_counts(&mob, &cem, &sprites, true), [24, 0, 4]);
         assert_eq!(sprite_counts(&mob, &cem, &sprites, false), [0, 24, 4]);
+
+        // A bone with a `texture` of its own (Fresh Animations' sheep wool on the body): it and
+        // its submodel draw with it, the rest of the model with the model's.
+        let own = format!(
+            r#"{{"texture": "textures/entity/sheep/custom_wool.png", "models": [
+                {{"part": "body", {BOX}, "texture": "textures/entity/sheep/part.png",
+                  "submodels": [{{{BOX}}}]}}]}}"#
+        );
+        let cem = Arc::new(models(
+            "render-sheep-part",
+            &[("optifine/cem/sheep.jem", own.as_str())],
+            &["sheep#main", "sheep#wool"],
+            &tree("body"),
+        ));
+        let sprites = [
+            "entity/sheep/custom_wool",
+            "entity/sheep/part",
+            "entity/sheep/sheep",
+        ];
+        assert_eq!(sprite_counts(&mob, &cem, &sprites, true)[..2], [0, 48]);
     }
 
     /// A wolf armour `.jem`'s texture paints the armour, the first layer on its model, and
