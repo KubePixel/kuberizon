@@ -843,7 +843,11 @@ impl Game<'_> {
 
     /// Resolve a real online player by UUID, never a fake. A fake is reached
     /// through the handle returned by its factory. During a nested player swap,
-    /// outer players whose records are displaced return None.
+    /// outer players whose records are displaced return None. On a client
+    /// (`ClientLevel.getPlayerByUUID`), this window's player and every other
+    /// player its server shows in the level: `player.entity().id()` is the id
+    /// the client's entities and render hooks carry; back from an id, take
+    /// `host.entity(id)` and `entity.uuid(host)`.
     pub(super) fn player(&self, uuid: u128) -> Option<PlayerRef> {
         let epoch = self.native_lifecycle.epoch()?;
         if let Some(remote) = self
@@ -853,6 +857,14 @@ impl Game<'_> {
         {
             return Some(mod_api::__private::game::player_ref(
                 mod_api::EntityRef::new(epoch, u32::try_from(remote.entity_id).ok()?),
+                uuid,
+            ));
+        }
+        // A client: another player the server shows in the level.
+        if let Some(remote) = self.remote.as_ref().filter(|r| r.logged_in) {
+            let id = remote.player_entity(uuid)?;
+            return Some(mod_api::__private::game::player_ref(
+                mod_api::EntityRef::new(epoch, id),
                 uuid,
             ));
         }

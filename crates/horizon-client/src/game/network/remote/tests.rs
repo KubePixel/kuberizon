@@ -5482,3 +5482,28 @@ fn a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended
         });
     });
 }
+
+/// `ClientLevel.getPlayerByUUID`: a client mod finds another player the server shows by its
+/// profile UUID, with the entity id the client's entities carry, and this window's own player
+/// by its profile; a UUID the level has no player of answers none.
+#[test]
+#[ignore = "daily"]
+fn a_client_finds_the_players_its_server_shows_by_uuid() {
+    use super::super::native_entity_refs::tests::with_client_game;
+    use mod_api::prelude::PlayersHost;
+
+    with_client_game(|game| {
+        let (client, _server) = horizon_protocol::connection::Pipe::pair();
+        game.connect_local(client, "uuid-lookup").unwrap();
+        let remote = game.remote.as_mut().unwrap();
+        remote.logged_in = true;
+        remote.profile = 456;
+        remote.entity_id = 42;
+        remote.level_players.insert(66, 789);
+        let other = PlayersHost::player(game, 789).expect("the other player");
+        assert_eq!((other.entity().id(), other.uuid()), (66, 789));
+        let own = PlayersHost::player(game, 456).expect("this window's player");
+        assert_eq!(own.entity().id(), 42);
+        assert_eq!(PlayersHost::player(game, 1000), None);
+    });
+}

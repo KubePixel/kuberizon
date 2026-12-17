@@ -53,6 +53,10 @@ Read identity through `player.uuid()`, `player.name(host)`,
 connection IP without a port, including the forwarded address behind a Velocity
 proxy. An acting player without a known connection has an empty address.
 
+On a client, `host.player(uuid)` finds this window's player and every other player the server shows in the level
+(`ClientLevel.getPlayerByUUID`): `player.entity().id()` is the id the client's entities and render hooks carry, so a
+payload naming a player by UUID reaches its model. Back from an id: `host.entity(id)`, then `entity.uuid(host)`.
+
 `player.connect_address(host)` gives the host and port the client typed to connect (`play.example.com`, 25570): the
 name a server with several was reached by, which is not the IP in `address`. It is the handshake's own, cut at its first
 NUL (where a proxy appends its data), and a transfer's is the one the transferring server gave. It is `None` for a

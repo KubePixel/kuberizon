@@ -13,7 +13,11 @@ pub trait PlayersHost {
     /// Side: both.
     /// Resolve a real online player by UUID, never a fake. A fake is reached
     /// through the handle returned by its factory. During a nested player swap,
-    /// outer players whose records are displaced return None.
+    /// outer players whose records are displaced return None. On a client
+    /// (`ClientLevel.getPlayerByUUID`), this window's player and every other
+    /// player its server shows in the level: `player.entity().id()` is the id
+    /// the client's entities and render hooks carry; back from an id, take
+    /// `host.entity(id)` and `entity.uuid(host)`.
     #[access(WorldOnly)]
     fn player(&self, uuid: u128) -> Option<PlayerRef>;
 }
