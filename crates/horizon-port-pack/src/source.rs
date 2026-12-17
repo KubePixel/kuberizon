@@ -1,8 +1,9 @@
 //! What a jar says of the game and loader it was made for, from its metadata
 //! files alone (never its code): the `minecraft` dependency's version range in
 //! `neoforge.mods.toml` / `mods.toml` / `fabric.mod.json` / `quilt.mod.json`,
-//! else the `pack_format` of its `pack.mcmeta`, else (Forge only) the FML
-//! `loaderVersion`. The result is the *oldest* Minecraft version the jar targets.
+//! else the oldest format its `pack.mcmeta` names (`pack_format`, `min_format`,
+//! `supported_formats`), else (Forge `javafml` only) the FML `loaderVersion`. The result is
+//! the *oldest* Minecraft version the jar targets.
 use std::fmt;
 
 /// A Minecraft release: `1.20.1` is `(1, 20, 1)`, `26.3` is `(26, 3, 0)`.
@@ -181,7 +182,29 @@ pub struct Metadata<'a> {
     pub pack_mcmeta: Option<&'a str>,
 }
 
-/// A `mods.toml`'s `minecraft` dependency range, its `loaderVersion` and the mod ids it depends on.
+/// The oldest pack format a `pack.mcmeta` accepts: the least of `pack_format`, `min_format`
+/// (a number or `[major, minor]`, 1.21.9 on) and the low end of `supported_formats` (a number,
+/// `[min, max]` or `{"min_inclusive", "max_inclusive"}`).
+fn oldest_pack_format(pack: &serde_json::Value) -> Option<u32> {
+    let major = |v: &serde_json::Value| v.as_u64().or_else(|| v.get(0)?.as_u64());
+    let supported = &pack["supported_formats"];
+    [
+        pack["pack_format"].as_u64(),
+        major(&pack["min_format"]),
+        supported
+            .as_u64()
+            .or_else(|| supported.get(0)?.as_u64())
+            .or_else(|| supported["min_inclusive"].as_u64()),
+    ]
+    .into_iter()
+    .flatten()
+    .min()
+    .and_then(|n| u32::try_from(n).ok())
+}
+
+/// A `mods.toml`'s `minecraft` dependency range, its FML `loaderVersion` (none for another
+/// `modLoader`: `lowcodefml`'s range is its own version, no Minecraft release) and the mod ids
+/// it depends on.
 fn read_toml(text: &str) -> (Option<String>, Option<String>, Vec<String>) {
     let Ok(doc) = toml::from_str::<toml::Table>(text) else {
         return (None, None, Vec::new());
@@ -205,9 +228,14 @@ fn read_toml(text: &str) -> (Option<String>, Option<String>, Vec<String>) {
             deps.push(id.to_owned());
         }
     }
+    let javafml = doc
+        .get("modLoader")
+        .and_then(|v| v.as_str())
+        .is_none_or(|l| l == "javafml");
     let loader = doc
         .get("loaderVersion")
         .and_then(|v| v.as_str())
+        .filter(|_| javafml)
         .map(str::to_owned);
     (minecraft, loader, deps)
 }
@@ -285,8 +313,7 @@ pub fn detect(m: &Metadata) -> (Flavor, Option<Mc>) {
         && let Some(t) = m.pack_mcmeta
         && let Ok(v) = serde_json::from_str::<serde_json::Value>(t)
     {
-        let n = v["pack"]["pack_format"].as_u64();
-        mc = n.and_then(|n| from_pack_format(n as u32));
+        mc = oldest_pack_format(&v["pack"]).and_then(from_pack_format);
     }
     if mc.is_none() {
         mc = forge_fml.as_deref().and_then(from_loader_version);
@@ -408,6 +435,45 @@ versionRange = "[1.20.1,1.21)"
         };
         assert_eq!(detect(&m), (Flavor::Forge, Some(Mc(1, 18, 2))));
         assert_eq!(detect(&Metadata::default()), (Flavor::Unknown, None));
+    }
+
+    #[test]
+    fn a_data_pack_jar_dates_from_its_pack_formats_not_its_lowcode_loader() {
+        let lowcode = "modLoader=\"lowcodefml\"\nloaderVersion=\"[40,)\"\n[[mods]]\nmodId=\"a\"";
+        let only_toml = Metadata {
+            mods_toml: Some(lowcode),
+            ..Default::default()
+        };
+        assert_eq!(detect(&only_toml), (Flavor::Forge, None));
+        for (mcmeta, want) in [
+            (
+                r#"{"pack":{"min_format":[88,0],"max_format":94}}"#,
+                Mc(1, 21, 9),
+            ),
+            (
+                r#"{"pack":{"min_format":94,"max_format":[101,1]}}"#,
+                Mc(1, 21, 11),
+            ),
+            (
+                r#"{"pack":{"pack_format":48,"supported_formats":[41,48]}}"#,
+                Mc(1, 20, 5),
+            ),
+            (
+                r#"{"pack":{"pack_format":48,"supported_formats":{"min_inclusive":15,"max_inclusive":48}}}"#,
+                Mc(1, 20, 0),
+            ),
+            (
+                r#"{"pack":{"pack_format":61,"supported_formats":57}}"#,
+                Mc(1, 21, 2),
+            ),
+        ] {
+            let m = Metadata {
+                mods_toml: Some(lowcode),
+                pack_mcmeta: Some(mcmeta),
+                ..Default::default()
+            };
+            assert_eq!(detect(&m), (Flavor::Forge, Some(want)), "{mcmeta}");
+        }
     }
 
     #[test]
