@@ -163,18 +163,29 @@ impl Game<'_> {
     /// For a client mod: the player's or mannequin's skin and cape in the GUI atlas and its model,
     /// as this client draws it (`Mob::skin`, `slim`, `cape`, set each frame by `update_remote_skins`).
     pub(super) fn player_skin(&self, entity: EntityRef) -> Option<PlayerSkin> {
-        use super::commands::Target;
-        let mob = match self.native_client_entity_target(entity)? {
-            Target::Player => self.player_model.as_ref()?,
-            Target::Mob(id) => self.mobs.iter().find(|m| m.id == id && !m.removed)?,
-            _ => return None,
-        };
+        let mob = self.skinned_mob(entity)?;
         skin_regions(
             &self.gui.atlas.sprites,
             mob.skin.as_deref()?,
             mob.slim,
             mob.cape.as_deref(),
         )
+    }
+    /// For a client mod: the atlas sprite of the skin this client draws for a player or
+    /// mannequin, and whether its model is slim (`player_skin`'s skin, by name).
+    pub(super) fn player_skin_sprite(&self, entity: EntityRef) -> Option<(&str, bool)> {
+        let mob = self.skinned_mob(entity)?;
+        let (sprite, _) = self.gui.atlas.sprites.get_key_value(mob.skin.as_deref()?)?;
+        Some((sprite.as_str(), mob.slim))
+    }
+    /// The player or mannequin model `entity` names on this client, the window's own included.
+    fn skinned_mob(&self, entity: EntityRef) -> Option<&horizon_client::mobs::Mob> {
+        use super::commands::Target;
+        match self.native_client_entity_target(entity)? {
+            Target::Player => self.player_model.as_ref(),
+            Target::Mob(id) => self.mobs.iter().find(|m| m.id == id && !m.removed),
+            _ => None,
+        }
     }
     fn native_sprite_lookup(&self) -> Lookup<'_> {
         // (no renderer, no arrays: every layer counts as array 0's)

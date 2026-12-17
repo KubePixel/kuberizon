@@ -25,6 +25,8 @@ mod block_entity_data_tests;
 mod block_entity_receive_tag_tests;
 #[cfg(test)]
 mod menu_client_open_tests;
+#[cfg(test)]
+mod player_skin_sprite_tests;
 use super::raw_backlog::Received;
 use super::remote_chunks::{ChunkDecoder, ChunkFormat, Next};
 use super::render_tick::{mob_tracking_body, player_tracking_body};

@@ -1,0 +1,2 @@
+# A client mod's reads of the players its server shows (skin sprite, lookup by UUID): boot a client Game on the prepared data.
+horizon-client game::remote::player_skin_sprite_tests::a_mod_reads_another_players_skin_sprite lib daily resources

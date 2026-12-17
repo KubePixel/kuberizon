@@ -251,4 +251,15 @@ pub trait ClientRenderClientHost {
     /// nothing changes.
     #[access(WorldOnly)]
     fn set_block_render_hidden(&mut self, pos: [i32; 3], hidden: bool) -> bool;
+    /// Side: client.
+    /// For a client mod drawing another player with that player's skin
+    /// (`BlockEntityDrawContext::model_part`, as `local_player_arm_skin` gives this window's
+    /// own): `(sprite, slim)`, the atlas sprite of the skin this client draws for `entity` (as
+    /// [`Self::player_skin`] has it: the downloaded skin once it is in the atlas, the profile's
+    /// default until then) and whether the model is slim; draw `minecraft:player_slim#main` when
+    /// `slim`, `minecraft:player#main` otherwise. None for an entity that is not a player or a
+    /// mannequin this client shows, and for a stale handle. A later download can change the
+    /// sprite: ask each frame you draw.
+    #[access(WorldOnly)]
+    fn player_skin_sprite(&self, entity: EntityRef) -> Option<(&str, bool)>;
 }

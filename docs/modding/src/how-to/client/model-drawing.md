@@ -294,6 +294,8 @@ once it is in the atlas, the profile's default until then, and for the local pla
 cape follows the Skin Customization option. Downloaded skins share a few atlas slots, so
 a region holds for the frame you ask in; ask each frame you draw. A mannequin answers
 like a player, and every other entity answers `None`.
+`player_skin_sprite(entity)` gives the same skin as the atlas sprite's name and whether the model is slim, to pass
+to `draw.model_part(part, sprite, 0xFFFFFF)` with a baked `minecraft:player#main` (`player_slim#main` when slim).
 
 ## Drawing the player's arms with a held item
 
