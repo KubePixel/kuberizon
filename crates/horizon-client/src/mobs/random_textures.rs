@@ -818,10 +818,10 @@ nbt.1.angry_at=exists:true",
     #[test]
     fn seeds_from_uuid_ints() {
         let m = mob(Species::Sheep);
-        // new UUID(1, 2).hashCode() = 3.
-        assert_eq!(seed(&m, Some([0, 1, 0, 2])), 3);
-        // The low int is unsigned: UUID(0x00000000ffffffff, 0).hashCode() = 0 ^ 0xffffffff.
-        assert_eq!(seed(&m, Some([0, -1, 0, 0])), -1);
+        // ETF's seed: the least significant long's low 31 bits.
+        assert_eq!(seed(&m, Some([0, 1, 0, 2])), 2);
+        // The low int is unsigned, its top bit dropped; the most significant long is unread.
+        assert_eq!(seed(&m, Some([7, -1, 0, -1])), i32::MAX);
         assert_eq!(seed(&m, None), 1, "the entity id");
     }
 }

@@ -108,7 +108,7 @@ struct Rule {
     textures: Vec<u32>,
     /// Same length as `textures`, or empty for an even choice.
     weights: Vec<u32>,
-    /// ETF's `seedOffset`: added to the entity's seed.
+    /// ETF's `seedOffset`: its [`hash`] XORed into the entity's seed.
     seed_offset: i32,
     /// Ids (`plains`, `mymod:bog`), or ETF's `pattern:`/`regex:` forms; each with `!`.
     biomes: Vec<(Name, bool)>,
@@ -444,10 +444,16 @@ impl Rule {
                     })))
     }
 
-    /// One of the rule's textures, by weight, from the entity's seed. OptiFine's docs don't say
-    /// how the seed becomes a choice: this is Horizon's, the seed's magnitude modulo the total.
+    /// One of the rule's textures, by weight, from the entity's seed: the seed's magnitude
+    /// modulo the total, a `seedOffset` XORing its [`hash`] in first (ETF, checked against the
+    /// jar's own choice for every rule of the pack's packs and 500 UUIDs).
     fn pick(&self, seed: i32) -> u32 {
-        let r = seed.wrapping_add(self.seed_offset).unsigned_abs();
+        let seed = match self.seed_offset {
+            0 => seed,
+            offset => seed ^ hash(offset),
+        };
+        // ETF reads `i32::MIN` (no magnitude) as 0.
+        let r = seed.checked_abs().unwrap_or(0) as u32;
         if self.weights.is_empty() {
             return self.textures[r as usize % self.textures.len()];
         }
@@ -463,11 +469,21 @@ impl Rule {
     }
 }
 
-/// An entity's seed from its UUID (most then least significant 64 bits): Java's
-/// `UUID.hashCode`, so it is fixed for the entity's whole life, on every client.
-pub fn seed(most: i64, least: i64) -> i32 {
-    let x = most ^ least;
-    ((x >> 32) ^ x) as i32
+/// An entity's seed from its UUID (most then least significant 64 bits): the least
+/// significant bits' low 31, as ETF and OptiFine seed it, so it is fixed for the entity's whole
+/// life, on every client. EMF's `id` is this seed too ([`crate::cem`]).
+pub fn seed(_most: i64, least: i64) -> i32 {
+    (least & 0x7fff_ffff) as i32
+}
+
+/// OptiFine's integer hash (Thomas Wang's 32-bit mix, arithmetic shifts): what a `seedOffset`
+/// XORs into a seed, and what EMF's seeded `random(x)` hashes `x`'s bits with.
+pub fn hash(x: i32) -> i32 {
+    let mut x = x ^ 61 ^ (x >> 16);
+    x = x.wrapping_add(x << 3);
+    x ^= x >> 4;
+    x = x.wrapping_mul(668_265_261);
+    x ^ (x >> 15)
 }
 
 /// The highest variant index a rule may name (`textures.1=2000000000` is dropped).
@@ -786,8 +802,9 @@ mod tests {
     fn rules_run_in_number_order_with_their_seed_offset() {
         // Written 10 before 9: rule 9 is tried first.
         let r = rules("textures.10=5\ntextures.9=2 3 4\nseedOffset.9=1\n");
-        assert_eq!(r.select(&Facts::default(), 0), 3, "(0 + 1) % 3: the second");
-        assert_eq!(r.select(&Facts::default(), 2), 2, "(2 + 1) % 3: the first");
+        let third = |seed: i32| [2, 3, 4][((seed ^ hash(1)).unsigned_abs() % 3) as usize];
+        assert_eq!(r.select(&Facts::default(), 0), third(0));
+        assert_eq!(r.select(&Facts::default(), 2), third(2));
         // `textures` wins over `skins` in the same rule.
         assert_eq!(
             rules("textures.1=4\nskins.1=5").select(&Facts::default(), 0),
@@ -972,15 +989,26 @@ nbt.1.Brain.memories.~home=exists:true",
     }
 
     #[test]
-    fn seeds_are_java_uuid_hash_codes() {
-        // new UUID(0x0123456789abcdefL, 0xfedcba9876543210L).hashCode():
-        // msb ^ lsb = 0xffffffffffffffff, high ^ low = 0.
+    fn seeds_are_the_uuids_low_31_bits() {
+        // (int) (lsb & 0x7fffffff), the most significant half unread.
         assert_eq!(
             seed(0x0123_4567_89ab_cdef, 0xfedc_ba98_7654_3210_u64 as i64),
-            0
+            0x7654_3210
         );
-        // new UUID(1, 2).hashCode() = 3, and new UUID(1L << 32, 0) is 1.
-        assert_eq!(seed(1, 2), 3);
-        assert_eq!(seed(1 << 32, 0), 1);
+        assert_eq!(seed(1, 2), 2);
+        assert_eq!(seed(1 << 32, -1), i32::MAX);
+    }
+
+    #[test]
+    fn optifine_hash_and_seed_offsets() {
+        // Wang's hash of 0, 1 and the bits of 1.0f (EMF's random(1) is |that| / 2.1474836e9,
+        // 0x3ea67976 in the jar's trace).
+        assert_eq!(hash(0), 0x3f57_496a);
+        assert_eq!(hash(1), 663_891_101);
+        assert_eq!(hash(1.0f32.to_bits() as i32), 698_244_496);
+        // seedOffset XORs the offset's hash in: seed 0 is |hash(1)| modulo 3.
+        let r = rules("textures.1=2 3 4\nseedOffset.1=1\n");
+        let want = [2, 3, 4][(hash(1).unsigned_abs() % 3) as usize];
+        assert_eq!(r.select(&Facts::default(), 0), want);
     }
 }
