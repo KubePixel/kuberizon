@@ -4,3 +4,4 @@ horizon-client game::native_model_hooks_tests::a_mod_poses_the_block_entity_at_a
 horizon-client game::native_model_hooks_tests::a_mod_retextures_restyles_and_cancels_a_spiders_model_draws lib daily resources
 horizon-client game::native_model_hooks_tests::a_replaced_vanilla_layer_is_the_mobs_model lib daily child-process
 horizon-client game::native_player_model_pose_tests::a_mod_poses_the_players_model_after_vanillas_animation lib daily resources
+horizon-client game::native_player_model_pose_tests::a_mod_poses_the_first_person_body_it_opted_in lib daily resources

@@ -283,6 +283,12 @@ an animation library (Player Animation Library, emotes) animates every player, t
 `LivingEntityRenderer.submit` calls `scale`. `right_item`, `left_item`, `cape` and `elytra` move those layers the
 same way: the held items in the hand's space after `translateToHand`, the cape and elytra models where they start.
 
+An animation seen from first person (Player Animation Library's `THIRD_PERSON_MODEL` mode) uses the same model: opt it
+in with `render_first_person_body` (`body.show`, `body.hidden` for the head, body and legs a configuration hides), and
+`player_model_pose` poses its arms as in third person. `render_worn_equipment` hides one hand's item or the armour
+(`showRightItem`, `showLeftItem`, `showArmor`), and canceling `render_hand` and `render_arm` leaves vanilla's
+first-person hands out.
+
 ## A player's skin for your own model
 
 A mod that builds a player's model itself (a 3D map drawing every player from above, a

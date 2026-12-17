@@ -89,3 +89,62 @@ fn a_mod_poses_the_players_model_after_vanillas_animation() {
     assert!(!drawn.get(HumanoidPart::LeftLeg).unwrap().visible);
     assert!(drawn.get(HumanoidPart::RightLeg).unwrap().visible);
 }
+
+/// Opts this window's body into first person with only its arms (Player Animation Library's
+/// `THIRD_PERSON_MODEL` mode with `FirstPersonConfiguration`'s arms shown).
+struct ArmsInFirstPerson;
+
+#[mod_api::__subscriptions]
+impl Hooks for ArmsInFirstPerson {
+    fn render_first_person_body(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::RenderFirstPersonBodyEvent<'_>,
+    ) {
+        event.body.show = true;
+        for part in [
+            HumanoidPart::Head,
+            HumanoidPart::Body,
+            HumanoidPart::RightLeg,
+            HumanoidPart::LeftLeg,
+        ] {
+            event.body.hidden.hide(part);
+        }
+    }
+}
+
+/// In first person, a mod that opted the body in poses its arms as in third person: the
+/// first-person body is the same model, asked `player_model_pose` and drawn with its answer.
+#[test]
+#[ignore = "daily"]
+fn a_mod_poses_the_first_person_body_it_opted_in() {
+    let seen: Arc<Mutex<Seen>> = Arc::default();
+    let mods = vec![
+        mod_api::ModEntry::new("arms", Box::new(ArmsInFirstPerson)),
+        mod_api::ModEntry::new("raise", Box::new(Raise(seen.clone()))),
+    ]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        super::native_entity_refs::tests::with_client_game(|game| {
+            game.mobs.clear();
+            own_player_frame(game);
+            *seen.lock().unwrap() = Seen::default();
+            game.camera_type = horizon_client::camera::CameraType::FirstPerson;
+            let body = game.first_person_body(1.0);
+            assert!(body.is_some(), "the mod opted the body in");
+            let mut out = Vec::new();
+            let camera = glam::DVec3::new(0.5, 64.0, -4.5);
+            game.player_model_geometry(camera, 1.0, body.as_ref(), &mut out);
+            assert!(!out.is_empty(), "the arms drew");
+        });
+    });
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.local, Some(true));
+    let drawn = seen.drawn.expect("the post hook got the drawn parts");
+    let arm = drawn.get(HumanoidPart::RightArm).unwrap();
+    assert_eq!(
+        (arm.pose.x_rot, arm.visible),
+        (-std::f32::consts::FRAC_PI_2, true)
+    );
+    assert!(!drawn.get(HumanoidPart::Head).unwrap().visible);
+}
