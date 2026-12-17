@@ -889,12 +889,55 @@ pub fn setup(
     p: &mut Poses,
     w_anims: &HashMap<String, super::keyframes::Animation>,
 ) {
-    let Some(over) = &m.emote else {
-        return vanilla_setup(m, s, p, w_anims);
-    };
-    let rest = BODY_PARTS.map(|b| p.has(b).then(|| *p.get(b)));
-    vanilla_setup(m, s, p, w_anims);
-    body_pose(&**over, s.age, rest, p);
+    match &m.emote {
+        None => vanilla_setup(m, s, p, w_anims),
+        Some(over) => {
+            let rest = BODY_PARTS.map(|b| p.has(b).then(|| *p.get(b)));
+            vanilla_setup(m, s, p, w_anims);
+            body_pose(&**over, s.age, rest, p);
+        }
+    }
+    mod_pose(m, p);
+}
+
+thread_local! {
+    /// The player whose models a mod posed on this thread, and the parts it wrote ([`PoseScope`]).
+    static MOD_POSE: std::cell::RefCell<Option<(u32, Vec<(&'static str, [f32; 9])>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Poses every model of player or mannequin `id` drawn on this thread (its body, armour, cape,
+/// ears, and the arm its held items follow) with the parts a mod's `player_model_pose` wrote,
+/// after their vanilla animation (`PlayerModel.setupAnim`'s return), until it is dropped.
+#[must_use]
+pub struct PoseScope(Option<(u32, Vec<(&'static str, [f32; 9])>)>);
+impl PoseScope {
+    /// `parts`: each written part's name and pose (x, y, z, x/y/z rotation, x/y/z scale).
+    pub fn enter(id: u32, parts: Vec<(&'static str, [f32; 9])>) -> Self {
+        Self(MOD_POSE.replace(Some((id, parts))))
+    }
+}
+impl Drop for PoseScope {
+    fn drop(&mut self) {
+        MOD_POSE.set(self.0.take());
+    }
+}
+
+/// Lays the scope's parts over `m`'s model, those the model has (an armour model's legs, a
+/// cape model's body), when `m` is the player it names.
+fn mod_pose(m: &Mob, p: &mut Poses) {
+    let _ = MOD_POSE.try_with(|scope| {
+        if let Some((id, parts)) = &*scope.borrow()
+            && *id == m.id
+            && super::render::avatar(m)
+        {
+            for (name, pose) in parts {
+                if p.has(name) {
+                    *p.get(name) = *pose;
+                }
+            }
+        }
+    });
 }
 
 /// Poses the parts `rest` names (those the model has; at rest) as `over` has them at `age`.
@@ -1215,6 +1258,51 @@ mod body_pose_tests {
         body_pose(&raise, 30.0, at_rest, &mut p);
         assert_eq!(p.version(), version);
         assert_eq!(p.get("right_arm")[5], 1.5);
+    }
+
+    #[test]
+    fn a_mods_pose_reaches_every_model_of_its_player_and_no_other() {
+        use std::sync::Arc;
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        let k = Arc::make_mut(&mut kind);
+        k.anim = Anim::Humanoid { zombie_arms: false };
+        k.id = "minecraft:player".into();
+        let player = Mob::new(7, kind.clone(), horizon_core::geometry::Vec3::ZERO, 0.0);
+        let other = Mob::new(8, kind, horizon_core::geometry::Vec3::ZERO, 0.0);
+        // PlayerModel's rest poses: the right arm at (-5, 2, 0), the left leg at (1.9, 12, 0).
+        let rest = |x: f32, y: f32| [x, y, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let body = |parts: &[(&str, [f32; 9])]| Poses {
+            map: parts.iter().map(|(n, pose)| (key(n), *pose)).collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        let s = state(&player, 0.0);
+        let raised = [-5.0, 2.0, 0.0, -FRAC_PI_6, 0.0, 0.0, 1.0, 1.0, 1.25];
+        let posed = |m: &Mob| {
+            // The body, and an armour model with only the arm and a leg.
+            let mut p = body(&[("head", rest(0.0, 0.0)), ("right_arm", rest(-5.0, 2.0))]);
+            let mut armour = body(&[
+                ("right_arm", rest(-5.0, 2.0)),
+                ("left_leg", rest(1.9, 12.0)),
+            ]);
+            setup(m, &s, &mut p, &HashMap::new());
+            setup(m, &s, &mut armour, &HashMap::new());
+            (p, armour)
+        };
+        {
+            let _scope = PoseScope::enter(7, vec![("right_arm", raised), ("hat", rest(0.0, -1.0))]);
+            let (mut p, mut armour) = posed(&player);
+            assert_eq!(*p.get("right_arm"), raised);
+            assert_eq!(*armour.get("right_arm"), raised);
+            // A part the model lacks is not added.
+            assert!(!p.has("hat") && !armour.has("hat"));
+            let (mut p, _) = posed(&other);
+            assert_ne!(*p.get("right_arm"), raised);
+        }
+        let (mut p, _) = posed(&player);
+        assert_ne!(*p.get("right_arm"), raised, "the scope ended");
     }
 }
 

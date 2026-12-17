@@ -2358,6 +2358,11 @@ fn posed_body(
     let anchors = custom.map_or(Vec::new(), |c| c.anchors.clone());
     (model, poses, anchors)
 }
+/// The humanoid parts of `m`'s body as its draw poses them (none for a model that is not a
+/// humanoid's), for the mods' `player_model_pose`.
+pub fn humanoid_parts(m: &Mob, alpha: f32, data: &MobData) -> Option<mod_api::PosedParts> {
+    posed_parts(&posed_body(m, alpha, data).1)
+}
 /// The humanoid parts of a body drawn with `poses`, for the mods' post hooks and layers: read from the poses the
 /// draw already made, so nothing is posed twice; fixed-size, nothing allocated.
 fn posed_parts(poses: &Poses) -> Option<mod_api::PosedParts> {

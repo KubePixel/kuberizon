@@ -271,6 +271,15 @@ Typed humanoid parts have separate storage, so all twelve fit alongside the eigh
 - In `render_player_pre`, `hidden.hide_named("cape")` leaves out the player's cape instead (vanilla's
   `showCape`): what a mod's armour over the back needs, as Mekanism's MekaSuit hides it.
 
+## Posing a player's model
+
+`player_model_pose(player, who, parts)` is asked once a frame for each player drawn, after its pre hooks,
+with `parts` as vanilla posed them (`PlayerModel.setupAnim`). Write a part through
+`parts.get_mut(HumanoidPart::RightArm)` (its `pose`, in texels and radians as `PartPose` has them) and every model
+drawn for that player takes it: the body, its armour, cape and ears, and the arm its held items follow, as
+an animation library (Player Animation Library, emotes) animates every player, this window's own and the others.
+`visible = false` hides a part from the body as `render_player_pre`'s `hidden` does.
+
 ## A player's skin for your own model
 
 A mod that builds a player's model itself (a 3D map drawing every player from above, a

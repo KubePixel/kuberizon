@@ -8502,7 +8502,7 @@ impl Game<'_> {
                 Default::default(),
                 out,
             );
-            let Some(hidden) = pre else {
+            let Some(mut hidden) = pre else {
                 // What the mods drew in its place is culled as the entity's own would be.
                 if culling.rays_only() {
                     self.ray_only(out, entity_start);
@@ -8512,6 +8512,8 @@ impl Game<'_> {
                 self.lit_posed_entity(entity_start..out.len(), posed_start);
                 continue;
             };
+            // A player's models posed as the mods' `player_model_pose` wrote, until the next entity.
+            let _pose = self.mod_player_model_pose(mob, who, alpha as f32, &mut hidden);
             // What it wears and holds as a mod's `render_worn_equipment` lets it be drawn, until
             // the next entity: its armour and body layers, wings, held and head items read it.
             let _equipment = self.mod_render_equipment(mob, false, alpha as f32);

@@ -306,6 +306,11 @@ impl PosedParts {
         self.parts[part as usize]
     }
 
+    /// `part` to write (`player_model_pose`), if the model has it.
+    pub fn get_mut(&mut self, part: HumanoidPart) -> Option<&mut PosedPart> {
+        self.parts[part as usize].as_mut()
+    }
+
     /// The parts the model has, in [`HumanoidPart::ALL`]'s order.
     pub fn iter(&self) -> impl Iterator<Item = PosedPart> + '_ {
         self.parts.iter().flatten().copied()

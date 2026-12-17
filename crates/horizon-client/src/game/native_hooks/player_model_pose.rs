@@ -1,0 +1,14 @@
+use super::*;
+
+impl Game<'_> {
+    /// Asks the mods for the pose of a player's model this frame: `parts` holds the humanoid
+    /// parts as vanilla posed them, and what the mods write there poses every model drawn for it.
+    pub(in crate::game) fn native_player_model_pose(
+        &self,
+        player: &MobRender<'_>,
+        who: &PlayerRender<'_>,
+        parts: &mut PosedParts,
+    ) {
+        self.fire_player_model_pose(player, who, parts);
+    }
+}

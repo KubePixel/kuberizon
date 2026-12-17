@@ -259,6 +259,49 @@ impl Game<'_> {
         FRAME.with_borrow_mut(|frame| frame.canceled.insert(id));
         None
     }
+    /// The mods' `player_model_pose` for player `mob` (`who`), asked after its pre hooks didn't
+    /// cancel: a scope that draws every model of it (body, armour, cape, the arms its held items
+    /// follow) with the parts the mods wrote until it is dropped; the parts they made invisible
+    /// join `hidden`. None for a mob that is not a player, or when no mod listens or none wrote a
+    /// pose.
+    pub(super) fn mod_player_model_pose(
+        &self,
+        mob: &Mob,
+        who: Option<PlayerRender<'_>>,
+        partial: f32,
+        hidden: &mut HiddenParts,
+    ) -> Option<anim::PoseScope> {
+        let who = who?;
+        // Every player in view each frame: only when a mod listens.
+        if !mod_api::__private::listened(HookId::PlayerModelPose) {
+            return None;
+        }
+        let vanilla = render::humanoid_parts(mob, partial, self.res.mob_data())?;
+        let mut parts = vanilla;
+        let player = mob_render(
+            mob,
+            render_id(mob.id, who.local, self.own_entity_id()),
+            partial,
+        );
+        self.native_player_model_pose(&player, &who, &mut parts);
+        let mut written = Vec::new();
+        for (before, after) in vanilla.parts.iter().zip(&parts.parts) {
+            let (Some(before), Some(after)) = (before, after) else {
+                continue;
+            };
+            let p = after.pose;
+            let pose = [
+                p.x, p.y, p.z, p.x_rot, p.y_rot, p.z_rot, p.x_scale, p.y_scale, p.z_scale,
+            ];
+            if p != before.pose && pose.iter().all(|v| v.is_finite()) {
+                written.push((before.part.model_name(), pose));
+            }
+            if before.visible && !after.visible {
+                hidden.hide(before.part);
+            }
+        }
+        (!written.is_empty()).then(|| anim::PoseScope::enter(mob.id, written))
+    }
     /// What the mods' `render_worn_equipment` left of what `mob` wears and holds, asked after
     /// its pre hooks didn't cancel (`local` marks this window's own player): a scope that draws
     /// its armour, body, wings and held items that way until it is dropped, or None when no mod

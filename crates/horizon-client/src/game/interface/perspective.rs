@@ -902,9 +902,11 @@ impl Game<'_> {
             first_person.map_or_else(Default::default, |body| body.hidden),
             out,
         );
-        let Some(hidden) = pre else {
+        let Some(mut hidden) = pre else {
             return;
         };
+        // Its models posed as the mods' `player_model_pose` wrote.
+        let _pose = self.mod_player_model_pose(m, Some(who), alpha as f32, &mut hidden);
         // What it wears and holds as a mod's `render_worn_equipment` lets it be drawn: its
         // armour, wings, held and head items read it; the screens' previews don't.
         let _equipment = self.mod_render_equipment(m, true, alpha as f32);
