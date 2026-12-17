@@ -641,3 +641,69 @@ mod live_dungeon_spawner_tests {
         });
     }
 }
+
+#[cfg(test)]
+mod dimension_tests {
+    use crate::game::{Dim, native_entity_refs::tests::with_game};
+    use horizon_client::chunk::Chunk;
+    use horizon_core::position::ChunkPos;
+    use std::sync::Arc;
+
+    /// `PlaceCommand.placeStructure` builds and places in the source's level
+    /// (`CommandSourceStack.getLevel`): `execute in the_nether run place structure` puts a
+    /// Nether fortress in the Nether's chunks, from the Nether's generator, while the console
+    /// stands in the Overworld.
+    #[test]
+    #[ignore = "daily"]
+    fn place_structure_builds_in_the_sources_dimension() {
+        with_game(|game| {
+            game.options.dedicated = Some(Vec::new());
+            game.build_registries();
+            // A server opening its world installs them; `place` draws its pieces with them.
+            game.install_live_features();
+            let home = game.dim;
+            assert_eq!(home, Dim::Overworld);
+            game.enter_command_level(Dim::Nether).unwrap();
+            let start = game
+                .end
+                .locator()
+                .expect("the Nether's generator")
+                .structure_start("minecraft:fortress", 0, 0)
+                .expect("a fortress start in chunk 0 0");
+            let (min, max) = (start.bounding_box.min, start.bounding_box.max);
+            for cx in min[0] >> 4..=max[0] >> 4 {
+                for cz in min[2] >> 4..=max[2] >> 4 {
+                    game.world
+                        .chunks
+                        .insert((cx, cz), Arc::new(Chunk::empty(cx, cz)));
+                    game.block_ticks
+                        .add_empty_chunk(ChunkPos::new(cx, cz))
+                        .unwrap();
+                }
+            }
+            let empty = game.world.block(min[0], min[1], min[2]);
+            game.enter_command_level(home).unwrap();
+            game.chat_capture = Some(Vec::new());
+            let placed = game.as_console(|game| {
+                game.run_command(
+                    "execute in minecraft:the_nether run place structure minecraft:fortress 0 64 0",
+                )
+            });
+            let said: Vec<String> = (game.chat_capture.take().unwrap_or_default().iter())
+                .map(horizon_client::text::Text::plain)
+                .collect();
+            assert!(placed, "{said:?}");
+            assert_eq!(game.dim, home);
+            game.enter_command_level(Dim::Nether).unwrap();
+            let mut placed = 0;
+            for x in min[0]..=max[0] {
+                for y in min[1]..=max[1] {
+                    for z in min[2]..=max[2] {
+                        placed += usize::from(game.world.block(x, y, z) != empty);
+                    }
+                }
+            }
+            assert!(placed > 1000, "{placed} blocks placed in the Nether");
+        });
+    }
+}

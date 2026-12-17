@@ -1,0 +1,2 @@
+# /place structure builds in the source's dimension under execute in (moogs_structures G1), using prepared vanilla resources.
+horizon-client game::commands::place::dimension_tests::place_structure_builds_in_the_sources_dimension lib daily resources
