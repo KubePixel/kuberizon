@@ -455,6 +455,38 @@ pub(super) fn compile_animation(
 
 thread_local!(static SLOTS: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) });
 
+thread_local! {
+    /// Each entity's save, built at most once a tick: by entity id, its `age` then and the save.
+    static SAVES: RefCell<HashMap<u32, (u32, horizon_core::nbt::Tag)>> = RefCell::new(HashMap::new());
+}
+
+/// Reads `m`'s save as random textures' `nbt.<n>` rules read it, without its UUIDs (the draw has
+/// no table of them): built the first time a tick asks, so the models and layers of every frame
+/// of that tick share it.
+fn with_save<R>(m: &Mob, read: impl FnOnce(&horizon_core::nbt::Tag) -> R) -> R {
+    SAVES.with_borrow_mut(|saves| {
+        // Ages are each entity's own: a full table starts over.
+        if saves.len() >= SAVED && !saves.contains_key(&m.id) {
+            saves.clear();
+        }
+        let save = saves
+            .entry(m.id)
+            .and_modify(|(age, save)| {
+                if *age != m.age {
+                    *age = m.age;
+                    *save = crate::entity_nbt::mob_to_nbt(m, [0; 4], None, None, |_| None);
+                }
+            })
+            .or_insert_with(|| {
+                (
+                    m.age,
+                    crate::entity_nbt::mob_to_nbt(m, [0; 4], None, None, |_| None),
+                )
+            });
+        read(&save.1)
+    })
+}
+
 /// Past this many entities, an animation forgets those it hasn't drawn for `STALE` frames,
 /// and starts over at twice as many.
 const SAVED: usize = 4096;
@@ -511,14 +543,12 @@ impl Animation {
                         .map_or(0.0, |(_, v)| *v);
                 }
                 if !self.nbt.is_empty() {
-                    // The mob's save as random textures' `nbt.<n>` rules read it, without its
-                    // UUIDs (the draw has no table of them).
-                    // shortcut: built per draw; cache it per entity if crowds of such models show in profiles.
-                    let tag = crate::entity_nbt::mob_to_nbt(m, [0; 4], None, None, |_| None);
-                    for (slot, test) in &self.nbt {
-                        slots[*slot as usize] =
-                            flag(crate::cit::entity_nbt_test(test, &tag) != test.negate);
-                    }
+                    with_save(m, |tag| {
+                        for (slot, test) in &self.nbt {
+                            slots[*slot as usize] =
+                                flag(crate::cit::entity_nbt_test(test, tag) != test.negate);
+                        }
+                    });
                 }
             },
             poses,
@@ -1339,6 +1369,26 @@ mod tests {
         let mut poses = Poses::new(&model);
         animation.run_in(&Frame::default(), &m, &still(), &mut poses);
         assert_eq!(poses.get("root")[..3], [1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn the_save_nbt_reads_is_built_once_a_tick() {
+        let mut m = mob();
+        m.id = 4242;
+        let model = bone("root", vec![]);
+        let animation = animate(&model, &[("root.tx", "nbt(CustomName, exists:true)")]);
+        let named = |m: &Mob| {
+            let mut poses = Poses::new(&model);
+            animation.run_in(&Frame::default(), m, &still(), &mut poses);
+            poses.get("root")[0]
+        };
+        assert_eq!(named(&m), 0.0);
+        // Named within the same tick: the tick's save is read, as built.
+        m.custom_name = Some("Dinnerbone".into());
+        assert_eq!(named(&m), 0.0);
+        // The next tick builds it again.
+        m.age += 1;
+        assert_eq!(named(&m), 1.0);
     }
 
     /// EMF's `id`: the UUID's low 31 bits modulo 27720, the entity id before the UUID is known.
