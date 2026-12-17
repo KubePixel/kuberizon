@@ -40,14 +40,22 @@ impl Game<'_> {
         }
         // Resolve the crosshair once. A passing entity interaction keeps
         // that target and may only fall back to using the item itself.
-        let entity = self.remote_use_targets_entity();
+        // A mod's use target is `hitResult` for this use: a block, whatever entity is in view.
+        let entity = self.mod_use_target.is_none() && self.remote_use_targets_entity();
         horizon_client::interaction_input::use_on_target(
             &mut RemoteUseWorld(self, attempt),
             entity,
         );
     }
     pub(in crate::game) fn remote_use(&mut self, attempt: mod_api::InteractionAttempt) {
+        // A mod's use target (`set_use_target_block`) is the crosshair block for this use alone.
+        let crosshair = self
+            .mod_use_target
+            .map(|hit| self.mod_crosshair.replace((hit, Vec::new())));
         self.with_interaction_swing_scope(|game| game.remote_use_inner(attempt));
+        if let Some(crosshair) = crosshair {
+            self.mod_crosshair = crosshair;
+        }
     }
     fn remote_start_attack_inner(&mut self) -> bool {
         if self.clicks.miss_time > 0 || self.hands_busy() {

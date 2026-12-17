@@ -391,3 +391,59 @@ fn a_mods_crosshair_block_takes_the_held_attack_and_the_outline() {
         })
     });
 }
+
+/// `set_use_target_block` (Bridging Mod's `startUseItem` Mixin): the use key acts on the mod's
+/// block while the crosshair, attack and pick keep the game's target; `set_use_delay`
+/// (`rightClickDelay`) set after the use stands over vanilla's 4.
+#[test]
+#[ignore = "daily"]
+fn a_mods_use_target_takes_only_the_use_and_its_use_delay_stands() {
+    let packets = Arc::new(Mutex::new(Vec::new()));
+    let mods = vec![mod_api::ModEntry::new(
+        "use_target",
+        Box::new(KeyControl {
+            cancel: false,
+            swing: false,
+            hand: Hand::Off,
+            calls: Arc::new(Mutex::new(Vec::new())),
+            packets: packets.clone(),
+        }),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        with_interaction_game(true, |game| {
+            game.remote.as_mut().unwrap().logged_in = true;
+            let stone = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:stone")
+                .unwrap();
+            game.world.set(0, 63, 0, stone).unwrap();
+            game.forced_hit = None;
+            let target = |game: &Game<'_>| game.pick().map(|h| (h.pos, h.face));
+            let before = target(game);
+            let side = mod_api::BlockHit::new([1.0, 63.5, 0.5], [1, 0, 0], false);
+            assert!(!game.set_use_target_block(
+                [0, 63, 0],
+                mod_api::BlockHit::new([1.0, 63.5, 0.5], [1, 0, 1], false)
+            ));
+            assert!(game.set_use_target_block([0, 63, 0], side));
+            // The crosshair (attack, pick, outline) is the game's own.
+            assert_eq!(target(game), before);
+            game.inventory[game.selected] = Some(ItemStack::new("minecraft:stone", 1));
+            game.remote_use(InteractionAttempt::Press);
+            let used_on = packets
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|p| p.ends_with(":use_item_on"))
+                .count();
+            assert_eq!(used_on, 1, "the use acted on the mod's block");
+            assert_eq!(target(game), before, "the swap ends with the use");
+            assert_eq!(game.use_delay(), 4);
+            assert!(game.set_use_delay(7));
+            assert_eq!(game.use_delay(), 7);
+        })
+    });
+}

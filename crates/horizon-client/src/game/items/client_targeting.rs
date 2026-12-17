@@ -65,6 +65,48 @@ impl Game<'_> {
         self.tick_hit.set(None);
         true
     }
+    /// `set_use_target_block`: a client mod's block hit for the use key alone, until the next
+    /// client tick starts; the same refusals as `set_crosshair_block`.
+    pub(in crate::game) fn set_use_target_block(
+        &mut self,
+        pos: [i32; 3],
+        hit: mod_api::BlockHit,
+    ) -> bool {
+        let unit = hit.face.iter().map(|v| v.abs()).sum::<i32>() == 1
+            && hit.face.iter().all(|v| v.abs() <= 1);
+        if !self.native_window()
+            || self.title.is_some()
+            || self.player.is_none()
+            || !self.remote.as_ref().is_some_and(|r| r.logged_in)
+            || !unit
+            || !hit.point.iter().all(|v| v.is_finite())
+        {
+            return false;
+        }
+        self.mod_use_target = Some(Hit {
+            pos,
+            face: hit.face,
+            point: hit.point,
+            inside: hit.inside,
+        });
+        true
+    }
+    /// `Minecraft.rightClickDelay`; 0 without a client world.
+    pub(in crate::game) fn use_delay(&self) -> u32 {
+        if self.remote.as_ref().is_some_and(|r| r.logged_in) {
+            self.use_delay
+        } else {
+            0
+        }
+    }
+    /// Sets `Minecraft.rightClickDelay`; false without a client world.
+    pub(in crate::game) fn set_use_delay(&mut self, ticks: u32) -> bool {
+        if !self.remote.as_ref().is_some_and(|r| r.logged_in) {
+            return false;
+        }
+        self.use_delay = ticks;
+        true
+    }
     /// The world-space edges of the mod crosshair block's outline boxes, each box's twelve.
     pub(in crate::game) fn mod_crosshair_outline(&self) -> Option<Vec<[f64; 6]>> {
         let (hit, boxes) = self.mod_crosshair.as_ref()?;

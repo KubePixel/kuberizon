@@ -248,6 +248,12 @@ air. Cancel the game's own action there and keep vanilla's pace with `destroy_de
 `set_destroy_delay(5)` after each break. The client reads the player's reach with
 `living_attribute_value(local player, "minecraft:block_interaction_range")`.
 
+A mod that only redirects the use key (a placement assist turning a miss into its own block hit, as a
+Mixin on `Minecraft.startUseItem` does) calls `ClientHost::set_use_target_block(pos, hit)` from
+`client_tick_pre` instead: the uses of that tick act on its block, while the crosshair, attack and
+Pick Block keep the game's target. `use_delay()` and `set_use_delay(ticks)` read and write
+`Minecraft.rightClickDelay` (4 after each use); a value set after the use stands.
+
 Reach remains attribute-backed: use the server player's living handle and
 `set_attribute_base(host, "minecraft:block_interaction_range", value)` or
 `"minecraft:entity_interaction_range"`. The client's cached reach follows the server's

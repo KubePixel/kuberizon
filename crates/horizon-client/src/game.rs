@@ -1960,6 +1960,8 @@ struct Game<'a> {
     /// A client mod's crosshair block for this client tick (`set_crosshair_block`): the hit
     /// and its block-local outline boxes.
     mod_crosshair: Option<(Hit, Vec<[f64; 6]>)>,
+    /// A client mod's block hit for the use key alone (`set_use_target_block`), for one tick.
+    mod_use_target: Option<Hit>,
     /// `Minecraft.hitResult` while the clicks of a tick act (game/network/remote/mod.rs
     /// `remote_handle_input`): picked once, so a creative break does not
     /// move the use that follows it past the broken block.
@@ -12009,6 +12011,7 @@ impl<'a> Game<'a> {
             world_icon: None,
             forced_hit: None,
             mod_crosshair: None,
+            mod_use_target: None,
             tick_hit: Default::default(),
             tick_mob: None,
             hotbar_presses: horizon_client::input_queue::InputQueue::new(hand::HOTBAR_PRESSES),

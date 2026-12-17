@@ -4,6 +4,8 @@ A HUD layer, a screen or a tooltip hook draws through the `DrawContext` it is ha
 is one of vanilla's `GuiGraphics` calls: `fill`, `text`, `sprite`, `item_stack` and the others. `gui_paint`
 takes a buffer of `GuiDraw` ops for the same calls, with `Push` / `Pop` for the pose. Native and wasm mods use
 the same methods and the same ops.
+A sprite drawn with the crosshair's inverting blend (`RenderPipelines.CROSSHAIR`, the colour under it
+inverted) is `GuiDraw::Sprite { blend: Blend::Crosshair, .. }` in a `gui_paint` buffer.
 
 ## Active control prompts
 

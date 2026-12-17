@@ -358,4 +358,26 @@ pub trait ClientViewClientHost {
     /// client world.
     #[access(WorldOnly)]
     fn set_destroy_delay(&mut self, ticks: u32) -> bool;
+    /// Side: client.
+    /// `Minecraft.rightClickDelay`: the ticks before a held use key uses again (4 after each
+    /// use). 0 without a client world.
+    #[access(WorldOnly)]
+    fn use_delay(&self) -> u32;
+    /// Side: client.
+    /// Sets `Minecraft.rightClickDelay`, as a mod that places for the player does after its own
+    /// placement (Bridging Mod's `delayPostBridging`). The game sets 4 as each use starts, before
+    /// `interaction_key_mapping_triggered` and the use hooks, so a value set from those, or after
+    /// the use, stands; the game counts it down once a client tick. False without a client world.
+    #[access(WorldOnly)]
+    fn set_use_delay(&mut self, ticks: u32) -> bool;
+    /// Side: client.
+    /// Replaces `Minecraft.hitResult` for the use key alone, as a mod's Mixin on
+    /// `startUseItem` turning a miss into its own block hit does (Bridging Mod's assisted
+    /// placement): the next uses act on the block at `pos` with `hit` (`useItemOn`), even with an
+    /// entity in the crosshair. The crosshair, its outline, attack and Pick Block keep the game's
+    /// own target (`set_crosshair_block` replaces it for all of them). It lasts until the next
+    /// client tick starts: set it from each `client_tick_pre`. False, with nothing changed,
+    /// without a client world, for a face that is not a unit axis, or a point that is not finite.
+    #[access(WorldOnly)]
+    fn set_use_target_block(&mut self, pos: [i32; 3], hit: BlockHit) -> bool;
 }
