@@ -10,6 +10,15 @@ use horizon_optifine::random::Weather;
 
 impl Game<'_> {
     pub(super) fn tick_random_textures(&mut self) {
+        // EMF's `id` reads the seed, whether or not a pack picks variants.
+        for m in &mut self.mobs {
+            if m.random_textures.seed().is_none()
+                && let Some(&uuid) = self.persist.uuids.get(&m.id)
+            {
+                let seed = seed(m, Some(uuid));
+                m.random_textures.set_seed(seed);
+            }
+        }
         let res = self.res.clone();
         let textures = res
             .mob_data()

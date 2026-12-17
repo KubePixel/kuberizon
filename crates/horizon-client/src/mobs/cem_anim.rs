@@ -632,7 +632,12 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             RotY => (m.previous_body_yaw
                 + super::living::wrap(m.body_yaw - m.previous_body_yaw) * s.partial)
                 .to_radians(),
-            Id => m.id as f32,
+            // EMF's `id`: the UUID's seed (ETF's, the low 31 bits) modulo 27720; the entity id
+            // until the UUID is known.
+            Id => m
+                .random_textures
+                .seed()
+                .map_or(m.id as f32, |s| (s % 27720) as f32),
             // OptiFine's `time` loops at 27720 ticks to keep float precision.
             Time => (frame.time % 27720.0) as f32,
             DayTime => (frame.day_time % 24000.0) as f32,
@@ -909,7 +914,8 @@ mod tests {
         animate(
             &model,
             &[
-                ("root.tx", "sqrt(-1)"),
+                // EMF's `sqrt` of a negative is 0, not NaN: `asin` stands in.
+                ("root.tx", "asin(2)"),
                 ("root.ty", "5"),
                 ("root.rx", "1 / 0"),
                 ("var.k", "7"),
@@ -1032,6 +1038,28 @@ mod tests {
             poses.get("root")[0],
             (31 + 64 + 128 + 256 + 512 + 2048 + 8192 + 16384) as f32
         );
+    }
+
+    /// EMF's `id`: the UUID's low 31 bits modulo 27720, the entity id before the UUID is known.
+    #[test]
+    fn id_is_the_uuid_seed_modulo_27720() {
+        let mut m = mob();
+        m.id = 42;
+        let model = bone("root", vec![]);
+        let animation = animate(&model, &[("root.tx", "id")]);
+        let mut read = |m: &Mob| {
+            let mut poses = Poses::new(&model);
+            animation.run_in(&Frame::default(), m, &still(), &mut poses);
+            poses.get("root")[0]
+        };
+        assert_eq!(read(&m), 42.0);
+        // UUID ints [_, _, 0x12345678, 0x9abcdef0]: (0x9abcdef0 & 0x7fffffff) % 27720.
+        let seed = super::super::random_textures::seed(
+            &m,
+            Some([1, 2, 0x1234_5678, 0x9abc_def0_u32 as i32]),
+        );
+        m.random_textures.set_seed(seed);
+        assert_eq!(read(&m), (0x1abc_def0 % 27720) as f32);
     }
 
     /// EMF's `rot_x`/`rot_y`: radians, lerped within the tick the short way round. A body

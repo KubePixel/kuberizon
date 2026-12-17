@@ -7,6 +7,7 @@
 //! is true, NaN included. `if`, `&&` and `||` evaluate only the branch they take.
 
 use super::curves::{self, Curve, Ease};
+use horizon_core::geometry::trig;
 use std::cell::{Cell, RefCell};
 use std::fmt;
 
@@ -137,6 +138,8 @@ funcs! {
 }
 
 const PI: f32 = std::f32::consts::PI;
+/// EMF's `180f / (float) Math.PI`, which `todeg` multiplies by (not Rust's `to_degrees`).
+const TO_DEG: f32 = 180.0 / PI;
 
 fn wrap(x: f32, turn: f32) -> f32 {
     let r = x % turn;
@@ -168,7 +171,11 @@ fn random_start() -> u64 {
 
 fn random(seed: Option<f32>) -> f32 {
     let mut x = match seed {
-        Some(s) => u64::from(s.to_bits()).wrapping_mul(GOLDEN) ^ 0xD1B5_4A32_D192_ED03,
+        // EMF's seeded `random(x)`: OptiFine's hash of the bits, |h| / 2.1474836e9 (`i32::MIN`
+        // stays negative, as Java's `Math.abs` leaves it).
+        Some(s) => {
+            return crate::random::hash(s.to_bits() as i32).wrapping_abs() as f32 / 2.147_483_6e9;
+        }
         None => RANDOM.with(|s| {
             let v = s.get().wrapping_add(GOLDEN);
             s.set(v);
@@ -192,15 +199,16 @@ impl Func {
         use Func::*;
         let t = |c: bool| if c { 1.0 } else { 0.0 };
         match self {
-            Sin => a[0].sin(),
-            Cos => a[0].cos(),
+            // Vanilla's `Mth.sin`/`Mth.cos` table, as EMF calls them.
+            Sin => trig::sin(f64::from(a[0])),
+            Cos => trig::cos(f64::from(a[0])),
             Asin => a[0].asin(),
             Acos => a[0].acos(),
             Tan => a[0].tan(),
             Atan => a[0].atan(),
-            Atan2 => a[0].atan2(a[1]),
+            Atan2 => trig::atan2(f64::from(a[0]), f64::from(a[1])) as f32,
             Torad => a[0].to_radians(),
-            Todeg => a[0].to_degrees(),
+            Todeg => a[0] * TO_DEG,
             // Java's `Math.min` and `max`: NaN if any argument is.
             Min | Max if a.iter().any(|v| v.is_nan()) => f32::NAN,
             Min => a.iter().copied().fold(f32::INFINITY, f32::min),
@@ -214,6 +222,8 @@ impl Func {
             Ceil => a[0].ceil(),
             Exp => a[0].exp(),
             Frac => a[0] - a[0].floor(),
+            // EMF's compiled `log` and `sqrt` give 0 below 0 and for NaN.
+            Log if !(a[0] >= 0.0) => 0.0,
             Log => a[0].ln(),
             // Java's `Math.pow`, where C's differs: a NaN exponent is NaN, and so is 1 or -1 to
             // an infinite one. Any `x` to 0 is 1, NaN too, in both.
@@ -229,14 +239,21 @@ impl Func {
             }
             Signum if a[0] == 0.0 || a[0].is_nan() => a[0],
             Signum => a[0].signum(),
+            Sqrt if !(a[0] >= 0.0) => 0.0,
             Sqrt => a[0].sqrt(),
+            // Java's `Math.floorMod` of the arguments cast to `int`; a 0 divisor, which throws
+            // in Java, is NaN.
             Fmod => {
-                let r = a[0] % a[1];
-                if r != 0.0 && (r < 0.0) != (a[1] < 0.0) {
-                    r + a[1]
+                let (x, y) = (a[0] as i32, a[1] as i32);
+                if y == 0 {
+                    return f32::NAN;
+                }
+                let r = x.wrapping_rem(y);
+                (if r != 0 && (r < 0) != (y < 0) {
+                    r + y
                 } else {
                     r
-                }
+                }) as f32
             }
             Lerp => curves::lerp(a[0], a[1], a[2]),
             // Printing to the log is a debugging aid: only the value matters here.
@@ -245,9 +262,12 @@ impl Func {
             Equals => t((a[0] - a[1]).abs() <= a[2]),
             In => t(a[1..].contains(&a[0])),
             Wrapdeg => wrap(a[0], 360.0),
-            Wraprad => wrap(a[0], 2.0 * PI),
-            Degdiff => wrap(a[1] - a[0], 360.0),
-            Raddiff => wrap(a[1] - a[0], 2.0 * PI),
+            // EMF wraps radians through degrees, and its differences are absolute.
+            Wraprad => wrap(a[0] * TO_DEG, 360.0).to_radians(),
+            Degdiff => wrap(a[1] - a[0], 360.0).abs(),
+            Raddiff => wrap(a[1] * TO_DEG - a[0] * TO_DEG, 360.0)
+                .abs()
+                .to_radians(),
             // EMF: x unless it is NaN; infinities pass.
             Catch if a[0].is_nan() => a[1],
             Catch => a[0],
@@ -883,8 +903,41 @@ mod tests {
         // EMF's documented examples.
         assert_eq!(value("wrapdeg(370)"), 10.0);
         assert_eq!(value("wrapdeg(350)"), -10.0);
-        assert_eq!(value("degdiff(10, 350)"), -20.0);
+        assert_eq!(value("degdiff(10, 350)"), 20.0);
         assert_eq!(value("degdiff(10, 370)"), 0.0);
+    }
+
+    #[test]
+    fn numbers_match_the_emf_jar() {
+        // Rows of the jar's own answers (Trace.java over EMF's ASMHelper and RandomMethod):
+        // function, argument bits, result bits.
+        let rows: &[(&str, &[u32], u32)] = &[
+            ("sin", &[0xc186_2681], 0x3f5f_6aa1),
+            ("cos", &[0xc186_2681], 0xbef9_f7ee),
+            ("random", &[0xc186_2681], 0x3f29_8c20),
+            ("random", &[0], 0x3efd_5d26),
+            ("wraprad", &[0xc186_2681], 0x4005_2b1d),
+            ("todeg", &[0xc186_2681], 0xc470_3203),
+            ("atan2", &[0xc1b2_fa10, 0xc000_0347], 0xbfd4_79c0),
+            ("fmod", &[0x42cc_8000, 0x42a2_8000], 0x41a8_0000),
+            ("fmod", &[0x4109_703b, 0xc186_b2ca], 0xc100_0000),
+            ("fmod", &[0xbff1_ff2e, 0xc3e0_e000], 0xbf80_0000),
+            ("degdiff", &[0xc11f_cbfb, 0x40dc_13a9], 0x4186_eae8),
+            ("raddiff", &[0xc0ee_ed91, 0x40b9_013b], 0x3f2e_78a7),
+            ("sqrt", &[0xbf80_0000], 0),
+            ("log", &[0x7fc0_0000], 0),
+        ];
+        for &(f, args, want) in rows {
+            let slots: Vec<f32> = args.iter().map(|&b| f32::from_bits(b)).collect();
+            let src = format!("{f}({})", ["a", "b"][..args.len()].join(","));
+            let got = eval(&src, &slots);
+            assert_eq!(
+                got.to_bits(),
+                want,
+                "{src} {slots:?}: {got} vs {}",
+                f32::from_bits(want)
+            );
+        }
     }
 
     #[test]

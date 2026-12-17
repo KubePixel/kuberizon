@@ -41,7 +41,8 @@ pub struct Seen {
 #[derive(Debug, Default)]
 pub struct Choice {
     seen: Option<Seen>,
-    seed: i32,
+    /// The entity's seed ([`seed`]), once its UUID is known.
+    seed: Option<i32>,
     /// The [`RandomTextures::generation`] the picks are from: another (a pack reload) makes
     /// them stale.
     generation: u64,
@@ -87,6 +88,17 @@ fn picked(models: &[(String, u32)], key: &str) -> u32 {
 const RECHECK: u8 = 20;
 
 impl Choice {
+    /// The entity's seed from its UUID ([`seed`]), once the game knows it: what EMF's `id`
+    /// reads.
+    pub fn seed(&self) -> Option<i32> {
+        self.seed
+    }
+
+    /// Records the entity's seed from its UUID.
+    pub fn set_seed(&mut self, seed: i32) {
+        self.seed = Some(seed);
+    }
+
     /// Whether the mob's first sighting is recorded.
     pub fn has_seen(&self) -> bool {
         self.seen.is_some()
@@ -155,14 +167,17 @@ pub fn choose(
         m.random_textures = choice;
         return;
     };
-    choice.seed = seed;
+    choice.seed = Some(seed);
     choice.generation = textures.generation();
     choice.picks.clear();
     choice.primary = None;
     let states = block_states(&seen);
     let blocks = blocks_of(&seen, &states);
     let now_states = now.as_ref().map(block_states);
-    let now_blocks = now.as_ref().zip(now_states.as_deref()).map(|(n, s)| blocks_of(n, s));
+    let now_blocks = now
+        .as_ref()
+        .zip(now_states.as_deref())
+        .map(|(n, s)| blocks_of(n, s));
     let profession =
         matches!(m.species(), Species::Villager | Species::ZombieVillager).then(|| {
             let name = super::villager::profession(m.extra.profession.index().unwrap_or(0))
@@ -198,16 +213,19 @@ pub fn choose(
         biome_tag: Some(random::Tag(&has_tag)),
         now: None,
     };
-    let now_facts = now.as_ref().zip(now_blocks.as_deref()).map(|(n, blocks)| Facts {
-        biome: n.biome.as_deref(),
-        y: Some(n.y),
-        blocks,
-        moon_phase: Some(n.moon_phase),
-        day_time: Some(n.day_time),
-        weather: Some(n.weather),
-        biome_tag: Some(random::Tag(&now_has_tag)),
-        ..facts.clone()
-    });
+    let now_facts = now
+        .as_ref()
+        .zip(now_blocks.as_deref())
+        .map(|(n, blocks)| Facts {
+            biome: n.biome.as_deref(),
+            y: Some(n.y),
+            blocks,
+            moon_phase: Some(n.moon_phase),
+            day_time: Some(n.day_time),
+            weather: Some(n.weather),
+            biome_tag: Some(random::Tag(&now_has_tag)),
+            ..facts.clone()
+        });
     let facts = Facts {
         now: now_facts.as_ref(),
         ..facts
@@ -295,7 +313,7 @@ pub fn texture<'a>(m: &Mob, textures: &'a RandomTextures, texture: &str) -> Opti
             {
                 primary
             }
-            _ => entry.even(choice.seed),
+            _ => entry.even(choice.seed.unwrap_or(0)),
         },
     };
     entry.texture(index)
