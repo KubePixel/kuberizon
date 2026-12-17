@@ -2696,6 +2696,13 @@ impl Audio {
             instance.position = position;
         }
     }
+    /// A client mod's `SoundRef::set_pitch`: the instance's pitch, which the engine's tick hands
+    /// the channel (clamped to 0.5..2 as `calculatePitch` does).
+    pub fn set_mod_sound_pitch(&mut self, id: InstanceId, pitch: f32) {
+        if let Some(instance) = self.engine.instance_mut(id) {
+            instance.pitch = pitch;
+        }
+    }
     /// `SoundManager.playDelayed` of an instance the caller made: it starts
     /// `ticks` sound-engine ticks from now.
     pub fn play_instance_after(&mut self, instance: SoundInstance, ticks: i32) {

@@ -268,3 +268,6 @@ attackability, reach, held-item range and the occlusion control. Clearing an ent
 does not mine the block behind it; an empty list on a block or miss keeps the ordinary
 path. Each accepted hit uses normal attack packets and prediction. Server validation
 and cooldowns apply. Native and wasm mods use the same typed API.
+
+`smooth_camera()` and `set_smooth_camera(on)` read and set the cinematic camera (`Options.smoothCamera`, the key
+that toggles it): a zoom mod turns it on while it zooms and puts the player's choice back after.

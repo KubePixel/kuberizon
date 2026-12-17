@@ -1197,6 +1197,19 @@ fn a_mod_sound_fades_to_its_volume_and_a_fade_to_zero_stops_it() {
     assert_eq!(audio.mod_sound_state(other), Stopped);
 }
 
+#[test]
+fn a_mod_sound_takes_a_new_pitch_while_it_plays() {
+    let mut audio = live_audio();
+    let ctx = TickContext::default();
+    let sound = audio.play_mod_sound(&mod_api::SoundPlay::ui("minecraft:ui.button.click"), 0);
+    let pitch = |audio: &Audio| audio.engine.instance(sound).map(|i| i.pitch);
+    assert_eq!(pitch(&audio), Some(1.0));
+    audio.set_mod_sound_pitch(sound, 1.5);
+    audio.tick(false, &ctx);
+    assert_eq!(pitch(&audio), Some(1.5));
+    assert_eq!(audio.mod_sound_state(sound), mod_api::SoundState::Playing);
+}
+
 /// A sound that repeats after a gap (`looping` with a delay) keeps its handle across the
 /// gap: once its sample ends it waits for the repeat, plays again, and still stops.
 #[test]

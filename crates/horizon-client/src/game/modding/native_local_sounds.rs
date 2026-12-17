@@ -20,6 +20,7 @@ enum Change {
     Stop,
     Fade { volume: f32, ticks: u32 },
     Position([f64; 3]),
+    Pitch(f32),
 }
 impl Change {
     /// It ends the sound when applied: a stop, or a fade to 0 at once.
@@ -27,7 +28,7 @@ impl Change {
         match self {
             Change::Stop => true,
             Change::Fade { volume, ticks } => ticks == 0 && volume <= 0.0,
-            Change::Position(_) => false,
+            Change::Position(_) | Change::Pitch(_) => false,
         }
     }
 }
@@ -184,6 +185,7 @@ impl Game<'_> {
                     self.audio.fade_mod_sound(instance, volume, ticks)
                 }
                 Change::Position(at) => self.audio.move_mod_sound(instance, at),
+                Change::Pitch(pitch) => self.audio.set_mod_sound_pitch(instance, pitch),
             }
             if change.stops() {
                 sounds.started.remove(&id);
@@ -260,6 +262,15 @@ impl Game<'_> {
             return false;
         }
         self.change_mod_sound(sound, Change::Position(position))
+    }
+    /// For a client mod: from the next audio update, its sound plays at `pitch` (above 0). False,
+    /// changing nothing, for a pitch that isn't a number above 0, a sound that is already over,
+    /// and on a server.
+    pub(super) fn sound_set_pitch(&self, sound: SoundRef, pitch: f32) -> bool {
+        if !(pitch.is_finite() && pitch > 0.0) {
+            return false;
+        }
+        self.change_mod_sound(sound, Change::Pitch(pitch))
     }
     fn change_mod_sound(&self, sound: SoundRef, change: Change) -> bool {
         match self.sound_state(sound) {

@@ -52,6 +52,15 @@ pub trait ClientViewClientHost {
     #[access(ClientSetup)]
     fn set_hud_mode(&mut self, mode: HudMode);
     /// Side: client.
+    /// Whether the cinematic camera is on (`Options.smoothCamera`, which its key toggles).
+    #[access(ClientSetup)]
+    fn smooth_camera(&self) -> bool;
+    /// Side: client.
+    /// Turns the cinematic camera on or off (`Options.smoothCamera = on`), as its key does, from
+    /// the next mouse turn. Nothing on a server or during a LAN guest's turn.
+    #[access(ClientSetup)]
+    fn set_smooth_camera(&mut self, on: bool);
+    /// Side: client.
     /// Show styled `line` in this client's action bar, replacing the previous overlay
     /// message and restarting its normal 60-tick lifetime. Available while playing,
     /// including from local key callbacks on a remote server; sends nothing to the server.

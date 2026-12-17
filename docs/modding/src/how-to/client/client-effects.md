@@ -131,7 +131,8 @@ itself, such as an emote's song, a recorded clip or a synthesised tune, for this
   play for `play_sound` hooks and `muffle_sounds` exemptions, and its subtitle shows if the resources have one.
 
 The returned `SoundRef` works as `play_local_sound`'s does (`state`, `stop`, `fade`). `SoundRef::set_position`
-moves a playing sound from the next audio update, so a song played at its player can follow them. Keep the
+moves a playing sound from the next audio update, so a song played at its player can follow them. `SoundRef::set_pitch`
+changes its pitch the same way (a scroll tick that speeds up with the scrolling). Keep the
 handle while the song plays and move it from a tick hook (`dancer_position` stands for however the mod finds
 the player):
 

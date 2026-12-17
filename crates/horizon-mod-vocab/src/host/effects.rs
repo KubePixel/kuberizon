@@ -187,4 +187,10 @@ pub trait EffectsClientBackend {
     /// for a sound that is already over, and on a server.
     #[access(ClientSetup)]
     fn sound_set_position(&self, sound: SoundRef, position: [f64; 3]) -> bool;
+    /// Side: client.
+    /// Plays the sound at `pitch` (above 0, as `SoundPlay`'s; the engine keeps it within 0.5 to 2)
+    /// from the next audio update, as a tickable sound changes its pitch while it plays. False
+    /// for a pitch that isn't a number above 0, for a sound that is already over, and on a server.
+    #[access(ClientSetup)]
+    fn sound_set_pitch(&self, sound: SoundRef, pitch: f32) -> bool;
 }

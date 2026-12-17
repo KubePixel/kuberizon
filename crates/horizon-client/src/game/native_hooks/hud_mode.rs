@@ -12,6 +12,18 @@ impl Game<'_> {
             self.ui.set_hud_mode(mode);
         }
     }
+
+    /// `Options.smoothCamera`: the cinematic camera.
+    pub(in crate::game) fn smooth_camera(&self) -> bool {
+        self.smooth_camera
+    }
+
+    /// Sets `Options.smoothCamera` outside a borrowed server guest's turn.
+    pub(in crate::game) fn set_smooth_camera(&mut self, on: bool) {
+        if self.native_window() && self.lan_acting.is_none() {
+            self.smooth_camera = on;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -62,6 +74,16 @@ mod tests {
                 assert_eq!(game.hud_mode(), HudMode::AllVisible);
                 game.toggle_hide_gui();
                 assert_eq!(game.hud_mode(), HudMode::AllHidden);
+                // The cinematic camera, under the same guards.
+                game.set_smooth_camera(true);
+                assert!(game.smooth_camera());
+                game.lan_acting = Some(17);
+                game.set_smooth_camera(false);
+                assert!(game.smooth_camera());
+                game.lan_acting = None;
+                game.options.execution_role = ExecutionRole::DedicatedServer;
+                game.set_smooth_camera(false);
+                assert!(game.smooth_camera());
             });
         });
     }
