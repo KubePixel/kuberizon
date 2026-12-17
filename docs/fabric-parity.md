@@ -115,9 +115,9 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ClientLifecycleEvents.CLIENT_STARTED` | client | 15 | **covered** | `client_started` |  |
 | `ClientLifecycleEvents.CLIENT_STOPPING` | client | 6 | **covered** | `game_shutting_down` |  |
 | `ClientTickEvents.END_CLIENT_TICK` | client | 27 | **covered** | `client_tick_post` |  |
-| `ClientTickEvents.END_LEVEL_TICK` | client | 8 | **covered** | `level_tick_post` | both sides |
+| `ClientTickEvents.END_LEVEL_TICK` | client | 8 | **covered** | `level_tick_post` | fires on the client level too (ClientLevel.tick RETURN): the listener matches `HostSide::Client(host)` for a `ClientHost`; not client_tick_*, which also run in menus and while paused |
 | `ClientTickEvents.START_CLIENT_TICK` | client | 18 | **covered** | `client_tick_pre` |  |
-| `ClientTickEvents.START_LEVEL_TICK` | client | 11 | **covered** | `level_tick_pre` | both sides |
+| `ClientTickEvents.START_LEVEL_TICK` | client | 11 | **covered** | `level_tick_pre` | fires on the client level too (ClientLevel.tickEntities HEAD): the listener matches `HostSide::Client(host)` for a `ClientHost`; not client_tick_*, which also run in menus and while paused |
 | `CommonLifecycleEvents.TAGS_LOADED` | common | 9 | **covered** | `tags_updated` |  |
 | `ServerBlockEntityEvents.BLOCK_ENTITY_LOAD` | common | 1 | **covered** | `block_entity_on_load` |  |
 | `ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD` | common | 0 | **covered** | `on_chunk_unloaded` |  |
