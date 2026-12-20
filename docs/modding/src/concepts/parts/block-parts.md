@@ -182,6 +182,8 @@ Only the block's own model is hidden: its block entity still draws (posed by `bl
 it) and its light still shines.
 The `block_entity_pose` hook moves every block entity at a position, vanilla's and the mods', by a pose in blocks from
 the block's corner, asked each frame before it is drawn.
+`block_overlay_pose` does the same for the block's breaking crack and hit outline, so they follow a block a mod
+draws wobbling in its cell.
 
 ## Fluid faces beside a block
 

@@ -762,6 +762,9 @@ impl KeptGeometry {
     }
 }
 
+/// The identity pose, row-major 3x4.
+const IDENTITY: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+
 impl Game<'_> {
     /// The mod block entities within view distance of `camera` whose block's
     /// template has none, which the mesher's block entity lists (made from
@@ -933,16 +936,41 @@ impl Game<'_> {
         if out.len() <= start || !mod_api::__private::listened(mod_api::HookId::BlockEntityPose) {
             return;
         }
-        const IDENTITY: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
         let mut pose = IDENTITY;
         self.native_block_entity_pose(pos, BlockStateId(state), &mut pose);
+        Self::pose_vertices(pose, pos, camera, &mut out[start..]);
+    }
+
+    /// `block_overlay_pose`: the pose a mod gives the crack and the outline of the block at
+    /// `pos` this frame, None while it is the identity (or not finite) or no mod listens.
+    pub(in crate::game) fn block_overlay_pose(
+        &self,
+        pos: [i32; 3],
+        state: u32,
+    ) -> Option<[f32; 12]> {
+        if !mod_api::__private::listened(mod_api::HookId::BlockOverlayPose) {
+            return None;
+        }
+        let mut pose = IDENTITY;
+        self.native_block_overlay_pose(pos, BlockStateId(state), &mut pose);
+        (pose != IDENTITY && pose.iter().all(|v| v.is_finite())).then_some(pose)
+    }
+
+    /// Moves camera-relative `out`, drawn for the block at `pos`, by `pose` (row-major 3x4 in
+    /// blocks from the block's corner); the identity or a pose that isn't finite leaves them.
+    pub(in crate::game) fn pose_vertices(
+        pose: [f32; 12],
+        pos: [i32; 3],
+        camera: DVec3,
+        out: &mut [Vertex],
+    ) {
         if pose == IDENTITY || !pose.iter().all(|v| v.is_finite()) {
             return;
         }
         let pose = crate::world_geometry::row_major_3x4(pose);
         let corner = DVec3::new(f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
         let origin = (corner - camera).as_vec3();
-        for v in &mut out[start..] {
+        for v in out.iter_mut() {
             v.pos = (origin + pose.transform_point3(Vec3::from_array(v.pos) - origin)).to_array();
             let [x, y, z, w] = v.normal;
             let n = pose.transform_vector3(Vec3::new(x.into(), y.into(), z.into()));

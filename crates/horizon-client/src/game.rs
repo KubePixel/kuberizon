@@ -2447,6 +2447,62 @@ impl Game<'_> {
             horizon_world::collision_context::EntityContextKind::Player
         }
     }
+    /// The hit outline's edges for the block at `pos` in `state` (`renderHitOutline`'s shape),
+    /// in world space; `outline_after_terrain` is set when the block has translucent faces.
+    fn vanilla_outline_edges(
+        &self,
+        pos: [i32; 3],
+        state: BlockStateId,
+        outline_after_terrain: &mut bool,
+    ) -> Vec<[f64; 6]> {
+        let f = self.res.facts().get(state);
+        *outline_after_terrain = self
+            .pack
+            .render
+            .model_catalog
+            .collect(state, BlockPos::new(pos[0], pos[1], pos[2]))
+            .is_ok_and(|models| {
+                models
+                    .iter()
+                    .any(|(_, model)| model.faces.iter().any(|f| f.translucent))
+            });
+        let o = if f.outline_offset {
+            self.pack
+                .context
+                .tables
+                .offset(state, pos[0], pos[2])
+                .unwrap_or([0.0; 3])
+        } else {
+            [0.0; 3]
+        };
+        let p = pos.map(f64::from);
+        if let Some(edges) = self
+            .collision
+            .cached_shapes()
+            .context_outline_edges(state, self.outline_context_kind())
+        {
+            return edges
+                .iter()
+                .map(|e| std::array::from_fn(|i| p[i % 3] + o[i % 3] + e[i]))
+                .collect();
+        }
+        if let Some(b) = self.context_outline(pos, state, true, &self.be_anims) {
+            return horizon_client::blocks::cube_edges()
+                .iter()
+                .map(|e| {
+                    std::array::from_fn(|i| {
+                        let k = i % 3;
+                        p[k] + b[k] + e[i] * (b[k + 3] - b[k])
+                    })
+                })
+                .collect();
+        }
+        f.outline_edges
+            .iter()
+            .map(|e| std::array::from_fn(|i| p[i % 3] + o[i % 3] + e[i]))
+            .collect()
+    }
+
     /// A block's outline boxes in world space (`getShape` plus the random offset).
     fn outline_boxes(&self, pos: [i32; 3]) -> Vec<[f64; 6]> {
         self.outline_boxes_in_context(&self.world, &self.be_anims, pos, true)
@@ -6233,9 +6289,13 @@ impl Game<'_> {
             self.mark_stage(out.len(), "DESTROY");
             for &(pos, stage) in &cracks {
                 let state = self.world.block(pos[0], pos[1], pos[2]);
+                let start = out.len();
                 self.res
                     .block_entity_render()
                     .render_breaking(&scene, pos, state.0, stage, &mut out);
+                if let Some(pose) = self.block_overlay_pose(pos, state.0) {
+                    Self::pose_vertices(pose, pos, camera, &mut out[start..]);
+                }
             }
         }
         laps.lap("eg_block_entities");
@@ -6379,8 +6439,12 @@ impl Game<'_> {
                 let translucent = models
                     .iter()
                     .any(|(_, model)| model.faces.iter().any(|f| f.translucent));
+                let start = out.len();
                 for (_, model) in models {
                     horizon_client::breaking::geometry(model, origin, translucent, stage, &mut out);
+                }
+                if let Some(pose) = self.block_overlay_pose(pos, state.0) {
+                    Self::pose_vertices(pose, pos, camera, &mut out[start..]);
                 }
             }
         }
@@ -9072,52 +9136,12 @@ impl Game<'_> {
                     })
                     .map(|h| {
                         let state = self.world.block(h.pos[0], h.pos[1], h.pos[2]);
-                        let f = self.res.facts().get(state);
-                        outline_after_terrain = self
-                            .pack
-                            .render
-                            .model_catalog
-                            .collect(state, BlockPos::new(h.pos[0], h.pos[1], h.pos[2]))
-                            .is_ok_and(|models| {
-                                models
-                                    .iter()
-                                    .any(|(_, model)| model.faces.iter().any(|f| f.translucent))
-                            });
-                        let o = if f.outline_offset {
-                            self.pack
-                                .context
-                                .tables
-                                .offset(state, h.pos[0], h.pos[2])
-                                .unwrap_or([0.0; 3])
-                        } else {
-                            [0.0; 3]
-                        };
-                        let p = h.pos.map(f64::from);
-                        if let Some(edges) = self
-                            .collision
-                            .cached_shapes()
-                            .context_outline_edges(state, self.outline_context_kind())
-                        {
-                            return edges
-                                .iter()
-                                .map(|e| std::array::from_fn(|i| p[i % 3] + o[i % 3] + e[i]))
-                                .collect();
+                        let edges =
+                            self.vanilla_outline_edges(h.pos, state, &mut outline_after_terrain);
+                        match self.block_overlay_pose(h.pos, state.0) {
+                            Some(pose) => pose_edges(pose, h.pos, edges),
+                            None => edges,
                         }
-                        if let Some(b) = self.context_outline(h.pos, state, true, &self.be_anims) {
-                            return horizon_client::blocks::cube_edges()
-                                .iter()
-                                .map(|e| {
-                                    std::array::from_fn(|i| {
-                                        let k = i % 3;
-                                        p[k] + b[k] + e[i] * (b[k + 3] - b[k])
-                                    })
-                                })
-                                .collect();
-                        }
-                        f.outline_edges
-                            .iter()
-                            .map(|e| std::array::from_fn(|i| p[i % 3] + o[i % 3] + e[i]))
-                            .collect()
                     })
                     .unwrap_or_default()
             }
@@ -12749,4 +12773,24 @@ fn block_entity_reach(resources: &Resources) -> Arc<[u8]> {
                 .collect()
         })
         .clone()
+}
+
+/// World-space outline `edges` of the block at `pos` moved by `pose` (`block_overlay_pose`:
+/// row-major 3x4 in blocks from the block's corner).
+pub(in crate::game) fn pose_edges(
+    pose: [f32; 12],
+    pos: [i32; 3],
+    edges: Vec<[f64; 6]>,
+) -> Vec<[f64; 6]> {
+    let pose = crate::world_geometry::row_major_3x4(pose).as_dmat4();
+    let corner = glam::DVec3::new(f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
+    let at =
+        |x: f64, y: f64, z: f64| corner + pose.transform_point3(glam::DVec3::new(x, y, z) - corner);
+    edges
+        .into_iter()
+        .map(|e| {
+            let (a, b) = (at(e[0], e[1], e[2]), at(e[3], e[4], e[5]));
+            [a.x, a.y, a.z, b.x, b.y, b.z]
+        })
+        .collect()
 }
