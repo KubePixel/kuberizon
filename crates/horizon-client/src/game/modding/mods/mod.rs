@@ -251,7 +251,8 @@ pub(super) fn install_registration_data(root: &Path) -> horizon_client::Result<(
             directory,
             crate::entry::runtime_environment::get().clone(),
         )
-        .with_capability_coverage(coverage::builtin, coverage::block_entity),
+        .with_capability_coverage(coverage::builtin, coverage::block_entity)
+        .with_config_files(Game::registration_config_files()),
     );
     Ok(())
 }

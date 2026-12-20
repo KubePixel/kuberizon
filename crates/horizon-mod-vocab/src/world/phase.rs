@@ -569,6 +569,8 @@ pub struct RegistrationData {
     /// The same load-owned behavior owners that supply the game's default providers.
     capability_coverage: Option<fn(crate::ProvidedBy, &str, &str) -> bool>,
     block_entity_coverage: Option<fn(&str, &str) -> bool>,
+    /// The game's `config/` files service, bound to the registering mod.
+    config_files: Option<&'static (dyn crate::ConfigFiles + Sync)>,
 }
 
 impl RegistrationData {
@@ -585,6 +587,7 @@ impl RegistrationData {
             runtime,
             capability_coverage: None,
             block_entity_coverage: None,
+            config_files: None,
             registries: registries
                 .into_iter()
                 .map(|(name, ids)| (name, ids.into()))
@@ -609,6 +612,11 @@ impl RegistrationData {
     ) -> Self {
         self.capability_coverage = Some(coverage);
         self.block_entity_coverage = Some(block_entity_coverage);
+        self
+    }
+    /// Bind the game's `config/` files service for [`RegistrationContext::config_files`].
+    pub fn with_config_files(mut self, files: &'static (dyn crate::ConfigFiles + Sync)) -> Self {
+        self.config_files = Some(files);
         self
     }
     fn registry(&self, name: &str) -> Option<Arc<[String]>> {
@@ -802,6 +810,16 @@ impl RegistrationContext {
         self.instance_dir
             .as_ref()
             .ok_or(RegistrationReadError::Unavailable)
+    }
+
+    /// The registering mod's own files in the game's `config/` folder, the service
+    /// `ConfigHost::config_files` gives a hook, read here so registration can follow the
+    /// player's config: Fabric mods read their config in `onInitialize`, before their
+    /// Mixins first run, and a block part attached here can then go to the blocks the config
+    /// names (Falling Leaves' `leafSpawners`). Bound to the mod whose `register` is running.
+    /// None where the game supplies none: a wasm guest's registration and a test without a game.
+    pub fn config_files(&self) -> Option<&'static dyn crate::ConfigFiles> {
+        Some(self.data.as_ref()?.config_files?)
     }
 
     /// The loaded-mod view, independent of this phase's event or registrar.
@@ -1260,4 +1278,68 @@ fn the_registration_context_lists_installed_packages_with_their_details() {
         assert_eq!(base.runtime(), None);
         assert!(context.mods().get("missing").is_none());
     });
+}
+
+/// Fabric's `onInitialize` reads the mod's config before registration ends: the registration
+/// context hands out the game's `config/` service, and none where the game bound none.
+#[test]
+fn registration_reads_the_config_files_the_game_binds() {
+    struct Files;
+    impl crate::ConfigFiles for Files {
+        fn read(&self, file: &crate::ConfigPath) -> Result<Vec<u8>, crate::ConfigFileError> {
+            Ok(format!("{file:?}").into_bytes())
+        }
+        fn write(&self, _: &crate::ConfigPath, _: &[u8]) -> Result<(), crate::ConfigFileError> {
+            Ok(())
+        }
+        fn list(
+            &self,
+            _: &crate::ConfigPath,
+            _: Option<&str>,
+            _: u32,
+        ) -> Result<Vec<crate::ConfigEntry>, crate::ConfigFileError> {
+            Ok(Vec::new())
+        }
+        fn stat(
+            &self,
+            _: &crate::ConfigPath,
+        ) -> Result<Option<crate::ConfigStat>, crate::ConfigFileError> {
+            Ok(None)
+        }
+        fn delete(&self, _: &crate::ConfigPath) -> Result<(), crate::ConfigFileError> {
+            Ok(())
+        }
+    }
+    let data = |files: bool| {
+        let data = RegistrationData::new(
+            BTreeMap::new(),
+            BTreeMap::new(),
+            crate::InstanceDirectory::Unix(Vec::new()),
+            crate::RuntimeEnvironment::new(crate::Dist::Client, "26.3".into(), "0".into(), false),
+        );
+        if files {
+            data.with_config_files(&Files)
+        } else {
+            data
+        }
+    };
+    let context = |data: Option<RegistrationData>| RegistrationContext {
+        mods: LoadedMods::new(),
+        data,
+        declaration_refusals: Default::default(),
+        self_refusal: Default::default(),
+        warnings: Default::default(),
+        instance_dir: None,
+        startup: None,
+        runtime: None,
+    };
+    let path = crate::ConfigPath::try_from("fallingleaves2.json".to_owned()).unwrap();
+    let read = context(Some(data(true)))
+        .config_files()
+        .unwrap()
+        .read(&path)
+        .unwrap();
+    assert_eq!(read, format!("{path:?}").into_bytes());
+    assert!(context(Some(data(false))).config_files().is_none());
+    assert!(context(None).config_files().is_none());
 }

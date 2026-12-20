@@ -53,6 +53,10 @@ impl Game<'_> {
     pub(super) fn config_files() -> &'static dyn ConfigFiles {
         &CONFIG_FILES
     }
+    /// [`config_files`](Self::config_files) for `RegistrationContext::config_files`.
+    pub(super) fn registration_config_files() -> &'static (dyn ConfigFiles + Sync) {
+        &CONFIG_FILES
+    }
     pub(super) fn data_files() -> &'static dyn ConfigFiles {
         &DATA_FILES
     }

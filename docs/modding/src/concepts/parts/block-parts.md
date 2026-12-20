@@ -4,6 +4,11 @@
 level, position, block state and `include_data`, true when a creative player picks with Ctrl. Return
 `None` to keep the game's item.
 
+Parts are attached in `register`. To attach one to the blocks the player's config names (a Fabric
+mod's `onInitialize` reads its config first), read the file there with
+`RegistrationContext::config_files()`, the mod's own `config/` files as `host.config_files()` gives
+them in a hook; None in a wasm guest.
+
 ## Light emission
 
 `BlockPart::light_emission` supplies positional light for blocks that declare
@@ -77,6 +82,11 @@ state whose parts are asked. The host is a read-only `LevelSide`.
 | Cost | Without a listener, one flag check; no event or level adapter is built. |
 | `block_changed` | The global server hook hears a change earlier, right after the state is written, and also for replaced writes. |
 | Panics | A panicking part is contained with a warning. |
+
+On a client the notice is how a mod sees the server's block changes: leaves that decay arrive as an
+update from leaves (`distance` 7, not `persistent`) to air, with no level event, so a part on
+`#minecraft:leaves` that hears that change on `LevelSide::Client` can add a burst of falling leaves from
+the next client tick (the level host is read-only).
 
 ## Rotation
 
