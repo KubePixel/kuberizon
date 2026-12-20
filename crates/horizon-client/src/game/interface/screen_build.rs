@@ -30,6 +30,9 @@ pub(super) struct ObservedScreen {
     pub(super) menu: Option<String>,
     pub(super) title: Option<std::sync::Arc<mod_api::Text>>,
     pub(super) rect: [f32; 4],
+    /// The Options page shown (`key_binds`, ...): a page is a screen of its own in vanilla
+    /// (`KeyBindsScreen`), so a new page is built again.
+    pub(super) page: Option<String>,
     pub(super) slots: usize,
     pub(super) mouse: [f32; 2],
     pub(super) partial_tick: f32,

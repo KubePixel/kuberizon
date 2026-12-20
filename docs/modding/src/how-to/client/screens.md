@@ -56,6 +56,7 @@ nothing sent, while the local player is alive.
 `ScreenButton::new([x, y, w, h], label)` to `event.buttons` (on Options, check `host.options_page()` for the
 page). They draw as the game's buttons while that screen and page stay open; a press opens your own screen over
 it (`ClientHost::mod_screen` names you), over the title too, and Escape comes back to the screen it was on.
+A new Options page (Controls > Key Binds) asks `screen_init_post` again, as vanilla builds `KeyBindsScreen` anew.
 
 ## A config screen in the Mods list
 

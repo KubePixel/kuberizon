@@ -343,6 +343,7 @@ impl Game<'_> {
                 .title
                 .and_then(|_| self.remote.as_ref()?.shared_menu_title_snapshot()),
             rect: view.rect,
+            page: self.options_page(),
             slots: view.slots,
             mouse: view.mouse,
             partial_tick: view.partial_tick,
@@ -464,7 +465,7 @@ impl Game<'_> {
     /// `settle_title_mode`, `show_title`, `hide_title`); what is left, an
     /// overlay closing, is announced here, through the same `screen_change`
     /// and in the same order, but after the change. `screen_init_post`
-    /// follows for every kind, on opening and on a resize.
+    /// follows for every kind, on opening, on a resize and on a new Options page.
     fn observe_change(&mut self, current: Option<ObservedScreen>) {
         let changed = match (&self.screen_state.observed, &current) {
             (Some(old), Some(new)) => old.id != new.id || old.menu != new.menu,
@@ -495,7 +496,7 @@ impl Game<'_> {
                 self.screen_init_posted(&new.view());
             }
         } else if let (Some(old), Some(new)) = (&self.screen_state.observed, &current)
-            && old.rect != new.rect
+            && (old.rect != new.rect || old.page != new.page)
         {
             self.native_screen_init_pre(&new.view());
             self.screen_init_posted(&new.view());
@@ -4801,6 +4802,7 @@ mod tests {
                     menu: None,
                     title: None,
                     rect: [0.0; 4],
+                    page: None,
                     slots: 0,
                     mouse: [0.0; 2],
                     partial_tick: 0.0,

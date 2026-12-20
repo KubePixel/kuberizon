@@ -362,6 +362,7 @@ fn observed(id: &'static str, overlay: bool) -> Option<ObservedScreen> {
         menu: None,
         title: None,
         rect: [0.0; 4],
+        page: None,
         slots: 0,
         mouse: [0.0; 2],
         partial_tick: 0.0,
@@ -688,6 +689,19 @@ fn a_screen_opening_fires_init_pre_then_post() {
         resized.as_mut().unwrap().rect = [0.0, 0.0, 640.0, 480.0];
         game.observe_change(resized);
         assert_eq!(take(&log), ["pre inventory", "post inventory"]);
+        // Options > Controls > Key Binds: the same screen on a new page is built again
+        // (vanilla's `KeyBindsScreen` is a new screen), once.
+        let paged = || {
+            let mut paged = observed("options", false);
+            paged.as_mut().unwrap().page = Some("key_binds".into());
+            paged
+        };
+        game.observe_change(observed("options", false));
+        take(&log);
+        game.observe_change(paged());
+        assert_eq!(take(&log), ["pre options", "post options"]);
+        game.observe_change(paged());
+        assert!(take(&log).is_empty());
     });
 }
 
