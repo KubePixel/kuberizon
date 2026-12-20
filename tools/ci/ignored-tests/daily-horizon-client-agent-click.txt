@@ -1,0 +1,2 @@
+# An agent click right after a client-side tp sends the position first (gap/engine-queue3).
+horizon-client game::remote::agent_click_position_tests::an_agent_click_after_a_client_move_sends_the_position_first lib daily resources

@@ -2549,6 +2549,8 @@ mod level_sound_tests;
 #[cfg(test)]
 mod attachment_query_tests;
 #[cfg(test)]
+mod agent_click_position_tests;
+#[cfg(test)]
 mod border_use_tests;
 #[cfg(test)]
 mod death_screen_hold_tests;

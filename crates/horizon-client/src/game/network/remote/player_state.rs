@@ -81,6 +81,30 @@ impl Game<'_> {
             self.particles.add(&options, p, v);
         }
     }
+    /// An agent click (horizon-ctl `place`, `mouse`...) right after a `tp` or `look-at`: the
+    /// server hears the new position and look first, as a player's own move would have reached
+    /// it ticks before the click. Without it the server checks reach from the old position and
+    /// puts the predicted block back.
+    pub(in crate::game) fn remote_send_agent_position(&mut self) {
+        let Some(p) = self.player.as_ref() else {
+            return;
+        };
+        let pos = [p.position.x, p.position.y, p.position.z];
+        let (on_ground, collision) = (p.ground.on_ground, p.collision.horizontal);
+        let (yaw, pitch) = (self.yaw, self.pitch);
+        if self.riding.is_some() || !self.controls_camera() {
+            return;
+        }
+        let Some(r) = self.remote.as_mut() else {
+            return;
+        };
+        if let Some(packet) = r
+            .position_sender
+            .update(pos, (yaw, pitch), on_ground, collision)
+        {
+            self.send(packet);
+        }
+    }
     /// The end of the player's tick: `AbstractBoat.tick`'s paddles (the vehicle ticks before its
     /// passenger's `sendChanges`), then `LocalPlayer.sendChanges`: the input, and a passenger's look,
     /// vehicle and sprint, or `sendPosition`'s sprint and move. The held slot is not sent here:

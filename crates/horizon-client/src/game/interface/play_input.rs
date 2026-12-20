@@ -436,6 +436,9 @@ impl Game<'_> {
                 self.agent_mouse_holds[slot] = pressed && self.sleeping.is_none();
             }
         }
+        if source == Source::Agent && pressed {
+            self.remote_send_agent_position();
+        }
         if !pressed && self.mouse_mapping_held_elsewhere(button, source) {
             return Ok(());
         }
