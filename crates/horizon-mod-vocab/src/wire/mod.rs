@@ -1613,6 +1613,9 @@ mod tests {
             spawn_on_remove: None,
             params: vec![2.5, 1.0],
             emissive: true,
+            bbox: [0.02, 0.02],
+            roll: 1.5,
+            previous_roll: 1.25,
         });
     }
 

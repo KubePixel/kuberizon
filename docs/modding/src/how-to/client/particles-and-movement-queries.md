@@ -46,6 +46,13 @@ brightness (`getLightColor` 15728880). Its `particles/<name>.json` may also decl
 and `"orientation"`: `look_at_xyz` (default, faces the camera), `look_at_y`, `look_up` (flat on the
 ground, as a shockwave ring), `movement_aligned` or `none`.
 
+A provider that reads the world answers `ParticleProvider::tick_in_level(particle, level)` in place of
+`tick`: `level` is the client level (`Particle.level`), with `block(pos)`, `fluid_state(pos)`,
+`fluid_height(pos)`, `can_see_sky(pos)` and `is_raining()`. `ModParticle::bbox` is `setSize` (the box
+`physics` collides, vanilla's 0.2 x 0.2 at spawn) and `ModParticle::roll` / `previous_roll` turn the quad
+about the view axis as `SingleQuadParticle.roll` / `oRoll` do; the game sets `previous_roll` to `roll`
+before each tick.
+
 `Hooks::client_explosion` hears each explosion a client draws (`ClientPacketListener.handleExplosion`):
 centre, radius, emitter particle id and block count. Set `vanilla_centre_particle` or
 `vanilla_block_particles` false to draw the mod's own instead of vanilla's emitter or debris.

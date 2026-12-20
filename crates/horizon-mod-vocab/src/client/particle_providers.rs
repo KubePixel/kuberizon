@@ -65,20 +65,59 @@ pub struct ModParticle {
     /// as an explosion's emissive fireball. Starts as the type's `emissive` declaration (false
     /// without one); a tick's change is kept.
     pub emissive: bool,
+    /// `Particle.bbWidth/bbHeight`, as `setSize(width, height)` sets them: the box `physics`
+    /// collides, in blocks, centred on `position` and standing on it. Vanilla's 0.2 x 0.2 when it
+    /// spawns; a tick's change is kept (`BubbleParticle`'s `setSize(0.02F, 0.02F)`), from 0 to 16.
+    pub bbox: [f32; 2],
+    /// `SingleQuadParticle.roll`: the quad's turn about the axis toward the camera, in radians,
+    /// a positive turn counter-clockwise on the screen. 0 when it spawns; kept from one tick to the
+    /// next.
+    pub roll: f32,
+    /// `SingleQuadParticle.oRoll`: the roll a frame interpolates from, toward `roll`. The game sets
+    /// it to `roll` before each tick, as vanilla particles do first thing in `tick`.
+    pub previous_roll: f32,
+}
+
+/// What a provider's tick reads of the client level its particle is in: the `ClientLevel` calls a
+/// vanilla `Particle.tick` makes. A position in a chunk the client has not loaded reads as air, no
+/// fluid and an open sky.
+pub trait ParticleLevelReader {
+    /// `level.getBlockState(pos).getBlock()`: the block's id at `pos` (`minecraft:air`).
+    fn block(&self, pos: [i32; 3]) -> String;
+    /// `level.getFluidState(pos)`: the fluid at `pos`, None where there is none. Water and lava
+    /// only: a mod's fluid reads as None.
+    fn fluid_state(&self, pos: [i32; 3]) -> Option<crate::FluidState>;
+    /// `FluidState.getHeight(level, pos)`: 0 without fluid, 1 under the same fluid, else its
+    /// amount / 9.
+    fn fluid_height(&self, pos: [i32; 3]) -> f32;
+    /// `level.canSeeSky(pos)`: the sky light stored at `pos` is 15.
+    fn can_see_sky(&self, pos: [i32; 3]) -> bool;
+    /// `level.isRaining()`: the client's rain level is above 0.2.
+    fn is_raining(&self) -> bool;
 }
 
 /// A mod's particle provider: NeoForge's `ParticleProvider`, held by the game for every particle
 /// of its type. Particles of a type share one provider, so per-particle data lives in
 /// [`ModParticle::state`], not in the provider.
 ///
-/// A tick has no `Host` and no level: the engine ticks particles inside the render crate, which
-/// reaches no gameplay. A provider that needs the world reads it in a hook and keeps what it read.
+/// A tick has no `Host`: the engine ticks particles inside the render crate, which reaches no
+/// gameplay. It reads the client level through [`ParticleProvider::tick_in_level`].
 pub trait ParticleProvider: Send + Sync + 'static {
     /// `Particle.tick`: advance `particle` by one tick. The game has set `previous` and `age`
     /// already and expires the particle once `age` passes `lifetime`; the tick sets `position`,
     /// `frame`, `size`, `rgba`, `lifetime` and `removed`. A number that is not finite expires the
-    /// particle.
-    fn tick(&self, particle: &mut ModParticle);
+    /// particle. Not called when the provider answers `tick_in_level`.
+    fn tick(&self, particle: &mut ModParticle) {
+        let _ = particle;
+    }
+    /// `Particle.tick` with the client level the particle is in (`this.level`): what the game
+    /// calls on the client every tick of the particle, on the thread that ticks particles. Answer
+    /// it in place of `tick` to read blocks, fluids, the sky or the rain at the particle; by
+    /// default it calls `tick`.
+    fn tick_in_level(&self, particle: &mut ModParticle, level: &dyn ParticleLevelReader) {
+        let _ = level;
+        self.tick(particle)
+    }
 }
 
 /// The particle provider registry `register_particle_providers` hands out: NeoForge's
@@ -140,6 +179,9 @@ mod tests {
             spawn_on_remove: None,
             params: Vec::new(),
             emissive: false,
+            bbox: [0.2; 2],
+            roll: 0.0,
+            previous_roll: 0.0,
         }
     }
 

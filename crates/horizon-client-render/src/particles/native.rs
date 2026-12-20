@@ -133,9 +133,12 @@ impl ParticleController for Provided {
             // A copy: a tick's edits are not kept (no allocation for a particle without params).
             params: self.params.clone(),
             emissive: particle.light == super::Light::FullBright,
+            bbox: [particle.bb_width, particle.bb_height],
+            roll: particle.roll,
+            previous_roll: particle.o_roll,
         };
         let from = particle.position;
-        self.provider.tick(&mut view);
+        self.provider.tick_in_level(&mut view, level);
         self.spawn_on_remove = view.spawn_on_remove.take();
         if view.emissive != (particle.light == super::Light::FullBright) {
             particle.set_full_bright(view.emissive);
@@ -147,6 +150,9 @@ impl ParticleController for Provided {
             || !finite(&view.velocity)
             || !view.size.is_finite()
             || !view.rgba.iter().all(|c| c.is_finite())
+            || !view.bbox.iter().all(|c| c.is_finite())
+            || !view.roll.is_finite()
+            || !view.previous_roll.is_finite()
         {
             particle.remove();
             return ParticleUpdate::default();
@@ -154,6 +160,11 @@ impl ParticleController for Provided {
         particle.previous = view.previous;
         particle.velocity = view.velocity;
         particle.lifetime = view.lifetime;
+        // `setSize`: the box `Particle.move` collides; the position below re-centres it.
+        particle.bb_width = view.bbox[0].clamp(0.0, 16.0);
+        particle.bb_height = view.bbox[1].clamp(0.0, 16.0);
+        particle.roll = view.roll;
+        particle.o_roll = view.previous_roll;
         self.physics = view.physics;
         if self.physics {
             // `Particle.move`: the tick's step, collided from where the particle was.
@@ -167,6 +178,7 @@ impl ParticleController for Provided {
             particle.move_by(level, step);
         } else {
             particle.position = view.position;
+            particle.bb = super::aabb_at(view.position, particle.bb_width, particle.bb_height);
             particle.on_ground = false;
         }
         // The declarative range of a mod particle's size (`horizon:behaviour`) and of its colour.
@@ -184,6 +196,39 @@ impl ParticleController for Provided {
         update
     }
 }
+/// The client level as a provider's tick reads it (`Particle.level`).
+impl mod_api::ParticleLevelReader for ParticleLevel<'_> {
+    fn block(&self, [x, y, z]: [i32; 3]) -> String {
+        self.facts.get(self.block(x, y, z)).name.to_string()
+    }
+    fn fluid_state(&self, pos: [i32; 3]) -> Option<mod_api::FluidState> {
+        let (fluid, source) = self.fluid_source(pos);
+        let facts = self.facts.get(self.block(pos[0], pos[1], pos[2]));
+        // `Fluids`' registry order: flowing water 1, water 2, flowing lava 3, lava 4.
+        let index = match fluid {
+            super::Fluid::Water => 1,
+            super::Fluid::Lava => 3,
+            super::Fluid::None | super::Fluid::Modded => return None,
+        } + usize::from(source);
+        Some(mod_api::__private::fluid_state(
+            mod_api::__private::world_fluid_key(index)?,
+            facts.fluid_level,
+            facts.fluid_falling,
+            source,
+        ))
+    }
+    fn fluid_height(&self, pos: [i32; 3]) -> f32 {
+        self.fluid(pos).1 as f32
+    }
+    fn can_see_sky(&self, [x, y, z]: [i32; 3]) -> bool {
+        let chunk = self.world.chunks.get(&(x >> 4, z >> 4));
+        chunk.is_none_or(|c| c.light(x & 15, y, z & 15) >> 4 >= 15)
+    }
+    fn is_raining(&self) -> bool {
+        self.world.weather.rain_level.1 > 0.2
+    }
+}
+
 impl Provided {
     /// The particle `spawn_on_remove` asks for at `at`, as an update's spawn.
     fn leave_behind(&mut self, at: [f64; 3]) -> ParticleUpdate {
@@ -666,5 +711,114 @@ pub(super) mod tests {
             e.controlled("example:orbit", [0.0; 3], true, Moving(0))
                 .is_none()
         );
+    }
+    /// `BubbleParticle`'s `setSize(0.02F, 0.02F)` and a leaf's spin (`oRoll = roll; roll += 0.3`).
+    struct Spinner;
+    impl ParticleProvider for Spinner {
+        fn tick(&self, particle: &mut ModParticle) {
+            particle.state[0] = f64::from(particle.bbox[0]);
+            particle.state[1] = f64::from(particle.previous_roll);
+            particle.bbox = [0.02, 0.02];
+            particle.roll += 0.3;
+        }
+    }
+    #[test]
+    fn a_provider_sizes_its_box_and_rolls_its_quad() {
+        let scene = Scene::new();
+        let level = scene.level();
+        let mut e = engine();
+        let mut p = provided(&mut e, Arc::new(Spinner));
+        p.lifetime = 20;
+        e.tick_particle(&mut p, &level);
+        assert_eq!((p.bb_width, p.bb_height), (0.02, 0.02));
+        assert_eq!((p.o_roll, p.roll), (0.0, 0.3));
+        // The box stands on the position, as `setSize` keeps it.
+        assert_eq!(p.bb, super::super::aabb_at(p.position, 0.02, 0.02));
+        e.tick_particle(&mut p, &level);
+        assert_eq!((p.o_roll, p.roll), (0.3, 0.6));
+        // The tick saw vanilla's 0.2 box the first time, then its own; `oRoll` was set before it.
+        let state = format!("{:?}", p.controller);
+        assert!(
+            state.contains("[0.019999999552965164, 0.30000001192092896"),
+            "{state}"
+        );
+    }
+    /// Reads the level where its particle is and keeps the answers in `state`.
+    struct Reader;
+    impl ParticleProvider for Reader {
+        fn tick_in_level(
+            &self,
+            particle: &mut ModParticle,
+            level: &dyn mod_api::ParticleLevelReader,
+        ) {
+            let pos = particle.position.map(|c| c.floor() as i32);
+            let above = [pos[0], pos[1] + 1, pos[2]];
+            particle.state = [
+                f64::from(u8::from(level.block(above) == "minecraft:stone")),
+                f64::from(level.fluid_height(pos)),
+                f64::from(u8::from(level.can_see_sky([1000, 64, 1000]))),
+                f64::from(u8::from(level.is_raining())),
+            ];
+        }
+    }
+    /// A provider's tick reads the client level: `BubbleParticle.tick`'s block above and fluid,
+    /// `FallingLeafParticle.tick`'s sky and rain.
+    #[test]
+    #[ignore = "daily"]
+    fn a_providers_tick_reads_the_blocks_fluids_sky_and_rain_of_the_level() {
+        let root = std::path::PathBuf::from(
+            std::env::var_os("HORIZON_TEST_RESOURCES").expect("HORIZON_TEST_RESOURCES"),
+        );
+        let assets = crate::assets::Assets::load(&root).unwrap();
+        let registry = assets.registry;
+        let facts = BlockFacts::load(&root, registry).unwrap();
+        let state = |name: &str| registry.default_state(name).unwrap();
+        let mut world = World::new(state("minecraft:air"), 0);
+        world
+            .chunks
+            .insert((0, 0), Arc::new(crate::chunk::Chunk::empty(0, 0)));
+        world.set(1, 64, 1, state("minecraft:water")).unwrap();
+        world.set(1, 65, 1, state("minecraft:stone")).unwrap();
+        world.set(3, 64, 3, state("minecraft:water")).unwrap();
+        world.set(3, 65, 3, state("minecraft:water")).unwrap();
+        world.weather.rain_level = (0.0, 0.25);
+        let scene = Scene::new();
+        let level = ParticleLevel {
+            world: &world,
+            facts: &facts,
+            collision: &scene.collision,
+            player: None,
+            cached_chunk: std::cell::Cell::new(None),
+        };
+        use mod_api::ParticleLevelReader;
+        let reader: &dyn ParticleLevelReader = &level;
+        assert_eq!(reader.block([1, 65, 1]), "minecraft:stone");
+        assert_eq!(reader.block([1, 66, 1]), "minecraft:air");
+        assert_eq!(reader.block([500, 64, 500]), "minecraft:air");
+        // A source under air stands 8/9 high; under water it is full.
+        assert_eq!(reader.fluid_height([1, 64, 1]), 8.0 / 9.0);
+        assert_eq!(reader.fluid_height([3, 64, 3]), 1.0);
+        assert_eq!(reader.fluid_height([2, 64, 2]), 0.0);
+        assert!(reader.is_raining());
+        let mut e = engine();
+        let mut p = provided(&mut e, Arc::new(Reader));
+        p.position = [1.5, 64.2, 1.5];
+        p.lifetime = 20;
+        e.tick_particle(&mut p, &level);
+        let state = format!("{:?}", p.controller);
+        assert!(
+            state.contains("[1.0, 0.8888888955116272, 1.0, 1.0]"),
+            "{state}"
+        );
+        // `getRainLevel(1) > 0.2`: the level now, not the tick before.
+        world.weather.rain_level = (0.25, 0.2);
+        let level = ParticleLevel {
+            world: &world,
+            facts: &facts,
+            collision: &scene.collision,
+            player: None,
+            cached_chunk: std::cell::Cell::new(None),
+        };
+        assert!(!ParticleLevelReader::is_raining(&level));
     }
 }

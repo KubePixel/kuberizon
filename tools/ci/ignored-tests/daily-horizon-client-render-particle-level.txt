@@ -1,0 +1,2 @@
+# A mod particle's tick reads the client level (make_bubbles_pop G1, fallingleaves G1), using prepared vanilla resources.
+horizon-client-render particles::native::tests::a_providers_tick_reads_the_blocks_fluids_sky_and_rain_of_the_level lib daily resources
