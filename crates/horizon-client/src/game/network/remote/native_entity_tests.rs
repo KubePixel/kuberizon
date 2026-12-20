@@ -157,6 +157,11 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
     assert_eq!(game.entity_block_position(stand), Some([1, 64, 2]));
     assert_eq!(game.entity_rotation(stand), Some([90.0, 0.0]));
     assert_eq!(game.entity_uuid(stand), Some(uuid));
+    // The same UUID from a client hook's `&dyn ClientHost`, no `&mut` needed.
+    assert_eq!(
+        stand.known_uuid(&game as &dyn mod_api::ClientHost),
+        Some(uuid)
+    );
     assert_eq!(
         stand.name(&game as &dyn mod_api::ClientHost).as_deref(),
         Some("Greeter")

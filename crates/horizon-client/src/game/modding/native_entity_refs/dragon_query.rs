@@ -71,6 +71,20 @@ mod tests {
 
     #[test]
     #[ignore = "daily"]
+    fn a_servers_known_uuid_is_none_until_the_entity_gets_one() {
+        with_game(|game| {
+            let _phase = mod_api::__private::PhaseOwner::scope(mod_api::__private::ModPhase::World);
+            let kind = game.res.mob_types().get("minecraft:pig").unwrap().clone();
+            game.mobs.push(Mob::new(91, kind, Vec3::ZERO, 0.0));
+            let pig = game.entity(91).unwrap();
+            assert_eq!(pig.known_uuid(&*game), None);
+            let uuid = pig.uuid(game).expect("a server gives a pig its UUID");
+            assert_eq!(pig.known_uuid(&*game), Some(uuid));
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
     fn all_entities_uses_lookup_order_without_bounds_or_parts() {
         with_game(|game| {
             let kind = game.res.mob_types().get("minecraft:pig").unwrap().clone();

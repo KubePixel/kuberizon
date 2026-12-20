@@ -169,6 +169,15 @@ pub trait EntitiesBackend {
     /// 386.
     #[access(WorldOnly)]
     fn entity_name(&self, entity: EntityRef) -> Option<String>;
+    /// Side: both.
+    /// The entity's UUID (`Entity.getUUID`) as this side already knows it, without `&mut`: so a
+    /// client hook (a renderer's, `cem_animation_start`) reads it with `&dyn ClientHost`. On a
+    /// client, the one the server added the entity with (`ClientboundAddEntityPacket`; a
+    /// player's is its profile's), for any entity the server shows this window. On a server,
+    /// the UUID the entity is saved with, or None while it has none yet: `uuid` (server, `&mut`)
+    /// gives it one, as a new vanilla entity has. None for a stale handle.
+    #[access(WorldOnly)]
+    fn entity_known_uuid(&self, entity: EntityRef) -> Option<u128>;
     /// Side: server.
     /// Whether the entity's name shows over it at any distance
     /// (`Entity.isCustomNameVisible`); false for the kinds that keep no name.

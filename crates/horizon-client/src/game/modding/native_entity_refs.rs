@@ -1221,6 +1221,23 @@ impl Game<'_> {
     /// On a client, the one the server added it with (a player's is its
     /// profile's). API 373.
     pub(super) fn entity_uuid(&mut self, entity: EntityRef) -> Option<u128> {
+        if self.remote.is_some() {
+            return self.entity_known_uuid(entity);
+        }
+        let words = match self.native_entity_target(entity)? {
+            Target::Player => {
+                let dimension = self.current_player_resident_location()?.owner.dimension;
+                return self
+                    .known_resident_entity_uuid_at(dimension, entity.id())
+                    .map(uuid_from_words);
+            }
+            Target::Guest(conn) => return self.command_guest(conn).map(|g| g.uuid),
+            _ => self.uuid_for(entity.id()),
+        };
+        Some(uuid_from_words(words))
+    }
+    /// `entity_uuid` without giving one: a client's from the server, a server's once assigned.
+    pub(super) fn entity_known_uuid(&self, entity: EntityRef) -> Option<u128> {
         if let Some(r) = &self.remote {
             let id = i32::try_from(entity.id()).ok()?;
             if self.native_entity_read_target(entity).is_none()
@@ -1246,12 +1263,13 @@ impl Game<'_> {
         let words = match self.native_entity_target(entity)? {
             Target::Player => {
                 let dimension = self.current_player_resident_location()?.owner.dimension;
-                return self
-                    .known_resident_entity_uuid_at(dimension, entity.id())
-                    .map(uuid_from_words);
+                self.known_resident_entity_uuid_at(dimension, entity.id())?
             }
             Target::Guest(conn) => return self.command_guest(conn).map(|g| g.uuid),
-            _ => self.uuid_for(entity.id()),
+            _ => match self.known_resident_entity_uuid_at(self.dim.key(), entity.id()) {
+                Some(words) => words,
+                None => *self.persist.uuids.get(&entity.id())?,
+            },
         };
         Some(uuid_from_words(words))
     }

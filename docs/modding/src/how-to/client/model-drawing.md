@@ -301,7 +301,8 @@ body). `use_vanilla` draws the vanilla model this frame (`registerVanillaModelCo
 leaves the pack's expressions out (`registerPauseCondition`). Variables a pack's animations read
 (`registerSingletonAnimationVariable`) are registered with `Registrar::register_cem_variable(name,
 explanation)` and answered per entity by pushing `(name, value)` into `variables`; the entity
-(`getCurrentEntity`) is `entity.id`, and `host.entity(entity.id)` reads its UUID.
+(`getCurrentEntity`) is `entity.id`: `host.entity(entity.id)?.known_uuid(host)` reads its UUID with the
+client host (the one the server added it with).
 
 ## A player's skin for your own model
 
