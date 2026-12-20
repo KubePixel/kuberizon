@@ -781,15 +781,16 @@ pub trait LevelsBackend {
     /// None for a stale handle, an unavailable level or a client not logged in.
     #[access(WorldOnly)]
     fn level_weather(&self, level: LevelRef) -> Option<(f32, f32)>;
-    /// Side: server.
-    /// Whether it rains (`Level.isRaining`: a rain level above 0.2).
+    /// Side: both.
+    /// Whether it rains (`Level.isRaining`: a rain level above 0.2). On a client, the level it
+    /// shows (`ClientLevel`); None there for another level or before login.
     #[access(WorldOnly)]
     fn level_is_raining(&self, level: LevelRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// `Level.isRainingAt(pos)` in the level a handle names, the one in place or a parked one:
     /// it rains there and `pos` is under open sky in a biome that rains. None for a stale
-    /// handle, on a client, and where `pos` is not loaded or outside the world's height; a
-    /// read never loads a chunk.
+    /// handle and where `pos` is not loaded or outside the world's height; a read never loads
+    /// a chunk. On a client, the level it shows (`ClientLevel`), from its own chunks.
     #[access(WorldOnly)]
     fn level_is_raining_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<bool>;
     /// Side: server.
@@ -797,8 +798,9 @@ pub trait LevelsBackend {
     /// the world's flags. None for a stale handle and on a client.
     #[access(WorldOnly)]
     fn level_enabled_features(&self, level: LevelRef) -> Option<FeatureFlags>;
-    /// Side: server.
-    /// Whether it thunders (`Level.isThundering`: a thunder level above 0.9).
+    /// Side: both.
+    /// Whether it thunders (`Level.isThundering`: a thunder level above 0.9). On a client, the
+    /// level it shows (`ClientLevel`); None there for another level or before login.
     #[access(WorldOnly)]
     fn level_is_thundering(&self, level: LevelRef) -> Option<bool>;
     /// Side: server.

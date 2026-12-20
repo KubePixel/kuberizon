@@ -394,7 +394,7 @@ impl Game<'_> {
     }
     /// Whether it rains (`Level.isRaining`: a rain level above 0.2).
     pub(super) fn level_is_raining(&self, level: LevelRef) -> Option<bool> {
-        let world = self.native_level_world(level)?;
+        let world = self.native_level_read_world(level)?;
         Some(
             weather_flags(weather_for_world(
                 world,
@@ -405,10 +405,10 @@ impl Game<'_> {
     }
     /// `Level.isRainingAt(pos)` in the level a handle names, the one in place or a parked one:
     /// it rains there and `pos` is under open sky in a biome that rains. None for a stale
-    /// handle, on a client, and where `pos` is not loaded or outside the world's height; a
-    /// read never loads a chunk.
+    /// handle and where `pos` is not loaded or outside the world's height; a read never loads
+    /// a chunk. On a client, the level it shows (`ClientLevel`, as Cool Rain asks it).
     pub(super) fn level_is_raining_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<bool> {
-        let world = self.native_level_world(level)?;
+        let world = self.native_level_read_world(level)?;
         if !world.is_loaded_at(pos[0], pos[1], pos[2]) {
             return None;
         }
@@ -434,7 +434,7 @@ impl Game<'_> {
     }
     /// Whether it thunders (`Level.isThundering`: a thunder level above 0.9).
     pub(super) fn level_is_thundering(&self, level: LevelRef) -> Option<bool> {
-        let world = self.native_level_world(level)?;
+        let world = self.native_level_read_world(level)?;
         Some(
             weather_flags(weather_for_world(
                 world,
@@ -961,9 +961,15 @@ mod tests {
                 "client shows only its current level"
             );
             assert_eq!(stale.weather(game), None);
-            // Only the weather pair is a both-side read; the server queries keep their guard.
-            assert_eq!(game.level_is_raining(level), None);
-            assert_eq!(game.level_is_thundering(level), None);
+            // `ClientLevel.isRaining`/`isThundering` read the synced levels too (Cool Rain).
+            assert_eq!(game.level_is_raining(level), Some(true));
+            assert_eq!(game.level_is_thundering(level), Some(false));
+            game.world.weather.rain_level = (1.0, 1.0);
+            game.world.weather.thunder_level = (1.0, 1.0);
+            assert_eq!(game.level_is_thundering(level), Some(true));
+            assert_eq!(game.level_is_thundering(other), None);
+            // `isRainingAt` where the client has no chunk: unknown, nothing loaded.
+            assert_eq!(game.level_is_raining_at(level, [0, 70, 0]), None);
         });
     }
 

@@ -248,3 +248,8 @@ target and a blit back.
 `host.set_render_distance(chunks)` sets the Render Distance option (2..=128) and applies it at once, without
 saving `options.txt`; read it back with `graphics_options().render_distance` (Smooth Join lowers it while joining
 and restores it).
+
+## Weather on the client
+
+`host.level_is_thundering(level)`, `level_is_raining(level)` and `level_is_raining_at(level, pos)` answer on the
+client for the level it shows (`ClientLevel.isThundering`, `Level.isRainingAt`), from its own chunks.
