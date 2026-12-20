@@ -596,7 +596,7 @@ macro_rules! number_codecs {
         }
     )*};
 }
-number_codecs!(bool: bool, u8: u8, i8: i8, i16: i16, u16: u16, i32: i32, i64: i64, f32: f32, f64: f64);
+number_codecs!(bool: bool, u8: u8, i8: i8, i16: i16, u16: u16, i32: i32, i64: i64, f32: f32, f64: f64, uuid: u128);
 
 /// An `i32` written as a VarInt.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, horizon_mod_api_macros::Wire)]

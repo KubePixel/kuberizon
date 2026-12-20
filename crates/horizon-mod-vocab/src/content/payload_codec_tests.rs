@@ -156,6 +156,19 @@ fn a_value_has_vanillas_network_bytes_and_reads_back() {
     assert_eq!(input.finish(), Ok(()));
 }
 
+/// A `u128` field is a UUID (`UUIDUtil.STREAM_CODEC`): 16 bytes, most significant first, and
+/// reads back (Comics Bubbles Chat's sender).
+#[test]
+fn a_u128_is_a_uuid_and_reads_back() {
+    let uuid = 0x0011_2233_4455_6677_8899_aabb_ccdd_eeffu128;
+    let mut out = PayloadWriter::new(64);
+    uuid.encode(&mut out);
+    let bytes = out.finish().unwrap();
+    assert_eq!(bytes, uuid.to_be_bytes());
+    assert_eq!(decode_payload::<u128>(&bytes), Ok(uuid));
+    assert!(decode_payload::<u128>(&bytes[..15]).is_err());
+}
+
 /// The matrix row "Length -1, count 4097, depth 65, trailing byte": each is
 /// refused, no entry is decoded, and the next body still reads as counter 7.
 #[test]
