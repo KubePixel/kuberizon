@@ -993,6 +993,16 @@ fn paint_translated_with_scratch(
                         .is_some_and(|(_, path)| path.starts_with("mob_effect/"));
                 let key: &str = if effect {
                     sprite
+                } else if let Some((namespace, path)) = sprite.split_once(':') {
+                    // As the GUI sprite atlas keys them: `ns:gui/sprites/path`, vanilla's bare.
+                    name_overflow.clear();
+                    if namespace != "minecraft" {
+                        name_overflow.push_str(namespace);
+                        name_overflow.push(':');
+                    }
+                    name_overflow.push_str(GUI_SPRITE_PREFIX);
+                    name_overflow.push_str(path);
+                    name_overflow.as_str()
                 } else if GUI_SPRITE_PREFIX.len() + sprite.len() <= name_buf.len() {
                     let end = GUI_SPRITE_PREFIX.len() + sprite.len();
                     name_buf[GUI_SPRITE_PREFIX.len()..end].copy_from_slice(sprite.as_bytes());
@@ -1858,6 +1868,41 @@ mod tests {
             bytemuck::cast_slice::<HudVertex, u8>(&batch.vertices),
             bytemuck::cast_slice::<HudVertex, u8>(&expected.vertices),
         );
+    }
+
+    #[test]
+    fn namespaced_sprites_resolve_as_the_gui_atlas_keys_them_and_crosshair_inverts() {
+        let mut atlas = test_atlas();
+        let white = atlas.white;
+        atlas
+            .sprites
+            .insert("bridgingmod:gui/sprites/indicator/horizontal".into(), white);
+        atlas
+            .sprites
+            .insert("gui/sprites/hud/test_short".into(), white);
+        let crosshair = |id: &'static str| GuiDraw::Sprite {
+            sprite: Cow::Borrowed(id),
+            x: 0,
+            y: 0,
+            w: 8,
+            h: 8,
+            region: None,
+            color: 0xFFFF_FFFF,
+            blend: Blend::Crosshair,
+        };
+        let mut batch = HudBatch::scratch([854, 480]);
+        paint(
+            &mut batch,
+            &atlas,
+            &[
+                crosshair("bridgingmod:indicator/horizontal"),
+                crosshair("minecraft:hud/test_short"),
+                crosshair("othermod:indicator/horizontal"),
+            ],
+        );
+        // The mod's and the vanilla sprite draw; an unknown namespace draws nothing.
+        assert_eq!(batch.vertices.len(), 12);
+        assert_eq!(batch.blends, vec![(0..12, crate::hud::Blend::Invert)]);
     }
 
     #[test]

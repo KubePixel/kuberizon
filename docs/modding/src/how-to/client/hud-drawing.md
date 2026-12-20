@@ -5,7 +5,9 @@ is one of vanilla's `GuiGraphics` calls: `fill`, `text`, `sprite`, `item_stack` 
 takes a buffer of `GuiDraw` ops for the same calls, with `Push` / `Pop` for the pose. Native and wasm mods use
 the same methods and the same ops.
 A sprite drawn with the crosshair's inverting blend (`RenderPipelines.CROSSHAIR`, the colour under it
-inverted) is `GuiDraw::Sprite { blend: Blend::Crosshair, .. }` in a `gui_paint` buffer.
+inverted) is `GuiDraw::Sprite { blend: Blend::Crosshair, .. }` in a `gui_paint` buffer (`mod_api::Blend`).
+A `GuiDraw::Sprite` id is a GUI sprite id, as `blitSprite` takes it: `container/slot` for vanilla, `mymod:indicator/horizontal`
+for `assets/mymod/textures/gui/sprites/indicator/horizontal.png`.
 
 ## Active control prompts
 
