@@ -112,6 +112,27 @@ impl Game<'_> {
         self.mod_post_effect = effect.map(ToString::to_string);
         true
     }
+    /// `ClientHost::set_screen_post_effect_uniforms`: a block's run-time std140 bytes.
+    pub(in crate::game) fn set_screen_post_effect_uniforms(
+        &mut self,
+        block: &str,
+        std140: &[u8],
+    ) -> bool {
+        if self.title.is_some()
+            || self.player.is_none()
+            || std140.len() > 128
+            || std140.len() % 4 != 0
+        {
+            return false;
+        }
+        if std140.is_empty() {
+            self.mod_post_uniforms.remove(block);
+        } else {
+            self.mod_post_uniforms
+                .insert(block.to_owned(), std140.to_vec());
+        }
+        true
+    }
     /// `GameRenderer.postEffect`: the mod's chain, if it set one.
     pub(in crate::game) fn screen_post_effect(&self) -> Option<mod_api::Identifier> {
         mod_api::Identifier::parse(self.mod_post_effect.as_deref()?).ok()

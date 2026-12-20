@@ -1600,6 +1600,9 @@ struct Game<'a> {
     /// `GameRenderer.postEffect` set by a mod (`ClientHost::set_screen_post_effect`): one more
     /// chain composed after the server's.
     mod_post_effect: Option<String>,
+    /// The uniform blocks a mod set at run time (`set_screen_post_effect_uniforms`): std140
+    /// bytes by block name, in place of the chains' JSON values.
+    mod_post_uniforms: std::collections::BTreeMap<String, Vec<u8>>,
     /// A quick play join is going through `connect_server` (told to `client_connecting`).
     connecting_quick_play: bool,
     /// The game time (ticks and partial) of the last frame, for `PolyDeltaTime`.
@@ -9226,6 +9229,14 @@ impl Game<'_> {
             }
             _ => None,
         };
+        // A mod's run-time uniform blocks ride with the packs' per-frame ones.
+        let polytone_extras = if self.mod_post_uniforms.is_empty() {
+            polytone_extras
+        } else {
+            let mut extras = polytone_extras.unwrap_or_default();
+            extras.blocks.extend(self.mod_post_uniforms.clone());
+            Some(extras)
+        };
         self.view_frustum =
             self.world_view_frustum(camera, [fov_degrees, yaw, pitch], bob * spin, depth_far);
         // The world is jittered by the player's TAA or by a pack's `[frame] jitter`.
@@ -11807,6 +11818,7 @@ impl<'a> Game<'a> {
             sequence_frame_asks: None,
             post_effects: Vec::new(),
             mod_post_effect: None,
+            mod_post_uniforms: Default::default(),
             connecting_quick_play: false,
             polytone_post_ticks: 0.0,
             spectated_post_effect: None,

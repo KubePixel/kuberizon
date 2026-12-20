@@ -311,6 +311,7 @@ impl Game<'_> {
         self.clear_waypoints();
         self.post_effects.clear();
         self.mod_post_effect = None;
+        self.mod_post_uniforms.clear();
         self.spectated_post_effect = None;
         self.spectated_effect_active = false;
         // Mod screens' living scenes go with the world their entities were copied from.

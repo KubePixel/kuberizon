@@ -327,6 +327,17 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn screen_post_effect(&self) -> Option<Identifier>;
     /// Side: client.
+    /// Writes the uniform block `block` of the post chains drawn from the next frame on, as a
+    /// Java mod writes a `PostPass`'s `customUniforms` buffer every frame (Kairos Vibrance's
+    /// sliders): `std140` is the block's bytes in std140 layout, in place of the values the
+    /// chain's JSON gives it; an empty slice gives the JSON's back. It reaches every pass whose
+    /// own GLSL declares a block of that name (the mod's chain, and a server's or pack's that
+    /// shares the name). False, with nothing changed, past 128 bytes (vanilla's block size), for
+    /// a length that isn't a whole number of 4-byte values, on the title screen or with no
+    /// world; the values end when the world does.
+    #[access(WorldOnly)]
+    fn set_screen_post_effect_uniforms(&mut self, block: &str, std140: &[u8]) -> bool;
+    /// Side: client.
     /// The colour bytes of map `id` as this client has them (`MapItemSavedData.colors`, what
     /// `MapRenderer.MapInstance.data` holds): 128 by 128, row by row, each byte the base colour id
     /// times 4 plus a shade 0 to 3 (0 is no colour). None for a map no packet or save has

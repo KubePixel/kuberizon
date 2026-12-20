@@ -312,7 +312,61 @@ impl Config {
                 uniforms,
             });
         }
-        Ok(Config { targets, passes })
+        let mut config = Config { targets, passes };
+        config.split_read_write_passes();
+        Ok(config)
+    }
+
+    /// A pass that samples the colour of the target it writes (Kairos Vibrance's `minecraft:main`
+    /// in and out) runs as vanilla's own `invert.json` lays it out: it writes a swap target of
+    /// the same size, then `minecraft:post/blit` copies that back. Vanilla's frame graph lets
+    /// one pass read and write a target; a wgpu pass cannot sample its own attachment.
+    fn split_read_write_passes(&mut self) {
+        let mut passes = Vec::with_capacity(self.passes.len());
+        for (n, mut pass) in std::mem::take(&mut self.passes).into_iter().enumerate() {
+            let reads_output = pass.inputs.iter().any(
+                |i| matches!(&i.source, Source::Target { id, depth: false } if *id == pass.output),
+            );
+            if !reads_output {
+                passes.push(pass);
+                continue;
+            }
+            let swap = format!("horizon:swap_{n}");
+            let size = self.targets.get(&pass.output).cloned();
+            self.targets.insert(
+                swap.clone(),
+                InternalTarget {
+                    persistent: false,
+                    clear: [0.0; 4],
+                    ..size.unwrap_or(InternalTarget {
+                        width: None,
+                        height: None,
+                        persistent: false,
+                        clear: [0.0; 4],
+                    })
+                },
+            );
+            let output = std::mem::replace(&mut pass.output, swap.clone());
+            passes.push(pass);
+            passes.push(PassConfig {
+                vertex: "minecraft:core/screenquad".into(),
+                fragment: "minecraft:post/blit".into(),
+                inputs: vec![Input {
+                    sampler: "In".into(),
+                    source: Source::Target {
+                        id: swap,
+                        depth: false,
+                    },
+                    bilinear: false,
+                }],
+                output,
+                uniforms: BTreeMap::from([(
+                    "BlitConfig".to_owned(),
+                    vec![Uniform::Vec4([1.0; 4])],
+                )]),
+            });
+        }
+        self.passes = passes;
     }
 
     /// `PostChain.getReferencedExternalTargets`.
@@ -384,8 +438,9 @@ enum Block {
     Info,
     /// `Globals` (`GlobalSettingsUniform`).
     Globals,
-    /// One of the pass's `uniforms` groups.
-    Custom(wgpu::Buffer),
+    /// One of the pass's `uniforms` groups: its name, buffer and the JSON's bytes. A block of
+    /// that name the request sets (`Extras::blocks`, a mod's run-time values) replaces them.
+    Custom(String, wgpu::Buffer, [u8; BLOCK_BYTES]),
     /// A block the request sets every frame (`Extras::blocks`), by name.
     Dynamic(String, wgpu::Buffer),
 }
@@ -1027,8 +1082,9 @@ impl PostEffects {
                         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
                     });
-                    queue.write_buffer(&buffer, 0, &pack_block(values)?);
-                    Block::Custom(buffer)
+                    let bytes = pack_block(values)?;
+                    queue.write_buffer(&buffer, 0, &bytes);
+                    Block::Custom(other.to_owned(), buffer, bytes)
                 }
             };
             entries.push(wgpu::BindGroupLayoutEntry {
@@ -1694,7 +1750,12 @@ impl PostEffects {
             let buffer = match block {
                 Block::Info => &pass.info,
                 Block::Globals => &self.globals,
-                Block::Custom(buffer) => buffer,
+                Block::Custom(name, buffer, json) => {
+                    let bytes = self.extra_blocks.get(name).map_or(&json[..], |b| &b[..]);
+                    let n = bytes.len().min(UNIFORM_BYTES as usize) & !3;
+                    queue.write_buffer(buffer, 0, &bytes[..n]);
+                    buffer
+                }
                 Block::Dynamic(name, buffer) => {
                     if let Some(bytes) = self.extra_blocks.get(name) {
                         let n = bytes.len().min(UNIFORM_BYTES as usize) & !3;
@@ -2082,6 +2143,17 @@ mod tests {
         root: &ResourceSource,
         names: &[String],
     ) -> (bool, [u8; 4]) {
+        run_with(device, queue, effects, root, names, None)
+    }
+
+    fn run_with(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        effects: &mut PostEffects,
+        root: &ResourceSource,
+        names: &[String],
+        extras: Option<&Extras>,
+    ) -> (bool, [u8; 4]) {
         let frame = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d {
@@ -2131,7 +2203,7 @@ mod tests {
                 root,
                 menu_blur_radius: 5.0,
                 globals: Globals::default(),
-                extras: None,
+                extras,
             },
             None,
         );
@@ -2182,6 +2254,80 @@ mod tests {
             near(px[0], 51) && near(px[1], 102) && near(px[2], 153),
             "{px:?}"
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Kairos Vibrance's layout: one pass samples `minecraft:main` and writes it. It runs (as a
+    /// swap target and a blit back, vanilla's `invert.json` layout) instead of being refused,
+    /// and a block the request sets replaces the JSON's values from that frame on.
+    #[test]
+    fn a_pass_reads_the_target_it_writes_and_takes_run_time_uniforms() {
+        let config = Config::parse(
+            r#"{"passes":[{"vertex_shader":"minecraft:core/quad","fragment_shader":"minecraft:post/scale",
+            "inputs":[{"sampler_name":"In","target":"minecraft:main"}],"output":"minecraft:main",
+            "uniforms":{"ScaleConfig":[{"name":"Scale","type":"float","value":0.5}]}}]}"#,
+        )
+        .unwrap();
+        let outputs: Vec<_> = config.passes.iter().map(|p| p.output.as_str()).collect();
+        assert_eq!(outputs, ["horizon:swap_0", MAIN]);
+        assert_eq!(config.passes[1].fragment, "minecraft:post/blit");
+        assert!(config.targets.contains_key("horizon:swap_0"));
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some((device, queue)) = device() else {
+            return;
+        };
+        let root = scratch(
+            "scale_in_place",
+            r#"{"passes":[{"vertex_shader":"minecraft:core/quad","fragment_shader":"minecraft:post/scale",
+            "inputs":[{"sampler_name":"In","target":"minecraft:main"}],"output":"minecraft:main",
+            "uniforms":{"ScaleConfig":[{"name":"Scale","type":"float","value":0.5}]}}]}"#,
+        );
+        let shaders = root.join("assets/minecraft/shaders");
+        std::fs::create_dir_all(shaders.join("core")).unwrap();
+        std::fs::create_dir_all(shaders.join("post")).unwrap();
+        std::fs::write(
+            shaders.join("core/quad.vsh"),
+            "#version 330\nlayout(location = 0) out vec2 texCoord;\nvoid main() {\n  vec2 uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);\n  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n  texCoord = uv;\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            shaders.join("post/scale.fsh"),
+            "#version 330\nuniform sampler2D InSampler;\nlayout(std140) uniform ScaleConfig { float Scale; };\n\
+             layout(location = 0) in vec2 texCoord;\nlayout(location = 0) out vec4 fragColor;\n\
+             void main() {\n  fragColor = vec4(texture(InSampler, texCoord).rgb * Scale, 1.0);\n}\n",
+        )
+        .unwrap();
+        let source = ResourceSource::directory(root.clone());
+        let mut effects = PostEffects::new(&device);
+        let names = ["minecraft:scale_in_place".to_owned()];
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 2;
+        // The frame (0.2, 0.4, 0.6) at the JSON's 0.5: 26, 51, 77.
+        let (ran, px) = run(&device, &queue, &mut effects, &source, &names);
+        assert!(ran);
+        assert!(
+            near(px[0], 26) && near(px[1], 51) && near(px[2], 77),
+            "{px:?}"
+        );
+        // ScaleConfig set to 0.25 at run time: 13, 26, 38.
+        let extras = Extras {
+            blocks: BTreeMap::from([("ScaleConfig".to_owned(), 0.25f32.to_le_bytes().to_vec())]),
+            ..Extras::default()
+        };
+        let (_, px) = run_with(
+            &device,
+            &queue,
+            &mut effects,
+            &source,
+            &names,
+            Some(&extras),
+        );
+        assert!(
+            near(px[0], 13) && near(px[1], 26) && near(px[2], 38),
+            "{px:?}"
+        );
+        // Unset again: the JSON's values.
+        let (_, px) = run(&device, &queue, &mut effects, &source, &names);
+        assert!(near(px[0], 26), "{px:?}");
         std::fs::remove_dir_all(root).unwrap();
     }
 

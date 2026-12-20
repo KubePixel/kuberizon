@@ -233,3 +233,12 @@ players': `hook_end` (a quarter block above the hook) and `hand_end` (the rod in
 vanilla's `FishingHookRenderer` draws its sagging black line between, in level coordinates. Return `Flow::Cancel` to
 leave the line out and draw your own between the same ends with `submit_custom_geometry`; set `hide_bobber` to
 leave the bobber out too.
+
+## Post chains
+
+`host.set_screen_post_effect(Some(&id))` draws the world through `assets/<ns>/post_effect/<path>.json`, as
+`GameRenderer.postEffect` does. `host.set_screen_post_effect_uniforms("MyUniforms", &bytes)` replaces a uniform
+block's JSON values from the next frame with your std140 bytes (at most 128), as a Java mod writes the pass's
+`customUniforms` every frame for its sliders; an empty slice gives the JSON's values back. A pass may sample the
+target it writes (`minecraft:main` in and out), as vanilla's frame graph allows: the game runs it through a swap
+target and a blit back.
