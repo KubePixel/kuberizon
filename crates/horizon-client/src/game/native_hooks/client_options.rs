@@ -82,6 +82,18 @@ impl Game<'_> {
         self.settings.save(&Self::options_path());
         true
     }
+    /// `ClientHost::set_render_distance`: the option set and applied, not saved.
+    pub(in crate::game) fn set_render_distance(&mut self, chunks: i32) -> bool {
+        let max = horizon_client::options_file::MAX_RENDER_DISTANCE;
+        if self.is_logical_server() || !(2..=max).contains(&chunks) {
+            return false;
+        }
+        if self.settings.render_distance != chunks {
+            self.settings.render_distance = chunks;
+            self.apply_settings();
+        }
+        true
+    }
 }
 
 /// Convert live client settings into the API-owned GUI snapshot.
@@ -157,6 +169,27 @@ mod tests {
     fn gui_scale_follows_the_size_the_renderer_applies() {
         assert_eq!(resolved_gui_scale(Some([1280, 720]), 0, false), Some(3));
         assert_eq!(resolved_gui_scale(Some([1920, 1080]), 0, false), Some(4));
+    }
+
+    /// Smooth Join's schedule: 2 while joining, then the player's value; out of the slider's
+    /// range is refused.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_mod_sets_the_render_distance() {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            assert!(game.set_render_distance(2));
+            assert_eq!(game.graphics_options().render_distance, 2);
+            assert!(game.set_render_distance(12));
+            assert_eq!(game.settings.render_distance, 12);
+            for refused in [1, 129, -3] {
+                assert!(!game.set_render_distance(refused));
+            }
+            assert_eq!(game.settings.render_distance, 12);
+            game.options.execution_role =
+                crate::game::execution_role::ExecutionRole::IntegratedServer;
+            assert!(!game.set_render_distance(8));
+            assert_eq!(game.settings.render_distance, 12);
+        });
     }
 
     #[test]

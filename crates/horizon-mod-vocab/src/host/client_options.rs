@@ -78,4 +78,12 @@ pub trait ClientOptionsClientHost {
     /// [`Self::fullbright`] is held off by the server.
     #[access(ClientSetup)]
     fn set_fullbright(&mut self, on: bool) -> bool;
+    /// Side: client.
+    /// Sets the Render Distance option to `chunks` (`Options.renderDistance().set`), applied at
+    /// once as the Video Settings slider applies it: the world redraws and the server is told
+    /// the new view distance. Not saved to `options.txt` (vanilla saves when the options screen
+    /// closes); Smooth Join lowers it while a world loads and puts the player's value back.
+    /// False, changing nothing, outside 2..=128 chunks (the slider's range) or on a server.
+    #[access(ClientSetup)]
+    fn set_render_distance(&mut self, chunks: i32) -> bool;
 }

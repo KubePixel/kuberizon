@@ -242,3 +242,9 @@ block's JSON values from the next frame with your std140 bytes (at most 128), as
 `customUniforms` every frame for its sliders; an empty slice gives the JSON's values back. A pass may sample the
 target it writes (`minecraft:main` in and out), as vanilla's frame graph allows: the game runs it through a swap
 target and a blit back.
+
+## Render distance from a client mod
+
+`host.set_render_distance(chunks)` sets the Render Distance option (2..=128) and applies it at once, without
+saving `options.txt`; read it back with `graphics_options().render_distance` (Smooth Join lowers it while joining
+and restores it).
