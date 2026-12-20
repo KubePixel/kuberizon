@@ -319,7 +319,10 @@ mod tests {
     fn config_permissions_and_once_per_side_survive_two_worlds() {
         use mod_api::{Hooks, Host, HostSide, HostTransaction, ModEntry};
         use std::sync::{Arc, Mutex};
-        struct Probe(Arc<Mutex<Vec<(bool, mod_api::ConfigKind)>>>);
+        struct Probe(
+            Arc<Mutex<Vec<(bool, mod_api::ConfigKind)>>>,
+            Arc<Mutex<Vec<String>>>,
+        );
         #[mod_api::__subscriptions]
         impl Hooks for Probe {
             fn register_configs(
@@ -347,18 +350,23 @@ mod tests {
                     HostSide::Client(host) => &**host,
                 };
                 let _ = read.setting("phase_probe", "unused");
-                let refused =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read.entity(1)))
-                        .unwrap_err();
-                assert!(refused.downcast_ref::<String>().unwrap().contains("Config"));
+                // A correction is saved from the loading event, as NeoForge's `ModConfig.save`.
+                if event.config.kind == Server {
+                    read.save_config(&event.config, "enabled=false").unwrap();
+                }
+                // Refusals inside a listener are contained (`PhaseRefusal`), not a panic message.
+                use mod_api::__private::{ModPhase, contain_phase_refusals};
+                let refused = contain_phase_refusals(|| read.entity(1)).unwrap_err();
+                assert_eq!(refused.phase, ModPhase::Config);
                 if let HostSide::Server(host) = &mut host {
-                    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let refused = contain_phase_refusals(|| {
                         let _: Result<(), ()> = host.transaction(|_, _| Ok(()));
-                    }))
+                    })
                     .unwrap_err();
-                    assert!(refused.downcast_ref::<String>().unwrap().contains("Config"));
+                    assert_eq!(refused.phase, ModPhase::Config);
                 }
                 self.0.lock().unwrap().push((true, event.config.kind));
+                self.1.lock().unwrap().push(event.config.text.clone());
             }
             fn config_unloading(
                 &self,
@@ -373,7 +381,9 @@ mod tests {
             }
         }
         let calls = Arc::new(Mutex::new(Vec::new()));
-        let mods = vec![ModEntry::new("phase_probe", Box::new(Probe(calls.clone())))].into();
+        let texts = Arc::new(Mutex::new(Vec::new()));
+        let probe = Probe(calls.clone(), texts.clone());
+        let mods = vec![ModEntry::new("phase_probe", Box::new(probe))].into();
         mod_platform::testing::with_mods(mods, || {
             crate::game::native_entity_refs::tests::with_client_game(|game| {
                 game.mod_phase =
@@ -403,6 +413,8 @@ mod tests {
                 (false, Server),
             ]
         );
+        // The second world reads what the first world's `config_loading` saved.
+        assert_eq!(texts.lock().unwrap()[3], "enabled=false");
     }
 
     struct Folder(PathBuf);

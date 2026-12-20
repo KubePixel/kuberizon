@@ -18,7 +18,7 @@ Each owning thread progresses through `Packages → Registration → Setup → C
 | Packages | Package discovery; no game Host operations. |
 | Registration | Declarations through `RegistrationContext`, with its mod-list, registry and settings reads; no Host. |
 | Setup | Client setup reads, published asset/data queries and registry/settings/mod-list reads; no world handles or transactions. |
-| Config | Settings reads and the mod-scoped `ConfigFiles` service; no world handles, transactions or other game operations. |
+| Config | Settings reads, the mod-scoped `ConfigFiles` service and `save_config`; no world handles, transactions or other game operations. |
 | Reloading | Published asset/data queries, registry facts, settings and mod-list reads, listener registration, and `DataLoadContext` callbacks; no world handles or transactions. |
 | World | The owning game's side-typed `ServerHost` or `ClientHost`. |
 
@@ -127,7 +127,10 @@ On clients, generic reads never fall back to prepared server-only datapack files
 built-ins and the connection's currently synchronized registries are the entire view.
 
 The game alone advances phases. An illegal or wrong-thread advance is refused before dispatch;
-a forbidden mod call panics naming the phase, rather than returning a `Result`.
+a forbidden mod call panics naming the phase, rather than returning a `Result`. Inside a hook
+outside World, that panic is caught at the listener: the game logs `refused out-of-phase mod
+call`, the rest of that listener's body is skipped (the call has no value to return), and the
+other mods' listeners still run. Check the phase's table above before the call, not after it.
 There is no separate common-setup, load-complete or intermod event: registration and the first server
 reload cover common setup, client setup is `client_setup`, dedicated setup is `server_about_to_start`,
 and dependencies express intermod ordering. Load complete is the edge after initial Config and before

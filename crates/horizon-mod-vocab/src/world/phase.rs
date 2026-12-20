@@ -427,7 +427,8 @@ pub fn access_allowed(operation: &str, access: LoadAccess) -> bool {
                     LoadAccess::ClientSetup | LoadAccess::PublishedResources
                 )
         }
-        ModPhase::Config => settings || operation == "config_files",
+        // NeoForge corrects a config and saves it from its loading event (`ModConfig.save`).
+        ModPhase::Config => settings || matches!(operation, "config_files" | "save_config"),
         ModPhase::Reloading => settings || metadata || access == LoadAccess::PublishedResources,
         ModPhase::Packages | ModPhase::Registration => false,
     }

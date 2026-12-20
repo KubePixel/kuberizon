@@ -30,10 +30,11 @@ the id `<mod id>_<digits>` or `<mod id><digits>` is installed. The id may be wri
    game quits.
 5. A file your mod corrected (a value out of range, a key missing) goes back with `host.save_config(&event.config,
    &text)`: to the world's `serverconfig/` copy when the game read that one, else to `config/`, as NeoForge's
-   `ModConfig.save` does. The next look at the file hands the new text to `config_reloading`.
+   `ModConfig.save` does, from `config_loading` itself too. The next look at the file hands the new text to
+   `config_reloading`.
 
 These hooks run in the Config [load phase](../concepts/load-phases.md): settings reads and config files are
-available, world handles and transactions are not. A file outside `config/`, or one already registered, is
+available (`save_config` too), world handles and transactions are not. A file outside `config/`, or one already registered, is
 skipped. You register only your own configs: one naming another mod's id is dropped, as is a change to a config
 another mod pushed. The game reads and writes your config files as the `ConfigFiles` service below does: a symbolic
 link on the path, or a file over 4 MiB, is not read.

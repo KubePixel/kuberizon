@@ -55,7 +55,8 @@ pub trait ConfigHost {
     /// look at the file (within a second) hands the new text to `config_reloading`. Only the
     /// calling mod's own loaded configs: `NoCallingMod` outside a mod's hook, `NotOwned` for
     /// another mod's, `NotFound` for one this side has not loaded (or that has unloaded),
-    /// `TooLarge` past `CONFIG_FILE_MAX` bytes.
+    /// `TooLarge` past `CONFIG_FILE_MAX` bytes. Allowed in the Config phase too, so
+    /// `config_loading` saves its correction as NeoForge's loading event does.
     #[access(WorldOnly)]
     fn save_config(&self, config: &ConfigFile, text: &str) -> Result<(), ConfigFileError>;
     /// Side: both. The calling mod's bulk files in
