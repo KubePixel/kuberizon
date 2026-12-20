@@ -573,6 +573,85 @@ impl Game<'_> {
         self.hit_frame(i, by_player, creative, fixed);
         true
     }
+    /// `ItemFrame.hurtServer` and a painting's `BlockAttachedEntity.hurtServer` for a damage of
+    /// `damage_type` (`/damage`, `EntityRef::hurt`). A fixed frame takes only
+    /// `#bypasses_invulnerability` or a creative player's damage, and then breaks whole. A
+    /// filled frame gives its item up unless the damage is an explosion's; otherwise the
+    /// decoration breaks, unless `mob_griefing` is off and the causing entity is a mob.
+    /// False when it refused the damage.
+    pub(in crate::game) fn damage_hanging(
+        &mut self,
+        target: super::commands::Target,
+        damage_type: &str,
+        direct: Option<super::commands::Target>,
+        causing: Option<super::commands::Target>,
+        from: Option<[f64; 3]>,
+    ) -> bool {
+        use super::commands::Target;
+        let registry = &self.health_resources.damage;
+        let Some(kind) = registry.id(damage_type) else {
+            return false;
+        };
+        let bypasses = registry.in_tag(kind, "minecraft:bypasses_invulnerability");
+        let explosion = registry.in_tag(kind, "minecraft:is_explosion");
+        let creative = self.creative_source_of(causing);
+        let (id, entity_kind) = match target {
+            Target::Frame(id) => match self.item_frames.iter().find(|f| f.id == id) {
+                Some(f) if f.fixed && !(bypasses || creative) => return false,
+                Some(f) => (id, f.kind()),
+                None => return false,
+            },
+            Target::Painting(id) if self.paintings.iter().any(|p| p.id == id) => {
+                (id, "minecraft:painting")
+            }
+            _ => return false,
+        };
+        // `isInvulnerableToBase`, which mods may answer (`entity_invulnerability_check`).
+        let source = horizon_client::health::HurtSource {
+            damage_type,
+            causing: causing.and_then(|t| self.network_entity_id(t)).unwrap_or(0),
+            direct: direct.and_then(|t| self.network_entity_id(t)).unwrap_or(0),
+            position: from,
+        };
+        let vanilla = self.saved_refuses_damage(id, damage_type, creative);
+        if self.native_nonliving_invulnerable(id, entity_kind, source, vanilla) {
+            return false;
+        }
+        let by_player = matches!(causing, Some(Target::Player));
+        if let Target::Frame(id) = target {
+            let Some(i) = self.item_frames.iter().position(|f| f.id == id) else {
+                return false;
+            };
+            let f = &self.item_frames[i];
+            // `shouldDamageDropItem`: the item comes out first.
+            if !f.fixed && f.item.is_some() && !explosion {
+                self.hit_frame(i, by_player, creative, false);
+                return true;
+            }
+        }
+        // `BlockAttachedEntity.hurtServer`: a mob's damage breaks nothing without mob griefing.
+        if matches!(causing, Some(Target::Mob(_)))
+            && !self
+                .ui
+                .rules
+                .bool_at(horizon_client::gamerules::vanilla::MOB_GRIEFING)
+        {
+            return false;
+        }
+        match target {
+            Target::Frame(id) => {
+                if let Some(i) = self.item_frames.iter().position(|f| f.id == id) {
+                    self.hit_frame(i, by_player, creative, true);
+                }
+            }
+            _ => {
+                if let Some(i) = self.paintings.iter().position(|p| p.id == id) {
+                    self.break_painting_by(i, by_player, causing);
+                }
+            }
+        }
+        true
+    }
     /// The non-fixed part of `ItemFrame.hurtServer`: a filled frame gives its
     /// item up (`shouldDamageDropItem`), an empty one breaks
     /// (`BlockAttachedEntity.hurtServer`). `by_player`: the damage source's
@@ -1554,6 +1633,50 @@ mod game_event_tests {
         game.tick_item_frames();
         assert!(game.item_frames.is_empty(), "nothing holds the frame");
         assert_eq!(posted(), [("minecraft:block_change", center, None)]);
+    }
+
+    /// A mod's `EntityRef::hurt` takes `ItemFrame.hurtServer`: a filled frame gives its item up
+    /// first and the next hurt breaks it; a fixed frame refuses `minecraft:generic` and breaks
+    /// whole under `minecraft:generic_kill` (`#bypasses_invulnerability`). `entities_in` lists
+    /// the frame.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mods_hurt_empties_then_breaks_a_frame_that_entities_in_lists() {
+        let mut resources = None;
+        let mut game = server_game(&mut resources);
+        game.item_frames.clear();
+        game.dropped.clear();
+        let stick = || Some(ItemStack::new("minecraft:stick", 1));
+        game.item_frames.extend(vec![frame(5, [0, 64, 1], stick())]);
+        let level = game.level("minecraft:overworld").unwrap();
+        let listed = game
+            .level_entities_in(level, [-1.0, 63.0, 0.0], [2.0, 66.0, 2.0])
+            .unwrap();
+        assert_eq!(listed.iter().map(|e| e.id()).collect::<Vec<_>>(), [5]);
+        let handle = game.entity(5).unwrap();
+        let hurt = |game: &mut Game<'_>, ty| game.entity_hurt(handle, ty, 1.0, None, None);
+        assert_eq!(hurt(&mut game, "minecraft:generic"), Some(true));
+        assert!(
+            game.item_frames[0].item.is_none(),
+            "the item comes out first"
+        );
+        assert_eq!(game.dropped.len(), 1, "the stick drops");
+        assert_eq!(hurt(&mut game, "minecraft:generic"), Some(true));
+        assert!(game.item_frames.is_empty(), "the empty frame breaks");
+        assert_eq!(game.dropped.len(), 2, "and drops itself");
+
+        let mut fixed = frame(6, [0, 64, 1], stick());
+        fixed.fixed = true;
+        game.item_frames.push(fixed);
+        let handle = game.entity(6).unwrap();
+        let hurt = |game: &mut Game<'_>, ty| game.entity_hurt(handle, ty, 1.0, None, None);
+        assert_eq!(hurt(&mut game, "minecraft:generic"), Some(false));
+        assert!(
+            game.item_frames[0].item.is_some(),
+            "a fixed frame keeps its item"
+        );
+        assert_eq!(hurt(&mut game, "minecraft:generic_kill"), Some(true));
+        assert!(game.item_frames.is_empty(), "and breaks whole");
     }
 
     /// `ItemFrame.canHurtWhenFixed`: a creative player's blast breaks a fixed,

@@ -409,6 +409,9 @@ impl Game<'_> {
                 from,
             ),
             Target::Stand(id) => self.command_damage_stand(id, ty, cause.or(by)),
+            Target::Frame(_) | Target::Painting(_) => {
+                self.damage_hanging(target, ty, by, cause.or(by), from)
+            }
             _ => false,
         }
     }

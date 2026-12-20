@@ -129,3 +129,28 @@ fn a_renamed_painting_drops_its_item_under_its_name() {
     assert!(game.break_painting(0, true));
     assert_eq!(dropped_name(&game), None, "an unnamed painting");
 }
+
+/// A mod's `EntityRef::hurt` breaks a painting as `BlockAttachedEntity.hurtServer` does (it
+/// drops its item), and `LevelRef::entities_in` lists the painting while it hangs.
+#[test]
+#[ignore = "daily"]
+fn a_mods_hurt_breaks_a_painting_that_entities_in_lists() {
+    let mut game = game();
+    // A world open to mods, so handles resolve.
+    game.native_lifecycle
+        .begin_open(mod_api::Authority::IntegratedServer);
+    hang(&mut game, &ItemStack::new("minecraft:painting", 1));
+    let id = game.paintings[0].id;
+    let level = game.level("minecraft:overworld").unwrap();
+    let listed = game
+        .level_entities_in(level, [3.0, 199.5, 4.5], [6.0, 202.0, 6.0])
+        .unwrap();
+    assert_eq!(listed.iter().map(|e| e.id()).collect::<Vec<_>>(), [id]);
+    let painting = game.entity(id).unwrap();
+    assert_eq!(
+        game.entity_hurt(painting, "minecraft:generic", 1.0, None, None),
+        Some(true)
+    );
+    assert!(game.paintings.is_empty(), "the painting breaks");
+    assert_eq!(dropped_name(&game), None, "and drops its item");
+}

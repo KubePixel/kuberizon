@@ -345,8 +345,8 @@ impl Game<'_> {
     /// `client_entities_in`. The walk
     /// is in entity-list order followed by players; each overlap requires a
     /// handle lookup, so cost grows with the box's contents. Tridents cannot
-    /// yet resolve; frames, paintings and other special entities
-    /// are not on the entity-list walk. The dragon follows ordinary entities;
+    /// yet resolve; item frames and paintings follow the other entities
+    /// kept off the entity lists. The dragon follows ordinary entities;
     /// its eight intersecting parts follow players (`Level.getEntities`).
     /// During `hears_projectile_impacts`, the projectile list is taken out of
     /// the game and is not visible; it is restored for `projectile_impact`.
@@ -373,6 +373,25 @@ impl Game<'_> {
         ids.extend(self.others.iter().filter_map(|entity| {
             (entity.id != 0 && bounds.intersects(entity.display_bounds()?)).then_some(entity.id)
         }));
+        // Item frames and paintings keep their own lists, off the entity-list walk.
+        let hanging = |(lo, hi): ([f64; 3], [f64; 3])| {
+            bounds.intersects(Aabb::new(
+                Vec3::new(lo[0], lo[1], lo[2]),
+                Vec3::new(hi[0], hi[1], hi[2]),
+            ))
+        };
+        ids.extend(
+            self.item_frames
+                .iter()
+                .filter(|f| hanging(f.bounds()))
+                .map(|f| f.id),
+        );
+        ids.extend(
+            self.paintings
+                .iter()
+                .filter(|p| hanging(p.bounds()))
+                .map(|p| p.id),
+        );
         self.append_dragon_query_ids(bounds, false, &mut ids);
         ids.extend(
             self.fishing_hooks_here()

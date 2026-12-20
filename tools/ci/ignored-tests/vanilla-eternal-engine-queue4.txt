@@ -1,0 +1,3 @@
+# Engine gaps and bugs from the VANILLA ETERNAL client ports (gap/engine-queue4).
+horizon-client game::frames::game_event_tests::a_mods_hurt_empties_then_breaks_a_frame_that_entities_in_lists lib daily resources
+horizon-client game::paintings::painting_drop_tests::a_mods_hurt_breaks_a_painting_that_entities_in_lists lib daily resources

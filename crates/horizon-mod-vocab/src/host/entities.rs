@@ -810,7 +810,10 @@ pub trait EntitiesBackendMut {
     /// the attacker, armor, the damage cooldown and every existing hurt hook
     /// kept, the damage event the hit already broadcasts is the broadcast —
     /// by kind: the player's and mobs' for the living, the item, vehicle,
-    /// dragon and crystal branches for the damageable rest. True when the
+    /// dragon and crystal branches for the damageable rest, and
+    /// `ItemFrame.hurtServer` / `BlockAttachedEntity.hurtServer` for item
+    /// frames and paintings (a filled frame gives its item up first, the next
+    /// hit breaks it; an explosion breaks it whole). True when the
     /// damage was taken. None for a stale handle, false for a kind that
     /// cannot be hurt or an unregistered damage type. Stale direct/causing
     /// handles are treated as absent sources.
