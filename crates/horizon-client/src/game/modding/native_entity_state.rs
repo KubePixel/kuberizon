@@ -96,6 +96,12 @@ impl Game<'_> {
         if !self.is_logical_server() {
             return Some(match self.native_client_entity_target(entity)? {
                 Target::Player => self.keys.held(horizon_client::actions::Action::Sneak),
+                // Another player's FLAG_SHIFT_KEY_DOWN, as the server synced it.
+                Target::Mob(id) => self
+                    .mobs
+                    .iter()
+                    .find(|m| m.id == id)
+                    .is_some_and(|m| &*m.kind.id == "minecraft:player" && m.extra.crouching),
                 _ => false,
             });
         }
@@ -593,7 +599,13 @@ impl Game<'_> {
     pub(super) fn entity_boarding_cooldown(&self, entity: EntityRef) -> Option<i32> {
         match self.native_entity_target(entity)? {
             Target::Player | Target::Guest(_) => Some(0),
-            Target::Mob(id) => Some(self.mobs.iter().find(|m| m.id == id)?.extra.boarding_cooldown),
+            Target::Mob(id) => Some(
+                self.mobs
+                    .iter()
+                    .find(|m| m.id == id)?
+                    .extra
+                    .boarding_cooldown,
+            ),
             _ => None,
         }
     }
@@ -716,9 +728,21 @@ impl Game<'_> {
     /// The entity's pose (`Entity.getPose`) as `Pose` names it: `standing`,
     /// `crouching`, `swimming`, `sleeping`, a warden's `roaring`... Kinds
     /// with no pose stand.
+    /// On a client, any entity it shows: another player's from its synced `DATA_POSE`.
     pub(super) fn entity_pose(&self, entity: EntityRef) -> Option<&'static str> {
-        Some(match self.native_own_state_body(entity)? {
+        let server = self.is_logical_server();
+        let body = if server {
+            self.native_entity_body(entity)?
+        } else {
+            self.native_target_body(self.native_client_entity_target(entity)?)?
+        };
+        Some(match body {
             Body::Player(p) => player_pose(p.pose),
+            Body::Mob(m)
+                if !server && matches!(&*m.kind.id, "minecraft:player" | "minecraft:mannequin") =>
+            {
+                POSES.get(usize::from(m.extra.synced_pose)).copied()?
+            }
             Body::Mob(m) => POSES.get(usize::from(sync::pose_id(m))).copied()?,
             Body::Other(_) => POSES[0],
         })
@@ -1451,7 +1475,12 @@ mod tests {
         with_player(|game, player| {
             assert_eq!(player.boarding_cooldown(game), Some(0));
             assert!(!player.set_boarding_cooldown(game, 30));
-            let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
             game.mobs.push(horizon_client::mobs::Mob::new(
                 31,
                 kind,

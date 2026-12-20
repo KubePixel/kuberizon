@@ -302,7 +302,9 @@ leaves the pack's expressions out (`registerPauseCondition`). Variables a pack's
 (`registerSingletonAnimationVariable`) are registered with `Registrar::register_cem_variable(name,
 explanation)` and answered per entity by pushing `(name, value)` into `variables`; the entity
 (`getCurrentEntity`) is `entity.id`: `host.entity(entity.id)?.known_uuid(host)` reads its UUID with the
-client host (the one the server added it with).
+client host (the one the server added it with), and `is_crouching(host)`, `pose(host)` and
+`is_shift_key_down(host)` read the pose and sneak flag the server synced for any entity the client shows, other
+players included (EMF's `isSneaking`).
 
 ## A player's skin for your own model
 

@@ -531,13 +531,15 @@ pub trait EntitiesBackend {
     /// Side: both.
     /// `isSecondaryUseActive`: the local client's live semantic sneak state (not the
     /// physical key binding or last tick's crouching pose); the server's shift-key flag.
+    /// On a client, another player's is its synced `FLAG_SHIFT_KEY_DOWN` (`isShiftKeyDown`).
     /// False for non-player entities, None for a stale or unreachable handle.
     #[access(WorldOnly)]
     fn entity_is_shift_key_down(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.
     /// Whether the entity crouches (`Entity.isCrouching`: the crouching
     /// pose).
-    /// On a client, the local player's own (`LocalPlayer`'s); None for any other entity there.
+    /// On a client, the local player's own (`LocalPlayer`'s) and, for any other entity it
+    /// shows, the pose the server synced (`entity_pose`).
     #[access(WorldOnly)]
     fn entity_is_crouching(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.
@@ -652,7 +654,9 @@ pub trait EntitiesBackend {
     /// The entity's pose (`Entity.getPose`) as `Pose` names it: `standing`,
     /// `crouching`, `swimming`, `sleeping`, a warden's `roaring`... Kinds
     /// with no pose stand.
-    /// On a client, the local player's own (`LocalPlayer`'s); None for any other entity there.
+    /// On a client, the local player's own (`LocalPlayer`'s); any other entity it shows answers
+    /// from the server's synced `Entity.DATA_POSE` (another player's or a mannequin's as sent,
+    /// a mob's as its species keeps it), as vanilla's client copy does.
     #[access(WorldOnly)]
     fn entity_pose(&self, entity: EntityRef) -> Option<&'static str>;
     /// Side: server.

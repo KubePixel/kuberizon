@@ -216,6 +216,25 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
         assert_eq!(game.entity_on_ground(zombie), Some(on_ground));
     }
 
+    // Another player sneaking: Entity.isCrouching is the synced DATA_POSE (5, CROUCHING),
+    // isShiftKeyDown the shared flags' FLAG_SHIFT_KEY_DOWN (0x02), as its client copy reads them.
+    game.handle_packet(add(24, 24, "minecraft:player", [6.5, 64.0, 6.5]))
+        .unwrap();
+    let other = game.entity(24).expect("the other player is tracked");
+    assert_eq!(game.entity_pose(other), Some("standing"));
+    assert_eq!(game.entity_is_crouching(other), Some(false));
+    game.handle_packet(C::SetEntityData(play::SetEntityData {
+        id: 24,
+        values: vec![(0, 0, Value::Byte(0x02)), (6, 20, Value::Id(5))],
+    }))
+    .unwrap();
+    assert_eq!(game.entity_pose(other), Some("crouching"));
+    assert_eq!(game.entity_is_crouching(other), Some(true));
+    assert_eq!(game.entity_is_shift_key_down(other), Some(true));
+    // A mob's pose is its species' synced one; a zombie has none and stands.
+    assert_eq!(game.entity_pose(zombie), Some("standing"));
+    assert_eq!(game.entity_is_shift_key_down(zombie), Some(false));
+
     // Leashable.getLeashHolder on a client: the holder handleEntityLinkPacket named.
     assert_eq!(
         game.entity_leash_holder(zombie),
