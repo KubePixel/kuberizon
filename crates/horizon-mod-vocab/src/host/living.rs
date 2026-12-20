@@ -341,6 +341,25 @@ pub trait LivingClientBackend {
         partial: f32,
     ) -> Option<f32>;
 }
+/// The handles' client writes of the `living` area, implemented by the game and reached through [`ClientBackendMut`].
+// hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait
+#[doc(hidden)]
+#[horizon_mod_api_macros::host_area]
+pub trait LivingClientBackendMut {
+    /// Side: client.
+    /// `living_set_attribute_base` from a client hook: sets the local player's own copy of
+    /// the attribute's base value (`LocalPlayer.getAttribute(..).setBaseValue`), the one its
+    /// movement reads, until the server's next sync of that attribute overwrites it, as in
+    /// Java. The value stays within the attribute's range. False for any other entity, a
+    /// stale handle, a non-finite base, an unknown attribute or a server-side call.
+    #[access(WorldOnly)]
+    fn living_set_client_attribute_base(
+        &mut self,
+        living: LivingRef,
+        attribute: &str,
+        base: f64,
+    ) -> bool;
+}
 /// The handles' writes of the `living` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait
 #[doc(hidden)]
@@ -389,7 +408,12 @@ pub trait LivingBackendMut {
     /// the effect not, for `ticks` below -1, before effect resolution, for an armor
     /// stand, the dragon, a stale handle or a client.
     #[access(WorldOnly)]
-    fn living_set_effect_duration(&mut self, living: LivingRef, effect: EffectKey, ticks: i32) -> bool;
+    fn living_set_effect_duration(
+        &mut self,
+        living: LivingRef,
+        effect: EffectKey,
+        ticks: i32,
+    ) -> bool;
     /// Side: server.
     /// `LivingEntity.removeEffect(effect)` the way its running out goes
     /// (`LivingEntity.tickEffects` drops it): what the effect gave the

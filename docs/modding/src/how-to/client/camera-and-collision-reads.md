@@ -262,7 +262,8 @@ Reach remains attribute-backed: use the server player's living handle and
 `"minecraft:entity_interaction_range"`. The client's cached reach follows the server's
 attribute updates. Client targeting controls do not grant extra server reach.
 
-On a client, `set_attribute_base` on the local player's own handle writes the client's copy, the one its movement
+On a client, `set_client_attribute_base(host, attribute, base)` on the local player's own handle (a client hook's
+`&mut dyn ClientHost`) writes the client's copy, the one its movement
 reads (`LocalPlayer.getAttribute(..).setBaseValue`): a client-only speed mod sets `minecraft:movement_speed` there and
 the player walks at it on any server, until the server's next sync of that attribute overwrites it, as in Java.
 

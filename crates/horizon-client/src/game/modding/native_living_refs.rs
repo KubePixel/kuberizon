@@ -268,6 +268,16 @@ impl Game<'_> {
         self.native_living_write(living, attribute, AttributeWrite::Base(base))
     }
 
+    /// The client route of `living_set_attribute_base`: the local player's own copy only.
+    pub(super) fn living_set_client_attribute_base(
+        &mut self,
+        living: LivingRef,
+        attribute: &str,
+        base: f64,
+    ) -> bool {
+        !self.is_logical_server() && self.living_set_attribute_base(living, attribute, base)
+    }
+
     fn native_living_add_modifier(
         &mut self,
         living: LivingRef,
@@ -1810,6 +1820,11 @@ mod tests {
             assert_eq!(game.living_attribute_value(living, speed), Some(0.25));
             assert!(!game.living_set_attribute_base(living, speed, f64::NAN));
             assert!(!game.living_set_attribute_base(living, "missing:attribute", 1.0));
+            // The same write through the handle a client hook holds.
+            let host: &mut dyn mod_api::ClientHost = game;
+            assert!(living.set_client_attribute_base(host, speed, 0.3));
+            assert_eq!(game.living_attribute_base(living, speed), Some(0.3));
+            assert!(!living.set_client_attribute_base(game, speed, f64::INFINITY));
         });
     }
 
