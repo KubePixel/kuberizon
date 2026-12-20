@@ -48,3 +48,26 @@ Hook listeners run in descending priority, then resolved dependency dispatch ord
 horizon-mixins' priority, mod ID, then injection ID for source splices. Function-slot listeners
 instead use descending priority, dependency/registration order, then injection ID within a mod;
 call-site listeners retain mod-ID tie ordering.
+
+## Reading another mod's state
+
+There is no message bus (NeoForge's `InterModComms`, Fabric entrypoints): a mod that needs another mod's state
+declares it in `[dependencies]` and calls a `pub fn` the other mod publishes from its root crate. The game loads
+one copy of each mod, so the dependent reads the same statics the other mod's own hooks write, on either side:
+a native mod is its own dynamic library and links its dependencies' libraries, and a wasm dependency group shares
+one memory with one copy of each library mod. A library crate copied into your mod (a path crate under `src/`),
+instead of declared, is a second copy with its own statics: declare it.
+
+```rust,ignore
+// takeaseat (the target): its root crate publishes what its client knows.
+pub fn sitting(entity: u32) -> bool { SITTING.lock().unwrap().contains(&entity) }
+
+// emf_compat_takeaseat, with `takeaseat = { version = "^1", optional = true }` in [dependencies]:
+let mut sitting = false;
+mod_api::if_installed!(host, takeaseat, { sitting = takeaseat::sitting(entity.id); });
+```
+
+Both mods run in the same process side, so a client hook reads the other mod's client state and a server hook its
+server state. Per-entity data the other mod keeps in an [attachment](attachments.md) is read through its
+published `pub static` `AttachmentType` (`takeaseat::SITTING.get_existing(host, holder)`); with `sync: true` a
+client reads the server's value.

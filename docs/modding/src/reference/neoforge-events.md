@@ -87,7 +87,7 @@ Horizon has no common-setup, load-complete or intermod event (see [Load phases a
 | `FMLCommonSetupEvent` | `Hooks::register`, then the first server reload |
 | `FMLDedicatedServerSetupEvent` | `server_about_to_start`, when the server is dedicated |
 | `FMLLoadCompleteEvent` | the edge after the initial config, before `server_about_to_start` |
-| `InterModEnqueueEvent`, `InterModProcessEvent` | a direct call to the other mod, in dependency order |
+| `InterModEnqueueEvent`, `InterModProcessEvent` | a direct call to the other mod, in dependency order ([Reading another mod's state](../concepts/dependencies.md#reading-another-mods-state)) |
 
 ## Renamed
 
