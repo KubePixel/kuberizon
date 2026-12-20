@@ -602,11 +602,11 @@ fn a_mod_sets_the_third_person_camera_distance_within_range() {
     });
 }
 
-/// `camera_shake`: the pose a mod asks for is its turns (bounded to 10 degrees) and offset in the
-/// camera's frame, scaled by Distortion Effects; no request gives no shake.
+/// `camera_shake`: the pose a mod asks for is its turns and offset in the camera's frame, applied
+/// whole (not bounded, not scaled by Distortion Effects); no request gives no shake.
 #[test]
 #[ignore = "daily"]
-fn a_mod_shakes_the_camera_by_a_bounded_pose() {
+fn a_mod_shakes_the_camera_by_its_whole_pose() {
     use std::sync::atomic::{AtomicU8, Ordering};
     struct Shaking(Arc<AtomicU8>);
     #[mod_api::__subscriptions]
@@ -630,8 +630,8 @@ fn a_mod_shakes_the_camera_by_a_bounded_pose() {
             game.screen = crate::game::Screen::Playing;
             assert!(close(&game.native_shake_matrix(0.0), &glam::Mat4::IDENTITY));
             mode.store(1, Ordering::SeqCst);
-            let clamped = glam::Mat4::from_rotation_x(10f32.to_radians());
-            assert!(close(&game.native_shake_matrix(0.0), &clamped), "pitch is bounded to 10");
+            let whole = glam::Mat4::from_rotation_x(1000f32.to_radians());
+            assert!(close(&game.native_shake_matrix(0.0), &whole), "pitch is not bounded");
             mode.store(2, Ordering::SeqCst);
             let offset = glam::Mat4::from_translation(glam::Vec3::new(-0.25, 0.0, 0.0))
                 * glam::Mat4::from_rotation_x(3f32.to_radians());

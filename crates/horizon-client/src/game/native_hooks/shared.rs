@@ -540,12 +540,7 @@ fn posed_roll(roll: f32) -> f32 {
     if turn == 0.0 { 0.0 } else { turn }
 }
 
-/// The largest turn a shake gives, in degrees, on each axis.
-const SHAKE_MAX_DEGREES: f32 = 10.0;
-/// The largest offset a shake gives, in blocks, along each axis.
-const SHAKE_MAX_OFFSET: f32 = 0.5;
-
-use camera_pose::bounded_shake;
+use camera_pose::finite_shake;
 pub(super) use camera_pose::hand_pose_matrix;
 
 /// The pose a bounded shake multiplies into the projection, after the view
@@ -3730,7 +3725,7 @@ impl Game<'_> {
         if shake == Shake::default() {
             return glam::Mat4::IDENTITY;
         }
-        shake_pose(bounded_shake(shake, self.screen_effect_scale()))
+        shake_pose(finite_shake(shake))
     }
 
     /// The camera native mods draw this frame from (`native_camera_pose`), starting from
@@ -5024,11 +5019,11 @@ mod tests {
         }
     }
 
-    /// A shake is scaled by Distortion Effects, bounded on each axis, and a
-    /// value that isn't finite is none.
+    /// A shake applies as the mods summed it (Java's `CameraMixin` turns and moves the camera
+    /// by the whole shake, whatever Distortion Effects says); a value that isn't finite is none.
     #[test]
-    fn a_shake_is_scaled_and_bounded() {
-        use super::{Shake, bounded_shake, shake_pose};
+    fn a_shake_applies_whole_and_drops_what_is_not_finite() {
+        use super::{Shake, finite_shake, shake_pose};
         let shake = Shake {
             pitch: 4.0,
             yaw: -30.0,
@@ -5036,16 +5031,14 @@ mod tests {
             offset: [0.2, 2.0, f32::INFINITY],
         };
         assert_eq!(
-            bounded_shake(shake, 1.0),
+            finite_shake(shake),
             Shake {
                 pitch: 4.0,
-                yaw: -10.0,
+                yaw: -30.0,
                 roll: 0.0,
-                offset: [0.2, 0.5, 0.0],
+                offset: [0.2, 2.0, 0.0],
             }
         );
-        assert_eq!(bounded_shake(shake, 0.5).pitch, 2.0);
-        assert_eq!(bounded_shake(shake, 0.0), Shake::default());
         assert_eq!(shake_pose(Shake::default()), glam::Mat4::IDENTITY);
     }
 

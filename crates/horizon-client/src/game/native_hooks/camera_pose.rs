@@ -42,32 +42,15 @@ pub(in crate::game) fn hand_pose_matrix(values: [f32; 7]) -> glam::Mat4 {
         * glam::Mat4::from_scale(glam::Vec3::splat(valid(scale, 0.01, 100.0, 1.0)))
 }
 
-/// `shake` scaled by `scale` (Distortion Effects) and bounded on each axis;
-/// a value that isn't finite counts as none.
-pub(super) fn bounded_shake(shake: Shake, scale: f32) -> Shake {
-    let scale = if scale.is_finite() {
-        scale.clamp(0.0, 1.0)
-    } else {
-        1.0
-    };
-    let turn = |v: f32| {
-        if v.is_finite() {
-            (v * scale).clamp(-SHAKE_MAX_DEGREES, SHAKE_MAX_DEGREES)
-        } else {
-            0.0
-        }
-    };
-    let shift = |v: f32| {
-        if v.is_finite() {
-            (v * scale).clamp(-SHAKE_MAX_OFFSET, SHAKE_MAX_OFFSET)
-        } else {
-            0.0
-        }
-    };
+/// `shake` as the mods summed it, as `CameraMixin`'s `rotateX/Y/Z` and `Camera.move` apply it
+/// in Java: not scaled by Distortion Effects, not bounded. A value that isn't finite counts as
+/// none.
+pub(super) fn finite_shake(shake: Shake) -> Shake {
+    let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
     Shake {
-        pitch: turn(shake.pitch),
-        yaw: turn(shake.yaw),
-        roll: turn(shake.roll),
-        offset: shake.offset.map(shift),
+        pitch: finite(shake.pitch),
+        yaw: finite(shake.yaw),
+        roll: finite(shake.roll),
+        offset: shake.offset.map(finite),
     }
 }

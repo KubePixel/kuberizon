@@ -75,10 +75,13 @@ wins over requests made inside the cycle callback.
 `camera_roll` turns the drawn camera about its view direction, in degrees, right after
 `camera_pose`: at 90 the world's up is at the screen's left, as NeoForge's
 `ViewportEvent.ComputeCameraAngles` roll. It starts at 0 each frame, is neither bounded nor
-scaled by Distortion Effects (unlike `camera_shake`), and a value that isn't finite is 0. The
+scaled by Distortion Effects (as `camera_shake` isn't either), and a value that isn't finite is 0. The
 world, its culling, the billboards facing the camera and `Camera.view` follow it; the
 first-person hand and the HUD stay level. It is a hook of its own rather than a field of
 `CameraPoseEvent` so that wasm mods built before it keep loading.
+
+`camera_shake`'s sum of every mod's turns and offsets applies whole, as a Java mod's `Camera` mixin turns and
+moves the camera: Distortion Effects does not scale it and the engine does not bound it.
 
 ## Hurt feedback
 
