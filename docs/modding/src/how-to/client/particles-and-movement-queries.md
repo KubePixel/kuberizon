@@ -101,3 +101,7 @@ stale handle, closed level or client. Parked levels are supported.
 its own movement keeps, for another entity or player the flag of the server's last move packet
 (`ClientPacketListener.handleMoveEntity`). On the server a player's flag is the one its move packets
 carry, and its saved `OnGround` (`/data get entity @s OnGround`, `@a[nbt={OnGround:1b}]`) is that flag.
+
+`particles_tick_post` runs at the end of the client's particle tick (`ParticleEngine.tick` TAIL) with every live
+particle as `(type id, position, age)`. Push an index to `event.remove` and that particle is gone before the next
+frame (`Particle.remove`): a culling mod drops the particles behind the camera or past its limit there.

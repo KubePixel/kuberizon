@@ -1579,6 +1579,24 @@ impl ParticleEngine {
     pub fn is_empty(&self) -> bool {
         self.particles.is_empty() && self.groups.iter().all(|g| g.particles.is_empty())
     }
+    /// Drops the live particles at `indexes` of `live`'s order, as `Particle.remove` at the end
+    /// of `ParticleEngine.tick` takes them out before the next frame. Unknown indexes are ignored.
+    pub fn remove_live(&mut self, indexes: &[u32]) {
+        if indexes.is_empty() {
+            return;
+        }
+        let gone: std::collections::HashSet<u32> = indexes.iter().copied().collect();
+        let mut i = 0u32;
+        let mut keep = |_: &Particle| {
+            let keep = !gone.contains(&i);
+            i += 1;
+            keep
+        };
+        self.particles.retain(&mut keep);
+        for group in &mut self.groups {
+            group.particles.retain(&mut keep);
+        }
+    }
     /// The live particles `len` counts: the engine's own, then each group's.
     pub fn live(&self) -> impl Iterator<Item = &Particle> {
         self.particles

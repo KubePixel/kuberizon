@@ -916,7 +916,7 @@ impl Game<'_> {
 
     /// `ParticleEngine.tick`: the live particles tick, then the ones added since
     /// join them unticked.
-    fn tick_particle_engine(&mut self) {
+    pub(in crate::game) fn tick_particle_engine(&mut self) {
         let mut laps = horizon_client::spans::laps();
         let world = &self.world;
         let facts = self.res.facts();
@@ -977,6 +977,18 @@ impl Game<'_> {
             }
         });
         laps.lap("tp_engine");
+        if !self.is_logical_server()
+            && mod_api::__private::listened(mod_api::HookId::ParticlesTickPost)
+        {
+            let live: Vec<(String, [f64; 3], i32)> = self
+                .particles
+                .live()
+                .map(|p| (p.ty.id(), p.position, p.age))
+                .collect();
+            let mut remove = Vec::new();
+            self.native_particles_tick_post(&live, &mut remove);
+            self.particles.remove_live(&remove);
+        }
         self.tick_pickups();
         laps.lap("tp_pickups");
         let camera = self.particles.camera;
