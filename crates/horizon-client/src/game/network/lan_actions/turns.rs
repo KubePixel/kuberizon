@@ -396,6 +396,10 @@ impl Game<'_> {
         std::mem::swap(&mut self.hook, &mut play.hook);
         let adv_loaded = std::mem::replace(&mut self.adv.loaded, true);
         let last_inventory = std::mem::replace(&mut self.adv.last_inventory, play.last_inventory);
+        let last_counts = std::mem::replace(
+            &mut self.adv.last_counts,
+            std::mem::take(&mut play.last_counts),
+        );
         let levitation = std::mem::replace(&mut self.adv.levitation, play.levitation);
         let marks = std::mem::replace(&mut self.adv.marks, std::mem::take(&mut play.marks));
         // `ServerPlayer.readAdditionalSaveData`: the Nether entry and the last blast's
@@ -506,6 +510,7 @@ impl Game<'_> {
             host_ender,
             adv_loaded,
             last_inventory,
+            last_counts,
             levitation,
             marks,
             death_cause,
@@ -646,6 +651,7 @@ impl Game<'_> {
             host_ender,
             adv_loaded,
             last_inventory,
+            last_counts,
             levitation,
             marks,
             death_cause,
@@ -890,6 +896,7 @@ impl Game<'_> {
             std::mem::swap(&mut self.hook, &mut play.hook);
             self.adv.loaded = adv_loaded;
             play.last_inventory = std::mem::replace(&mut self.adv.last_inventory, last_inventory);
+            play.last_counts = std::mem::replace(&mut self.adv.last_counts, last_counts);
             play.levitation = std::mem::replace(&mut self.adv.levitation, levitation);
             play.marks = std::mem::replace(&mut self.adv.marks, marks);
             let stat_events = std::mem::take(&mut play.stats.events);

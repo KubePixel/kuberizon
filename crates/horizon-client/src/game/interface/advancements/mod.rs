@@ -224,6 +224,9 @@ pub(super) struct AdvState {
     pub(super) quiet: bool,
     /// The inventory last seen by `inventory_changed`.
     pub(super) last_inventory: Option<u64>,
+    /// Each slot's item and count at the last `inventory_changed` check (`inventory_slots`
+    /// numbering), kept while a mod listens to `inventory_change_trigger`; empty before.
+    pub(super) last_counts: Vec<Option<(Arc<str>, u32)>>,
     /// `ServerPlayer.levitationStartPos` and `levitationStartTime`.
     pub(super) levitation: Option<([f64; 3], u64)>,
     /// The fall, lava ride, Nether trip, blast and effects `tick_marks` follows.
@@ -1511,6 +1514,42 @@ impl Game<'_> {
         }
         unlocked
     }
+    /// `inventory_change_trigger` for each slot changed since the last check: false when the
+    /// mods cancelled every one, so no criterion is tested.
+    fn inventory_trigger_wanted(&mut self) -> bool {
+        let slots = inventory_slots(&self.inventory, &self.armor, &self.offhand);
+        let now: Vec<Option<(Arc<str>, u32)>> = slots
+            .iter()
+            .map(|s| s.as_ref().map(|s| (s.item.clone(), s.count)))
+            .collect();
+        let before = std::mem::replace(&mut self.adv.last_counts, now.clone());
+        let player = self.native_acting_id();
+        let mut wanted = false;
+        let mut changed = false;
+        for (slot, (stack, new)) in slots.iter().zip(&now).enumerate() {
+            let old = before.get(slot).cloned().flatten();
+            if old == *new {
+                continue;
+            }
+            changed = true;
+            let previous_count = match (&old, new) {
+                (Some((a, n)), Some((b, _))) if a == b => *n,
+                (Some((_, n)), None) => *n,
+                _ => 0,
+            };
+            let mut cancel = false;
+            self.native_inventory_change_trigger(
+                player,
+                slot as i32,
+                stack.as_ref(),
+                previous_count,
+                &mut cancel,
+            );
+            wanted |= !cancel;
+        }
+        // A change the slots do not show (components alone) is vanilla's trigger too.
+        wanted || !changed
+    }
     /// `InventoryChangeTrigger`, checked when the inventory changes.
     pub(super) fn check_inventory_trigger(&mut self) {
         use std::hash::{Hash, Hasher};
@@ -1538,6 +1577,13 @@ impl Game<'_> {
             let stacks = inventory_slots(&self.inventory, &self.armor, &self.offhand);
             let player = self.native_acting_id();
             self.native_player_inventory_changed(player, &stacks);
+        }
+        if self.remote.is_none()
+            && !self.no_player_here()
+            && mod_api::__private::listened(mod_api::HookId::InventoryChangeTrigger)
+            && !self.inventory_trigger_wanted()
+        {
+            return;
         }
         let stacks: Vec<ItemView> = self
             .inventory

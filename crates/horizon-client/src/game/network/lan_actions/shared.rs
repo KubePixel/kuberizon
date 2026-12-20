@@ -87,6 +87,7 @@ pub(in crate::game) struct GuestPlay {
     /// way out, the statistic is awarded once (`Game::award_leave_game`).
     pub(super) left_game: bool,
     last_inventory: Option<u64>,
+    last_counts: Vec<Option<(std::sync::Arc<str>, u32)>>,
     /// `ServerPlayer.levitationStartPos` and `levitationStartTime`.
     levitation: Option<([f64; 3], u64)>,
     /// The fall, lava ride, Nether trip and blast the guest's advancements track.
@@ -209,6 +210,7 @@ pub(super) struct GuestSwap {
     host_ender: Option<(i32, i32, i32)>,
     adv_loaded: bool,
     last_inventory: Option<u64>,
+    last_counts: Vec<Option<(std::sync::Arc<str>, u32)>>,
     levitation: Option<([f64; 3], u64)>,
     marks: super::advancements::TravelMarks,
     death_cause: Option<String>,

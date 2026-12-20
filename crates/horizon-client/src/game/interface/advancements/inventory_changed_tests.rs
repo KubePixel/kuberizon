@@ -144,3 +144,94 @@ fn empty_inventory_hashes_to_zero_and_starts_unseen() {
     assert_eq!(state.last_inventory, None);
     assert_ne!(state.last_inventory, Some(0));
 }
+
+type Asked = (i32, String, u32, u32);
+
+struct Skipper {
+    asked: Arc<Mutex<Vec<Asked>>>,
+    cancel: bool,
+}
+#[mod_api::__subscriptions]
+impl Hooks for Skipper {
+    fn inventory_change_trigger(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::InventoryChangeTriggerEvent<'_>,
+    ) -> mod_api::Flow {
+        let (item, count) = event.stack.as_ref().map_or(("none".to_owned(), 0), |s| {
+            (
+                mod_api::__private::item_key_id(s.item())
+                    .unwrap()
+                    .to_owned(),
+                s.count(),
+            )
+        });
+        let asked = (event.slot, item, count, event.previous_count);
+        self.asked.lock().unwrap().push(asked);
+        if self.cancel {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+}
+
+/// What the mod was asked for a crafting table put in slot 2, grown to 3, then taken, and
+/// whether `story/root` (a crafting table held) was awarded.
+fn crafting_table_checks(cancel: bool) -> (Vec<Asked>, bool) {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut root = false;
+    crate::game::native_entity_refs::tests::with_game(|game| {
+        let skipper = Skipper {
+            asked: asked.clone(),
+            cancel,
+        };
+        mod_platform::testing::with_mods(
+            vec![mod_api::ModEntry::new("skipper", Box::new(skipper))].into(),
+            || {
+                game.world = World::new(game.res.facts().air, 1);
+                game.world
+                    .chunks
+                    .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+                game.player =
+                    Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+                game.check_inventory_trigger();
+                game.inventory[2] = Some(ItemStack::new("minecraft:crafting_table", 1));
+                game.check_inventory_trigger();
+                game.inventory[2].as_mut().unwrap().count = 3;
+                game.check_inventory_trigger();
+                game.check_inventory_trigger();
+                root = game
+                    .adv
+                    .progress
+                    .has("minecraft:story/root", "crafting_table");
+                game.inventory[2] = None;
+                game.check_inventory_trigger();
+            },
+        );
+    });
+    let asked = asked.lock().unwrap().clone();
+    (asked, root)
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_skips_the_inventory_changed_check_per_changed_slot() {
+    crate::game::in_own_process(
+        "game::advancements::inventory_changed_tests::a_mod_skips_the_inventory_changed_check_per_changed_slot",
+        || {
+            let table = || "minecraft:crafting_table".to_owned();
+            let expected = vec![
+                (2, table(), 1, 0),
+                (2, table(), 3, 1),
+                (2, "none".to_owned(), 0, 3),
+            ];
+            let (asked, root) = crafting_table_checks(true);
+            assert_eq!(asked, expected);
+            assert!(!root, "every change cancelled: no criterion tested");
+            let (asked, root) = crafting_table_checks(false);
+            assert_eq!(asked, expected);
+            assert!(root, "the change kept: story/root awarded");
+        },
+    );
+}

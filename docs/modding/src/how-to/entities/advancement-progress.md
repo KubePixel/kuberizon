@@ -66,3 +66,10 @@ the same icon's glint override changes.
 golem its own way grants "Withering Heights" and "Hired Help" as the game's own build does. Call it for each player
 vanilla would name (for a wither, every player within 50 blocks of its box). It refuses a client, a stale player and
 a stale entity with a `TriggerCriterionError`.
+
+## Skipping the `inventory_changed` check
+
+`inventory_change_trigger` asks the mods before vanilla's `InventoryChangeTrigger.trigger` tests its criteria, once
+per changed slot, with the slot (`Inventory` numbering), the stack it holds now and its count at the last check.
+Return `Flow::Cancel` for a change that cannot cross any advancement's threshold: when every changed slot is cancelled the check
+does no criterion work at all (Cerulean's optimisation). Server-side.
