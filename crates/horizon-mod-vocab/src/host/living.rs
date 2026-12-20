@@ -583,10 +583,13 @@ pub trait LivingBackendMut {
         attribute: &str,
         id: &Identifier,
     ) -> bool;
-    /// Side: server.
+    /// Side: both.
     /// Sets the attribute's base value (`AttributeInstance.setBaseValue`);
     /// the value stays within the attribute's range. False for a non-finite
-    /// base, and in the cases `add_attribute_modifier` is.
+    /// base, and in the cases `add_attribute_modifier` is. On a client only the
+    /// local player takes it: its own copy, the one its movement reads (a
+    /// client-only speed mod setting `MOVEMENT_SPEED`), until the server's next
+    /// attribute sync for that attribute overwrites it, as in Java.
     #[access(WorldOnly)]
     fn living_set_attribute_base(&mut self, living: LivingRef, attribute: &str, base: f64) -> bool;
     /// Side: server.

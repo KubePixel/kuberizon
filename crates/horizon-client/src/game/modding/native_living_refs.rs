@@ -254,7 +254,18 @@ impl Game<'_> {
         attribute: &str,
         base: f64,
     ) -> bool {
-        base.is_finite() && self.native_living_write(living, attribute, AttributeWrite::Base(base))
+        if !base.is_finite() {
+            return false;
+        }
+        // A client writes its own player's copy, the one its movement reads
+        // (`LocalPlayer.getAttribute(..).setBaseValue`), until the server's next sync.
+        if !self.is_logical_server() {
+            return matches!(self.native_living_read_target(living), Some(Target::Player))
+                && self
+                    .write_attribute(Target::Player, attribute, AttributeWrite::Base(base))
+                    .unwrap_or(false);
+        }
+        self.native_living_write(living, attribute, AttributeWrite::Base(base))
     }
 
     fn native_living_add_modifier(
@@ -1773,6 +1784,32 @@ mod tests {
                 );
                 assert_eq!(game.world.random.next_float(), expected_random);
             }
+        });
+    }
+
+    /// A client-only speed mod (Scroll Walk) sets its own player's `movement_speed` base on the
+    /// client: the local copy takes it at once (0.1 is the player's default, 0.25 the mod's).
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_sets_its_own_players_attribute_base() {
+        use horizon_client::motion::PlayerMotion;
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "ScrollWalk").unwrap();
+            let remote = game.remote.as_mut().unwrap();
+            remote.logged_in = true;
+            remote.entity_id = 20;
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            let living = game.living(game.entity(20).expect("own player")).unwrap();
+            let speed = "minecraft:movement_speed";
+            // The client keeps its copy in f32: 0.1 as 0.10000000149.
+            let near = |v: Option<f64>, want: f64| v.is_some_and(|v| (v - want).abs() < 1e-6);
+            assert!(near(game.living_attribute_value(living, speed), 0.1));
+            assert!(game.living_set_attribute_base(living, speed, 0.25));
+            assert_eq!(game.living_attribute_base(living, speed), Some(0.25));
+            assert_eq!(game.living_attribute_value(living, speed), Some(0.25));
+            assert!(!game.living_set_attribute_base(living, speed, f64::NAN));
+            assert!(!game.living_set_attribute_base(living, "missing:attribute", 1.0));
         });
     }
 
