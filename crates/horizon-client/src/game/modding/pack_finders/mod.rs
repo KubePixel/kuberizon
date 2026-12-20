@@ -45,28 +45,14 @@ impl PackFinders for Registry {
         if self.packs.iter().any(|pack| pack.id == id) {
             return Err(PackFinderError::Duplicate);
         }
-        let package = self
-            .mods
-            .native
-            .packages()
-            .iter()
-            .map(|package| (package.manifest.id.as_str(), &package.path))
-            .chain(
-                self.mods
-                    .selected
-                    .iter()
-                    .map(|package| (package.package.manifest.id.as_str(), &package.path)),
-            )
-            .find(|(id, _)| *id == location.namespace())
-            .map(|(_, path)| path)
-            .ok_or(PackFinderError::MissingPackage)?;
+        let package = self.package_of(location.namespace())?;
         let source = if package.is_dir() {
             ResourceSource::directory(package.clone())
         } else {
             // One snapshot, checked as the package's own checks check it and mounted from the same
             // bytes: the path may hold a package written since discovery, and the lenient view a
             // second open would check and this exact one can list different entries.
-            let zip = horizon_assets::zip::Zip::open_exact(package)
+            let zip = horizon_assets::zip::Zip::open_exact(&package)
                 .map_err(|_| PackFinderError::MissingPackage)?;
             let validated = horizon_mod_package::Package::read_stream(zip.reader())
                 .map_err(|_| PackFinderError::MissingPackage)?;
@@ -79,11 +65,73 @@ impl PackFinders for Registry {
         let source = source
             .subdirectory(location.path())
             .map_err(|_| PackFinderError::InvalidPath)?;
-        let format = match self.kind {
-            PackType::ClientResources => horizon_core::version::RESOURCE_PACK_FORMAT,
-            PackType::ServerData => horizon_core::version::DATA_PACK_FORMAT,
-            _ => return Err(PackFinderError::InvalidMetadata),
-        };
+        self.push(id, entry, source)
+    }
+    fn add_config_pack_finders(&mut self, entry: PackRegistration) -> Result<(), PackFinderError> {
+        if entry.pack_type != self.kind {
+            return Ok(());
+        }
+        let location = &entry.location;
+        if !location.path().is_empty() && !stays_inside(location.path()) {
+            return Err(PackFinderError::InvalidPath);
+        }
+        let id = format!("mod_config/{location}");
+        if self.packs.iter().any(|pack| pack.id == id) {
+            return Err(PackFinderError::Duplicate);
+        }
+        self.package_of(location.namespace())?;
+        let dir = Game::native_config_dir()
+            .map(|config| config.join(location.namespace()).join(location.path()))
+            .map_err(|_| PackFinderError::InvalidPath)?;
+        std::fs::create_dir_all(&dir).map_err(|_| PackFinderError::InvalidPath)?;
+        if !dir.join("pack.mcmeta").is_file() {
+            let format = self.format()?;
+            let description = entry.title.clone().try_into_engine(&())?.plain();
+            let meta = serde_json::json!({"pack": {
+                "description": description,
+                "min_format": [format.0, format.1],
+                "max_format": [format.0, format.1],
+            }});
+            std::fs::write(dir.join("pack.mcmeta"), meta.to_string())
+                .map_err(|_| PackFinderError::InvalidPath)?;
+        }
+        let source = ResourceSource::directory(dir);
+        self.push(id, entry, source)
+    }
+}
+impl Registry {
+    /// The package of the loaded mod `namespace`.
+    fn package_of(&self, namespace: &str) -> Result<std::path::PathBuf, PackFinderError> {
+        self.mods
+            .native
+            .packages()
+            .iter()
+            .map(|package| (package.manifest.id.as_str(), &package.path))
+            .chain(
+                self.mods
+                    .selected
+                    .iter()
+                    .map(|package| (package.package.manifest.id.as_str(), &package.path)),
+            )
+            .find(|(id, _)| *id == namespace)
+            .map(|(_, path)| path.clone())
+            .ok_or(PackFinderError::MissingPackage)
+    }
+    fn format(&self) -> Result<(i64, i64), PackFinderError> {
+        match self.kind {
+            PackType::ClientResources => Ok(horizon_core::version::RESOURCE_PACK_FORMAT),
+            PackType::ServerData => Ok(horizon_core::version::DATA_PACK_FORMAT),
+            _ => Err(PackFinderError::InvalidMetadata),
+        }
+    }
+    /// Adds the pack `id` read from `source` as `entry` describes it.
+    fn push(
+        &mut self,
+        id: String,
+        entry: PackRegistration,
+        source: ResourceSource,
+    ) -> Result<(), PackFinderError> {
+        let format = self.format()?;
         let title = entry.title.try_into_engine(&())?;
         let mut pack = packs::pack_for(id, title, Source::Opened(source), format)
             .ok_or(PackFinderError::InvalidMetadata)?;

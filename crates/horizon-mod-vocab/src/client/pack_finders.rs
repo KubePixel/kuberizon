@@ -141,4 +141,13 @@ pub trait PackFinders {
     /// Refuses an invalid title with [`PackFinderError::Text`], including components
     /// deeper than 512 nodes; a refusal leaves the repository unchanged.
     fn add_pack_finders(&mut self, pack: PackRegistration) -> Result<(), PackFinderError>;
+    /// As `add_pack_finders`, but the pack is a folder of the mod's own config folder,
+    /// `config/<mod id>/<location path>` in the game folder (an empty path is the config folder
+    /// itself), read from disk at every reload, as Fragmentum's "Fragmentum Layer"
+    /// (`config/fragmentum/`, required, at the top) is. The folder is made when missing, and a
+    /// `pack.mcmeta` in it (the title as its description, the current format) when it has none. Its
+    /// files are any a data or resource pack holds (functions and structures too). Refused with
+    /// [`PackFinderError::InvalidPath`] for a path leaving that folder, with
+    /// [`PackFinderError::MissingPackage`] when the location's namespace isn't a loaded mod.
+    fn add_config_pack_finders(&mut self, pack: PackRegistration) -> Result<(), PackFinderError>;
 }

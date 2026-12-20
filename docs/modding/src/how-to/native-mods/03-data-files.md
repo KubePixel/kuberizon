@@ -42,3 +42,8 @@ Although the archive accepts `build.rs`, a native build refuses it unless you di
 A native `.hmod` carries both source and content: the launcher compiles the source, and the game
 loads the package's `assets/` and `data/`. [Wasm packages](../wasm-mods.md) carry executable
 `mod.wasm` bytes declared in `[wasm]`. All package kinds take their identity from `horizon-mod.toml`.
+
+A pack players fill themselves, kept in your config folder, is `event.packs.add_config_pack_finders(pack)` in
+`add_pack_finders`: `config/<mod id>/<location path>` joins the repository like a bundled pack (set `always_active`
+and `position = PackPosition::Top` for a layer above the world's packs), is read from disk at every `/reload` or
+resource reload, holds any file a pack holds, and gets a `pack.mcmeta` written into it when it has none.

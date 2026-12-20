@@ -733,3 +733,96 @@ fn a_replaced_package_that_names_another_mod_is_not_mounted() {
     assert!(found.is_err());
     assert!(reloaded.packs.is_empty());
 }
+
+/// Fragmentum's layer: `config/<mod id>/` as a required pack at the top, read from disk at each
+/// discovery and reload, any file a pack holds (a function here), `pack.mcmeta` written when the
+/// folder has none. A path leaving the folder is refused.
+#[test]
+fn a_config_folder_pack_is_read_from_disk_at_the_top() {
+    struct Layer;
+    #[mod_api::__subscriptions]
+    impl Hooks for Layer {
+        fn add_pack_finders(&self, _host: HostSide<'_>, event: &mut AddPackFindersEvent<'_>) {
+            let kind = event.packs.pack_type();
+            let mut pack = PackRegistration::new(
+                Identifier::parse("packmod:").unwrap(),
+                kind,
+                mod_api::Text::literal("Layer"),
+            );
+            pack.always_active = true;
+            pack.position = PackPosition::Top;
+            event.packs.add_config_pack_finders(pack.clone()).unwrap();
+            pack.location = Identifier::parse("packmod:../escape").unwrap();
+            assert_eq!(
+                event.packs.add_config_pack_finders(pack.clone()),
+                Err(PackFinderError::InvalidPath)
+            );
+            pack.location = Identifier::parse("absent:layer").unwrap();
+            assert_eq!(
+                event.packs.add_config_pack_finders(pack),
+                Err(PackFinderError::MissingPackage)
+            );
+        }
+    }
+    let fixture = Fixture::new(false);
+    let sources = fixture.sources();
+    let game_dir = fixture.root.join("game");
+    crate::game::options::TEST_GAME_DIR.set(Some(game_dir.clone()));
+    with_mods(
+        vec![ModEntry::new("packmod", Box::new(Layer))].into(),
+        || {
+            let layer = game_dir.join("config/packmod");
+            let packs = discover(PackType::ServerData, &sources);
+            assert!(
+                layer.join("pack.mcmeta").is_file(),
+                "the folder and its metadata are made"
+            );
+            assert_eq!(packs.len(), 1);
+            let selection = packs[0].selection.as_ref().unwrap();
+            assert!(selection.required);
+            assert_eq!(selection.position, Position::Top);
+            fs::create_dir_all(layer.join("data/packmod/function")).unwrap();
+            fs::write(
+                layer.join("data/packmod/function/layer.mcfunction"),
+                "say one\n",
+            )
+            .unwrap();
+            let function = |data: &[std::sync::Arc<DataPack>]| {
+                // Required: every world selects it, with no `datapacks.json` of its own.
+                let world = fixture.root.join("world");
+                let repository = data_repository(&world, &fixture.root, data);
+                assert!(
+                    horizon_client::datapack::enabled_ids(&world, &repository, &[])
+                        .contains(&"mod_config/packmod:".to_owned())
+                );
+                let packs = data.iter().map(|p| &**p).collect::<Vec<_>>();
+                DataStore::load(&packs).functions["packmod:layer"]
+                    .lines
+                    .clone()
+            };
+            assert_eq!(
+                function(&data_packs(&sources)),
+                [FunctionLine::Command("say one".into())]
+            );
+            // An edit on disk is what the next load reads.
+            fs::write(
+                layer.join("data/packmod/function/layer.mcfunction"),
+                "say two\n",
+            )
+            .unwrap();
+            assert_eq!(
+                function(&data_packs(&sources)),
+                [FunctionLine::Command("say two".into())]
+            );
+            // The client half: the same folder's assets.
+            fs::create_dir_all(layer.join("assets/packmod/lang")).unwrap();
+            fs::write(layer.join(ASSET), br#"{"k":"layer"}"#).unwrap();
+            let packs = discover(PackType::ClientResources, &sources);
+            fs::create_dir_all(fixture.root.join("base")).unwrap();
+            let base = ResourceSource::directory(fixture.root.join("base"));
+            let on = packs::resources(base, &packs::enabled(&packs, &[])).unwrap();
+            assert_eq!(on.read(ASSET).unwrap(), br#"{"k":"layer"}"#);
+        },
+    );
+    crate::game::options::TEST_GAME_DIR.set(None);
+}
