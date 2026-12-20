@@ -451,6 +451,8 @@ impl Game<'_> {
         self.handle_option_events(events)
     }
     pub(super) fn handle_option_events(&mut self, events: Vec<Event>) -> Result<()> {
+        // The click or key behind these may have opened Key Binds or changed its search.
+        self.refresh_keybinds_filter();
         for e in events {
             match e {
                 Event::ButtonClick => self.audio.play_button_click(),

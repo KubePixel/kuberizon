@@ -252,8 +252,16 @@ impl OptionsUi {
                 let mut mappings: Vec<(&'static str, &'static str)> =
                     keybinds::all_mappings().map(|(n, _, c)| (*n, *c)).collect();
                 let query = self.settings_search.value.to_lowercase();
-                mappings.retain(|(name, _)| {
-                    query.is_empty() || lang::get(name).to_lowercase().contains(&query)
+                // Owned: the rows below borrow `self` mutably.
+                let keybind_hidden = self.keybind_hidden.clone();
+                let hidden = |owner: &str, id: &str| {
+                    keybind_hidden
+                        .as_ref()
+                        .map(|h| h.contains(&(owner.to_owned(), id.to_owned())))
+                };
+                mappings.retain(|(name, _)| match hidden("", name) {
+                    Some(hidden) => !hidden,
+                    None => query.is_empty() || lang::get(name).to_lowercase().contains(&query),
                 });
                 mappings.sort_by(|a, b| {
                     let ca = CATEGORIES.iter().position(|c| *c == a.1).unwrap_or(99);
@@ -388,10 +396,12 @@ impl OptionsUi {
                     rows.end(&mut out, y);
                     let mut last_category = "";
                     for (k, mapping) in page.mappings.iter().enumerate() {
-                        if !query.is_empty()
-                            && !lang::get(&mapping.label).to_lowercase().contains(&query)
-                            && !lang::get(&mapping.category).to_lowercase().contains(&query)
-                        {
+                        let skip = hidden(&m.id, &mapping.id).unwrap_or_else(|| {
+                            !query.is_empty()
+                                && !lang::get(&mapping.label).to_lowercase().contains(&query)
+                                && !lang::get(&mapping.category).to_lowercase().contains(&query)
+                        });
+                        if skip {
                             continue;
                         }
                         let category = mapping.category.as_str();

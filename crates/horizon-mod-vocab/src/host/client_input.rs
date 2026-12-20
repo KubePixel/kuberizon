@@ -75,6 +75,14 @@ pub trait ClientInputClientHost {
     #[access(ClientSetup)]
     fn all_keybinds(&self) -> Vec<RegisteredKeyBind>;
     /// Side: client.
+    /// Every input key the game knows (`InputConstants.Key.NAME_MAP`): each keyboard key, then
+    /// each mouse button, as `(name, display name)`, the name as a mapping is bound to
+    /// (`key.keyboard.f13`, `key.mouse.left`) and the display name as Controls shows it
+    /// (`Key.getDisplayName`: `F13`, `Left Button`, the layout's letter), in the client's language.
+    /// Starts with `key.keyboard.unknown`, the unbound key.
+    #[access(ClientSetup)]
+    fn input_keys(&self) -> Vec<(String, String)>;
+    /// Side: client.
     /// Rebinds a mapping (`owner == ""` for Vanilla/Horizon id like `"key.forward"`;
     /// non-empty `owner` for a mod's registration id), saves settings, and syncs live bindings.
     /// Returns `false` if `owner`/`id` is unknown or `key` is not a valid key/mouse name.

@@ -68,6 +68,10 @@ impl Game<'_> {
         }
         binds
     }
+    /// Every input key, keyboard then mouse, with its display name (`InputConstants.Key.NAME_MAP`).
+    pub(in crate::game) fn input_keys(&self) -> Vec<(String, String)> {
+        input_keys()
+    }
     /// Rebinds a mapping (`owner == ""` for Vanilla/Horizon id; non-empty `owner` for a mod's
     /// registration id), saves settings, and syncs live bindings.
     pub(in crate::game) fn set_keybind(
@@ -232,6 +236,34 @@ fn apply_keybind_change(
     true
 }
 
+/// [`Game::input_keys`]: the key tables of `InputConstants`, named as Controls shows them.
+fn input_keys() -> Vec<(String, String)> {
+    use horizon_client::key_names::{KEYBOARD, MOUSE};
+    (KEYBOARD.iter().chain(MOUSE))
+        .map(|&(_, name)| (name.to_owned(), keybinds::display_name(name).plain()))
+        .collect()
+}
+
+#[cfg(test)]
+mod input_keys_tests {
+    /// `InputConstants.Key.NAME_MAP`: every keyboard key and mouse button once, the unbound key
+    /// first; a letter key shows its letter, as Controls' free-keys list does.
+    #[test]
+    fn the_input_keys_list_every_key_and_button_with_its_display_name() {
+        let keys = super::input_keys();
+        let name = |id: &str| keys.iter().find(|(k, _)| k == id).map(|(_, n)| n.as_str());
+        assert_eq!(keys[0].0, "key.keyboard.unknown");
+        assert_eq!(name("key.keyboard.a"), Some("A"));
+        assert!(name("key.keyboard.f13").is_some());
+        assert!(name("key.mouse.left").is_some());
+        assert_eq!(keys.last().unwrap().0, "key.mouse.8");
+        let mut names: Vec<_> = keys.iter().map(|(k, _)| k).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), keys.len());
+    }
+}
+
 #[cfg(test)]
 mod keygrid_host_tests {
     use super::{apply_keybind_change, build_all_keybinds};
@@ -377,7 +409,13 @@ mod keygrid_host_tests {
         assert!(boost.has_key_modifier_conflict(&sneak));
         assert!(sneak.has_key_modifier_conflict(&boost));
         // The player drops the modifier: the default stays Shift, and the conflict goes.
-        assert!(apply_keybind_change(&mut settings, "demo", "boost", "key.keyboard.r", 0));
+        assert!(apply_keybind_change(
+            &mut settings,
+            "demo",
+            "boost",
+            "key.keyboard.r",
+            0
+        ));
         let (boost, sneak) = find(&settings);
         assert_eq!((boost.default_modifiers, boost.modifiers), (1, 0));
         assert!(!boost.has_key_modifier_conflict(&sneak));

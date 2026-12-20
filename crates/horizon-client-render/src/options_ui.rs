@@ -1852,6 +1852,9 @@ pub struct OptionsUi {
     language_choice: Option<String>,
     language_search: ui::EditBox,
     pub(crate) settings_search: ui::EditBox,
+    /// The Key Binds rows a mod's `keybinds_list_filter` hides, by `(owner, id)` (`""` owns
+    /// vanilla's and Horizon's); None keeps the page's own search by label.
+    pub keybind_hidden: Option<std::collections::HashSet<(String, String)>>,
     /// Browse mods: the registry's projects, filled by the game.
     pub mod_browser: crate::mod_browser::ModBrowser,
     /// The project whose page is open (`Page::ModProject`).
@@ -1981,6 +1984,7 @@ impl Default for OptionsUi {
             language_choice: None,
             language_search: search,
             settings_search,
+            keybind_hidden: None,
             mod_browser: Default::default(),
             mod_project: String::new(),
             mods_note: None,
@@ -2344,6 +2348,10 @@ impl OptionsUi {
     }
     pub fn page(&self) -> Page {
         *self.stack.last().unwrap_or(&Page::Main)
+    }
+    /// The text of the settings search box (the Key Binds page's search).
+    pub fn settings_search_text(&self) -> &str {
+        &self.settings_search.value
     }
     /// Whether the screen's focus is a search box that takes the keys (an
     /// `EditBox` that `canConsumeInput`): the language list's, the settings
@@ -7648,6 +7656,26 @@ mod tests {
             ui.settings_search.value.clear();
         }
         assert_eq!(rows.len(), keybinds::all_mappings().count());
+    }
+
+    /// `keybinds_list_filter`: the rows a mod hides go, the rest stay in the page's order, and the
+    /// mod's answer stands in for the search box's.
+    #[test]
+    fn the_rows_a_mod_hides_leave_the_key_binds_list() {
+        let s = Settings::default();
+        let mut ui = OptionsUi::default();
+        ui.show(Page::KeyBinds);
+        let rows = key_bind_rows(&mut ui, &s);
+        ui.settings_search.value = "no such label".into();
+        ui.keybind_hidden = Some(
+            [(String::new(), "key.jump".to_owned())]
+                .into_iter()
+                .collect(),
+        );
+        ui.layout_changed();
+        let filtered = key_bind_rows(&mut ui, &s);
+        let expected: Vec<_> = rows.iter().copied().filter(|r| *r != "key.jump").collect();
+        assert_eq!(filtered, expected);
     }
 
     #[test]

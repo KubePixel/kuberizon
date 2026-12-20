@@ -101,3 +101,12 @@ mod can return `None` on external servers to keep stock movement, or remap which
 flags the stick selects there. External movement still uses full-speed digital directions and the
 ordinary input packets; a stick override cannot enable analog movement or skip square shaping on
 an external server.
+
+## The Key Binds screen
+
+`ClientHost::input_keys()` lists every key and mouse button the game knows
+(`InputConstants.Key.NAME_MAP`) as `(name, display name)`: `("key.keyboard.f13", "F13")`. With
+`all_keybinds()` it gives the keys no mapping uses, as Controlling's free-keys list does.
+`keybinds_list_filter(search, binds, shown)` filters the game's own Key Binds list: set
+`shown[i]` for `binds[i]`, prefilled with the screen's search by label. The screen keeps its rows,
+key capture and order; add buttons with `screen_init_post` on the `key_binds` page.
