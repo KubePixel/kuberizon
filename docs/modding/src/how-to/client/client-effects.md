@@ -117,6 +117,14 @@ A new call replaces the current muffle; `ticks` of 0 ends it immediately. The ef
 
 Play the accompanying sound through `ClientHost::play_local_sound` with a `SoundPlay`.
 
+## Hearing a block event on the client
+
+`Hooks::client_block_triggered` hears each block event the server sends once the client has run it
+(`ClientLevel.blockEvent`): `pos`, the block id, `b0` and `b1`. A chest's lid is `b0` 1 with the opener
+count in `b1` (`ChestBlockEntity.triggerEvent`), so a mod sees it open (0 to 1) and close (to 0) with a
+`ClientHost` to add particles or play sounds. A barrel shows its lid as the `open` property: attach
+`BlockPart::on_block_state_change` to `minecraft:barrel` and read the client's notice (`LevelSide::Client`).
+
 ## Playing your own samples
 
 `ClientHost::play_local_pcm(&sound, samples, rate, channels, start, after)` plays audio the mod decoded or made

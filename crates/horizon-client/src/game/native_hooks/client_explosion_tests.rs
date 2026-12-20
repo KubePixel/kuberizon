@@ -33,7 +33,7 @@ impl Hooks for Listener {
     }
 }
 
-fn login() -> C {
+pub(super) fn login() -> C {
     C::Login(play::Login {
         player_id: 7,
         hardcore: false,

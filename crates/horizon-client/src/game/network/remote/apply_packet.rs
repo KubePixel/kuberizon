@@ -297,23 +297,29 @@ impl Game<'_> {
             // the block entity (chest lids, shulker boxes).
             C::BlockEvent(p) => {
                 let pos = horizon_core::position::BlockPos::new(p.pos[0], p.pos[1], p.pos[2]);
+                let named = self.remote.as_ref().and_then(|r| {
+                    r.builtin
+                        .get("minecraft:block")?
+                        .name(p.block)
+                        .map(str::to_owned)
+                });
+                let at = |game: &Self| {
+                    let state = game.world.block(p.pos[0], p.pos[1], p.pos[2]);
+                    game.res.facts().get(state).name.clone()
+                };
+                // `ClientLevel.blockEvent` runs only on the block the server named.
+                let block = at(self);
                 let triggered = self.with_level(|b, level, ticks| {
                     b.client_block_event(level, ticks, pos, i32::from(p.b0), i32::from(p.b1))
                 });
                 self.moving_pistons_stale = true;
                 self.process_level_events()?;
-                if !triggered {
-                    let state = self.world.block(p.pos[0], p.pos[1], p.pos[2]);
-                    let block = &self.res.facts().get(state).name;
-                    let named = self.remote.as_ref().and_then(|r| {
-                        r.builtin
-                            .get("minecraft:block")?
-                            .name(p.block)
-                            .map(str::to_owned)
-                    });
-                    if named.as_deref() == Some(&**block) {
-                        self.block_entity_event(p.pos, i32::from(p.b0), i32::from(p.b1));
-                    }
+                if !triggered && named.as_deref() == Some(&*at(self)) {
+                    self.block_entity_event(p.pos, i32::from(p.b0), i32::from(p.b1));
+                }
+                if named.as_deref() == Some(&*block) {
+                    let (b0, b1) = (i32::from(p.b0), i32::from(p.b1));
+                    self.native_client_block_triggered(pos, &block, b0, b1);
                 }
             }
             // ClientLevel.levelEvent: LevelEventHandler, as this client's own
@@ -446,7 +452,8 @@ impl Game<'_> {
                 self.move_remote_text_display(p.id, p.position, Some((rotation[0], rotation[1])));
                 self.move_remote_interaction(p.id, p.position);
                 if mod_api::__private::listened(mod_api::HookId::ClientEntityJoin)
-                    && let Some(dimension) = self.remote.as_ref().and_then(|r| r.heard_level.clone())
+                    && let Some(dimension) =
+                        self.remote.as_ref().and_then(|r| r.heard_level.clone())
                 {
                     self.native_client_entity_join(&dimension, p.id as u32, &kind);
                 }
@@ -1227,12 +1234,19 @@ impl Game<'_> {
                     };
                     if let Some((position, movement, width, support)) = hop {
                         let id = p.id as u32;
-                        self.sprint_particle(position, movement, support, width, Some(id), |game| {
-                            // this.random: the rabbit's own, x then z.
-                            game.mob_index
-                                .get_mut(&mut game.mobs, id)
-                                .map(|m| (m.random.next_double(), m.random.next_double()))
-                        });
+                        self.sprint_particle(
+                            position,
+                            movement,
+                            support,
+                            width,
+                            Some(id),
+                            |game| {
+                                // this.random: the rabbit's own, x then z.
+                                game.mob_index
+                                    .get_mut(&mut game.mobs, id)
+                                    .map(|m| (m.random.next_double(), m.random.next_double()))
+                            },
+                        );
                     }
                 }
                 if p.event == 19
@@ -1356,7 +1370,9 @@ impl Game<'_> {
                             .get(&self.mobs, p.id as u32)
                             .map(|m| m.kind.id.to_string())
                             .is_some_and(|kind| self.living_swing_client(p.id as u32, &kind, hand));
-                    if !canceled && let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
+                    if !canceled
+                        && let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32)
+                    {
                         m.swing_hand_modified(hand == Hand::Off, animation);
                     }
                 }

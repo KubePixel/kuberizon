@@ -1,0 +1,2 @@
+# The client block event hook (make_bubbles_pop G2), using prepared vanilla resources.
+horizon-client game::native_hooks::client_block_triggered_tests::a_client_mod_hears_a_chest_open_and_close lib daily resources
