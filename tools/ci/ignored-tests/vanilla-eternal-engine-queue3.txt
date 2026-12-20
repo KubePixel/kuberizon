@@ -2,3 +2,4 @@
 horizon-client game::native_hooks::particles_tick_post_tests::a_mod_sees_the_live_particles_after_the_tick_and_removes_some lib daily resources
 horizon-client game::native_living_refs::tests::a_client_sets_its_own_players_attribute_base lib daily resources
 horizon-client game::native_hooks::block_overlay_pose_tests::a_mod_poses_the_crack_and_the_outline_of_a_block lib daily resources
+horizon-client game::lightning::a_bolt_is_heard_from_the_clients_copy_only lib daily resources

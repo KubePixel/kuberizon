@@ -407,7 +407,10 @@ impl Game<'_> {
         let _save_lease = horizon_client::join_seq::visibility::PassLease::enter();
         let mut bolts = std::mem::take(&mut self.bolts);
         bolts.retain_mut(|b| {
-            if b.life == 2 {
+            // `LightningBolt.tick` plays the pair only `isClientSide`: a server's bolt (the single
+            // player's server thread, a dedicated server) is silent, or its sounds would reach the
+            // client beside its own copy's.
+            if b.life == 2 && !self.is_logical_server() {
                 // A client's bolt draws the pitches from its own random. Here one
                 // bolt stands for both copies, and both randoms are unseeded.
                 let pitch = 0.8 + b.random.next_float() * 0.2;
@@ -424,6 +427,8 @@ impl Game<'_> {
                     2.0,
                     pitch,
                 );
+            }
+            if b.life == 2 {
                 if !b.visual_only {
                     // Only Normal and Hard start fires with the strike itself.
                     if self.ui.difficulty >= 2 {
@@ -1504,6 +1509,46 @@ mod tests {
             });
         });
     }
+}
+
+/// `LightningBolt.tick` plays thunder and impact only `isClientSide`: one summoned bolt is
+/// heard once, from the client's own copy, not again from the server's (Immersive Thunder saw
+/// the pair twice in single player).
+#[cfg(test)]
+#[test]
+#[ignore = "daily"]
+fn a_bolt_is_heard_from_the_clients_copy_only() {
+    use crate::game::execution_role::ExecutionRole;
+    crate::game::native_entity_refs::tests::with_game(|game| {
+        let heard = |game: &mut Game<'_>, role, remote: bool| {
+            game.options.execution_role = role;
+            game.bolts.clear();
+            game.audio.capture = Some(Vec::new());
+            if remote {
+                game.spawn_remote_bolt(7, [0.5, 64.0, 0.5]);
+            } else {
+                game.spawn_bolt([0.5, 64.0, 0.5], true);
+            }
+            for _ in 0..40 {
+                game.tick_bolts();
+            }
+            let played = game.audio.capture.take().unwrap();
+            played
+                .iter()
+                .filter(|s| s.event.starts_with("minecraft:entity.lightning_bolt."))
+                .map(|s| s.event.clone())
+                .collect::<Vec<_>>()
+        };
+        let pair = [
+            "minecraft:entity.lightning_bolt.thunder",
+            "minecraft:entity.lightning_bolt.impact",
+        ];
+        // The server thread's bolt: silent.
+        assert!(heard(game, ExecutionRole::IntegratedServer, false).is_empty());
+        assert!(heard(game, ExecutionRole::DedicatedServer, false).is_empty());
+        // The client's copy of it: the pair once, however many times it flashes.
+        assert_eq!(heard(game, ExecutionRole::Client, true), pair);
+    });
 }
 
 // A conversion keeps the old mob's state; lives here for the lightning's.
