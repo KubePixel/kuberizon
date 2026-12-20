@@ -22,7 +22,8 @@ There is no input `native/` or `rust/` directory, `horizon-native.json` or hand-
 The launcher writes the tool's manifest and stages the crate itself; those internal paths are not package layouts.
 
 The manifest keeps the [content fields](../content-mods.md#the-manifest), including the exact `api = "0.2"`
-contract and `capabilities = ["registries"]`. A native mod adds:
+contract and `capabilities = ["registries"]` (leave it out when the mod adds no blocks, items or other content).
+A native mod adds:
 
 ```toml
 [native]

@@ -77,6 +77,9 @@ pub struct Manifest {
     pub api: String,
     #[serde(default)]
     pub side: Side,
+    /// What the mod adds (`["registries"]`); absent or empty for a mod with no content of its
+    /// own (a client-only mod that only listens to hooks).
+    #[serde(default)]
     pub capabilities: Vec<Capability>,
     /// Namespaces besides `id` that the mod's `assets/` and `data/` use, for
     /// a content mod whose files sit under other names than its id (Towns
@@ -644,9 +647,9 @@ impl Manifest {
                 m.properties.len()
             ));
         }
-        if m.capabilities != [Capability::Registries] {
+        if !m.capabilities.is_empty() && m.capabilities != [Capability::Registries] {
             return Err(format!(
-                "{MANIFEST}: a content mod has capabilities = [\"registries\"]"
+                "{MANIFEST}: capabilities is [\"registries\"], or absent for a mod with no content"
             ));
         }
         for (field, url) in [
@@ -1596,10 +1599,15 @@ capabilities = ["registries"]
                     .contains("unsupported content API")
             );
         }
-        for caps in ["[]", "[\"hud\"]", "[\"registries\", \"registries\"]"] {
+        for caps in ["[\"hud\"]", "[\"registries\", \"registries\"]"] {
             let text = EXAMPLE.replace("[\"registries\"]", caps);
             assert!(Manifest::parse(&text).is_err());
         }
+        // A mod with no content of its own (a client-only listener) leaves them out.
+        let none = EXAMPLE.replace("capabilities = [\"registries\"]\n", "");
+        assert!(Manifest::parse(&none).unwrap().capabilities.is_empty());
+        let empty = EXAMPLE.replace("[\"registries\"]", "[]");
+        assert!(Manifest::parse(&empty).unwrap().capabilities.is_empty());
         for field in ["network = true", "experimental = []", "side = \"local\""] {
             assert!(Manifest::parse(&format!("{EXAMPLE}{field}\n")).is_err());
         }

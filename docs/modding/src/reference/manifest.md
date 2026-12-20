@@ -42,7 +42,8 @@ folders are unsupported.
 ## `horizon-mod.toml`
 
 The shared [manifest fields](../how-to/content-mods.md#the-manifest) include `id`, `name`, `version`, `api = "0.2"`
-and `capabilities = ["registries"]`. The content API is checked for exact equality. Unknown fields
+and `capabilities = ["registries"]` (left out, or `[]`, by a mod with no content of its own, such as a
+client-only mod that only listens to hooks; any other value is refused). The content API is checked for exact equality. Unknown fields
 refuse the manifest. Native mods may declare top-level `internals`, an array of tables with
 `path`, optional `hash`, and `kind` when a path names several member kinds. Without `hash`, the build uses the fingerprint from the pinned game’s catalog. An explicitly empty `hash` is refused. Native code adds `[native]`:
 
