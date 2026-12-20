@@ -321,6 +321,9 @@ pub struct ClientGuiOptions {
     pub text_background_opacity: f32,
     /// Menu background blur radius.
     pub menu_blur: i32,
+    /// `Options.darkMojangStudiosBackground` (Accessibility, "Monochrome Logo"): the loading
+    /// overlay's background and logo are black and white, not brand red.
+    pub dark_mojang_studios_background: bool,
 }
 
 /// A snapshot of the client's chat preferences.

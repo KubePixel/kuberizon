@@ -8,6 +8,9 @@ A sprite drawn with the crosshair's inverting blend (`RenderPipelines.CROSSHAIR`
 inverted) is `GuiDraw::Sprite { blend: Blend::Crosshair, .. }` in a `gui_paint` buffer (`mod_api::Blend`).
 A `GuiDraw::Sprite` id is a GUI sprite id, as `blitSprite` takes it: `container/slot` for vanilla, `mymod:indicator/horizontal`
 for `assets/mymod/textures/gui/sprites/indicator/horizontal.png`.
+A texture too big for the GUI atlas (a 2400x514 logo frame) is `DrawContext::texture(id, src, dst, tint)`:
+`GuiGraphics.blit(GUI_TEXTURED, id, ...)` with `id` `mymod:textures/gui/frame.png`, bound as its own GPU
+texture, loaded on first use and freed when no frame draws it.
 
 ## Active control prompts
 

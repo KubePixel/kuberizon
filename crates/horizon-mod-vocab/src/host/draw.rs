@@ -76,6 +76,16 @@ pub trait DrawContext {
     fn item(&mut self, item: ItemKey, at: [f32; 2], size: f32) -> bool {
         unimplemented!("DrawContext::item")
     }
+    /// `GuiGraphics.blit(RenderPipelines.GUI_TEXTURED, id, ...)` of a whole texture, not a GUI
+    /// atlas sprite: part `src` (`[x, y, w, h]` in the texture's own pixels) of
+    /// `assets/<ns>/textures/<path>.png` (`id` is `ns:textures/<path>.png`, or `ns:<path>` as
+    /// [`sprite`](Self::sprite) names one), stretched into `dst` (`[x, y, w, h]` in GUI pixels),
+    /// every texel multiplied by `tint` (`0xAARRGGBB`) when there is one. The texture is its own
+    /// GPU texture at full size (a 2400x514 picture), loaded on first use and freed once no frame
+    /// draws it. False when there is no such texture.
+    fn texture(&mut self, id: &str, src: [f32; 4], dst: [f32; 4], tint: Option<u32>) -> bool {
+        unimplemented!("DrawContext::texture")
+    }
     /// A line of text at `(x, y)` in GUI pixels, in `argb` as vanilla's `GuiGraphics` takes it
     /// (`0xFFFFFFFF` is opaque white). Fully transparent text draws nothing, as vanilla's.
     fn text(&mut self, text: &str, at: [f32; 2], argb: u32, shadow: bool) {

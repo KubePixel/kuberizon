@@ -99,6 +99,11 @@ impl DrawContext for GameDrawContext<'_, '_> {
         let at = self.translated_at(at);
         self.game.native_item(&mut *self.surface, item, at, size)
     }
+    fn texture(&mut self, id: &str, src: [f32; 4], dst: [f32; 4], tint: Option<u32>) -> bool {
+        let dst = self.translated_rect(dst);
+        self.game
+            .native_texture(&mut *self.surface, id, src, dst, tint)
+    }
     fn text(&mut self, text: &str, at: [f32; 2], argb: u32, shadow: bool) {
         let at = self.translated_at(at);
         self.game

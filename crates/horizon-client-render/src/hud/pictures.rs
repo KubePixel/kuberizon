@@ -79,9 +79,25 @@ impl HudBatch {
         h: f32,
         tint: u32,
     ) {
+        self.picture_part(atlas, name, None, [x, y, w, h], tint);
+    }
+
+    /// Part `src` (`[x, y, w, h]` in the picture's own pixels; all of it for None) of the
+    /// standalone texture `name` (`ns:gui/title`, its own GPU texture loaded on first use as
+    /// `TextureManager` binds one), stretched into `dst`. False when there is no such texture.
+    pub fn picture_part(
+        &mut self,
+        atlas: &HudAtlas,
+        name: &str,
+        src: Option<[f32; 4]>,
+        [x, y, w, h]: [f32; 4],
+        tint: u32,
+    ) -> bool {
         let Some(picture) = atlas.pictures.lock().unwrap().get(name) else {
-            return;
+            return false;
         };
+        let (pw, ph) = (picture.width as f32, picture.height as f32);
+        let [sx, sy, sw, sh] = src.unwrap_or([0.0, 0.0, pw, ph]);
         let start = self.vertices.len();
         self.rect_uv(
             x,
@@ -89,10 +105,10 @@ impl HudBatch {
             w,
             h,
             Rect {
-                u0: 0.0,
-                v0: 0.0,
-                u1: 1.0,
-                v1: 1.0,
+                u0: sx / pw,
+                v0: sy / ph,
+                u1: (sx + sw) / pw,
+                v1: (sy + sh) / ph,
                 w: picture.width,
                 h: picture.height,
             },
@@ -102,6 +118,7 @@ impl HudBatch {
         if !self.pictures.iter().any(|p| p.id == picture.id) {
             self.pictures.push(picture);
         }
+        true
     }
 
     /// `GuiGraphicsExtractor.blit`: the source rectangle and target size are independent.
@@ -220,7 +237,11 @@ impl HudRenderer {
         if let Some(group) = group.or(pip) {
             pass.set_bind_group(0, group, &[]);
             // An element's texture holds premultiplied colour (its pass blends into a cleared target).
-            let pipeline = if pip.is_some() { &self.premultiplied_pipeline } else { &self.pipeline };
+            let pipeline = if pip.is_some() {
+                &self.premultiplied_pipeline
+            } else {
+                &self.pipeline
+            };
             pass.set_pipeline(pipeline.get(coverage));
             pass.draw(range, 0..1);
             pass.set_bind_group(0, &self.group, &[]);

@@ -108,3 +108,43 @@ fn realms_pictures_do_not_enlarge_the_startup_atlas() {
     );
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// `GuiGraphics.blit` of a whole texture past the GUI atlas's 256x256 limit (Animated Mojang
+/// Logo's 2400x514 frames): its own picture, cut by the source rectangle in its pixels.
+#[test]
+fn a_part_of_a_standalone_texture_is_drawn_from_its_own_picture() {
+    let root = temp_root("picture-part");
+    let path = root.join("assets/logo/textures/gui/frame.png");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut image = png::Encoder::new(fs::File::create(&path).unwrap(), 2400, 514);
+    image.set_color(png::ColorType::Rgba);
+    image.set_depth(png::BitDepth::Eight);
+    image
+        .write_header()
+        .unwrap()
+        .write_image_data(&vec![255; 2400 * 514 * 4])
+        .unwrap();
+    let atlas = HudAtlas::build(&crate::resource_source::ResourceSource::directory(
+        root.clone(),
+    ))
+    .unwrap();
+    let mut batch = HudBatch::scratch([854, 480]);
+    let drawn = batch.picture_part(
+        &atlas,
+        "logo:gui/frame",
+        Some([600.0, 257.0, 1200.0, 257.0]),
+        [10.0, 20.0, 240.0, 51.4],
+        u32::MAX,
+    );
+    assert!(drawn);
+    let uvs: Vec<_> = batch.vertices.iter().map(|v| v.uv).collect();
+    assert!(
+        uvs.contains(&[0.25, 0.5]) && uvs.contains(&[0.75, 1.0]),
+        "{uvs:?}"
+    );
+    assert_eq!(batch.pictures.len(), 1);
+    assert_eq!(batch.pictures[0].width, 2400);
+    assert!(matches!(batch.blends[..], [(_, Blend::Picture(_))]));
+    assert!(!batch.picture_part(&atlas, "logo:gui/missing", None, [0.0; 4], u32::MAX));
+    fs::remove_dir_all(&root).unwrap();
+}

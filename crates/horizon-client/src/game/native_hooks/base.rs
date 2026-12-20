@@ -4657,6 +4657,29 @@ impl Game<'_> {
         batch.rect_uv(dst[0], dst[1], dst[2], dst[3], r, rgba(red, green, blue, a));
         true
     }
+    /// [`DrawContext::texture`]: part `src` of the standalone texture `id`
+    /// (`ns:textures/gui/x.png` or `ns:gui/x`) stretched into `dst`, tinted.
+    pub(in crate::game) fn native_texture(
+        &self,
+        batch: &mut HudBatch,
+        id: &str,
+        src: [f32; 4],
+        dst: [f32; 4],
+        tint: Option<u32>,
+    ) -> bool {
+        let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+        let path = path.strip_prefix("textures/").unwrap_or(path);
+        let path = path.strip_suffix(".png").unwrap_or(path);
+        let [a, red, green, blue] = tint.unwrap_or(u32::MAX).to_be_bytes();
+        let tint = rgba(red, green, blue, a);
+        batch.picture_part(
+            &self.gui.atlas,
+            &format!("{namespace}:{path}"),
+            Some(src),
+            dst,
+            tint,
+        )
+    }
     /// Item `item`'s icon (`mymod:machine`) with its top left at `at`,
     /// `size` GUI pixels square (16 in a slot); false for an unknown item.
     pub(in crate::game) fn native_item(

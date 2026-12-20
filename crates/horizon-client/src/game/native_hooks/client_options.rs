@@ -97,6 +97,7 @@ fn gui_options_snapshot(s: &horizon_client::settings::Settings) -> ClientGuiOpti
         notification_display_time: s.notification_display_time,
         text_background_opacity: s.text_background_opacity,
         menu_blur: s.menu_blur,
+        dark_mojang_studios_background: s.file.bool("darkMojangStudiosBackground"),
     }
 }
 
@@ -123,6 +124,17 @@ mod tests {
                 enabled
             );
         }
+    }
+
+    #[test]
+    fn gui_snapshot_reads_the_monochrome_logo_option() {
+        let mut settings = horizon_client::settings::Settings::default();
+        assert!(!gui_options_snapshot(&settings).dark_mojang_studios_background);
+        settings.file.set(
+            "darkMojangStudiosBackground",
+            horizon_client::options_file::V::Bool(true),
+        );
+        assert!(gui_options_snapshot(&settings).dark_mojang_studios_background);
     }
 
     /// The literal `Window.calculateScale` outcomes the issue asks for: the

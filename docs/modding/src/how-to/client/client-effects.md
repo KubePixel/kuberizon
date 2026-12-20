@@ -8,6 +8,8 @@ Read `ClientHost::gui_options().advanced_item_tooltips` for the current
 `advancedItemTooltips` preference (F3+H). The snapshot reflects the current client
 setting on native and wasm; request a new snapshot after a toggle. This is separate
 from the advanced flag supplied to an individual tooltip request.
+`ClientGuiOptions::dark_mojang_studios_background` is the Accessibility "Monochrome Logo" option
+(`darkMojangStudiosBackground`): a mod's own loading screen draws black, not brand red, when it is on.
 
 ## Adding tooltip lines
 
