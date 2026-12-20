@@ -14,8 +14,10 @@ A mod keeps its options in one of two ways:
 
 Config files sit in the game's shared `config/` folder, beside `options.txt` (beside `server.properties` on a
 dedicated server), as Fabric and NeoForge mods' do. Your mod picks its own names: a folder `config/<mod id>/`, or
-files `config/<mod id>.<ext>`, `config/<mod id>-<rest>` and `config/<mod id>_<digits>.<ext>` (libraryferret's
-`<mod id>_1.properties`; refused while a mod with the id `<mod id>_<digits>` is installed).
+files `config/<mod id>.<ext>`, `config/<mod id>-<rest>`, `config/<mod id>_<digits>.<ext>` (libraryferret's
+`<mod id>_1.properties`) and `config/<mod id><digits>.<ext>` (`fallingleaves2.json`); refused while a mod with
+the id `<mod id>_<digits>` or `<mod id><digits>` is installed. The id may be written with `-` for `_`
+(`animated-mojang-logo.json` is `animated_mojang_logo`'s) and in any case (`MouseTweaks.cfg`).
 
 1. In `register_configs`, push each file with its kind (`Client`, `Common` or `Server`) and the default text to
    write when the file is missing. Push all of them every time: each game reads only its own kinds.

@@ -112,26 +112,33 @@ impl ConfigPath {
     /// Whether the path is `mod_id`'s: its folder `<mod_id>/` and anything
     /// in it, or a file beside it named `<mod_id>.<ext>`,
     /// `<mod_id>-<rest>` (NeoForge's `<mod_id>-common.toml`) or
-    /// `<mod_id>_<digits>[.<ext>]` (libraryferret's `<mod_id>_1.properties`).
+    /// `<mod_id>_<digits>[.<ext>]` (libraryferret's `<mod_id>_1.properties`) or
+    /// `<mod_id><digits>[.<ext>]` (fallingleaves' `fallingleaves2.json`).
     /// `.` and `-` are not id characters, so no other mod's id starts the
-    /// same way; a `_<digits>` name could be a mod `<mod_id>_<digits>`'s, so
-    /// the game refuses it while a mod of that id is installed.
-    /// The id is matched without regard to ASCII case, so `MouseTweaks.cfg`
-    /// is `mousetweaks`' (Java mods name their files in camel case; ids are
-    /// lowercase, so no other mod's id can match).
+    /// same way; a `<digits>` or `_<digits>` name could be a mod
+    /// `<mod_id><digits>`'s, so the game refuses it while a mod of that id is installed.
+    /// The id is matched without regard to ASCII case or to `_` against `-`, so
+    /// `MouseTweaks.cfg` is `mousetweaks`' and `animated-mojang-logo.json` is
+    /// `animated_mojang_logo`'s (Java mods name their files in camel or kebab
+    /// case; the game refuses such a name while a mod of its `_` form is installed).
     pub fn owned_by(&self, mod_id: &str) -> bool {
         let (first, rest) = self.0.split_once('/').unwrap_or((&self.0, ""));
         let tail = first
             .get(..mod_id.len())
-            .filter(|head| head.eq_ignore_ascii_case(mod_id))
+            .filter(|head| {
+                head.bytes().zip(mod_id.bytes()).all(|(a, b)| {
+                    a.eq_ignore_ascii_case(&b) || matches!((a, b), (b'-', b'_') | (b'_', b'-'))
+                })
+            })
             .map(|_| &first[mod_id.len()..]);
         match tail {
             Some("") => true,
             Some(tail) => {
-                let numbered = tail.strip_prefix('_').is_some_and(|tail| {
+                let numbered = {
+                    let tail = tail.strip_prefix('_').unwrap_or(tail);
                     let digits = tail.split('.').next().unwrap_or(tail);
                     !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
-                });
+                };
                 rest.is_empty() && (tail.starts_with('.') || tail.starts_with('-') || numbered)
             }
             None => false,
@@ -287,6 +294,8 @@ mod tests {
         assert!(owned("Fd/a.json"));
         assert!(owned("fd_1.properties"));
         assert!(owned("fd_12"));
+        assert!(owned("fd2.json"));
+        assert!(owned("fd12"));
         // Another mod whose id starts the same, and names under another folder.
         assert!(!owned("fdx.json"));
         assert!(!owned("fd_extra/a.json"));
@@ -297,6 +306,23 @@ mod tests {
         assert!(!owned("fdx/a.json"));
         assert!(!owned("fd.json/a"));
         assert!(!owned("other/fd.json"));
+        assert!(!owned("fd2x.json"));
+        assert!(!owned("fd2/a.json"));
+    }
+
+    #[test]
+    fn a_mod_owns_the_kebab_case_and_numbered_names_fabric_mods_write() {
+        let owned = |path: &str, id: &str| ConfigPath::new(path).unwrap().owned_by(id);
+        assert!(owned("animated-mojang-logo.json", "animated_mojang_logo"));
+        assert!(owned("Animated-Mojang-Logo.json", "animated_mojang_logo"));
+        assert!(owned("animated_mojang_logo.json", "animated_mojang_logo"));
+        assert!(owned("fallingleaves2.json", "fallingleaves"));
+        assert!(owned("fallingleaves_2.json", "fallingleaves"));
+        // Not another mod's id, nor a longer name that only starts the same.
+        assert!(!owned("animated-mojang-logo.json", "animated_logo"));
+        assert!(!owned("animated-mojang.json", "animated_mojang_logo"));
+        assert!(!owned("fallingleavesx.json", "fallingleaves"));
+        assert!(!owned("fallingleaves2.json", "leaves"));
     }
 
     #[test]

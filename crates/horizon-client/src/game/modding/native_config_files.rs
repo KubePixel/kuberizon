@@ -96,9 +96,11 @@ fn resolve_for(
     create: bool,
     mod_id: &str,
 ) -> Result<(Dir, String), ConfigFileError> {
-    // `<id>_<digits>.<ext>` is another mod's when a mod of that whole id is installed.
+    // `<id>_<digits>.<ext>`, `<id><digits>.<ext>` or `a-b.<ext>` is another mod's when a mod of
+    // that whole id (`a_b`) is installed.
     let stem = path.as_str().split(['/', '.']).next().unwrap_or("");
-    let other = !stem.eq_ignore_ascii_case(mod_id) && Game::is_loaded(&stem.to_ascii_lowercase());
+    let stem = stem.to_ascii_lowercase().replace('-', "_");
+    let other = stem != mod_id && Game::is_loaded(&stem);
     if !root.bulk && (!path.owned_by(mod_id) || other) {
         return Err(ConfigFileError::NotOwned);
     }
@@ -653,6 +655,29 @@ mod tests {
         as_mod("fdx", || {
             assert_eq!(
                 read(root, &path("fd_1.properties")),
+                Err(ConfigFileError::NotOwned)
+            )
+        });
+    }
+
+    #[test]
+    fn a_mod_writes_its_kebab_case_and_numbered_names_and_no_other_mod_reads_them() {
+        let root = Root::new("kebab");
+        let root = &root.0;
+        // A Fabric mod's `config/animated-mojang-logo.json` and `config/fallingleaves2.json`.
+        as_mod("animated_mojang_logo", || {
+            write(root, &path("animated-mojang-logo.json"), b"{}").unwrap()
+        });
+        as_mod("fallingleaves", || {
+            write(root, &path("fallingleaves2.json"), b"{}").unwrap()
+        });
+        assert_eq!(
+            fs::read(root.path.join("fallingleaves2.json")).unwrap(),
+            b"{}"
+        );
+        as_mod("animated_logo", || {
+            assert_eq!(
+                read(root, &path("animated-mojang-logo.json")),
                 Err(ConfigFileError::NotOwned)
             )
         });
