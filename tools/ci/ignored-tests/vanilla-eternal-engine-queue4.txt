@@ -2,3 +2,4 @@
 horizon-client game::frames::game_event_tests::a_mods_hurt_empties_then_breaks_a_frame_that_entities_in_lists lib daily resources
 horizon-client game::paintings::painting_drop_tests::a_mods_hurt_breaks_a_painting_that_entities_in_lists lib daily resources
 horizon-client game::wake_time::tests::a_mod_keeps_the_sleepers_in_bed_and_the_rain_then_wakes_them_and_clears_it lib daily resources
+horizon-client game::native_hooks::client_level_event_tests::a_client_mod_hears_a_mace_smash_and_cancels_a_fire_fizz lib daily resources

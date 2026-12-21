@@ -3509,6 +3509,12 @@ impl Game<'_> {
         self.lan_record_events(&events);
         dispense_fixture::record_events(&events);
         for event in events {
+            // `client_level_event`: a client mod may play its own effect instead.
+            if let LevelEvent::LevelEvent { id, pos, data, .. } = &event
+                && self.client_level_event_canceled(*id, [pos.x, pos.y, pos.z], *data)
+            {
+                continue;
+            }
             // `ServerLevel.levelEvent` only sends the event: each client plays
             // its sound from `LevelEventHandler.levelEvent`, and every event
             // reached the guests above (`lan_record_events`). What the handler

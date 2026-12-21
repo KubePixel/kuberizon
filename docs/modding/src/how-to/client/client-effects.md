@@ -127,6 +127,13 @@ count in `b1` (`ChestBlockEntity.triggerEvent`), so a mod sees it open (0 to 1) 
 `ClientHost` to add particles or play sounds. A barrel shows its lid as the `open` property: attach
 `BlockPart::on_block_state_change` to `minecraft:barrel` and read the client's notice (`LevelSide::Client`).
 
+## Hearing a level event on the client
+
+`Hooks::client_level_event` hears each level event before the client plays it (`ClientLevel.levelEvent`,
+`LevelEventHandler.levelEvent`): `kind`, `pos` and `data`. A mace's smash is 2013 with the particle count in
+`data`; return `Flow::Cancel` and the client plays neither its particles nor its sound, so a mod can draw its
+own shockwave instead. Global events (a wither spawning) are not told.
+
 ## Playing your own samples
 
 `ClientHost::play_local_pcm(&sound, samples, rate, channels, start, after)` plays audio the mod decoded or made
