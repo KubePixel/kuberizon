@@ -132,7 +132,30 @@ impl Game<'_> {
     /// equipment, effects and health only as far as it draws them. API 382.
     pub(super) fn living(&self, entity: EntityRef) -> Option<LivingRef> {
         let living = LivingRef::new(entity);
-        self.native_living_read_target(living).map(|_| living)
+        self.native_living_view_target(living).map(|_| living)
+    }
+    /// `native_living_read_target`, and on a client another player it shows too
+    /// (`AbstractClientPlayer`): the mob copy its server's synced data keeps (shared flags,
+    /// effects sent to it, swings, the item in use). Only the reads that answer from that copy
+    /// take it.
+    pub(super) fn native_living_view_target(&self, living: LivingRef) -> Option<Target> {
+        if let Some(target) = self.native_living_read_target(living) {
+            return Some(target);
+        }
+        if self.is_logical_server() {
+            return None;
+        }
+        match self.native_client_entity_target(living.entity())? {
+            Target::Mob(id)
+                if self
+                    .mobs
+                    .iter()
+                    .any(|m| m.id == id && !m.removed && &*m.kind.id == "minecraft:player") =>
+            {
+                Some(Target::Mob(id))
+            }
+            _ => None,
+        }
     }
     /// What a living handle names for a read that works on both sides: the
     /// server's entity, or on a client the local player (`Minecraft.player`),
@@ -503,7 +526,7 @@ impl Game<'_> {
     /// not a spectator, no immune armor). None for a stale handle, an armor
     /// stand or the dragon.
     pub(super) fn living_can_freeze(&self, living: LivingRef) -> Option<bool> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Mob(id) => {
                 let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
                 let w = self.mob_world_base(&[]);

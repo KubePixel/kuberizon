@@ -314,7 +314,7 @@ impl Game<'_> {
     /// ignores blocks tagged to glide through, such as vines. None for an
     /// armor stand or the dragon.
     pub(super) fn living_is_climbing(&self, living: LivingRef) -> Option<bool> {
-        let target = self.native_living_read_target(living)?;
+        let target = self.native_living_view_target(living)?;
         let (position, spectator, gliding) = match target {
             Target::Player => {
                 let p = self.player.as_ref()?;

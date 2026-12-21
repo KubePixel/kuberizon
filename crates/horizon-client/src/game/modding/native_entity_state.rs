@@ -119,6 +119,13 @@ impl Game<'_> {
     /// cat or ocelot dashing after its target (their shared sprinting flag);
     /// false for the other kinds.
     pub(super) fn entity_is_sprinting(&self, entity: EntityRef) -> Option<bool> {
+        // Another player's FLAG_SPRINTING on a client, as the server synced it.
+        if !self.is_logical_server()
+            && let Some(Target::Mob(id)) =
+                self.native_living_view_target(mod_api::LivingRef::new(entity))
+        {
+            return Some(self.mobs.iter().find(|m| m.id == id)?.extra.sprinting);
+        }
         Some(match self.native_own_state_body(entity)? {
             Body::Player(p) => p.sprinting,
             Body::Mob(m) => m.extra.sprinting,

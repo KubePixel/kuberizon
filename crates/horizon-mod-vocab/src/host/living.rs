@@ -9,8 +9,11 @@ pub trait LivingHost {
     /// player, an armor stand or the dragon), or None for another kind or a
     /// stale handle.
     ///
-    /// On a client, only the local player is one: the client keeps the others'
-    /// equipment, effects and health only as far as it draws them. API 382.
+    /// On a client, the local player and the other players it shows
+    /// (`AbstractClientPlayer`); not mobs. Of another player the client keeps only what its
+    /// server synced, so only some reads answer for it: `effects`, `effect` and
+    /// `potion_affected` (the effects sent to it), `swing_state`, `item_use_remaining`,
+    /// `used_item_hand`, `is_climbing` and `can_freeze`; the rest answer None. API 382.
     #[access(WorldOnly)]
     fn living(&self, entity: EntityRef) -> Option<LivingRef>;
 }
@@ -25,7 +28,8 @@ pub trait LivingBackend {
     /// amplifier and the flags. The effect is a registration-slot key resolved at load.
     /// None when it has the effect not, before effect resolution, or for an armor
     /// stand, the dragon or a stale handle; on a client, for any entity but the
-    /// local player, whose copy of what the server sent it is read.
+    /// local player, whose copy of what the server sent it is read, and the other
+    /// players it shows (the effects their server sent).
     #[access(WorldOnly)]
     fn living_effect(&self, living: LivingRef, effect: EffectKey) -> Option<ActiveEffect>;
     /// Side: both.
@@ -41,14 +45,16 @@ pub trait LivingBackend {
     /// The entity's active effects (`LivingEntity.getActiveEffects`), in the
     /// order their store keeps them, in `Some` even when it has none. None
     /// for an armor stand, the dragon or a stale handle; on a client, for any
-    /// entity but the local player (its copy of what the server sent it).
+    /// entity but the local player (its copy of what the server sent it) and the other
+    /// players it shows (the effects their server sent when it started showing them, as
+    /// `ServerEntity.sendPairingData` does, and to a rider its mount's).
     #[access(WorldOnly)]
     fn living_effects(&self, living: LivingRef) -> Option<Vec<ActiveEffect>>;
     /// Side: both.
     /// Whether the entity has `effect` (`LivingEntity.hasEffect`), using its resolved key.
     /// False before effect resolution, for an armor stand, the dragon or a stale handle;
     /// on a client, for any entity but the local player, whose copy of what the server
-    /// sent it is read.
+    /// sent it is read, and the other players it shows (the effects their server sent).
     #[access(WorldOnly)]
     fn living_potion_affected(&self, living: LivingRef, effect: EffectKey) -> bool;
     /// Side: both.
@@ -221,18 +227,20 @@ pub trait LivingBackend {
     /// mob, a kind that can't be tamed, or a stale handle. API @API:living_refs@.
     #[access(WorldOnly)]
     fn living_owner(&self, living: LivingRef) -> Option<u128>;
-    /// Side: server.
+    /// Side: both.
     /// `LivingEntity.getUseItemRemainingTicks`: the ticks left of the item a
     /// player or a mob uses, 0 when it uses none (a piglin admiring gold and
     /// a drinking witch use none: their counter is their own timer). A mob's
     /// is the item's use duration less the ticks its use counter has run.
+    /// On a client, the local player's and another player's: the use its
+    /// `DATA_LIVING_ENTITY_FLAGS` started, counted by the client.
     /// None for armor stands and the dragon, and for a stale handle.
     #[access(WorldOnly)]
     fn living_item_use_remaining(&self, living: LivingRef) -> Option<i32>;
     /// Side: both.
     /// `LivingEntity.getUsedItemHand` while `isUsingItem`: the hand of the item
     /// a player or a mob uses, None when it uses none. On a client, the local
-    /// player's only.
+    /// player's and the other players' it shows.
     #[access(WorldOnly)]
     fn living_used_item_hand(&self, living: LivingRef) -> Option<Hand>;
     /// Side: both.
@@ -240,8 +248,8 @@ pub trait LivingBackend {
     /// `swingTime` and `swingingArm` that Fabric mods read through accessors): whether a swing
     /// is under way (`isSwinging`), the ticks it has run (`SwingState.ticks`, 0 when none is),
     /// and its hand (`SwingDescription.hand`, the main hand when none is). A player in place, a
-    /// guest or a mob; on a client, the local player's only. None for an armor stand or the
-    /// dragon, and for a stale handle.
+    /// guest or a mob; on a client, the local player's and the other players' it shows (the
+    /// swings their server sent). None for an armor stand or the dragon, and for a stale handle.
     #[access(WorldOnly)]
     fn living_swing_state(&self, living: LivingRef) -> Option<(bool, i32, Hand)>;
     /// Side: both.
@@ -286,11 +294,12 @@ pub trait LivingBackend {
     /// box here (a stale or unavailable handle).
     #[access(WorldOnly)]
     fn living_in_melee_range(&self, living: LivingRef, target: EntityRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// `LivingEntity.canFreeze`: the decision the freeze tick itself runs —
     /// a mob's (`ai::can_freeze`: not `#freeze_immune_entity_types`, no
     /// `#freeze_immune_wearables` worn), a player's
     /// (`PlayerMotion::can_freeze`: not a spectator, no immune armor).
+    /// On a client, another player's from the armor its server shows.
     /// None for a stale handle, an armor stand or the dragon.
     #[access(WorldOnly)]
     fn living_can_freeze(&self, living: LivingRef) -> Option<bool>;

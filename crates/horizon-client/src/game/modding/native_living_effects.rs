@@ -155,7 +155,7 @@ impl Game<'_> {
     ) -> Option<ActiveEffect> {
         let def = mod_api::__private::effect_index(effect)
             .and_then(horizon_client_core::potions::effect_by_index)?;
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             t @ (Target::Player | Target::Guest(_)) => self
                 .native_living_player_effects(t)?
                 .get_registered(def.index)
@@ -245,7 +245,7 @@ impl Game<'_> {
     /// order their store keeps them, in `Some` even when it has none. None
     /// for an armor stand, the dragon, a stale handle or a client.
     pub(super) fn living_effects(&self, living: LivingRef) -> Option<Vec<ActiveEffect>> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             t @ (Target::Player | Target::Guest(_)) => self
                 .native_living_player_effects(t)
                 .map(|effects| effects.list.iter().map(active_effect).collect()),
@@ -268,7 +268,7 @@ impl Game<'_> {
         else {
             return false;
         };
-        match self.native_living_read_target(living) {
+        match self.native_living_view_target(living) {
             Some(t @ (Target::Player | Target::Guest(_))) => self
                 .native_living_player_effects(t)
                 .is_some_and(|effects| effects.get_registered(def.index).is_some()),

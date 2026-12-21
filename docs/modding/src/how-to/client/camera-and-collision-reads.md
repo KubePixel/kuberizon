@@ -267,6 +267,12 @@ On a client, `set_client_attribute_base(host, attribute, base)` on the local pla
 reads (`LocalPlayer.getAttribute(..).setBaseValue`): a client-only speed mod sets `minecraft:movement_speed` there and
 the player walks at it on any server, until the server's next sync of that attribute overwrites it, as in Java.
 
+Another player a client shows (`AbstractClientPlayer`) is a living entity there too: `host.living(entity)` gives its
+handle, and the reads its server synced answer for it: `is_sprinting` (the shared flags), `effects`, `effect` and
+`potion_affected` (the effects sent with it), `swing_state` (its swings), `item_use_remaining` and `used_item_hand` (the item
+it uses), `is_climbing` and `can_freeze`. The rest (health, attributes) answer None, and a mob is no living entity on a
+client. `EntityRef::velocity` is the motion its server last sent (`Entity.lerpMotion`).
+
 `client_attack_target` receives a mutable `targets` list before an ordinary melee click
 (spear jabs use their existing path). It starts with the crosshair entity. Replace it
 for redirection, append for multiple hits, or clear it to suppress an entity attack.

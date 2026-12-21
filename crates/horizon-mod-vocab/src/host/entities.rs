@@ -546,7 +546,8 @@ pub trait EntitiesBackend {
     /// Whether the entity sprints (`Entity.isSprinting`): a player, or a
     /// cat or ocelot dashing after its target (their shared sprinting flag);
     /// false for the other kinds.
-    /// On a client, the local player's own (`LocalPlayer`'s); None for any other entity there.
+    /// On a client, the local player's own (`LocalPlayer`'s) and another player's
+    /// synced `FLAG_SPRINTING`; None for any other entity there.
     #[access(WorldOnly)]
     fn entity_is_sprinting(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.

@@ -231,6 +231,57 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
     assert_eq!(game.entity_pose(other), Some("crouching"));
     assert_eq!(game.entity_is_crouching(other), Some(true));
     assert_eq!(game.entity_is_shift_key_down(other), Some(true));
+    // Not Enough Animations reads every player it animates: another player's sprinting
+    // (FLAG_SPRINTING 0x08), its effects, its swing, its item use (DATA_LIVING_ENTITY_FLAGS)
+    // and whether it climbs, from what the server synced.
+    let living = game
+        .living(other)
+        .expect("another player is a living entity on a client");
+    assert_eq!(game.entity_is_sprinting(other), Some(false));
+    assert_eq!(game.living_effects(living).map(|e| e.len()), Some(0));
+    assert_eq!(game.living_item_use_remaining(living), Some(0));
+    assert_eq!(game.living_swing_state(living).map(|s| s.0), Some(false));
+    assert_eq!(game.living_is_climbing(living), Some(false));
+    game.handle_packet(C::SetEntityData(play::SetEntityData {
+        id: 24,
+        values: vec![(0, 0, Value::Byte(0x08)), (8, 0, Value::Byte(0x01))],
+    }))
+    .unwrap();
+    assert_eq!(game.entity_is_sprinting(other), Some(true));
+    assert_eq!(
+        game.living_used_item_hand(living),
+        Some(mod_api::Hand::Main)
+    );
+    game.handle_packet(C::UpdateMobEffect(play::UpdateMobEffect {
+        id: 24,
+        effect: id("minecraft:mob_effect", "minecraft:fire_resistance"),
+        amplifier: 0,
+        duration: 600,
+        flags: 2,
+    }))
+    .unwrap();
+    let effects = game.living_effects(living).unwrap();
+    assert_eq!(
+        effects
+            .iter()
+            .map(|e| (e.duration, e.amplifier))
+            .collect::<Vec<_>>(),
+        [(600, 0)]
+    );
+    game.handle_packet(C::SwingAnimation(play::SwingAnimation {
+        id: 24,
+        hand: 1,
+        kind: 0,
+        duration: 6,
+    }))
+    .unwrap();
+    assert_eq!(
+        game.living_swing_state(living),
+        Some((true, 0, mod_api::Hand::Off)),
+        "the off hand's swing has begun"
+    );
+    // A mob is no living entity on a client: its copy keeps too little.
+    assert_eq!(game.living(zombie), None);
     // A mob's pose is its species' synced one; a zombie has none and stands.
     assert_eq!(game.entity_pose(zombie), Some("standing"));
     assert_eq!(game.entity_is_shift_key_down(zombie), Some(false));

@@ -158,7 +158,7 @@ impl Game<'_> {
     /// duration less the ticks its use counter has run. None for armor stands
     /// and the dragon.
     pub(super) fn living_item_use_remaining(&self, living: LivingRef) -> Option<i32> {
-        match self.native_living_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player => Some(super::item_use::remaining_of(self.using, self.use_duration)),
             Target::Guest(conn) => Some(self.lan.as_ref()?.play.get(&conn)?.use_remaining()),
             Target::Mob(id) => self.mob_item_use_remaining(id),
@@ -195,7 +195,7 @@ impl Game<'_> {
     /// a player or a mob uses, None when it uses none. On a client, the local
     /// player's only.
     pub(in crate::game) fn living_used_item_hand(&self, living: LivingRef) -> Option<Hand> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player => self.used_hand(),
             Target::Guest(conn) => self.lan.as_ref()?.play.get(&conn)?.used_hand(),
             Target::Mob(id) => {
@@ -222,7 +222,7 @@ impl Game<'_> {
                 s.attack_hand(),
             )
         };
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player => Some(state(&self.swing)),
             Target::Guest(conn) => Some(state(self.lan.as_ref()?.play.get(&conn)?.swing())),
             Target::Mob(id) => {
