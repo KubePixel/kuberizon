@@ -282,6 +282,8 @@ an animation library (Player Animation Library, emotes) animates every player, t
 `transform` (row-major 3x4, in blocks, +y down) bends the whole model and every layer on it, where
 `LivingEntityRenderer.submit` calls `scale`. `right_item`, `left_item`, `cape` and `elytra` move those layers the
 same way: the held items in the hand's space after `translateToHand`, the cape and elytra models where they start.
+`body_yaw` comes in as the body's yaw this frame, in degrees; set it and the whole model turns there while the head keeps
+looking where it did, as a write of `yBodyRot` before `setupAnim` turns it (a rotation lock, turning to face a ladder).
 
 An animation seen from first person (Player Animation Library's `THIRD_PERSON_MODEL` mode) uses the same model: opt it
 in with `render_first_person_body` (`body.show`, `body.hidden` for the head, body and legs a configuration hides), and

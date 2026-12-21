@@ -289,6 +289,7 @@ impl Game<'_> {
         // The whole model, the right and left held items, the cape and the elytra.
         let mut m = [IDENTITY_3X4; 5];
         let [transform, right_item, left_item, cape, elytra] = &mut m;
+        let mut body_yaw = player.body_yaw;
         self.native_player_model_pose(mod_api::__private::PlayerModelPoseCall {
             player: &player,
             who: &who,
@@ -298,7 +299,17 @@ impl Game<'_> {
             left_item,
             cape,
             elytra,
+            body_yaw: &mut body_yaw,
         });
+        // A new body yaw turns the whole model (`setupRotations`); the head, whose yaw vanilla
+        // keeps relative to the body, turns back so it looks where it did.
+        let turn = body_yaw - player.body_yaw;
+        if turn != 0.0 && turn.is_finite() {
+            m[0] = turned_body(m[0], turn);
+            if let Some(head) = parts.get_mut(mod_api::HumanoidPart::Head) {
+                head.pose.y_rot -= turn.to_radians();
+            }
+        }
         let [transform, right_item, left_item, cape, elytra] = m.map(|t| {
             (t != IDENTITY_3X4 && t.iter().all(|v| v.is_finite()))
                 .then(|| crate::world_geometry::row_major_3x4(t))
@@ -545,10 +556,49 @@ impl Game<'_> {
     }
 }
 
+/// `transform` (row-major 3x4, in the model's space: +x the player's left, +y down, -z ahead)
+/// once the body has turned `degrees` more (`LivingEntityRenderer.setupRotations`' `180 -
+/// bodyRot`): there a turn about +y by `degrees`, after `transform`.
+fn turned_body(t: [f32; 12], degrees: f32) -> [f32; 12] {
+    let (s, c) = degrees.to_radians().sin_cos();
+    let r = [[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]];
+    std::array::from_fn(|i| {
+        let (row, column) = (i / 4, i % 4);
+        (0..3).map(|k| r[row][k] * t[k * 4 + column]).sum()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use glam::Vec3;
+
+    /// Yaw 0 faces south and 90 west (`Entity.getYRot`). The model's ahead (-z) is south at body
+    /// yaw 0 (`setupRotations` turns it by 180 - 0, then the model's y and x flip), so after a
+    /// 90 degree turn the old frame's ahead must point west: -x in the model at yaw 0 (its
+    /// right, since +x is the player's left). A translation turns with it.
+    #[test]
+    fn a_body_yaw_turn_points_the_models_front_where_vanilla_does() {
+        let turned = turned_body(IDENTITY_3X4, 90.0);
+        let apply = |t: [f32; 12], p: [f32; 3]| {
+            std::array::from_fn::<f32, 3, _>(|r| {
+                t[r * 4] * p[0] + t[r * 4 + 1] * p[1] + t[r * 4 + 2] * p[2] + t[r * 4 + 3]
+            })
+        };
+        let close = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6);
+        assert!(close(apply(turned, [0.0, 0.0, -1.0]), [-1.0, 0.0, 0.0]));
+        assert!(
+            close(apply(turned, [0.0, -1.0, 0.0]), [0.0, -1.0, 0.0]),
+            "up stays up"
+        );
+        let mut lifted = IDENTITY_3X4;
+        lifted[11] = -2.0;
+        assert!(close(
+            apply(turned_body(lifted, 90.0), [0.0; 3]),
+            [-2.0, 0.0, 0.0]
+        ));
+        assert_eq!(turned_body(IDENTITY_3X4, 0.0), IDENTITY_3X4);
+    }
 
     fn close(a: Vec3, b: Vec3) -> bool {
         (a - b).length() < 1e-5

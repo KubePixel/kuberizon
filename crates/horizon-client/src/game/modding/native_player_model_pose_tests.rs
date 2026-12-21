@@ -26,6 +26,8 @@ impl Hooks for Raise {
         arm.pose.x_rot = -std::f32::consts::FRAC_PI_2;
         arm.pose.y_scale = 1.5;
         event.parts.get_mut(HumanoidPart::LeftLeg).unwrap().visible = false;
+        // Not Enough Animations' rotation lock: the body turns a quarter, the head stays.
+        event.body_yaw += 90.0;
     }
     fn render_player_post(
         &self,
@@ -88,6 +90,10 @@ fn a_mod_poses_the_players_model_after_vanillas_animation() {
     );
     assert!(!drawn.get(HumanoidPart::LeftLeg).unwrap().visible);
     assert!(drawn.get(HumanoidPart::RightLeg).unwrap().visible);
+    // The body turned 90 degrees, so the head, relative to it, turned back as far.
+    let head = |parts: mod_api::PosedParts| parts.get(HumanoidPart::Head).unwrap().pose.y_rot;
+    let back = head(vanilla) - head(drawn);
+    assert!((back - std::f32::consts::FRAC_PI_2).abs() < 1e-6, "{back}");
 }
 
 /// Opts this window's body into first person with only its arms (Player Animation Library's

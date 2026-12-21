@@ -26,6 +26,12 @@ pub trait Hooks {
     /// they start drawing (the cape after its step out over a chestplate), in the model's space.
     /// All are row-major 3x4 matrices in blocks, the identity on entry; one with a non-finite
     /// value is ignored. Every listener sees what the ones before it wrote.
+    /// `body_yaw` is the body's yaw in degrees (`LivingEntityRenderState.bodyRot`, the
+    /// player's `yBodyRot` this frame): set it and the whole model turns to it, as a mod's
+    /// write of `yBodyRot` before `setupAnim` turns it (Not Enough Animations' rotation lock
+    /// and ladder turn), while the head keeps looking where it did (its `y_rot` is turned back
+    /// by the same amount, vanilla's head yaw being relative to the body). A non-finite value
+    /// is ignored.
     #[hook(
         side = "client",
         contract = "listen",
@@ -40,5 +46,6 @@ pub trait Hooks {
         left_item: &mut [f32; 12],
         cape: &mut [f32; 12],
         elytra: &mut [f32; 12],
+        body_yaw: &mut f32,
     );
 }
