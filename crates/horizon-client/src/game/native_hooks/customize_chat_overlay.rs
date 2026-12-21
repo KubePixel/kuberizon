@@ -3,16 +3,13 @@ use super::*;
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
     /// The in-game chat is about to be drawn (`CustomizeGuiOverlayEvent.Chat`): `x`, `y` are its
-    /// bottom-left corner in GUI pixels, which a mod may move.
+    /// bottom-left corner in GUI pixels, which a mod may move; `scroll` the lines scrolled up and
+    /// `y_offset` a further move in fractions of a GUI pixel.
     pub(in crate::game) fn native_customize_chat_overlay(
         &mut self,
-        gui_width: i32,
-        gui_height: i32,
-        focused: bool,
-        x: &mut i32,
-        y: &mut i32,
+        call: mod_api::__private::CustomizeChatOverlayCall<'_>,
     ) {
-        self.fire_customize_chat_overlay(gui_width, gui_height, focused, x, y);
+        self.fire_customize_chat_overlay(call);
     }
 }
 
@@ -24,7 +21,7 @@ mod customize_chat_overlay_tests {
     use mod_platform::testing::with_mods;
     use std::sync::{Arc, Mutex};
 
-    type Seen = Arc<Mutex<Vec<(i32, i32, bool, i32, i32)>>>;
+    type Seen = Arc<Mutex<Vec<(i32, i32, bool, i32, i32, i32)>>>;
 
     /// Lifts the chat 100 GUI pixels, logging what it was told.
     struct Lift(Seen);
@@ -39,8 +36,10 @@ mod customize_chat_overlay_tests {
             self.0
                 .lock()
                 .unwrap()
-                .push((e.gui_width, e.gui_height, e.focused, e.x, e.y));
+                .push((e.gui_width, e.gui_height, e.focused, e.x, e.y, e.scroll));
             event.y -= 100;
+            // Chat Animation's slide: a float, so half a GUI pixel more.
+            event.y_offset -= 0.5;
         }
     }
 
@@ -76,14 +75,14 @@ mod customize_chat_overlay_tests {
                 let (moved, scale) = chat_top(game);
                 let moved = moved.expect("the message is drawn");
                 assert!(
-                    (plain - moved - 100.0).abs() < 0.5,
-                    "lifted by 100 GUI pixels: {plain} -> {moved} at scale {scale}"
+                    (plain - moved - 100.5).abs() < 0.01,
+                    "lifted by 100.5 GUI pixels: {plain} -> {moved} at scale {scale}"
                 );
                 let (w, h) = {
                     let b = HudBatch::scratch([1280, 720]);
                     (b.width as i32, b.height as i32)
                 };
-                assert_eq!(*seen.lock().unwrap(), [(w, h, false, 0, h - 40)]);
+                assert_eq!(*seen.lock().unwrap(), [(w, h, false, 0, h - 40, 0)]);
                 // Hidden: F1 with the chat closed asks nothing.
                 game.ui.hide_gui = true;
                 chat_top(game);

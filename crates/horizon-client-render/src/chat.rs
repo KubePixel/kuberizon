@@ -396,6 +396,10 @@ pub fn queue_line(queued: usize) -> Text {
     })
 }
 impl Chat {
+    /// `ChatComponent.chatScrollbarPos`: the lines scrolled up from the newest, 0 at the bottom.
+    pub fn scrolled(&self) -> usize {
+        self.scroll
+    }
     /// Apply the local client's history policy without reserving space or rewrapping chat.
     /// A request can enlarge the histories, up to 16,384 entries each.
     pub fn configure_history_capacity(&mut self, requested: u32) {

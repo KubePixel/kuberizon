@@ -1848,9 +1848,19 @@ impl Game<'_> {
         // corner, and the chat is drawn shifted by as much (`Gui.renderChat`'s translate).
         let (width, height) = (batch.width as i32, batch.height as i32);
         let (home_x, home_y) = (0, height - 40);
-        let (mut x, mut y) = (home_x, home_y);
-        self.native_customize_chat_overlay(width, height, focused, &mut x, &mut y);
-        let offset = [(x - home_x) as f32, (y - home_y) as f32];
+        let (mut x, mut y, mut y_offset) = (home_x, home_y, 0.0);
+        let scroll = i32::try_from(self.ui.chat.scrolled()).unwrap_or(i32::MAX);
+        self.native_customize_chat_overlay(mod_api::__private::CustomizeChatOverlayCall {
+            gui_width: width,
+            gui_height: height,
+            focused,
+            x: &mut x,
+            y: &mut y,
+            scroll,
+            y_offset: &mut y_offset,
+        });
+        let y_offset = if y_offset.is_finite() { y_offset } else { 0.0 };
+        let offset = [(x - home_x) as f32, (y - home_y) as f32 + y_offset];
         self.ui
             .chat
             .draw_at(batch, &self.gui.atlas, now, focused, offset);

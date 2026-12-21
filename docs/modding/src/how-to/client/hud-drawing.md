@@ -197,6 +197,12 @@ and `minecraft:debug_overlay` after the screen and the toasts while F3 shows som
 `Flow::Cancel` to hide them for the frame, keeping the rest of the HUD. While F1 or a canceled
 `render_gui_pre` hides the HUD, the camera overlays' layer is not asked. Mod layers cannot be placed relative to these two.
 
+## Moving the chat
+
+`customize_chat_overlay` moves the in-game chat (`CustomizeGuiOverlayEvent.Chat`): `x` and `y` in whole GUI pixels,
+and `y_offset` for a fraction of one, as a slide animation translates the pose by a float. `scroll` tells how many
+lines the chat is scrolled up (`chatScrollbarPos`), so an animation can stop while the player reads back.
+
 ## Where vanilla's layers drew
 
 A widget that keeps clear of vanilla's HUD reads where a layer drew with
