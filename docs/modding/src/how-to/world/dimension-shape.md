@@ -161,6 +161,10 @@ clock: `Absolute(time)`, `Relative(ticks)` from the time now, or `Marker(id)`. I
 `Marker(minecraft:wake_up_from_sleep)`, a later mod reads what an earlier one set, and the game resolves it once
 after all of them. A time before now or past `i64::MAX`, or a marker the clock does not define, is refused and the
 clock moves to the morning instead; `new_time` is that morning, read only.
+Set the event's `wake_players` false and the sleepers stay in bed this tick; set `reset_weather` false and the rain
+stays. A mod that rolls the night by hand (Seamless Sleep) does both, then calls `level.wake_up_all_players(host)`
+(`ServerLevel.wakeUpAllPlayers`) and `level.reset_weather_cycle(host)` when its roll ends;
+`level.is_bright_outside(host)` is `Level.isBrightOutside`, the morning test that gets sleepers up.
 
 ## Which level a hook is in
 

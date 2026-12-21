@@ -23,9 +23,17 @@ pub trait Hooks {
     /// morning. When even the morning is past `i64::MAX`, `new_time` is
     /// `current` and the clock stays. On the server, only when the `advance_time` rule is on;
     /// `time_skip` then hears the jump to the resolved time and may
-    /// still cancel it. The players wake and the weather resets as usual
-    /// either way. Set `canceled` and the clock is left where it is, as
+    /// still cancel it. Set `canceled` and the clock is left where it is, as
     /// NeoForge's cancel leaves it: `time_skip` is not asked either.
+    /// `wake_players` and `reset_weather` come in true: set `wake_players`
+    /// false and the sleepers stay in bed this tick (vanilla's
+    /// `ServerLevel.wakeUpAllPlayers` is skipped; wake them later with
+    /// `LevelRef::wake_up_all_players`), set `reset_weather` false and the
+    /// rain stays (`resetWeatherCycle` is skipped; `LevelRef::reset_weather_cycle`
+    /// does it later). While enough players stay asleep the hook is asked
+    /// again every tick. With `canceled` set they still apply; with the
+    /// `advance_time` rule off the hook is not asked and the sleepers wake
+    /// and the weather resets as in vanilla.
     #[hook(
         side = "server",
         contract = "cancel",
@@ -35,5 +43,13 @@ pub trait Hooks {
         version = 2,
         fabric = "EntitySleepEvents.ALLOW_RESETTING_TIME",
     )]
-    fn sleep_finished_time();
+    fn sleep_finished_time(
+        dimension: &str,
+        current: i64,
+        new_time: i64,
+        adjustment: &mut ClockAdjustment,
+        canceled: &mut bool,
+        wake_players: &mut bool,
+        reset_weather: &mut bool,
+    );
 }

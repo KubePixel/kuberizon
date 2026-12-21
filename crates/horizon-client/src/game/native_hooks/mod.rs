@@ -12,7 +12,7 @@ pub(in crate::game) use fire::{
     BlockDropsCall, BlockScreenEffectDrawCall, ConnectsToCall, EntityChangeBlockPreCall,
     ItemAfterVerticalCollisionCall, OnDestroyedByPlayerCall, OnRemoveCall, UpdateShapeCall,
 };
-use mod_api::{BlockEntityDataSource, BlockEntityRef, ClockAdjustment};
+use mod_api::{BlockEntityDataSource, BlockEntityRef};
 
 use super::native_data_maps::DataMapType;
 use super::{

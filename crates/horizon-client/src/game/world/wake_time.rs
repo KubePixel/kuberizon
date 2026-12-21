@@ -49,7 +49,12 @@ impl Game<'_> {
 
     /// The level's clock, its time now and where sleeping moves it, after the mods; None when a
     /// mod canceled the move, or when no time fits (the clock is at the end of its range).
-    pub(super) fn sleep_finished_move(&mut self) -> Option<(String, i64, i64)> {
+    /// `wake_players` and `reset_weather` are the mods' answers for the rest of the wake.
+    pub(super) fn sleep_finished_move(
+        &mut self,
+        wake_players: &mut bool,
+        reset_weather: &mut bool,
+    ) -> Option<(String, i64, i64)> {
         let clock = self.level_clock_name(self.dim);
         let current = self.command_clock_time(&clock);
         let morning = vanilla_morning(current);
@@ -60,7 +65,15 @@ impl Game<'_> {
         let dimension = self.dim.id();
         // `new_time` is the morning, or the time now when no morning fits.
         let shown = morning.unwrap_or(current);
-        self.native_sleep_finished_time(dimension, current, shown, &mut adjustment, &mut cancel);
+        self.native_sleep_finished_time(mod_api::__private::SleepFinishedTimeCall {
+            dimension,
+            current,
+            new_time: shown,
+            adjustment: &mut adjustment,
+            canceled: &mut cancel,
+            wake_players,
+            reset_weather,
+        });
         if cancel {
             return None;
         }
@@ -218,6 +231,100 @@ mod tests {
         assert_eq!(vanilla_morning(last - 1), Some(last));
     }
 
+    /// Seamless Sleep's roll: `sleep_finished_time` keeps the sleeper in bed and the rain, the
+    /// clock still moves; the mod then wakes them and clears the weather through the level
+    /// handle, and `is_bright_outside` reads `Level.isBrightOutside` (midnight dark, noon
+    /// bright, the Nether's fixed time never).
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_keeps_the_sleepers_in_bed_and_the_rain_then_wakes_them_and_clears_it() {
+        use crate::game::chat::OVERWORLD_CLOCK;
+        use horizon_client::{chunk::Chunk, motion::PlayerMotion};
+        use horizon_core::geometry::Vec3;
+        use std::sync::Arc;
+        struct Seamless;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Seamless {
+            fn sleep_finished_time(
+                &self,
+                _: &mut dyn mod_api::ServerHost,
+                event: &mut mod_api::SleepFinishedTimeEvent<'_>,
+            ) -> mod_api::Flow {
+                event.wake_players = false;
+                event.reset_weather = false;
+                mod_api::Flow::Continue
+            }
+        }
+        let mods = vec![mod_api::ModEntry::new(
+            "seamless",
+            Box::new(Seamless) as Box<dyn mod_api::Hooks>,
+        )]
+        .into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_game(|game| {
+                game.world
+                    .chunks
+                    .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+                let registry = game.pack.assets.registry;
+                let bed = |part: &str| {
+                    let mut state = registry
+                        .state(registry.default_state("minecraft:red_bed").unwrap())
+                        .unwrap()
+                        .clone();
+                    state.properties.insert("part".into(), part.into());
+                    registry.id(&state).unwrap()
+                };
+                let (foot, head) = (bed("foot"), bed("head"));
+                game.world.set(2, 64, 3, foot).unwrap();
+                game.world.set(2, 64, 2, head).unwrap();
+                game.player =
+                    Some(PlayerMotion::new(game.motion, Vec3::new(2.5, 64.0, 3.5)).unwrap());
+                game.previous_position = game.player.as_ref().unwrap().position;
+                let clock = game.level_clock_name(game.dim);
+                assert_eq!(clock, OVERWORLD_CLOCK);
+                game.set_command_clock_time(&clock, 18_000);
+                game.world.day_time = 18_000;
+                let level = game.level("minecraft:overworld").unwrap();
+                assert_eq!(game.level_is_bright_outside(level), Some(false), "midnight");
+                game.try_sleep([2, 64, 2]);
+                assert_eq!(game.sleeping, Some([2, 64, 2]));
+                game.world.weather.raining = true;
+                game.world.weather.rain_time = 5_000;
+                game.world.weather.rain_level = (1.0, 1.0);
+                game.sleep_timer = 100;
+                game.tick_sleep();
+                assert_eq!(
+                    game.command_clock_time(&clock),
+                    24_000,
+                    "the clock still moves"
+                );
+                assert_eq!(game.sleeping, Some([2, 64, 2]), "still in bed");
+                assert!(game.world.weather.raining, "still raining");
+
+                let host: &mut dyn mod_api::ServerHost = game;
+                assert!(level.wake_up_all_players(host));
+                assert!(level.reset_weather_cycle(host));
+                assert_eq!(game.sleeping, None, "woken");
+                let w = &game.world.weather;
+                assert_eq!(
+                    (w.raining, w.rain_time, w.thundering, w.thunder_time),
+                    (false, 0, false, 0)
+                );
+
+                game.world.day_time = 6_000;
+                game.world.weather.rain_level = (0.0, 0.0);
+                assert_eq!(game.level_is_bright_outside(level), Some(true), "noon");
+                game.enter_level(crate::game::Dim::Nether).unwrap();
+                let nether = game.level("minecraft:the_nether").unwrap();
+                assert_eq!(
+                    game.level_is_bright_outside(nether),
+                    Some(false),
+                    "fixed time"
+                );
+            })
+        });
+    }
+
     /// What a second listener reads: the first moves the clock 1000 ticks on, the second sees
     /// that and sends it to noon instead, and the game resolves the last word once.
     #[test]
@@ -269,7 +376,9 @@ mod tests {
                 ),
             ]
             .into();
-            let moved = mod_platform::testing::with_mods(mods, || game.sleep_finished_move());
+            let moved = mod_platform::testing::with_mods(mods, || {
+                game.sleep_finished_move(&mut true, &mut true)
+            });
             assert_eq!(
                 *seen.lock().unwrap(),
                 Some(ClockAdjustment::Relative(1_000))

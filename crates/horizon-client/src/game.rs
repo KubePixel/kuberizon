@@ -8249,6 +8249,8 @@ impl Game<'_> {
         // skip to morning if `advance_time` is on, wake everyone, and
         // resetWeatherCycle if `advance_weather` is on and it is raining.
         if self.enough_slept() {
+            // `sleep_finished_time` may keep the sleepers in bed or the rain (Seamless Sleep).
+            let (mut wake, mut reset_weather) = (true, true);
             if self
                 .ui
                 .rules
@@ -8256,7 +8258,9 @@ impl Game<'_> {
             {
                 // SleepFinishedTimeEvent on the level's own clock (game/world/wake_time.rs): None
                 // when a mod canceled, so `native_time_skip` is not asked, or no time fits.
-                if let Some((clock, t, target)) = self.sleep_finished_move() {
+                if let Some((clock, t, target)) =
+                    self.sleep_finished_move(&mut wake, &mut reset_weather)
+                {
                     let mut cancel = false;
                     self.native_time_skip(self.dim.id(), t, target, "sleep", &mut cancel);
                     if !cancel {
@@ -8265,24 +8269,29 @@ impl Game<'_> {
                 }
             }
             // Level.isRaining: the rain level is above 0.2.
-            if self
-                .ui
-                .rules
-                .bool_at(horizon_client::gamerules::vanilla::ADVANCE_WEATHER)
+            if reset_weather
+                && self
+                    .ui
+                    .rules
+                    .bool_at(horizon_client::gamerules::vanilla::ADVANCE_WEATHER)
                 && self.weather_levels(1.0).0 > 0.2
             {
-                self.world.weather.raining = false;
-                self.world.weather.thundering = false;
-                self.world.weather.rain_time = 0;
-                self.world.weather.thunder_time = 0;
+                self.reset_weather_cycle();
             }
-            if self.sleeping.is_some() {
-                self.wake_up(false, false);
+            if wake {
+                self.wake_up_all_players();
             }
-            self.wake_guests();
-            // SleepStatus.removeAllSleepers: waking everyone is not announced.
-            self.sleep_seen.1 = 0;
         }
+    }
+    /// `ServerLevel.wakeUpAllPlayers` in the level in place: every sleeper gets up
+    /// (`stopSleepInBed(false, false)`), and `SleepStatus.removeAllSleepers`.
+    pub(in crate::game) fn wake_up_all_players(&mut self) {
+        if self.sleeping.is_some() {
+            self.wake_up(false, false);
+        }
+        self.wake_guests();
+        // SleepStatus.removeAllSleepers: waking everyone is not announced.
+        self.sleep_seen.1 = 0;
     }
     /// Copy the live player and world state into the `Level` that gets saved.
     pub(super) fn sync_level(&mut self) {

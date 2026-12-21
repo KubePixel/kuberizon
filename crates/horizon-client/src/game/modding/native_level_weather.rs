@@ -8,6 +8,38 @@ use crate::game::level_control_hooks::LevelControl;
 use mod_api::LevelRef;
 
 impl Game<'_> {
+    /// `ServerLevel.resetWeatherCycle` in the level in place: clear, with both timers at 0.
+    pub(in crate::game) fn reset_weather_cycle(&mut self) {
+        let w = &mut self.world.weather;
+        w.rain_time = 0;
+        w.raining = false;
+        w.thunder_time = 0;
+        w.thundering = false;
+    }
+    /// `reset_weather_cycle` through a handle of the level in place. False for a parked level,
+    /// a stale handle or a client.
+    pub(super) fn level_reset_weather_cycle(&mut self, level: LevelRef) -> bool {
+        if !self.level_in_place(level) {
+            return false;
+        }
+        self.reset_weather_cycle();
+        true
+    }
+    /// `wake_up_all_players` through a handle of the level in place. False for a parked level,
+    /// a stale handle or a client.
+    pub(super) fn level_wake_up_all_players(&mut self, level: LevelRef) -> bool {
+        if !self.level_in_place(level) {
+            return false;
+        }
+        self.wake_up_all_players();
+        true
+    }
+    /// `Level.isBrightOutside`: a dimension without fixed time whose sky darkens by less than 4.
+    pub(super) fn level_is_bright_outside(&self, level: LevelRef) -> Option<bool> {
+        let darken = self.level_get_sky_darken(level)?;
+        let fixed = self.level_dimension_type(level)?.has_fixed_time;
+        Some(!fixed && darken < 4)
+    }
     /// `MinecraftServer.setWeatherParameters(clear, time, raining, thundering)` in the level in
     /// place, as `/weather` and mods set it: `weather_change` may cancel all of it and
     /// `thunder_change` the thunder half.

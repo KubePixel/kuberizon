@@ -2833,15 +2833,14 @@ impl Game<'_> {
     /// (`game/world/wake_time.rs`): a time before `current` or past `i64::MAX`, or a marker the
     /// clock lacks, moves to the morning. `native_time_skip` then hears the jump and may cancel
     /// it. Set `canceled` and the clock stays, and `native_time_skip` is not asked.
+    /// `wake_players` (true on entry) false keeps the sleepers in bed this tick
+    /// (`ServerLevel.wakeUpAllPlayers` skipped); `reset_weather` (true on entry) false keeps the
+    /// rain (`resetWeatherCycle` skipped).
     pub(in crate::game) fn native_sleep_finished_time(
         &mut self,
-        dimension: &str,
-        current: i64,
-        new_time: i64,
-        adjustment: &mut ClockAdjustment,
-        canceled: &mut bool,
+        call: mod_api::__private::SleepFinishedTimeCall<'_>,
     ) {
-        self.fire_sleep_finished_time(dimension, current, new_time, adjustment, canceled);
+        self.fire_sleep_finished_time(call);
     }
 
     /// The overworld clock is about to jump, from sleep or `/time`. Set

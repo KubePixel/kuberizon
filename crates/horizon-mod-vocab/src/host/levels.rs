@@ -787,6 +787,12 @@ pub trait LevelsBackend {
     #[access(WorldOnly)]
     fn level_is_raining(&self, level: LevelRef) -> Option<bool>;
     /// Side: both.
+    /// `Level.isBrightOutside`: the level's dimension has no fixed time and its sky darkens by
+    /// less than 4 (`level_get_sky_darken`), the test that gets sleepers out of bed in the
+    /// morning. None as for `level_get_sky_darken`.
+    #[access(WorldOnly)]
+    fn level_is_bright_outside(&self, level: LevelRef) -> Option<bool>;
+    /// Side: both.
     /// `Level.isRainingAt(pos)` in the level a handle names, the one in place or a parked one:
     /// it rains there and `pos` is under open sky in a biome that rains. None for a stale
     /// handle and where `pos` is not loaded or outside the world's height; a read never loads
@@ -1434,6 +1440,20 @@ pub trait LevelsBackendMut {
     /// isn't finite, a parked level, a stale handle or a client.
     #[access(WorldOnly)]
     fn level_set_weather_levels(&mut self, level: LevelRef, rain: f32, thunder: f32) -> bool;
+    /// Side: server.
+    /// `ServerLevel.resetWeatherCycle`: the level in place turns clear, rain and thunder timers
+    /// at 0, as sleeping through a rainy night does (no `weather_change` hook, as in vanilla).
+    /// False for a parked level, a stale handle or a client.
+    #[access(WorldOnly)]
+    fn level_reset_weather_cycle(&mut self, level: LevelRef) -> bool;
+    /// Side: server.
+    /// `ServerLevel.wakeUpAllPlayers`: every sleeper in the level in place gets up
+    /// (`stopSleepInBed(false, false)`, `player_bed_leave` heard) and the sleep count clears, as
+    /// the morning after enough players slept does. For a mod that kept them in bed through
+    /// `sleep_finished_time`'s `wake_players`. False for a parked level, a stale handle or a
+    /// client.
+    #[access(WorldOnly)]
+    fn level_wake_up_all_players(&mut self, level: LevelRef) -> bool;
     /// Side: server.
     /// `FireBlock.getStateWithAge(level, pos, age)`: the fire `BaseFireBlock.getState` would
     /// place at `pos` (soul fire over a soul-fire base block, otherwise `minecraft:fire` with its
