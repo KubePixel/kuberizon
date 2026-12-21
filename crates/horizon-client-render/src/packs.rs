@@ -1081,7 +1081,10 @@ fn resolve(packs: &[Pack]) -> io::Result<ResolvedPacks> {
         // A pack's filter hides what the packs below it provide.
         files.retain(|name, _| !p.filter.iter().any(|f| f.blocks(name)));
         stacks.retain(|name, _| !p.filter.iter().any(|f| f.blocks(name)));
-        for (name, provided) in pack_files(p, source)? {
+        for (name, mut provided) in pack_files(p, source)? {
+            if !mod_kept(&p.id, &name, &mut provided) {
+                continue;
+            }
             if merge_kind(&name).is_some() {
                 stacks
                     .entry(name.clone())
@@ -1131,6 +1134,43 @@ fn resolve(packs: &[Pack]) -> io::Result<ResolvedPacks> {
         stacks,
         hidden,
     })
+}
+
+/// Hook point for native mods (`resource_pack_file`): file `path` of pack `pack` as the stack
+/// opens it. A mod sets `hide` to leave it out of this pack or `replace` to give other bytes.
+#[inline(never)]
+pub fn native_resource_pack_file(
+    context: &mod_api::RegistrationContext,
+    pack: &str,
+    path: &str,
+    hide: &mut bool,
+    replace: &mut Option<Vec<u8>>,
+) {
+    if !mod_api::__private::listened(mod_api::HookId::ResourcePackFile) {
+        return;
+    }
+    mod_api::dispatch_resource_pack_file(context, pack, path, hide, replace);
+}
+
+/// Whether pack `pack` keeps its file `name` after the mods' `resource_pack_file`; bytes a mod
+/// gave in its place replace `provided`.
+fn mod_kept(pack: &str, name: &str, provided: &mut Provided) -> bool {
+    use crate::resource_source::{Resource, ResourceSource};
+    if !mod_api::__private::listened(mod_api::HookId::ResourcePackFile) {
+        return true;
+    }
+    let (mut hide, mut replace) = (false, None);
+    use mod_api::__private::game::RegistrationContextNew;
+    let context = mod_api::RegistrationContext::new();
+    native_resource_pack_file(&context, pack, name, &mut hide, &mut replace);
+    if hide {
+        return false;
+    }
+    if let Some(bytes) = replace {
+        let bytes = BTreeMap::from([(name.to_owned(), Resource::bytes(bytes))]);
+        *provided = (None, ResourceSource::indexed(bytes), name.to_owned());
+    }
+    true
 }
 
 /// Resolve a pack selection without creating an overlay directory. Files keep
@@ -1957,6 +1997,68 @@ impl SelectionModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Respackopts' filter (`ResourcePackInterceptor`): a mod hides one file of a pack, so the
+    /// file below it shows, and gives another file new bytes; other packs' files are untouched.
+    #[test]
+    fn a_mod_hides_and_replaces_one_packs_files() {
+        use crate::resource_source::ResourceSource;
+        type Asked = std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>;
+        struct Options(Asked);
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Options {
+            fn resource_pack_file(
+                &self,
+                _: &mod_api::RegistrationContext,
+                event: &mut mod_api::ResourcePackFileEvent<'_>,
+            ) {
+                let asked = (event.pack.to_owned(), event.path.to_owned());
+                self.0.lock().unwrap().push(asked);
+                if event.pack != "file/options" {
+                    return;
+                }
+                match event.path {
+                    "assets/demo/off.txt" => event.hide = true,
+                    "assets/demo/on.txt" => *event.replace = Some(b"chosen".to_vec()),
+                    _ => {}
+                }
+            }
+        }
+        let root = std::env::temp_dir().join(format!("horizon-pack-file-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let write = |base: &Path, name: &str, bytes: &[u8]| {
+            let path = base.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        };
+        let (vanilla, options) = (root.join("vanilla"), root.join("options"));
+        write(&vanilla, "assets/demo/off.txt", b"vanilla");
+        write(&vanilla, "assets/demo/on.txt", b"vanilla");
+        write(&options, "assets/demo/off.txt", b"pack");
+        write(&options, "assets/demo/on.txt", b"pack");
+        write(&options, "assets/demo/kept.txt", b"pack");
+        let pack = Pack::mod_layer("file/options".into(), Source::Dir(options));
+        let asked = Asked::default();
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+            "rpo",
+            Box::new(Options(asked.clone())),
+        )]
+        .into();
+        let loaded = mod_platform::testing::with_mods(mods, || {
+            resources(ResourceSource::directory(vanilla), &[pack]).unwrap()
+        });
+        assert_eq!(loaded.read("assets/demo/off.txt").unwrap(), b"vanilla");
+        assert_eq!(loaded.read("assets/demo/on.txt").unwrap(), b"chosen");
+        assert_eq!(loaded.read("assets/demo/kept.txt").unwrap(), b"pack");
+        let mut asked = asked.lock().unwrap().clone();
+        asked.sort();
+        assert_eq!(
+            asked,
+            ["kept", "off", "on"]
+                .map(|f| ("file/options".to_owned(), format!("assets/demo/{f}.txt")))
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn indexed_layers_keep_priority_filters_metadata_and_reload_without_unpacking() {
