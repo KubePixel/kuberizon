@@ -48,6 +48,13 @@ supply in `tab_complete`, which receives the command, the replaced byte range an
 the server computed, and may add to or filter them, matching its own command path and the
 argument's position.
 
+`integer(min,max)` and `number(min,max)` are bounded, as Brigadier's
+`IntegerArgumentType.integer(min, max)` and `DoubleArgumentType.doubleArg(min, max)`:
+`<chance:integer(0,100)>` or `<speed:number(0.25,8)>`, without spaces, an empty side unbounded
+(`integer(1,)`). The bounds go to clients with the parser, so a vanilla client refuses
+`150` with "Integer must not be more than 100, found 150" as it types, and the server refuses
+it the same way before your listener runs.
+
 Positions, rotations, dimensions and compound tags have their own kinds, each sent to clients
 as vanilla's parser so `~`, `^` and the dimension list complete as in a vanilla command:
 

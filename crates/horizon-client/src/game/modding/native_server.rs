@@ -3315,6 +3315,66 @@ mod tests {
         }
     }
 
+    /// `IntegerArgumentType.integer(0, 100)` and `DoubleArgumentType.doubleArg(0.25, 8.0)`: the
+    /// bounds go out as the parsers' properties, and the dispatcher refuses a value out of range
+    /// with Brigadier's own messages before the mod runs.
+    #[test]
+    fn integer_and_number_ranges_are_brigadiers_bounds() {
+        let (t, _, problems) = tree(&[mod_api::Command::new(
+            "sleep set <chance:integer(0,100)> <speed:number(0.25,8)> [floor:integer(1,)]",
+        )]);
+        assert!(problems.is_empty(), "{problems:?}");
+        let chance = &t["children"]["sleep"]["children"]["set"]["children"]["chance"];
+        assert_eq!(chance["parser"], "brigadier:integer");
+        assert_eq!(chance["properties"], json!({"min": 0, "max": 100}));
+        let speed = &chance["children"]["speed"];
+        assert_eq!(speed["parser"], "brigadier:double");
+        assert_eq!(speed["properties"], json!({"min": 0.25, "max": 8.0}));
+        assert_eq!(
+            speed["children"]["floor"]["properties"],
+            json!({"min": 1}),
+            "an empty bound is none"
+        );
+        let mut dispatcher = Dispatcher::new();
+        register_dispatcher(&mut dispatcher, &t, "native_mod_command", &HashMap::new());
+        let registries = horizon_client::command::Registries::default();
+        let refused = |line: &str| {
+            let parsed = dispatcher.parse(line, &registries);
+            parsed.executable().err().map(|e| e.key.clone())
+        };
+        assert_eq!(refused("sleep set 100 8"), None);
+        assert_eq!(refused("sleep set 0 0.25 1"), None);
+        assert_eq!(
+            refused("sleep set 150 1").as_deref(),
+            Some("argument.integer.big")
+        );
+        assert_eq!(
+            refused("sleep set -1 1").as_deref(),
+            Some("argument.integer.low")
+        );
+        assert_eq!(
+            refused("sleep set 5 8.5").as_deref(),
+            Some("argument.double.big")
+        );
+        assert_eq!(
+            refused("sleep set 5 0.1").as_deref(),
+            Some("argument.double.low")
+        );
+        assert_eq!(
+            refused("sleep set 5 1 0").as_deref(),
+            Some("argument.integer.low")
+        );
+        for bad in [
+            "integer(5,1)",
+            "integer(a,1)",
+            "number(0,inf)",
+            "integer(1)",
+        ] {
+            let (_, _, problems) = tree(&[mod_api::Command::new(&format!("bad <x:{bad}>"))]);
+            assert_eq!(problems.len(), 1, "{bad} is refused");
+        }
+    }
+
     const POSITIONED: &str = "kinds <at:vec3> <by:vec3_uncentered> <column:column_pos> \
          <look:rotation> <level:dimension> <tag:nbt>";
 

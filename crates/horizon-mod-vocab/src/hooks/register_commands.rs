@@ -17,6 +17,7 @@ pub trait Hooks {
     /// (`Registrar::register_command_argument`), named by its namespaced id.
     #[notes = r#"## Command argument kinds beyond the basics
 
+- `integer(min,max)` and `number(min,max)` bound the value as Brigadier's `IntegerArgumentType.integer(min, max)` and `DoubleArgumentType.doubleArg(min, max)` do (`<chance:integer(0,100)>`, no spaces; an empty side is unbounded, `integer(1,)`): clients get the bounds with the parser and refuse an out-of-range value with `argument.integer.low` / `.big` (`argument.double.*`), and so does the server before the mod runs.
 - Besides `word`, `text`, `integer`, `number`, `boolean`, `player`, `item` and `block_pos`, an argument's kind may be `vec3`, `vec3_uncentered`, `column_pos`, `rotation`, `dimension` or `nbt`. Each is sent to clients as vanilla's parser, so `~`, `^` and the dimension list complete as in a vanilla command. A `vec3` and a `vec3_uncentered` cannot share a position in one command's usages, as they look the same to a client."#]
     #[hook(
         side = "server",

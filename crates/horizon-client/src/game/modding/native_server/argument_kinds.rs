@@ -141,9 +141,69 @@ pub(super) fn command_word(word: &str, first: bool) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
 }
 
+/// `integer(min,max)` and `number(min,max)`: Brigadier's `IntegerArgumentType.integer(min, max)`
+/// and `DoubleArgumentType.doubleArg(min, max)`, either bound left empty for none. The bounds go
+/// out as the parser's properties, so a client shows Brigadier's own `argument.integer.low` /
+/// `.big` (`argument.double.*`) for a value out of range, and the server refuses it the same way
+/// before the mod runs. None for anything else, bounds that do not parse, are not finite, or a
+/// minimum above the maximum.
+fn ranged_parser(kind: &str) -> Option<(&'static str, Value, ArgType)> {
+    let (base, bounds) = kind.strip_suffix(')')?.split_once('(')?;
+    let (lo, hi) = bounds.split_once(',')?;
+    let mut properties = serde_json::Map::new();
+    match base {
+        "integer" => {
+            let bound = |s: &str, none| match s {
+                "" => Some(none),
+                s => s.parse::<i32>().ok(),
+            };
+            let (min, max) = (bound(lo, i32::MIN)?, bound(hi, i32::MAX)?);
+            if min > max {
+                return None;
+            }
+            if !lo.is_empty() {
+                properties.insert("min".into(), min.into());
+            }
+            if !hi.is_empty() {
+                properties.insert("max".into(), max.into());
+            }
+            Some((
+                "brigadier:integer",
+                properties.into(),
+                ArgType::Integer { min, max },
+            ))
+        }
+        "number" => {
+            let bound = |s: &str, none| match s {
+                "" => Some(none),
+                s => s.parse::<f64>().ok().filter(|v| v.is_finite()),
+            };
+            let (min, max) = (bound(lo, f64::MIN)?, bound(hi, f64::MAX)?);
+            if min > max {
+                return None;
+            }
+            if !lo.is_empty() {
+                properties.insert("min".into(), min.into());
+            }
+            if !hi.is_empty() {
+                properties.insert("max".into(), max.into());
+            }
+            Some((
+                "brigadier:double",
+                properties.into(),
+                ArgType::Double { min, max },
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// The brigadier parser of a built-in argument kind, its properties and its dispatcher type.
 /// `EntityArgument.entity` / `entities` / `player` / `players` share the vanilla parser.
 pub(super) fn parser(kind: &str) -> Option<(&'static str, Value, ArgType)> {
+    if kind.ends_with(')') {
+        return ranged_parser(kind);
+    }
     Some(match kind {
         "word" => ("brigadier:string", json!({"type": "word"}), ArgType::Word),
         "text" => (
@@ -412,6 +472,22 @@ pub(super) fn argument_type(node: &Value, arguments: &CommandArguments) -> ArgTy
     }
     if node["parser"] == "minecraft:vec3" && node[UNCENTERED] == true {
         return ArgType::Vec3 { center: false };
+    }
+    // A ranged `integer(min,max)` or `number(min,max)`: the bounds are the node's properties.
+    let properties = &node["properties"];
+    if node["parser"] == "brigadier:integer" && properties.is_object() {
+        let bound = |key: &str, none| properties[key].as_i64().map_or(none, |v| v as i32);
+        return ArgType::Integer {
+            min: bound("min", i32::MIN),
+            max: bound("max", i32::MAX),
+        };
+    }
+    if node["parser"] == "brigadier:double" && properties.is_object() {
+        let bound = |key: &str, none| properties[key].as_f64().unwrap_or(none);
+        return ArgType::Double {
+            min: bound("min", f64::MIN),
+            max: bound("max", f64::MAX),
+        };
     }
     KINDS
         .into_iter()
