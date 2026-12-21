@@ -51,6 +51,8 @@ pub(super) fn prepare_block_tags(
 pub(super) fn install_block_tags(
     tags: std::collections::HashMap<String, std::collections::HashSet<BlockKey>>,
 ) {
+    // The mesh workers' face hiders read them too (`BlockAndTintGetter::block_in_tag`).
+    horizon_client::mesher::face_hiding::install_block_tags(std::sync::Arc::new(tags.clone()));
     BLOCK_TAGS.with(|snapshot| *snapshot.borrow_mut() = tags);
 }
 

@@ -42,6 +42,33 @@ impl NativeHider {
 type Registered = (Vec<FaceHidingRule>, BTreeMap<String, Arc<NativeHider>>);
 static REGISTERED: OnceLock<Registered> = OnceLock::new();
 
+/// A world's block tags by name (`minecraft:leaves`), members as block keys.
+pub type BlockTags =
+    std::collections::HashMap<String, std::collections::HashSet<mod_api::BlockKey>>;
+static BLOCK_TAGS: std::sync::RwLock<Option<Arc<BlockTags>>> = std::sync::RwLock::new(None);
+
+/// The block tags the mesh workers answer `BlockAndTintGetter::block_in_tag` from: the game
+/// sets them each time a world's tags load (a data pack reload too).
+pub fn install_block_tags(tags: Arc<BlockTags>) {
+    *BLOCK_TAGS.write().unwrap_or_else(|e| e.into_inner()) = Some(tags);
+}
+
+/// Whether `block` is in `tag` (`#` and a missing `minecraft:` allowed), None before
+/// [`install_block_tags`].
+pub(super) fn block_in_tag(block: mod_api::BlockKey, tag: &str) -> Option<bool> {
+    let tags = BLOCK_TAGS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()?;
+    let tag = tag.strip_prefix('#').unwrap_or(tag);
+    let set = if tag.contains(':') {
+        tags.get(tag)
+    } else {
+        tags.get(&format!("minecraft:{tag}"))
+    };
+    Some(set.is_some_and(|set| set.contains(&block)))
+}
+
 /// Keeps the mods' face hiding for the process (`register_face_hiding`, `register_face_hiders`);
 /// the first call wins. Every mesh table build binds it to its states.
 pub fn install(rules: Vec<FaceHidingRule>, hiders: BTreeMap<String, Arc<dyn FaceHider>>) {

@@ -360,3 +360,57 @@ fn a_native_block_that_refuses_external_hiding_keeps_its_face() {
         "stone refused external hiding: its face stays"
     );
 }
+
+/// Records what glass reads of the stone beside it: `isSolidRender` and a block tag.
+#[derive(Default)]
+struct ReadsNeighbour(std::sync::Mutex<Vec<(bool, bool, Option<bool>, Option<bool>)>>);
+impl FaceHider for ReadsNeighbour {
+    fn hides_neighbor_face(
+        &self,
+        level: &dyn BlockAndTintGetter,
+        pos: [i32; 3],
+        _: &ModState,
+        _: &ModState,
+        direction: horizon_core::geometry::Direction,
+    ) -> bool {
+        let [dx, dy, dz] = direction.normal();
+        let neighbour = [pos[0] + dx, pos[1] + dy, pos[2] + dz];
+        self.0.lock().unwrap().push((
+            level.is_solid_render(neighbour),
+            level.is_solid_render(pos),
+            level.block_in_tag(neighbour, "#minecraft:mineable/pickaxe"),
+            level.block_in_tag(neighbour, "leaves"),
+        ));
+        level.is_solid_render(neighbour)
+    }
+}
+
+/// Smart Leaf Culling's cover test (`LeafCulling.surroundedByLeaves`): a hider on the mesh
+/// worker reads whether its neighbour is a solid render (stone is, glass is not) and in a tag.
+#[test]
+fn a_hider_reads_its_neighbours_solid_render_and_tags() {
+    let Some(root) = resources() else {
+        return;
+    };
+    let mut w = world(&root);
+    let mut scratch = MeshScratch::default();
+    let blocks = pair(&w);
+    let plain = w.vertices(&blocks, &mut scratch);
+    let quad = w.vertices(&[([5, 5], w.stone)], &mut scratch) / 6;
+    let reads = Arc::new(ReadsNeighbour::default());
+    w.native("minecraft:glass", reads.clone());
+    let stone = mod_api::__private::block_key("minecraft:stone").unwrap();
+    super::face_hiding::install_block_tags(Arc::new(
+        [(
+            "minecraft:mineable/pickaxe".to_owned(),
+            [stone].into_iter().collect(),
+        )]
+        .into_iter()
+        .collect(),
+    ));
+    assert_eq!(w.vertices(&blocks, &mut scratch), plain - quad);
+    assert_eq!(
+        reads.0.lock().unwrap().as_slice(),
+        [(true, false, Some(true), Some(false))]
+    );
+}

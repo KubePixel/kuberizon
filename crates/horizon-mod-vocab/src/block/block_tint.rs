@@ -150,6 +150,19 @@ pub trait BlockAndTintGetter {
         let _ = pos;
         Vec::new()
     }
+    /// `BlockState.isSolidRender()` of the state at `pos`: a full block that hides what is
+    /// behind it (stone yes; glass, leaves and slabs no). False outside the region.
+    fn is_solid_render(&self, pos: [i32; 3]) -> bool {
+        let _ = pos;
+        false
+    }
+    /// `BlockState.is(tag)` of the state at `pos` (`minecraft:leaves`, or a class tag such as
+    /// `horizon:class/leaves` for `instanceof LeavesBlock`), from the tags the world loaded last,
+    /// data packs included. None outside the region and before a world's tags are loaded.
+    fn block_in_tag(&self, pos: [i32; 3], tag: &str) -> Option<bool> {
+        let _ = (pos, tag);
+        None
+    }
 }
 
 /// A mod's block tint source: vanilla's `BlockTintSource`. Colours are ARGB, and a face it colours

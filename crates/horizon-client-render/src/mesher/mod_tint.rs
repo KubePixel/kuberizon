@@ -367,6 +367,16 @@ impl Region<'_, '_, '_> {
 }
 
 impl BlockAndTintGetter for Region<'_, '_, '_> {
+    fn is_solid_render(&self, pos: [i32; 3]) -> bool {
+        self.chunk(pos).is_some()
+            && (self.tables.info)
+                .get(self.state_id(pos) as usize)
+                .is_some_and(|i| i.solid)
+    }
+    fn block_in_tag(&self, pos: [i32; 3], tag: &str) -> Option<bool> {
+        self.chunk(pos)?;
+        super::face_hiding::block_in_tag(self.block_state(pos).block(), tag)
+    }
     fn model_data(&self, [x, y, z]: [i32; 3]) -> Vec<mod_api::ModelEntry> {
         let tints = self.tints.borrow();
         match (tints.model_data.get(x, y, z), crate::model_data::properties()) {
