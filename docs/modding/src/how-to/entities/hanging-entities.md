@@ -12,6 +12,8 @@ new one. Both writes are server-only handle methods on `EntityRef`, taking `&mut
 
 `hanging_direction(host)` reads the facing back (`HangingEntity.getDirection`) as the `Direction` that `set_hanging_direction` takes, and returns `None` for a stale handle or an entity of another kind. Both writes return `false` for a stale handle or an entity of another kind. Players see the change through entity synchronization, including a painting or frame turned to south.
 
-Both return `false` for a stale handle or an entity of another kind. Players see the change through entity synchronization, including a painting or frame turned to south.
+`painting_variant(host)` is `Painting.getVariant` as a `minecraft:painting_variant` id, on both sides: a client reads it
+from any painting the server shows it, so an `entity_interact` listener there can answer a click as its server half will
+(the arm swings at once). `set_painting_variant(host, id)` changes it in place on the server.
 
 `entity.is_valid(host)` is `Entity.isValid` for any handle: `true` while the entity is in the world and not removed, so a frame or painting that is broken answers `false`, as does a stale handle.

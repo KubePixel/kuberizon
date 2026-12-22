@@ -1,7 +1,7 @@
 //! Turning hanging entities for mods: a painting's or item frame's facing
 //! (`entity_set_hanging_direction`, read back by `entity_hanging_direction`), an item frame's
 //! item (`entity_set_item_frame_rotation`) and a painting's variant
-//! (`entity_set_painting_variant`).
+//! (`entity_set_painting_variant`, read back by `entity_painting_variant`).
 use super::{Game, commands::Target};
 use horizon_core::geometry::Direction;
 use mod_api::EntityRef;
@@ -20,6 +20,15 @@ impl Game<'_> {
             }
             _ => None,
         }
+    }
+
+    /// `Painting.getVariant`, on a client from the copy its server's synced data keeps.
+    pub(in crate::game) fn entity_painting_variant(&self, entity: EntityRef) -> Option<String> {
+        let Target::Painting(id) = self.native_entity_read_target(entity)? else {
+            return None;
+        };
+        let painting = self.paintings.iter().find(|p| p.id == id)?;
+        Some(painting.variant.to_string())
     }
 
     /// `HangingEntity.setDirection`: the facing, from which the yaw, pitch and bounds follow.

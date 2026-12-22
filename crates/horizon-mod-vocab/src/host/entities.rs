@@ -687,6 +687,11 @@ pub trait EntitiesBackend {
     /// server alone counts, another kind and a stale handle.
     #[access(WorldOnly)]
     fn entity_fall_distance(&self, entity: EntityRef) -> Option<f64>;
+    /// A painting's variant (`Painting.getVariant`) as its `minecraft:painting_variant` id, the
+    /// value `entity_set_painting_variant` sets. On a client, of any painting the server shows
+    /// it, from its synced data. None for another kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_painting_variant(&self, entity: EntityRef) -> Option<String>;
 }
 /// The handles' writes of the `entities` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

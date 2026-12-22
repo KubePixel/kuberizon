@@ -300,6 +300,11 @@ fn a_painting_changes_its_variant_in_place() {
         assert!(game.entity_set_painting_variant(painting, "alban"));
         assert_eq!(&*game.paintings[0].variant, "minecraft:alban");
         assert_eq!(tracked_variant(game), Some(1));
+        assert_eq!(
+            game.entity_painting_variant(painting).as_deref(),
+            Some("minecraft:alban")
+        );
+        assert_eq!(game.entity_painting_variant(frame), None);
 
         assert!(!game.entity_set_painting_variant(painting, "minecraft:no_such_painting"));
         assert!(!game.entity_set_painting_variant(frame, "minecraft:wither"));
