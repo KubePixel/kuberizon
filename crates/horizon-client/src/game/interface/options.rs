@@ -252,6 +252,7 @@ impl Game<'_> {
     }
     pub(super) fn draw_options(&mut self, batch: &mut HudBatch) {
         self.watch_pack_folder();
+        self.ask_pack_buttons();
         let tuning =
             (self.title.is_some() && self.options.benchmark.is_none() && !self.options.offscreen)
                 .then(|| super::graphics_tuning::view(&self.settings))
@@ -616,6 +617,9 @@ impl Game<'_> {
                     super::packs::open_folder(&dir);
                 }
                 Event::NativeSettings(i) => self.native_settings_refresh(i),
+                Event::PackButton(pack) => {
+                    self.press_pack_button(&pack);
+                }
                 Event::ModConfigScreen(i) => {
                     self.open_mod_config_screen(i);
                 }

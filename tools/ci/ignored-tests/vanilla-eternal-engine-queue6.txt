@@ -1,1 +1,2 @@
 horizon-client game::remote::tests::a_client_reads_every_entitys_fire_a_boats_paddles_and_a_horses_rear lib daily resources
+horizon-client game::native_hooks::pack_button::tests::a_mods_button_on_a_packs_row_tells_it_the_pack lib daily resources

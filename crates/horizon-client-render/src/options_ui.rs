@@ -1724,6 +1724,9 @@ pub enum Event {
     /// Horizon's own: download the Modrinth hit at this index of the pack
     /// screen's browser. The game owns the packs folder, not this screen.
     DownloadPack(usize),
+    /// The button a mod put on this pack's row was pressed: the game tells the mod and opens
+    /// its screen.
+    PackButton(String),
     /// Close the options screens (back to the pause menu or title).
     Close,
     /// Settings changed: apply and save them.
@@ -1912,6 +1915,8 @@ pub struct OptionsUi {
     /// (the game fills them beside `pack_infos`).
     pack_options: shell::Shell<crate::pack_options_ui::PackOptionsScreen>,
     pub pack_configs: std::collections::BTreeMap<String, horizon_polytone::pack::Configs>,
+    /// The mods' buttons on the packs' rows (`pack_button`): the mod and what it says, by pack id.
+    pub pack_buttons: std::collections::BTreeMap<String, (String, crate::text::Text)>,
     pub split_profiles: crate::split_profiles::SplitProfiles,
     /// HDR calibration while its page is open.
     pub calibration: Option<crate::hdr_calibration::Calibration>,
@@ -1991,6 +1996,7 @@ impl Default for OptionsUi {
             mods_screen: None,
             pack_browser: false,
             pack_infos: Vec::new(),
+            pack_buttons: Default::default(),
             pack_selection: Vec::new(),
             pack_screen: None,
             data_pack_dir: None,
@@ -2402,6 +2408,10 @@ impl OptionsUi {
         self.pack_selection = selected;
         self.data_pack_stamp = (crate::datapack::folder_stamp(&dir), Instant::now());
         self.data_pack_dir = Some(dir);
+    }
+    /// Whether the pack page lists Create World's data packs, not the resource packs.
+    pub fn lists_data_packs(&self) -> bool {
+        self.data_pack_dir.is_some()
     }
     /// `PackSelectionScreen.tick`'s watcher: once a second, the Data Packs
     /// folder's packs are listed again if it changed, the selection kept
@@ -3399,6 +3409,7 @@ impl OptionsUi {
                     events.push(Event::DownloadPack(i));
                 }
                 crate::pack_screen::Action::Options(id) => self.open_pack_options(&id),
+                crate::pack_screen::Action::ModButton(id) => events.push(Event::PackButton(id)),
                 crate::pack_screen::Action::None => {}
             }
             return events;
@@ -3949,6 +3960,13 @@ impl OptionsUi {
         };
         let screen = self.pack_screen.as_mut().expect("made above");
         screen.with_options = with_options;
+        screen.mod_buttons = if self.data_pack_dir.is_none() {
+            let said = self.pack_buttons.iter();
+            said.map(|(id, (_, label))| (id.clone(), label.clone()))
+                .collect()
+        } else {
+            Default::default()
+        };
         screen
     }
     /// Escape or Done: leave the current page, applying page results.

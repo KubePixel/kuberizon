@@ -131,6 +131,15 @@ impl From<crate::TextFormError> for PackFinderError {
     }
 }
 
+/// The files of the resource pack a `resource_pack_file` event is about, read only when asked for.
+pub trait PackFiles {
+    /// The pack's own file at `path` from its root (`assets/minecraft/lang/en_us.json`,
+    /// `pack.mcmeta`, a mod's own `options.json`), its bytes as the pack ships them: no mod's
+    /// `replace` or `hide` shows here. A file one of the pack's active overlays has comes from
+    /// the overlay, as the game reads it. None when the pack has no such file.
+    fn read(&self, path: &str) -> Option<Vec<u8>>;
+}
+
 /// The typed builder handed to `add_pack_finders`, rebuilt for each discovery.
 /// Registration performs no resource reload and does not select optional packs.
 pub trait PackFinders {

@@ -1082,7 +1082,7 @@ fn resolve(packs: &[Pack]) -> io::Result<ResolvedPacks> {
         files.retain(|name, _| !p.filter.iter().any(|f| f.blocks(name)));
         stacks.retain(|name, _| !p.filter.iter().any(|f| f.blocks(name)));
         for (name, mut provided) in pack_files(p, source)? {
-            if !mod_kept(&p.id, &name, &mut provided) {
+            if !mod_kept(p, source, &name, &mut provided) {
                 continue;
             }
             if merge_kind(&name).is_some() {
@@ -1137,7 +1137,8 @@ fn resolve(packs: &[Pack]) -> io::Result<ResolvedPacks> {
 }
 
 /// Hook point for native mods (`resource_pack_file`): file `path` of pack `pack` as the stack
-/// opens it. A mod sets `hide` to leave it out of this pack or `replace` to give other bytes.
+/// opens it. A mod sets `hide` to leave it out of this pack or `replace` to give other bytes, and
+/// reads the pack's own files from `files`.
 #[inline(never)]
 pub fn native_resource_pack_file(
     context: &mod_api::RegistrationContext,
@@ -1145,16 +1146,34 @@ pub fn native_resource_pack_file(
     path: &str,
     hide: &mut bool,
     replace: &mut Option<Vec<u8>>,
+    files: &dyn mod_api::PackFiles,
 ) {
     if !mod_api::__private::listened(mod_api::HookId::ResourcePackFile) {
         return;
     }
-    mod_api::dispatch_resource_pack_file(context, pack, path, hide, replace);
+    mod_api::dispatch_resource_pack_file(context, pack, path, hide, replace, files);
+}
+
+/// A pack's files as it ships them, its active overlays over its base (`pack_files`' order).
+struct OwnFiles<'a>(&'a Pack, &'a crate::resource_source::ResourceSource);
+impl mod_api::PackFiles for OwnFiles<'_> {
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        let Self(pack, source) = self;
+        let overlays = pack.overlays.iter().rev().map(|o| format!("{o}/{path}"));
+        overlays
+            .chain([path.to_owned()])
+            .find_map(|name| source.read(&name).ok())
+    }
 }
 
 /// Whether pack `pack` keeps its file `name` after the mods' `resource_pack_file`; bytes a mod
 /// gave in its place replace `provided`.
-fn mod_kept(pack: &str, name: &str, provided: &mut Provided) -> bool {
+fn mod_kept(
+    pack: &Pack,
+    source: &crate::resource_source::ResourceSource,
+    name: &str,
+    provided: &mut Provided,
+) -> bool {
     use crate::resource_source::{Resource, ResourceSource};
     if !mod_api::__private::listened(mod_api::HookId::ResourcePackFile) {
         return true;
@@ -1162,7 +1181,8 @@ fn mod_kept(pack: &str, name: &str, provided: &mut Provided) -> bool {
     let (mut hide, mut replace) = (false, None);
     use mod_api::__private::game::RegistrationContextNew;
     let context = mod_api::RegistrationContext::new();
-    native_resource_pack_file(&context, pack, name, &mut hide, &mut replace);
+    let files = OwnFiles(pack, source);
+    native_resource_pack_file(&context, &pack.id, name, &mut hide, &mut replace, &files);
     if hide {
         return false;
     }
@@ -1998,7 +2018,7 @@ impl SelectionModel {
 mod tests {
     use super::*;
 
-    /// Respackopts' filter (`ResourcePackInterceptor`): a mod hides one file of a pack, so the
+    /// A mod hides one file of a pack, so the
     /// file below it shows, and gives another file new bytes; other packs' files are untouched.
     #[test]
     fn a_mod_hides_and_replaces_one_packs_files() {
@@ -2040,7 +2060,7 @@ mod tests {
         let pack = Pack::mod_layer("file/options".into(), Source::Dir(options));
         let asked = Asked::default();
         let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
-            "rpo",
+            "options",
             Box::new(Options(asked.clone())),
         )]
         .into();
@@ -2057,6 +2077,57 @@ mod tests {
             ["kept", "off", "on"]
                 .map(|f| ("file/options".to_owned(), format!("assets/demo/{f}.txt")))
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Inside the hook a mod reads its pack: the file asked about, one at the pack's root and
+    /// another in its place, the active overlay's copy first. Nothing outside the pack, and what
+    /// it answered before does not show.
+    #[test]
+    fn a_mod_reads_the_packs_own_files_as_it_answers() {
+        use crate::resource_source::ResourceSource;
+        struct Options;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Options {
+            fn resource_pack_file(
+                &self,
+                _: &mod_api::RegistrationContext,
+                event: &mut mod_api::ResourcePackFileEvent<'_>,
+            ) {
+                let own = event.files.read(event.path).unwrap();
+                *event.replace = match event.path {
+                    "assets/demo/a.txt" => {
+                        assert_eq!(event.files.read("missing.json"), None);
+                        assert_eq!(event.files.read("../vanilla/assets/demo/a.txt"), None);
+                        let mut text = event.files.read("options.json").unwrap();
+                        text.extend(own);
+                        Some(text)
+                    }
+                    "assets/demo/b.txt" => event.files.read("assets/demo/a.txt"),
+                    _ => return,
+                };
+            }
+        }
+        let root = std::env::temp_dir().join(format!("horizon-pack-read-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let write = |name: &str, bytes: &[u8]| {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        };
+        write("vanilla/assets/demo/a.txt", b"vanilla");
+        write("options/options.json", b"on ");
+        write("options/assets/demo/a.txt", b"base");
+        write("options/new/assets/demo/a.txt", b"overlay");
+        write("options/assets/demo/b.txt", b"b");
+        let mut pack = Pack::mod_layer("file/options".into(), Source::Dir(root.join("options")));
+        pack.overlays = vec!["new".into()];
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new("options", Box::new(Options))].into();
+        let loaded = mod_platform::testing::with_mods(mods, || {
+            resources(ResourceSource::directory(root.join("vanilla")), &[pack]).unwrap()
+        });
+        assert_eq!(loaded.read("assets/demo/a.txt").unwrap(), b"on overlay");
+        assert_eq!(loaded.read("assets/demo/b.txt").unwrap(), b"overlay");
         let _ = fs::remove_dir_all(&root);
     }
 

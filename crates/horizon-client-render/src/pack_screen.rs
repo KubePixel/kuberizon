@@ -373,6 +373,8 @@ pub enum Action {
     Done,
     /// Horizon's own: the options button on the card of this pack, which has Polytone options.
     Options(String),
+    /// A mod's button on the card of this pack.
+    ModButton(String),
     /// Horizon's own: a Modrinth hit the player picked, to download into the
     /// packs folder. The screen does not know where that is.
     BrowsePick(usize),
@@ -414,6 +416,8 @@ pub struct PackScreen {
     pub browsing_allowed: bool,
     /// The packs with Polytone options (#11486): their cards carry an options button.
     pub with_options: std::collections::BTreeSet<String>,
+    /// The packs whose cards carry a mod's button, and what each says when hovered.
+    pub mod_buttons: std::collections::BTreeMap<String, Text>,
     /// The browser's own search box, separate from the one that filters the
     /// player's installed packs.
     browser_search: TextField,
@@ -549,6 +553,7 @@ impl PackScreen {
             browser: None,
             browsing_allowed: false,
             with_options: Default::default(),
+            mod_buttons: Default::default(),
             backdrop: Backdrop::None,
             browser_icons: Vec::new(),
             browser_search: {
@@ -757,6 +762,12 @@ impl PackScreen {
                 && d::inside((x as i32, y as i32), bx, by, OPTIONS_SIZE, OPTIONS_SIZE)
             {
                 return Action::Options(id);
+            }
+            if let Some(i) = hit
+                && let Some((id, bx, by)) = self.mod_button(side, i)
+                && d::inside((x as i32, y as i32), bx, by, OPTIONS_SIZE, OPTIONS_SIZE)
+            {
+                return Action::ModButton(id);
             }
             let mut took = false;
             if let Some(i) = hit {
@@ -1552,11 +1563,25 @@ impl PackScreen {
         let y = e.y + (e.height - OPTIONS_SIZE) / 2;
         Some((id.clone(), x, y))
     }
-    /// The options button of a card: a small button with a sliders glyph.
-    fn draw_options_button(out: &mut Vec<Draw>, x: i32, y: i32, hover: bool) {
+    /// The mod's button on the card of row `i` of list `side`: the pack and the button's
+    /// corner, at the card's right edge or beside its options button.
+    fn mod_button(&self, side: usize, i: usize) -> Option<(String, i32, i32)> {
+        let l = &self.lists[side];
+        let e = l.entries.get(i)?;
+        let Row::Pack(id) = &e.row else { return None };
+        if !self.mod_buttons.contains_key(id) {
+            return None;
+        }
+        let right =
+            (self.options_button(side, i)).map_or(l.row_left() + l.entry_width(), |(_, x, _)| x);
+        let y = e.y + (e.height - OPTIONS_SIZE) / 2;
+        Some((id.clone(), right - OPTIONS_SIZE - 2, y))
+    }
+    /// The options button of a card, narrated as `name`: a small button with a sliders glyph.
+    fn draw_options_button(out: &mut Vec<Draw>, x: i32, y: i32, hover: bool, name: &Text) {
         crate::widgets::narratable(|| {
             crate::widgets::Narratable::button(
-                tr("horizon.pack.options").plain(),
+                name.plain(),
                 [x as f32, y as f32, OPTIONS_SIZE as f32, OPTIONS_SIZE as f32],
                 true,
             )
@@ -1778,10 +1803,18 @@ impl PackScreen {
                         }
                     }
                     let mut max = 157 - narrow;
-                    if let Some((_, bx, by)) = self.options_button(side, i) {
+                    let own = self.options_button(side, i).map(|(_, bx, by)| {
+                        let info = tr("horizon.pack.optionsInfo");
+                        (bx, by, tr("horizon.pack.options"), info)
+                    });
+                    let added = self.mod_button(side, i).map(|(id, bx, by)| {
+                        let label = self.mod_buttons[&id].clone();
+                        (bx, by, label.clone(), label)
+                    });
+                    for (bx, by, label, info) in own.into_iter().chain(added) {
                         let hover = hovered == Some(i)
                             && d::inside(mouse, bx, by, OPTIONS_SIZE, OPTIONS_SIZE);
-                        Self::draw_options_button(out, bx, by, hover);
+                        Self::draw_options_button(out, bx, by, hover, &label);
                         // A control for a pad's crosshair to glide onto and its D-pad to hop to,
                         // while the list shows it whole.
                         let mark = crate::widgets::targets_mark();
@@ -1789,7 +1822,7 @@ impl PackScreen {
                         crate::widgets::target([bx as f32, by as f32, size, size]);
                         crate::widgets::clip_targets(mark, l.y as f32, l.bottom() as f32);
                         if hover {
-                            tooltip = Some(tr("horizon.pack.optionsInfo"));
+                            tooltip = Some(info);
                         }
                         max -= OPTIONS_SIZE + 2;
                     }
@@ -2043,6 +2076,43 @@ mod icon_tests {
             Action::Options("file/Configurable".into())
         );
         // The press opened the options, it did not move the pack.
+        assert!(screen.commit().is_empty());
+    }
+
+    /// A mod's button on a pack's card says its text, is pressed by itself and stands beside the
+    /// card's own options button.
+    #[test]
+    fn a_mods_button_sits_on_its_packs_card() {
+        let atlas = crate::hud::HudAtlas::build(
+            &horizon_assets::resource_source::ResourceSource::directory(
+                "/nonexistent/horizon-test-assets".into(),
+            ),
+        )
+        .unwrap();
+        let m = Measure(&atlas.font);
+        let packs = vec![pack("file/Both", None), pack("file/Plain", None)];
+        let mut screen = PackScreen::new(&m, tr("resourcePack.title"), 480, 320, false, packs, &[]);
+        let row = |screen: &PackScreen, id: &str| {
+            let is = |e: &Entry| e.row == Row::Pack(id.into());
+            screen.lists[0].entries.iter().position(is).unwrap()
+        };
+        let both = row(&screen, "file/Both");
+        assert_eq!(screen.mod_button(0, both), None);
+        screen
+            .mod_buttons
+            .insert("file/Both".into(), Text::literal("Pack settings"));
+        let (_, alone, _) = screen.mod_button(0, both).unwrap();
+        screen.with_options.insert("file/Both".into());
+        let (_, own, _) = screen.options_button(0, both).unwrap();
+        assert_eq!(alone, own);
+        let (_, bx, by) = screen.mod_button(0, both).unwrap();
+        assert_eq!(bx, own - OPTIONS_SIZE - 2);
+        assert_eq!(screen.mod_button(0, row(&screen, "file/Plain")), None);
+        let (cx, cy) = (bx + 3, by + 3);
+        let draws = screen.draw(&m, (cx, cy), 0, 0);
+        assert!(draws.iter().any(|d| matches!(d, Draw::Tooltip { .. })));
+        let pressed = screen.click(&m, cx as f64, cy as f64);
+        assert_eq!(pressed, Action::ModButton("file/Both".into()));
         assert!(screen.commit().is_empty());
     }
 

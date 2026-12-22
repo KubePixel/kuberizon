@@ -50,4 +50,11 @@ resource reload, holds any file a pack holds, and gets a `pack.mcmeta` written i
 
 `resource_pack_file` is asked for each `assets/` file of each selected client resource pack on every resource load
 (`pack` its id, `path` the file): set `hide` and that pack lacks the file, so the copy below shows; set `replace` and
-the pack has those bytes instead, as Respackopts' interceptor filters and rewrites a pack by its options.
+the pack has those bytes instead, so a mod can filter and rewrite a pack by its options.
+`event.files.read(path)` reads any file of that pack as it ships it, from its root (`event.files.read(event.path)` is the
+file asked about): the options file the pack brings, or another file to put in this one's place. Nothing is read
+before you ask.
+
+A button on a pack's row of the Resource Packs screen is `pack_button`: answer `Some(tooltip)` for the packs
+(`event.pack`) you have something to show for. A press tells `pack_button_pressed` the pack, then your mod's own
+screen opens over the list, as for a `ScreenButton`.
