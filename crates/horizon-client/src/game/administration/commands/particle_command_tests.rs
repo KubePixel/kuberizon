@@ -146,6 +146,7 @@ fn block_crumble_draws_the_block_it_names() {
         collision: game.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     game.particles.tick(&level);
     assert_eq!(game.particles.len(), 1, "the crumble is drawn");

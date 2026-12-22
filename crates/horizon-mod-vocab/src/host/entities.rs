@@ -680,6 +680,13 @@ pub trait EntitiesBackend {
     /// llamas, which never rear; None for another kind or a stale handle.
     #[access(WorldOnly)]
     fn entity_stand_anim(&self, entity: EntityRef, partial: f32) -> Option<f32>;
+    /// Side: both.
+    /// The blocks the entity has fallen since it last stood (`Entity.fallDistance`): a player's or
+    /// a mob's on a server; on a client the local player's own, which it counts itself (above 0
+    /// while an attack would crit). None for another player or a mob on a client, whose fall its
+    /// server alone counts, another kind and a stale handle.
+    #[access(WorldOnly)]
+    fn entity_fall_distance(&self, entity: EntityRef) -> Option<f64>;
 }
 /// The handles' writes of the `entities` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

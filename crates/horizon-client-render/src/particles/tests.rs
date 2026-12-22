@@ -40,6 +40,7 @@ fn with_empty_particle_level(test: impl FnOnce(&ParticleLevel<'_>)) {
         collision: &collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     });
 }
 
@@ -904,6 +905,7 @@ fn mod_animation_advances_in_the_tick_with_and_without_curves() {
         collision: &collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = ParticleEngine::new(
         &ResourceSource::indexed(Default::default()),
@@ -1003,6 +1005,7 @@ fn mod_particle_ticks_motion_curves_and_removal() {
         collision: &collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = ParticleEngine::new(
         &ResourceSource::indexed(Default::default()),

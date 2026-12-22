@@ -586,6 +586,7 @@ impl Game<'_> {
                 collision: self.collision,
                 player: None,
                 cached_chunk: Cell::new(None),
+                entities: None,
             });
             engine.sounds.clear();
         }

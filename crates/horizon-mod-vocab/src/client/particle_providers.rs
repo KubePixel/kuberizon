@@ -94,6 +94,11 @@ pub trait ParticleLevelReader {
     fn can_see_sky(&self, pos: [i32; 3]) -> bool;
     /// `level.isRaining()`: the client's rain level is above 0.2.
     fn is_raining(&self) -> bool;
+    /// `level.getEntity(id).position()`: the feet of the entity with this network id
+    /// (`EntityRef::id`) in this tick, for a particle that follows it: pass the id through the
+    /// spawn's `params` or keep it in [`ModParticle::state`]. The local player too. None once the
+    /// client has no such entity.
+    fn entity_position(&self, id: u32) -> Option<[f64; 3]>;
 }
 
 /// A mod's particle provider: NeoForge's `ParticleProvider`, held by the game for every particle

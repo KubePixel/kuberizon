@@ -655,6 +655,7 @@ mod tests {
             let zombie = game.entity(40).unwrap();
             assert!(game.entity_set_fall_distance(zombie, 3.5));
             assert_eq!(game.mobs[0].fall_distance, 3.5);
+            assert_eq!(zombie.fall_distance(game), Some(3.5));
             // A value that is not finite is refused and changes nothing.
             assert!(!game.entity_set_fall_distance(zombie, f64::NAN));
             assert_eq!(game.mobs[0].fall_distance, 3.5);

@@ -30,6 +30,7 @@ impl Game<'_> {
             collision: self.collision,
             player: None,
             cached_chunk: std::cell::Cell::new(None),
+            entities: None,
         };
         self.particles.tick(&level);
     }

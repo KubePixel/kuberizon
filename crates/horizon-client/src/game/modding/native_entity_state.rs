@@ -212,6 +212,14 @@ impl Game<'_> {
         let (old, new) = (mob.anim.vo[equine::STAND], mob.anim.v[equine::STAND]);
         Some(old + partial * (new - old))
     }
+    /// `Entity.fallDistance` of a player or a mob; on a client, the local player's.
+    pub(super) fn entity_fall_distance(&self, entity: EntityRef) -> Option<f64> {
+        match self.native_own_state_body(entity)? {
+            Body::Player(p) => Some(p.fall_distance),
+            Body::Mob(m) => Some(m.fall_distance),
+            Body::Other(_) => None,
+        }
+    }
     /// `Entity.isValid`: the entity is in the level and not removed. A stale handle, a mob queued for
     /// removal and a frame or painting that is gone are not valid.
     pub(super) fn entity_is_valid(&self, entity: EntityRef) -> bool {

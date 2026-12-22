@@ -110,6 +110,7 @@ fn a_client_mod_hears_an_explosion_and_keeps_vanilla_particles_out() {
                     collision: game.collision,
                     player: None,
                     cached_chunk: std::cell::Cell::new(None),
+                    entities: None,
                 };
                 game.particles.tick(&level);
                 let added = game.particles.requested.take().unwrap();

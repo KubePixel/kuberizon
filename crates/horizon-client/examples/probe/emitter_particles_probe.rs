@@ -98,6 +98,7 @@ pub fn main() -> Result<()> {
         collision: &collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let source = horizon_client::resource_source::ResourceSource::directory(root);
     let mut engine = ParticleEngine::new(&source, &Default::default(), &Default::default());

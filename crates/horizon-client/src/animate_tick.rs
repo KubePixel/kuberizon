@@ -708,6 +708,7 @@ fn animate_at(
             collision: ctx.collision,
             player: None,
             cached_chunk: std::cell::Cell::new(None),
+            entities: None,
         };
         engine.polytone_animate(&level, pos);
     }

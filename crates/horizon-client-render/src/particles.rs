@@ -44,8 +44,9 @@ mod spawn;
 pub use groups::{register_particle_groups, registered_particle_groups};
 use mod_behaviour::{ModBehaviour, mod_curve};
 pub use native::{
-    ParticleController, ParticleUpdate, register_particle_options_converter,
-    register_particle_providers, registered_particle_provider_names,
+    ParticleController, ParticleUpdate, has_particle_providers,
+    register_particle_options_converter, register_particle_providers,
+    registered_particle_provider_names,
 };
 use spawn::next_double_between;
 pub mod polytone;
@@ -1004,6 +1005,9 @@ pub struct ParticleLevel<'a> {
     /// Local player feet position and vertical velocity (`PlayerCloudParticle`).
     pub player: Option<([f64; 3], f64)>,
     pub cached_chunk: std::cell::Cell<Option<((i32, i32), Option<&'a crate::chunk::Chunk>)>>,
+    /// Where each entity is by its network id (`ClientLevel.getEntity`), for the mods' providers;
+    /// none while no mod has one.
+    pub entities: Option<&'a HashMap<u32, [f64; 3]>>,
 }
 impl<'a> ParticleLevel<'a> {
     #[inline(always)]

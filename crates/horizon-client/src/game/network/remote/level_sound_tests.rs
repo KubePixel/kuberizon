@@ -260,6 +260,7 @@ fn game_events_ask_client_level_before_playback() {
                 collision: game.collision,
                 player: None,
                 cached_chunk: std::cell::Cell::new(None),
+                entities: None,
             };
             game.particles.tick(&level);
             assert_eq!(

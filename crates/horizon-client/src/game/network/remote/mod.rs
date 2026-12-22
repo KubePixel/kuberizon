@@ -2255,6 +2255,10 @@ impl Remote {
     pub(in crate::game) fn has_level(&self) -> bool {
         client_has_level(self.logged_in, self.reconfiguring)
     }
+    /// Where every tracked entity is, by id.
+    pub(in crate::game) fn tracked_positions(&self) -> impl Iterator<Item = (u32, [f64; 3])> + '_ {
+        self.entities.iter().map(|(id, t)| (*id as u32, t.position))
+    }
     /// An entity the server added to this client level: its type
     /// (`minecraft:text_display`) and its position as last sent.
     pub(super) fn tracked_entity(&self, id: i32) -> Option<(&str, [f64; 3])> {

@@ -169,6 +169,7 @@ fn a_block_emitter_spawns_a_custom_particle_its_values_seed() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -213,6 +214,7 @@ fn light_level_is_a_floor_under_the_block_light() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -241,6 +243,7 @@ fn the_ticker_moves_the_particle_and_removes_it() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -293,6 +296,7 @@ fn entity_emitters_run_on_their_entity_near_the_camera_up_to_the_limit() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let registry = Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -356,6 +360,7 @@ fn no_particle_spawns_within_the_exclusion_radius_of_its_type() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let registry = Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -410,6 +415,7 @@ fn a_rising_movement_aligned_particle_hangs_its_texture_below() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -467,6 +473,7 @@ fn an_additive_custom_particle_takes_the_particle_shader_overlay() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -532,6 +539,7 @@ fn a_particles_emitter_respects_the_exclusion_radius_of_its_children() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -585,6 +593,7 @@ fn a_gpu_particle_is_a_record_drawn_until_its_life_ends() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -655,6 +664,7 @@ fn a_colormap_tints_the_particle_and_sound_emitters_play() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let registry = Arc::new(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -800,6 +810,7 @@ fn a_resting_particle_with_physics_lives_out_its_life() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -926,6 +937,7 @@ fn a_particle_with_physics_born_inside_a_block_never_joins() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -1005,6 +1017,7 @@ fn a_particle_that_never_joins_takes_no_place_under_its_limit() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
@@ -1097,6 +1110,7 @@ fn block_and_biome_tags_pick_where_an_emitter_runs() {
         collision: &scene.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     let mut engine = engine(Registry::read(
         &horizon_assets::resource_source::ResourceSource::directory(root.clone()),

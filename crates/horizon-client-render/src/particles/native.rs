@@ -54,6 +54,11 @@ pub fn registered_particle_provider_names() -> Vec<String> {
     registered().keys().cloned().collect()
 }
 
+/// Whether any mod drives particles itself.
+pub fn has_particle_providers() -> bool {
+    !registered().is_empty()
+}
+
 /// What [`register_particle_providers`] set; none before.
 pub(super) fn registered() -> &'static BTreeMap<String, Arc<dyn ParticleProvider>> {
     static NONE: BTreeMap<String, Arc<dyn ParticleProvider>> = BTreeMap::new();
@@ -227,6 +232,9 @@ impl mod_api::ParticleLevelReader for ParticleLevel<'_> {
     fn is_raining(&self) -> bool {
         self.world.weather.rain_level.1 > 0.2
     }
+    fn entity_position(&self, id: u32) -> Option<[f64; 3]> {
+        self.entities?.get(&id).copied()
+    }
 }
 
 impl Provided {
@@ -323,6 +331,7 @@ pub(super) mod tests {
                 collision: &self.collision,
                 player: None,
                 cached_chunk: std::cell::Cell::new(None),
+                entities: None,
             }
         }
     }
@@ -761,6 +770,43 @@ pub(super) mod tests {
             ];
         }
     }
+    /// Follows the entity whose id its spawn carried, one block over its feet, and goes with it.
+    struct Follower;
+    impl ParticleProvider for Follower {
+        fn tick_in_level(
+            &self,
+            particle: &mut ModParticle,
+            level: &dyn mod_api::ParticleLevelReader,
+        ) {
+            match level.entity_position(particle.params[0] as u32) {
+                Some([x, y, z]) => particle.position = [x, y + 1.0, z],
+                None => particle.removed = true,
+            }
+        }
+    }
+    /// `level.getEntity(id)` inside a provider's tick, as `TrackingEmitter` follows its entity.
+    #[test]
+    fn a_providers_tick_follows_an_entity_until_it_is_gone() {
+        let scene = Scene::new();
+        let mut e = engine();
+        let mut p = provided(&mut e, Arc::new(Follower));
+        p.controller = Some(Box::new(super::Provided::new(Arc::new(Follower), 0, vec![7.0])));
+        p.lifetime = 20;
+        let mut tick = |at: Option<[f64; 3]>| {
+            let entities = at.map(|at| (7, at)).into_iter().collect();
+            let level = ParticleLevel {
+                entities: Some(&entities),
+                ..scene.level()
+            };
+            e.tick_particle(&mut p, &level);
+            (p.position, p.removed)
+        };
+        let followed = tick(Some([4.0, 64.0, -3.0]));
+        assert_eq!(followed, ([4.0, 65.0, -3.0], false));
+        let followed = tick(Some([5.0, 60.0, -3.0]));
+        assert_eq!(followed, ([5.0, 61.0, -3.0], false));
+        assert!(tick(None).1);
+    }
     /// A provider's tick reads the client level: `BubbleParticle.tick`'s block above and fluid,
     /// `FallingLeafParticle.tick`'s sky and rain.
     #[test]
@@ -789,6 +835,7 @@ pub(super) mod tests {
             collision: &scene.collision,
             player: None,
             cached_chunk: std::cell::Cell::new(None),
+            entities: None,
         };
         use mod_api::ParticleLevelReader;
         let reader: &dyn ParticleLevelReader = &level;
@@ -818,6 +865,7 @@ pub(super) mod tests {
             collision: &scene.collision,
             player: None,
             cached_chunk: std::cell::Cell::new(None),
+            entities: None,
         };
         assert!(!ParticleLevelReader::is_raining(&level));
     }

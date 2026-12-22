@@ -94,6 +94,7 @@ fn thread_view<'a>(level: &ParticleLevel<'a>) -> ParticleLevel<'a> {
         collision: level.collision,
         player: level.player,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     }
 }
 /// What `tick_simple` did with a particle.

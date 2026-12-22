@@ -193,6 +193,7 @@ fn live(game: &mut crate::game::Game<'_>) -> Vec<(ParticleType, [f32; 4], f32)> 
         collision: game.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     game.particles.tick(&level);
     let live = game

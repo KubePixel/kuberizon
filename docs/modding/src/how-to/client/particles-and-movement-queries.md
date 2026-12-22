@@ -48,7 +48,8 @@ ground, as a shockwave ring), `movement_aligned` or `none`.
 
 A provider that reads the world answers `ParticleProvider::tick_in_level(particle, level)` in place of
 `tick`: `level` is the client level (`Particle.level`), with `block(pos)`, `fluid_state(pos)`,
-`fluid_height(pos)`, `can_see_sky(pos)` and `is_raining()`. `ModParticle::bbox` is `setSize` (the box
+`fluid_height(pos)`, `can_see_sky(pos)` and `is_raining()`, and `entity_position(id)` for a particle that follows an
+entity (hand its id over in the spawn's `params`). `ModParticle::bbox` is `setSize` (the box
 `physics` collides, vanilla's 0.2 x 0.2 at spawn) and `ModParticle::roll` / `previous_roll` turn the quad
 about the view axis as `SingleQuadParticle.roll` / `oRoll` do; the game sets `previous_roll` to `roll`
 before each tick.

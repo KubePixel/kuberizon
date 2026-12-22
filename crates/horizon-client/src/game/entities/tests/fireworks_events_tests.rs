@@ -74,6 +74,7 @@ fn tick_particles(game: &mut Game<'_>) {
         collision: game.collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     };
     game.particles.tick(&level);
 }

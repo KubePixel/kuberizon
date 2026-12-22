@@ -914,6 +914,23 @@ impl Game<'_> {
         }
     }
 
+    /// Every entity's feet by its id, for a mod's particle that follows one.
+    fn particle_entity_positions(&self) -> std::collections::HashMap<u32, [f64; 3]> {
+        let dimension = self.dim.id();
+        let guests = self.lan.iter().flat_map(|host| host.hub.guests.iter());
+        let feet = |at: horizon_core::geometry::Vec3| [at.x, at.y, at.z];
+        (self.remote.iter())
+            .flat_map(|remote| remote.tracked_positions())
+            .chain(
+                guests
+                    .filter(|g| g.dimension == dimension)
+                    .map(|g| (g.entity_id as u32, g.position)),
+            )
+            .chain(self.mobs.iter().map(|m| (m.id, feet(m.position))))
+            .chain((self.player.iter()).map(|p| (p.entity_id as u32, feet(p.position))))
+            .collect()
+    }
+
     /// `ParticleEngine.tick`: the live particles tick, then the ones added since
     /// join them unticked.
     pub(in crate::game) fn tick_particle_engine(&mut self) {
@@ -934,6 +951,8 @@ impl Game<'_> {
                 ]
             });
         self.particles.set_scope_eye(scope_eye);
+        let entities = horizon_client::particles::has_particle_providers()
+            .then(|| self.particle_entity_positions());
         let level = ParticleLevel {
             world,
             facts,
@@ -943,6 +962,7 @@ impl Game<'_> {
                 .as_ref()
                 .map(|p| ([p.position.x, p.position.y, p.position.z], p.velocity.y)),
             cached_chunk: std::cell::Cell::new(None),
+            entities: entities.as_ref(),
         };
         laps.lap("tp_level");
         // Resource packs' Polytone entity emitters on the player (#11486): fog, dust and

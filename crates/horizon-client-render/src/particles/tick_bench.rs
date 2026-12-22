@@ -120,6 +120,7 @@ fn with_scene(f: impl FnOnce(&ParticleLevel)) {
         collision: &collision,
         player: None,
         cached_chunk: std::cell::Cell::new(None),
+        entities: None,
     });
 }
 

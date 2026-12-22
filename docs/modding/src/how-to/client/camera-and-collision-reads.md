@@ -276,7 +276,8 @@ for every entity the server shows, players, mobs, boats and displays alike, from
 
 What a rider's pose follows is read from the vehicle: `rowing_time(host, side, partial)` is the turn of a boat's paddle
 (`AbstractBoat.getRowingTime`, 0 left, 1 right) and `stand_anim(host, partial)` how far a horse has reared, 0 to 1
-(`AbstractHorse.getStandAnim`).
+(`AbstractHorse.getStandAnim`). `fall_distance(host)` is `Entity.fallDistance`: on a client the local player's own count,
+above 0 while its attack would crit.
 
 `client_attack_target` receives a mutable `targets` list before an ordinary melee click
 (spear jabs use their existing path). It starts with the crosshair entity. Replace it
