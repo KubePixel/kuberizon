@@ -412,11 +412,16 @@ fn a_row_joined_during_the_tick_span_ticks_the_next_phase() {
 #[ignore = "daily"]
 fn a_row_that_leaves_in_its_own_tick_skips_no_other_row() {
     with_counter(|game, l| {
+        // An explosion needs its chunk.
+        let chunk = std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0));
+        game.world.chunks.insert((0, 0), chunk);
         let bomb = seeded_row(game, [1, 2, 3, 4], 0);
         let rider = record_at("mymod:robot", [9, 9, 9, 9], [0.5, 64.0, 0.5], Vec::new());
         let vehicle = spawn_tree(game, [5, 6, 7, 8], [0.5, 64.0, 0.5], vec![rider]);
         let last = seeded_row(game, [2, 2, 2, 2], 0);
         let ids = row_ids(game);
+        // Mods were told of it, so the explosion tells who left as the callback commits.
+        game.persist.live.push((bomb, "mymod:robot".into(), true));
         *l.action.lock().unwrap() = OnTick::BlowUp;
         tick(game);
         assert_eq!(*l.trace.lock().unwrap(), [bomb, vehicle, ids[2], last]);
