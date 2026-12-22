@@ -276,7 +276,16 @@ impl SectionGeometryContext for Context<'_, '_, '_, '_> {
     }
 
     fn add_block_model(&mut self, state: &mod_api::BlockState, pos: [i32; 3]) -> bool {
-        if self.batch.refused.is_some() {
+        self.add_block_model_scaled(state, pos, 1.0)
+    }
+
+    fn add_block_model_scaled(
+        &mut self,
+        state: &mod_api::BlockState,
+        pos: [i32; 3],
+        scale: f32,
+    ) -> bool {
+        if self.batch.refused.is_some() || !(scale > 0.0 && scale <= 2.0) {
             return false;
         }
         let local = std::array::from_fn(|i| pos[i].wrapping_sub(self.origin[i]));
@@ -288,7 +297,7 @@ impl SectionGeometryContext for Context<'_, '_, '_, '_> {
             return false;
         }
         let mark = *self.mark.get_or_insert(self.out.mark());
-        let before = self.out.solid.len() + self.out.translucent.len();
+        let starts = [self.out.solid.len(), self.out.translucent.len()];
         self.mesher.draw_block_model(
             self.pad,
             &mut self.region.tints.borrow_mut(),
@@ -297,7 +306,17 @@ impl SectionGeometryContext for Context<'_, '_, '_, '_> {
             local,
             horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]),
         );
-        let drawn = (self.out.solid.len() + self.out.translucent.len() - before) / 4;
+        let solid = &mut self.out.solid[starts[0]..];
+        let translucent = &mut self.out.translucent[starts[1]..];
+        let drawn = (solid.len() + translucent.len()) / 4;
+        if scale != 1.0 {
+            for vertex in solid.iter_mut().chain(translucent) {
+                for (at, cell) in vertex.pos.iter_mut().zip(local) {
+                    let centre = cell as f32 + 0.5;
+                    *at = centre + (*at - centre) * scale;
+                }
+            }
+        }
         if !self.batch.take_drawn(drawn) {
             self.out.truncate(mark);
             return false;

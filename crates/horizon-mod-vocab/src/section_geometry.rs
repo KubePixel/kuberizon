@@ -44,6 +44,19 @@ pub trait SectionGeometryContext {
         let _ = (state, pos);
         false
     }
+    /// [`add_block_model`](Self::add_block_model) with the model scaled by `scale` about the block's
+    /// centre, as a pose stack scaled around `renderBatched` draws it: 1.0001 keeps a model drawn over
+    /// the level's own block from fighting its faces for depth. Also false, with nothing drawn, for a
+    /// `scale` that is not above 0 and at most 2.
+    fn add_block_model_scaled(
+        &mut self,
+        state: &crate::BlockState,
+        pos: [i32; 3],
+        scale: f32,
+    ) -> bool {
+        let _ = (state, pos, scale);
+        false
+    }
 }
 
 /// One quad a [`SectionGeometry`] adds. Its corners go counter-clockwise seen from the side it

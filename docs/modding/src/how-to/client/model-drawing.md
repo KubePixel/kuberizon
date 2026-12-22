@@ -6,6 +6,12 @@ through `RenderAssets::model` after resources are published. World render hooks 
 copies in a group. GUI scenes, mobs and kept/spinning renderers use their
 CPU routes; groups are a world-drawing facility, not another renderer.
 
+## A block model grown about its cell's centre
+
+A section geometry renderer (`add_section_geometry`) that draws a second block in a cell calls
+`cx.add_block_model_scaled(&state, pos, 1.0001)`, so its faces do not fight those of the block already there
+(scales up to 2 are taken).
+
 ## Bake-time standalone forms
 
 `standalone_models` contract version 2 keeps `event.models: &mut Vec<String>` for plain

@@ -428,3 +428,40 @@ fn a_renderer_draws_a_block_states_baked_model_with_its_cull_faces() {
     let tables = world.tables(vec![Arc::new(refused)]);
     assert_eq!(all(&world.mesher(&tables).mesh(&region, 0)), 6);
 }
+
+/// Draws `state` at `pos` scaled by 1.25 about the block's centre; a scale of 0 or NaN is refused.
+struct ScaledModel(mod_api::BlockState, [i32; 3]);
+impl SectionGeometry for ScaledModel {
+    fn add(&self, origin: [i32; 3], quads: &mut dyn SectionGeometryContext) {
+        if origin == [0, MIN_Y, 0] {
+            assert!(!quads.add_block_model_scaled(&self.0, self.1, 0.0));
+            assert!(!quads.add_block_model_scaled(&self.0, self.1, f32::NAN));
+            assert!(quads.add_block_model_scaled(&self.0, self.1, 1.25));
+        }
+    }
+}
+
+#[test]
+fn a_renderer_draws_a_block_model_scaled_about_the_blocks_centre() {
+    let Some(world) = World::load() else {
+        return;
+    };
+    let registry = world.assets.registry;
+    let stone = registry.default_state("minecraft:stone").unwrap();
+    let state = tint_values(registry).states[stone.0 as usize];
+    let chunk = world.cube();
+    let mut region = [[None; 3]; 3];
+    region[1][1] = Some(&chunk);
+    let tables = world.tables(vec![Arc::new(ScaledModel(state, [9, MIN_Y + 9, 9]))]);
+    let mesh = world.mesher(&tables).mesh(&region, 0);
+    // The scaled stone's cube spans 8.875..10.125 on each axis; the level's stone ends at 5.
+    let far = mesh.solid.iter().filter(|v| v.pos[0] > 7.0);
+    let mut corners = 0;
+    for vertex in far {
+        corners += 1;
+        for at in vertex.pos {
+            assert!(at == 8.875 || at == 10.125, "{:?}", vertex.pos);
+        }
+    }
+    assert_eq!(corners, 24, "six faces of four corners");
+}
