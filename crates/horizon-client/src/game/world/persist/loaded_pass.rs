@@ -59,6 +59,17 @@ impl Game<'_> {
         // Whatever was added since the last tick joins before this one.
         self.native_joins_flush(false, 0);
         let kind = entity_nbt::kind(&tag).unwrap_or_default();
+        if transferred.is_none()
+            && mod_api::__private::listened(mod_api::HookId::EntityLoadData)
+            && let Tag::Compound(record) = &mut tag
+        {
+            let dimension = self.dim.id();
+            self.native_entity_load_data(mod_api::__private::EntityLoadDataCall {
+                dimension,
+                kind: &kind,
+                nbt: record,
+            });
+        }
         // `EntityType.by` finds no type for a player or a kind outside the registry: nothing
         // loads. A mod's kind (another namespace) is the missing-mod gate's to decide.
         self.load_entity_types();

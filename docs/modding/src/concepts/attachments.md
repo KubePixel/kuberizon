@@ -123,6 +123,10 @@ the same from every dimension, saved once in the world's
 `data/horizon/global_attachments.dat` and synced, for a syncing type, to every player.
 It is reached through the game host, not a level hook's level host (`MissingHolder`).
 
+A world the mod's Java original saved keeps that mod's keys in the entity's own record. `entity_load_data` gives
+every entity's record, read from disk or a `/summon`'s, before it loads: take the key out and write its content as above, and
+the entity comes up with the attachment set.
+
 ## Synchronization
 
 You cannot supply a holder-aware default, custom copy handler, conditional serialization,

@@ -1668,7 +1668,7 @@ impl Game<'_> {
     }
     /// The compound a crystal or the dragon was loaded with, found again by type
     /// and position.
-    pub(super) fn persist_anon(&self, kind: &str, p: Vec3) -> Option<&Tag> {
+    pub(in crate::game) fn persist_anon(&self, kind: &str, p: Vec3) -> Option<&Tag> {
         self.persist
             .anon
             .get(&anon_key(kind, p))
