@@ -349,6 +349,20 @@ impl Registries {
                 .clone_from(&e.advancement_criteria);
         }
     }
+    /// Add a mod's attribute type to the ids `/attribute` and item components take, after
+    /// vanilla's: `ResourceArgument` looks one up in `BuiltInRegistries.ATTRIBUTE`, mods' included.
+    pub fn add_attribute(&mut self, id: &str) {
+        let exported = self.by_registry.get_mut("minecraft:attribute");
+        for ids in exported
+            .map(|r| &mut r.ids)
+            .into_iter()
+            .chain([&mut self.attributes])
+        {
+            if !ids.iter().any(|known| known == id) {
+                ids.push(id.to_owned());
+            }
+        }
+    }
     /// Add the damage catalog's types ([`Self::damage_types`]: content mods'
     /// and the world's packs' with vanilla's) to the commands'
     /// `minecraft:damage_type` ids, which the export lists for vanilla alone.

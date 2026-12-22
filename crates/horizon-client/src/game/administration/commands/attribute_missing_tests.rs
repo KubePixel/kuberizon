@@ -104,3 +104,47 @@ fn modifier_remove_on_an_attribute_the_player_lacks_is_the_no_attribute_error() 
     assert!(!ok, "{said:?}");
     assert!(only(&said).contains("has no modifier"), "{said:?}");
 }
+
+struct Declares;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for Declares {
+    fn register(&self, registrar: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+        let tooltip = Default::default();
+        registrar
+            .declare_attribute(
+                "mana",
+                20.0,
+                0.0,
+                100.0,
+                true,
+                mod_api::Sentiment::Positive,
+                tooltip,
+            )
+            .unwrap();
+    }
+}
+
+/// `ResourceArgument` takes any id of `BuiltInRegistries.ATTRIBUTE`, a mod's too: the command
+/// gets past its argument to the entity's own answer.
+#[test]
+#[ignore = "daily"]
+fn attribute_names_a_mods_attribute() {
+    crate::game::in_own_process(
+        "game::commands::world_cmds::attribute_missing_tests::attribute_names_a_mods_attribute",
+        || {
+            let mods: mod_api::Mods =
+                vec![mod_api::ModEntry::new("mymod", Box::new(Declares))].into();
+            crate::game::api_values::install_parts(&mods).unwrap();
+            mod_platform::testing::with_mods(mods, || {
+                let mut resources = None;
+                let mut game = game(&mut resources);
+                let ids = game.ui.registries.ids("minecraft:attribute");
+                assert_eq!(ids.iter().filter(|id| *id == "mymod:mana").count(), 1);
+                let (_, said) = run(&mut game, "attribute @s mymod:mana get");
+                assert!(!only(&said).contains("Can't find element"), "{said:?}");
+                let (ok, said) = run(&mut game, "attribute @s mymod:nothing get");
+                assert!(!ok && said[0].contains("Can't find element"), "{said:?}");
+            });
+        },
+    );
+}
