@@ -109,10 +109,10 @@ pub trait EntitiesServerHost {
     /// despawns at 6000); a `None` is left as it is. Signed values are preserved,
     /// including zero and negative values.
     /// False, and nothing written, for an orb not in the server level `dimension`,
-    /// a `count` of 0 or above `i32::MAX`, a `value` outside -32768..=32767 (a save
-    /// keeps `Value` as a short and `Count` as an int, so a write it accepts reloads
-    /// unchanged), and on a client of a server. In `experience_orb_merge`, a write to
-    /// `into` is the merged orb.
+    /// a `count` of 0 or above `i32::MAX`, and on a client of a server. Any `value` is
+    /// kept across a save (vanilla's `Value` is a short; one past it is saved whole beside
+    /// it) and drawn and paid as `ExperienceOrb.getValue`'s int is. In
+    /// `experience_orb_merge`, a write to `into` is the merged orb.
     #[access(WorldOnly)]
     fn set_experience_orb(
         &mut self,

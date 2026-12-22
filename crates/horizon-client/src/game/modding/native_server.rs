@@ -2164,7 +2164,6 @@ impl Game<'_> {
             || dimension != self.dim.id()
             || count == Some(0)
             || count.is_some_and(|c| c > crate::orb_limits::MAX_COUNT)
-            || value.is_some_and(|v| !crate::orb_limits::value_fits(v))
         {
             return false;
         }

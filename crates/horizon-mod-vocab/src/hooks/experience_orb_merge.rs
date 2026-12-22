@@ -21,7 +21,7 @@ pub trait Hooks {
 - **`experience_orb_merge(dimension, into, from, into_value, into_count, from_value, from_count, canceled)`** follows a yes from `experience_orb_can_merge` and may cancel the merge: neither orb is absorbed, and a spawning orb (`from` 0, `from_count` 1) tries the next orb in reach, then spawns on its own. `into_value` is signed and reported as the orb holds it, so a negative orb is not clamped to the 0 points it pays.
 - Left alone, `into` adds `from`'s count. A mod that writes `into` with `set_experience_orb` here makes that write the merged orb: `from` is taken in without adding its count, so `into_value = 11, into_count = 1` pays 11 once. A write equal to `into`'s old value and count is not seen as a write, so `from`'s count is still added.
 - The merge is refused, and `into` put back as it was (value, count and age), when the mod cancels, when `from` changed or left reach during the hook, or when the count would pass `i32::MAX`, what a save holds. Neither orb is absorbed; a write the listener made to `from` itself is not undone.
-- `set_experience_orb` writes a `value` within -32768..=32767 (a save keeps it as a short) and a `count` from 1 to `i32::MAX`; it refuses anything else with nothing written, so an accepted write reloads unchanged.
+- `set_experience_orb` writes any `i32` `value` (one past vanilla's saved short is saved whole beside it) and a `count` from 1 to `i32::MAX`; it refuses another count with nothing written, so an accepted write reloads unchanged.
 - Version 2 adds `into_value`, `into_count` and `from_count`; rebuild listeners against this SDK."#]
     #[hook(
         side = "server",

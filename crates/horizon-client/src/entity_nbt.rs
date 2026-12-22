@@ -2935,6 +2935,8 @@ pub fn ominous_item_spawner_from_nbt(tag: &Tag) -> Option<(crate::items::ItemSta
     Some((item, position(tag)?, after))
 }
 
+/// The whole value of an orb whose points pass vanilla's `Value` short, saved beside that short.
+const ORB_WIDE_VALUE: &str = "horizon:value";
 /// `ExperienceOrb`: Fire, Health, Age, Value, Count.
 pub fn orb_to_nbt(o: &ExperienceOrb, uuid: [i32; 4]) -> Tag {
     let base = Base {
@@ -2952,10 +2954,14 @@ pub fn orb_to_nbt(o: &ExperienceOrb, uuid: [i32; 4]) -> Tag {
         ("Health", Tag::Short(o.health as i16)),
         ("Air", Tag::Short(o.air as i16)),
         ("Age", Tag::Short(o.age.min(i16::MAX as u32) as i16)),
-        ("Value", Tag::Short(o.value as i16)),
+        ("Value", Tag::Short(o.value.clamp(-32768, 32767) as i16)),
         ("Count", Tag::Int(o.count.min(i32::MAX as u32) as i32)),
     ] {
         put(&mut tag, key, value);
+    }
+    // Only a mod's `set_experience_orb` makes one: the short alone would lose points.
+    if i16::try_from(o.value).is_err() {
+        put(&mut tag, ORB_WIDE_VALUE, Tag::Int(o.value));
     }
     // Entity.saveWithoutId writes NoGravity only when set.
     if o.no_gravity {
@@ -2969,6 +2975,13 @@ pub fn orbs_from_nbt(tag: &Tag) -> Vec<ExperienceOrb> {
         return Vec::new();
     };
     let count = number(tag.get("Count")).unwrap_or(1).max(1) as u32;
+    // `getShortOr("Value", 0)`, unclamped; the wide value while `Value` is still its short
+    // (a `/data` write of `Value` wins).
+    let value = tag.get("Value").and_then(int_value).unwrap_or(0) as i16 as i32;
+    let value = match tag.get(ORB_WIDE_VALUE) {
+        Some(Tag::Int(wide)) if (*wide).clamp(-32768, 32767) == value => *wide,
+        _ => value,
+    };
     let orb = ExperienceOrb {
         fire_ticks: number(tag.get("Fire")).unwrap_or(0) as i16 as i32,
         attachment_lifetime: Default::default(),
@@ -2981,8 +2994,7 @@ pub fn orbs_from_nbt(tag: &Tag) -> Vec<ExperienceOrb> {
         position,
         previous: position,
         velocity: motion(tag),
-        // `getShortOr("Value", 0)`, unclamped.
-        value: tag.get("Value").and_then(int_value).unwrap_or(0) as i16 as i32,
+        value,
         age: number(tag.get("Age")).unwrap_or(0).max(0) as u32,
         on_ground: flag(tag, "OnGround"),
         count,
