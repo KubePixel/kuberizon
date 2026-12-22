@@ -2141,7 +2141,23 @@ impl Game<'_> {
             let probe = a.light_probe(alpha, |x, y, z| self.world.light(x, y, z));
             let light = self.world.light(probe[0], probe[1], probe[2]);
             let packed = a.render_light(light);
-            let skinned = if skinning {
+            let drawn = self.entity_draw(camera, alpha as f32, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: [a.render_yaw(alpha as f32), a.pitch],
+                    velocity: [a.velocity.x, a.velocity.y, a.velocity.z],
+                    on_ground: a.on_ground,
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        a.id,
+                        "minecraft:armor_stand",
+                        super::entity_culling::at(at),
+                        packed,
+                    )
+                }
+            });
+            let base = drawn.place(base);
+            let skinned = if drawn.hidden {
+                None
+            } else if skinning {
                 let mut models = self.skin_models.borrow_mut();
                 let mut frame = self.skin_frame.borrow_mut();
                 let mark = frame.mark();

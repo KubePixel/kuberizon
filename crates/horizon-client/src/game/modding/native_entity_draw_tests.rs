@@ -1,0 +1,335 @@
+//! `entity_draw`: a mod poses, moves, hides and redraws any vanilla entity before it is drawn,
+//! and `particle_created` names the arrow a critical trail is from.
+use super::Game;
+use horizon_client::{
+    arrows::{ArrowEvent, ArrowParticle, ArrowState},
+    items::ItemStack,
+    mesher::Vertex,
+    mobs::Mob,
+    projectiles::{Projectile, ProjectileKind},
+};
+use horizon_core::{geometry::Vec3, position::BlockPos};
+use mod_api::{EntityDrawEvent, Flow, Hooks, ParticleCreatedEvent};
+use std::sync::{Arc, Mutex};
+
+const ID: u32 = 4321;
+const AT: Vec3 = Vec3::new(0.5, 64.0, 0.5);
+const CAMERA: glam::DVec3 = glam::DVec3::new(0.5, 64.5, -4.5);
+
+/// What the mod answers about entity [`ID`], and what it was told.
+#[derive(Default)]
+struct Wish {
+    /// Turn it a quarter about its feet: x' = z, z' = -x.
+    turn: bool,
+    offset: [f32; 3],
+    hidden: bool,
+    /// Draw a quad of its own a block above the feet.
+    quad: bool,
+    asked: Vec<Asked>,
+    sources: Vec<(String, String, Option<i32>)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Asked {
+    kind: String,
+    position: [f64; 3],
+    velocity: [f64; 3],
+    in_ground: bool,
+    shake: f32,
+    stack: Option<String>,
+    block: bool,
+}
+
+struct Poser(Arc<Mutex<Wish>>);
+
+#[mod_api::__subscriptions]
+impl Hooks for Poser {
+    fn entity_draw(&self, _: &dyn mod_api::ClientHost, event: &mut EntityDrawEvent<'_>) {
+        if event.entity != ID {
+            return;
+        }
+        let mut wish = self.0.lock().unwrap();
+        wish.asked.push(Asked {
+            kind: event.kind.to_owned(),
+            position: event.position,
+            velocity: event.velocity,
+            in_ground: event.in_ground,
+            shake: event.shake,
+            stack: event.stack.map(|s| s.item.to_string()),
+            block: event.state.is_some(),
+        });
+        if wish.turn {
+            *event.pose = [0., 0., 1., 0., 0., 1., 0., 0., -1., 0., 0., 0.];
+        }
+        *event.offset = wish.offset;
+        *event.hidden = wish.hidden;
+        if wish.quad {
+            let corners = [
+                [0.0, 2.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [1.0, 2.0, 0.0],
+            ];
+            event
+                .draw
+                .quad("block/stone", corners, [0.0, 0.0, 16.0, 16.0], 0xFF_FFFF);
+        }
+    }
+    fn particle_created(&self, event: &mut ParticleCreatedEvent<'_>) -> Flow {
+        self.0.lock().unwrap().sources.push((
+            event.particle.to_string(),
+            event.source.to_string(),
+            event.source_entity,
+        ));
+        Flow::Continue
+    }
+}
+
+fn with_poser(check: impl FnOnce(&mut Game<'_>, &Mutex<Wish>)) {
+    let wish: Arc<Mutex<Wish>> = Arc::default();
+    let mods = vec![mod_api::ModEntry::new(
+        "poser",
+        Box::new(Poser(wish.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        super::native_entity_refs::tests::with_client_game(|game| {
+            game.mobs.clear();
+            check(game, &wish);
+        });
+    });
+}
+
+/// Everything the level's entities draw in one frame, at partial tick 1.
+fn frame(game: &mut Game<'_>) -> Vec<Vertex> {
+    game.entity_geometry(CAMERA, 1.0, None, &[], Vec::new()).0
+}
+
+fn arrow() -> Projectile {
+    let kind = ProjectileKind::Arrow {
+        critical: true,
+        base_damage: 2.0,
+        effect: None,
+    };
+    let mut arrow = Projectile::new(kind, AT, None);
+    arrow.id = ID;
+    arrow.velocity = Vec3::new(0.0, -0.25, 1.5);
+    arrow.arrow = Some(Box::new(ArrowState::new()));
+    arrow
+}
+
+/// Puts one entity of `kind`, id [`ID`], at [`AT`], alone in the level.
+fn only(game: &mut Game<'_>, kind: &str) {
+    game.mobs.clear();
+    game.creatures.projectiles.clear();
+    game.tnts.clear();
+    game.crystals.clear();
+    game.boats.clear();
+    game.carts.clear();
+    game.falling.clear();
+    match kind {
+        "minecraft:zombie" => {
+            let zombie = game.res.mob_types().get(kind).unwrap().clone();
+            game.mobs.push(Mob::new(ID, zombie, AT, 0.0));
+        }
+        "minecraft:arrow" => game.creatures.projectiles.push(arrow()),
+        "minecraft:spectral_arrow" => {
+            let mut arrow = arrow();
+            arrow.arrow.as_mut().unwrap().spectral = true;
+            game.creatures.projectiles.push(arrow);
+        }
+        "minecraft:snowball" => {
+            let mut ball = Projectile::new(ProjectileKind::Snowball, AT, None);
+            ball.id = ID;
+            game.creatures.projectiles.push(ball);
+        }
+        "minecraft:tnt" => {
+            game.add_primed_tnt(BlockPos::new(0, 64, 0), 0.0, 80, None, None);
+            let tnt = game.tnts.last_mut().unwrap();
+            (tnt.id, tnt.position, tnt.previous) = (ID, AT, AT);
+        }
+        "minecraft:end_crystal" => game.crystals.push(crate::game::dragon::Crystal {
+            attachment_lifetime: Default::default(),
+            join: Default::default(),
+            id: ID,
+            position: AT,
+            show_bottom: true,
+            time: 0,
+            beam: None,
+            invulnerable: false,
+            fall: (false, 0.0),
+            motion: Vec3::ZERO,
+            rotation: [0.0; 2],
+        }),
+        "minecraft:oak_boat" => {
+            let mut boat = crate::game::boats::Boat::new(ID, "oak".into(), AT, 0.0);
+            boat.previous = AT;
+            game.boats.push(boat);
+        }
+        "minecraft:chest_minecart" => {
+            let kind = crate::game::minecarts::CartKind::Chest;
+            let mut cart = crate::game::minecarts::Minecart::new(ID, kind, AT);
+            cart.previous = AT;
+            game.carts.push(cart);
+        }
+        "minecraft:falling_block" => {
+            let sand = game.pack.assets.registry.default_state("minecraft:sand");
+            game.falling.push(crate::game::FallingBlock {
+                on_ground: false,
+                attachment_lifetime: Default::default(),
+                rotation: [0.0; 2],
+                join: Default::default(),
+                id: ID,
+                state: sand.unwrap(),
+                start_pos: BlockPos::new(0, 70, 0),
+                position: AT,
+                previous: AT,
+                velocity: Vec3::ZERO,
+                age: 0,
+                no_gravity: false,
+                portal: Default::default(),
+                drop_item: true,
+                fall_distance: 0.0,
+                stuck: Vec3::ZERO,
+                damage: Default::default(),
+                saved: None,
+            });
+        }
+        _ => unreachable!("{kind}"),
+    }
+}
+
+/// Every kind's draw turns about its feet and moves as the mod asked, goes when hidden, and
+/// stays vanilla's, byte for byte, when the mod answers nothing.
+#[test]
+#[ignore = "daily"]
+fn a_mod_turns_moves_and_hides_any_vanilla_entitys_draw() {
+    with_poser(|game, wish| {
+        for kind in [
+            "minecraft:zombie",
+            "minecraft:arrow",
+            "minecraft:spectral_arrow",
+            "minecraft:snowball",
+            "minecraft:tnt",
+            "minecraft:end_crystal",
+            "minecraft:oak_boat",
+            "minecraft:chest_minecart",
+            "minecraft:falling_block",
+        ] {
+            only(game, kind);
+            *wish.lock().unwrap() = Wish::default();
+            let vanilla = frame(game);
+            assert!(!vanilla.is_empty(), "{kind} draws");
+            let asked = std::mem::take(&mut wish.lock().unwrap().asked);
+            assert_eq!(asked.len(), 1, "{kind} is asked about once a frame");
+            assert_eq!(asked[0].kind, kind);
+            assert_eq!(asked[0].position, [0.5, 64.0, 0.5], "{kind}");
+            assert_eq!(asked[0].block, kind == "minecraft:falling_block" || kind == "minecraft:tnt");
+
+            {
+                let mut wish = wish.lock().unwrap();
+                (wish.turn, wish.offset) = (true, [0.0, 1.0, 0.0]);
+            }
+            let moved = frame(game);
+            assert_eq!(moved.len(), vanilla.len(), "{kind}");
+            for (moved, vanilla) in moved.iter().zip(&vanilla) {
+                // From the camera to the feet: (0, -0.5, 5).
+                let [x, y, z] = [vanilla.pos[0], vanilla.pos[1] + 0.5, vanilla.pos[2] - 5.0];
+                let wanted = [z, y + 1.0 - 0.5, -x + 5.0];
+                for (a, b) in moved.pos.iter().zip(wanted) {
+                    assert!((a - b).abs() < 1e-3, "{kind}: {:?} {wanted:?}", moved.pos);
+                }
+                assert_eq!((moved.uv, moved.color), (vanilla.uv, vanilla.color), "{kind}");
+            }
+
+            *wish.lock().unwrap() = Wish {
+                hidden: true,
+                ..Wish::default()
+            };
+            assert_eq!(frame(game).len(), 0, "{kind} hidden");
+            // A mod's own sprite in its place: one quad, a block over the feet.
+            wish.lock().unwrap().quad = true;
+            let own = frame(game);
+            assert_eq!(own.len(), 4, "{kind}");
+            assert_eq!(own[1].pos, [0.0, 0.5, 5.0], "{kind}");
+        }
+    });
+}
+
+/// `AbstractArrow.isInGround`, `ArrowRenderState.shake` (`shakeTime - partialTick`), its pickup
+/// stack and motion, and `ItemSupplier.getItem` of a thrown item.
+#[test]
+#[ignore = "daily"]
+fn a_mod_is_told_an_arrow_is_stuck_and_what_a_thrown_item_shows() {
+    with_poser(|game, wish| {
+        only(game, "minecraft:arrow");
+        frame(game);
+        let state = game.creatures.projectiles[0].arrow.as_mut().unwrap();
+        (state.in_ground, state.shake) = (true, 7);
+        state.pickup_item = ItemStack::new("minecraft:tipped_arrow", 1);
+        frame(game);
+        only(game, "minecraft:snowball");
+        frame(game);
+        let asked = std::mem::take(&mut wish.lock().unwrap().asked);
+        assert_eq!((asked[0].in_ground, asked[0].shake), (false, -1.0));
+        assert_eq!(asked[0].stack.as_deref(), Some("minecraft:arrow"));
+        assert_eq!(asked[0].velocity, [0.0, -0.25, 1.5]);
+        assert_eq!((asked[1].in_ground, asked[1].shake), (true, 6.0));
+        assert_eq!(asked[1].stack.as_deref(), Some("minecraft:tipped_arrow"));
+        assert_eq!(asked[2].stack.as_deref(), Some("minecraft:snowball"));
+    });
+}
+
+/// A moved mob's name tag and shadow follow `offset`; `pose` leaves them.
+#[test]
+#[ignore = "daily"]
+fn a_moved_mobs_shadow_goes_with_it() {
+    with_poser(|game, wish| {
+        only(game, "minecraft:zombie");
+        frame(game);
+        let vanilla = game.entity_shadow_casters(1.0);
+        wish.lock().unwrap().offset = [2.0, 1.0, 0.0];
+        frame(game);
+        let moved = game.entity_shadow_casters(1.0);
+        assert_eq!((vanilla.len(), moved.len()), (1, 1));
+        assert_eq!(moved[0].0 - vanilla[0].0, glam::DVec3::new(2.0, 1.0, 0.0));
+        wish.lock().unwrap().offset = [0.0; 3];
+        frame(game);
+        assert_eq!(game.entity_shadow_casters(1.0)[0].0, vanilla[0].0);
+    });
+}
+
+/// `AbstractArrow.tick`'s crit trail names its arrow; a splash does not.
+#[test]
+#[ignore = "daily"]
+fn an_arrows_crit_particles_name_the_arrow() {
+    with_poser(|game, wish| {
+        game.particles.camera = [0.5, 64.0, 0.5];
+        for kind in [ArrowParticle::Crit, ArrowParticle::Bubble, ArrowParticle::Splash] {
+            game.arrow_event(
+                AT,
+                ArrowEvent::Particle {
+                    arrow: ID,
+                    kind,
+                    position: AT,
+                    velocity: Vec3::ZERO,
+                },
+            );
+        }
+        let arrow = |particle: &str| {
+            (
+                particle.to_owned(),
+                "abstract_arrow".to_owned(),
+                Some(ID as i32),
+            )
+        };
+        assert_eq!(
+            wish.lock().unwrap().sources,
+            [
+                arrow("minecraft:crit"),
+                arrow("minecraft:bubble"),
+                ("minecraft:splash".to_owned(), "unknown".to_owned(), None),
+            ]
+        );
+    });
+}

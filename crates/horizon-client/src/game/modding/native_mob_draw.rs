@@ -14,10 +14,11 @@ use super::{Game, native_block_entity_draw::BlockEntityDraw};
 use glam::{DVec3, Mat4};
 use horizon_client::{
     block_entity_render::diffuse_lights,
-    fast_hash::FxHashSet,
+    fast_hash::{FxHashMap, FxHashSet},
     mesher::Vertex,
     mobs::{Mob, Species, anim, render, villager},
 };
+use horizon_core::geometry::Vec3;
 use mod_api::{
     EntityRenderState, EquipmentRender, FirstPersonBody, HiddenParts, HookId, PosedParts,
 };
@@ -58,6 +59,8 @@ struct EntityFrame {
     listened: MobRenderHooks,
     equipment: bool,
     canceled: FxHashSet<u32>,
+    /// How far a mod's `entity_draw` moved an entity's drawn position, by id.
+    moved: FxHashMap<u32, Vec3>,
 }
 
 thread_local! {
@@ -80,6 +83,7 @@ pub(in crate::game) fn begin_entity_frame() {
         frame.listened = hooks;
         frame.equipment = equipment;
         frame.canceled.clear();
+        frame.moved.clear();
     });
 }
 
@@ -206,6 +210,51 @@ impl Game<'_> {
     /// Whether this window's own player was canceled this frame.
     pub(in crate::game) fn own_render_canceled(&self) -> bool {
         u32::try_from(self.own_entity_id()).is_ok_and(|id| self.render_canceled(id))
+    }
+    /// How far a mod's `entity_draw` moved entity `id`'s drawn position this frame: its flames,
+    /// name tag and shadow go with it. Zero for one it left alone.
+    pub(in crate::game) fn drawn_offset(&self, id: u32) -> Vec3 {
+        FRAME.with_borrow(|frame| match frame.moved.is_empty() {
+            true => Vec3::ZERO,
+            false => frame.moved.get(&id).copied().unwrap_or(Vec3::ZERO),
+        })
+    }
+    /// The mods' `entity_draw` for `mob` (`local` marks this window's own player), asked before
+    /// its pre hooks.
+    pub(in crate::game) fn mob_entity_draw(
+        &self,
+        mob: &Mob,
+        local: bool,
+        partial: f32,
+        camera: DVec3,
+        light: u32,
+        out: &mut Vec<Vertex>,
+    ) -> super::native_entity_draw::EntityDraw {
+        let id = render_id(mob.id, local, self.own_entity_id());
+        let drawn = self.entity_draw(camera, partial, out, || {
+            let feet = mob.previous.lerp(mob.position, f64::from(partial));
+            let pose = anim::state(mob, partial);
+            super::native_entity_draw::DrawnEntity {
+                rotation: [
+                    mob.previous_yaw
+                        + horizon_client::mobs::living::wrap(mob.yaw - mob.previous_yaw) * partial,
+                    pose.x_rot,
+                ],
+                velocity: [mob.velocity.x, mob.velocity.y, mob.velocity.z],
+                on_ground: mob.on_ground,
+                ..super::native_entity_draw::DrawnEntity::new(
+                    id,
+                    &*mob.kind.id,
+                    DVec3::new(feet.x, feet.y, feet.z),
+                    light,
+                )
+            }
+        });
+        if drawn.offset != glam::Vec3::ZERO {
+            let [x, y, z] = drawn.offset.to_array().map(f64::from);
+            FRAME.with_borrow_mut(|frame| frame.moved.insert(id, Vec3::new(x, y, z)));
+        }
+        drawn
     }
     /// The mobs of the level a pre hook didn't cancel this frame.
     pub(in crate::game) fn drawn_mobs(&self) -> impl Iterator<Item = &Mob> {

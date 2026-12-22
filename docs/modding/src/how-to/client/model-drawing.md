@@ -215,6 +215,20 @@ draw.fluid_box(&tank.stack, [0.125, 0.0625, 0.125, 0.875, level, 0.875], options
   `FluidBoxError::InvalidBox`. Missing fluid sprites return
   `FluidBoxError::MissingSprite`. A refusal draws nothing.
 
+## Posing, hiding or replacing any vanilla entity
+
+`entity_draw` is asked once a frame for each vanilla entity in view, mobs and players as well as arrows, tridents,
+thrown items, fireworks, falling blocks, TNT, items, boats, minecarts and end crystals. It tells the kind, the motion,
+the partial tick, whether an arrow is stuck (`in_ground`, `shake`) and the stack or block shown.
+
+- `pose` turns or scales the draw about the entity's feet, in world axes; `offset` moves it, a mob's shadow and name
+  tag included.
+- `hidden` leaves vanilla's draw out, and `draw` paints a mod's own there, so a flat arrow is
+  `*event.hidden = true` and an `event.draw.item(..)`.
+
+A mod that needs memory from frame to frame (an arrow's roll) keeps it by `entity`. The hook costs nothing while no mod
+listens; answer fast, since it is asked for every entity.
+
 ## Before and after a living entity draws
 
 Each mob and player in view gets the render hook pair once a frame, NeoForge's

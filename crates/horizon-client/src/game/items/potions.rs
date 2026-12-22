@@ -2418,7 +2418,21 @@ impl Game<'_> {
                 Self::MOTION_OBJECT | u64::from(t.id)
             };
             self.mark_motion(out.len(), motion);
-            self.submit_item_world(&state, pose, vertex_light(light), out);
+            let drawn = self.entity_draw(camera, alpha as f32, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    velocity: [t.velocity.x, t.velocity.y, t.velocity.z],
+                    stack: Some(std::borrow::Cow::Borrowed(&t.stack)),
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        t.id,
+                        &*t.stack.item,
+                        p,
+                        vertex_light(light),
+                    )
+                }
+            });
+            if !drawn.hidden {
+                self.submit_item_world(&state, drawn.place(pose), vertex_light(light), out);
+            }
         }
         self.mark_motion(out.len(), 0);
     }

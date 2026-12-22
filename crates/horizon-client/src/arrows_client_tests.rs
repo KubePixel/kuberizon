@@ -427,6 +427,7 @@ fn water_bubbles_use_damped_motion_and_crit_streaks_use_original_motion() {
                 kind: ArrowParticle::Bubble,
                 position,
                 velocity,
+                ..
             } => Some((*position, *velocity)),
             _ => None,
         })
@@ -443,6 +444,7 @@ fn water_bubbles_use_damped_motion_and_crit_streaks_use_original_motion() {
                 kind: ArrowParticle::Crit,
                 position,
                 velocity,
+                ..
             } => Some((*position, *velocity)),
             _ => None,
         })

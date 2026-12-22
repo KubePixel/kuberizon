@@ -1407,6 +1407,22 @@ impl Game<'_> {
                 feet.z.floor() as i32,
             );
             let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
+            let drawn = self.entity_draw(camera, partial, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: crystal.rotation,
+                    velocity: [crystal.motion.x, crystal.motion.y, crystal.motion.z],
+                    on_ground: crystal.fall.0,
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        crystal.id,
+                        "minecraft:end_crystal",
+                        feet,
+                        packed,
+                    )
+                }
+            });
+            if drawn.hidden {
+                continue;
+            }
             let poses = horizon_client::end_crystal::poses(model, age, crystal.show_bottom);
             // poseStack.scale(2) then translate(0, -0.5, 0), not flipped.
             let base = glam::Mat4::from_translation(rel.as_vec3())
@@ -1442,6 +1458,7 @@ impl Game<'_> {
             for v in &mut out[start..] {
                 v.layer |= u32::from(horizon_client::mesher::BRIGHT) << 16;
             }
+            drawn.apply(out);
             self.lit_entity(start..out.len());
             if let Some(target) = crystal.beam {
                 // The beam from the target's centre up to the bobbing crystal.
@@ -1658,7 +1675,21 @@ impl Game<'_> {
                 continue;
             }
             let pose = glam::Mat4::from_translation((p - camera).as_vec3()) * orientation;
-            self.submit_item_world(&state, pose, light, out);
+            let drawn = self.entity_draw(camera, alpha as f32, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    velocity: eye.velocity.to_array(),
+                    stack: Some(std::borrow::Cow::Borrowed(&eye.item)),
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        eye.id,
+                        "minecraft:eye_of_ender",
+                        p,
+                        light,
+                    )
+                }
+            });
+            if !drawn.hidden {
+                self.submit_item_world(&state, drawn.place(pose), light, out);
+            }
         }
     }
 

@@ -5286,14 +5286,24 @@ impl Game<'_> {
         };
         match event {
             ArrowEvent::Particle {
+                arrow,
                 kind: k,
                 position,
                 velocity,
-            } => self.particles.add(
-                &ParticleOptions::simple(kind(k)),
-                [position.x, position.y, position.z],
-                [velocity.x, velocity.y, velocity.z],
-            ),
+            } => {
+                // The splash is `Entity.doWaterSplashEffect`'s, the rest `AbstractArrow.tick`'s.
+                let (source, by) = match k {
+                    ArrowParticle::Splash => ("unknown", None),
+                    _ => ("abstract_arrow", Some(arrow as i32)),
+                };
+                self.particles.from_source(source, by, |p| {
+                    p.add(
+                        &ParticleOptions::simple(kind(k)),
+                        [position.x, position.y, position.z],
+                        [velocity.x, velocity.y, velocity.z],
+                    );
+                });
+            }
             // Arrow.tick: `broadcastEntityEvent(this, 0)`. The window and the
             // guests burst the particles themselves (`remote_arrow_puff`).
             ArrowEvent::PotionPuff { id, .. } => {
@@ -8320,6 +8330,23 @@ impl Game<'_> {
         }
     }
 
+    /// What the mods drew in place of a mob (`entity_draw`, a canceled `render_living_pre`),
+    /// culled as the entity's own would be.
+    fn finish_mod_drawn(
+        &self,
+        culling: EntityCullDecision,
+        out: &mut Vec<Vertex>,
+        entity_start: usize,
+        posed_start: u32,
+    ) {
+        if culling.rays_only() {
+            self.ray_only(out, entity_start);
+        } else {
+            self.culled_for_rays(|| self.cull_entity_vertices(out, entity_start));
+        }
+        self.lit_posed_entity(entity_start..out.len(), posed_start);
+    }
+
     pub(in crate::game) fn mob_geometry(
         &self,
         camera: glam::DVec3,
@@ -8492,6 +8519,14 @@ impl Game<'_> {
                 .then(|| self.remote_player_name(mob.id))
                 .flatten()
                 .map(|name| PlayerRender { name, local: false });
+            // The mods' `entity_draw`: all that follows is moved with it, or left out. A moved
+            // one is drawn on the CPU, where its vertices can be.
+            let drawn = self.mob_entity_draw(mob, false, alpha as f32, camera, packed, out);
+            let skinning = skinning && !drawn.moved();
+            if drawn.hidden {
+                self.finish_mod_drawn(culling, out, entity_start, posed_start);
+                continue;
+            }
             let pre = self.mod_render_pre(
                 mob,
                 who,
@@ -8503,13 +8538,8 @@ impl Game<'_> {
                 out,
             );
             let Some(mut hidden) = pre else {
-                // What the mods drew in its place is culled as the entity's own would be.
-                if culling.rays_only() {
-                    self.ray_only(out, entity_start);
-                } else {
-                    self.culled_for_rays(|| self.cull_entity_vertices(out, entity_start));
-                }
-                self.lit_posed_entity(entity_start..out.len(), posed_start);
+                drawn.apply(out);
+                self.finish_mod_drawn(culling, out, entity_start, posed_start);
                 continue;
             };
             // A player's models posed as the mods' `player_model_pose` wrote, until the next entity.
@@ -8620,6 +8650,7 @@ impl Game<'_> {
                             hidden,
                             &mut silhouette,
                         );
+                        drawn.apply_to(&mut silhouette);
                         self.mark_outline(&silhouette, rgb);
                     }
                     horizon_client::mobs::render::render_layers_with_hidden(
@@ -8720,6 +8751,7 @@ impl Game<'_> {
                 self.mod_layer_geometry(mob, who, parts, added, alpha as f32, camera, packed, out);
             }
             self.mod_render_post(mob, who, parts, alpha as f32, camera, packed, out);
+            drawn.apply(out);
             if let Some(rgb) = outline {
                 self.mark_outline(&out[entity_start..], rgb);
                 if let Some(((first, _, _), _)) = skinned {
@@ -8809,7 +8841,12 @@ impl Game<'_> {
         let (right, up) = thrown_item_axes(self.camera_type, self.yaw, self.pitch);
         // A glowing projectile's outline: what it drew up to the next one.
         let mut glowing = None;
+        // What the mods' `entity_draw` made of the last one, moved once it has drawn.
+        let mut drawn: Option<super::native_entity_draw::EntityDraw> = None;
         for (a, at) in projectiles {
+            if let Some(drawn) = drawn.take() {
+                drawn.apply(out);
+            }
             if let Some((start, rgb)) = glowing.take() {
                 self.mark_outline(&out[start..], rgb);
             }
@@ -8822,7 +8859,6 @@ impl Game<'_> {
             let c = p.as_vec3();
             // A projectile with a model is the `[entity]` stage's (`lit_entity`); one drawn as
             // an item, and the fire on any, is Horizon's.
-            let start = out.len();
             // EntityRenderer.getPackedLightCoords: the block its light probe
             // (the eye) is in, at the position this frame draws rather than
             // this tick's, and not the one under its feet.
@@ -8838,6 +8874,35 @@ impl Game<'_> {
             if let Some(block) = a.block_light_override() {
                 packed = (packed & 0xFF) | (u32::from(block) * 16) << 8;
             }
+            let draw = self.entity_draw(camera, alpha as f32, out, || {
+                let partial = alpha as f32;
+                let arrow = a.arrow.as_deref();
+                super::native_entity_draw::DrawnEntity {
+                    rotation: [
+                        a.previous_yaw + partial * (a.yaw - a.previous_yaw),
+                        a.previous_pitch + partial * (a.pitch - a.previous_pitch),
+                    ],
+                    velocity: [a.velocity.x, a.velocity.y, a.velocity.z],
+                    on_ground: a.on_ground,
+                    in_ground: arrow.is_some_and(|s| s.in_ground),
+                    shake: arrow.map_or(0.0, |s| s.shake as f32 - partial),
+                    stack: match arrow {
+                        Some(s) => Some(std::borrow::Cow::Borrowed(&s.pickup_item)),
+                        None => a.shown_item().map(std::borrow::Cow::Owned),
+                    },
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        a.id,
+                        a.entity_type(),
+                        glam::DVec3::from_array(at),
+                        packed,
+                    )
+                }
+            });
+            if draw.hidden {
+                continue;
+            }
+            drawn = Some(draw);
+            let start = out.len();
             if a.is_arrow() {
                 let Some(model) = self.arrow_model.as_ref() else {
                     continue;
@@ -9064,6 +9129,9 @@ impl Game<'_> {
                     glint_uv: [0.0, 0.0],
                 });
             }
+        }
+        if let Some(drawn) = drawn {
+            drawn.apply(out);
         }
         if let Some((start, rgb)) = glowing {
             self.mark_outline(&out[start..], rgb);

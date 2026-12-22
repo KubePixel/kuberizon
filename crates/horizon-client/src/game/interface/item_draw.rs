@@ -1068,6 +1068,27 @@ impl Game<'_> {
                     q.z.floor() as i32,
                 ))
             };
+            let drawn = self.entity_draw(camera, partial, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: item.rotation,
+                    velocity: [item.velocity.x, item.velocity.y, item.velocity.z],
+                    on_ground: item.on_ground,
+                    stack: Some(std::borrow::Cow::Borrowed(&item.stack)),
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        item.id,
+                        "minecraft:item",
+                        glam::DVec3::from_array(at),
+                        packed,
+                    )
+                }
+            });
+            if drawn.hidden {
+                if let Some(owned) = dynamic_state {
+                    scratch_layers = owned.layers;
+                }
+                continue;
+            }
+            let pose = drawn.place(pose);
             let seed = i64::from(self.pack.item_renderer.item_id(&item.stack.item))
                 + i64::from(item.stack.damage);
             let (copy_buf, copy_len) = item_render::cluster_poses_stack(

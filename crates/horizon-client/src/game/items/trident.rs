@@ -1132,7 +1132,7 @@ impl Game<'_> {
                     t.previous.y + (t.position.y - t.previous.y) * alpha,
                     t.previous.z + (t.position.z - t.previous.z) * alpha,
                 ];
-                (t, at, seen)
+                (t, at, alpha as f32, seen)
             });
         self.draw_tridents(camera, live, out);
     }
@@ -1147,7 +1147,7 @@ impl Game<'_> {
         // drawn with the render state extracted at partial tick 1.
         let taken = self.pickups.live.iter().filter_map(|p| match &p.taken {
             super::pickups::Taken::Trident(t) => {
-                Some((&**t, super::pickups::position(p, alpha), true))
+                Some((&**t, super::pickups::position(p, alpha), 1.0, true))
             }
             _ => None,
         });
@@ -1157,7 +1157,7 @@ impl Game<'_> {
     fn draw_tridents<'a>(
         &self,
         camera: glam::DVec3,
-        tridents: impl Iterator<Item = (&'a ThrownTrident, [f64; 3], bool)>,
+        tridents: impl Iterator<Item = (&'a ThrownTrident, [f64; 3], f32, bool)>,
         out: &mut Vec<Vertex>,
     ) {
         let Some(model) = &self.trident_model else {
@@ -1182,7 +1182,7 @@ impl Game<'_> {
             .overlay("entity/trident/trident")
             .and_then(|e| self.gui.atlas.sprites.get(e))
             .map(|r| [r.u0, r.v0, r.u1, r.v1]);
-        for (t, at, seen) in tridents {
+        for (t, at, partial, seen) in tridents {
             // Frame generation and temporal upscaling follow its own flight and spin.
             self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(t.id));
             let p = glam::DVec3::from_array(at) - camera;
@@ -1214,8 +1214,30 @@ impl Game<'_> {
                 );
             }
             let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
-            let poses = Poses::new(model);
             let start = out.len();
+            let drawn = self.entity_draw(camera, partial, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: [t.yaw, t.pitch],
+                    velocity: [t.velocity.x, t.velocity.y, t.velocity.z],
+                    on_ground: t.on_ground,
+                    in_ground: t.in_ground,
+                    shake: t.shake as f32 - partial,
+                    stack: Some(std::borrow::Cow::Borrowed(&t.stack)),
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        t.id,
+                        "minecraft:trident",
+                        glam::DVec3::from_array(at),
+                        packed,
+                    )
+                }
+            });
+            if drawn.hidden {
+                if !seen {
+                    self.ray_only(out, start);
+                }
+                continue;
+            }
+            let poses = Poses::new(model);
             horizon_client::mobs::render::draw(
                 model,
                 base,
@@ -1239,6 +1261,7 @@ impl Game<'_> {
                     out,
                 );
             }
+            drawn.apply(out);
             if seen {
                 self.lit_entity(start..out.len());
             } else {

@@ -2074,6 +2074,20 @@ impl Projectile {
             _ => None,
         }
     }
+    /// The item a thrown projectile shows (`ItemSupplier.getItem`): the stack its server sent, else
+    /// its kind's own; none for one drawn as a model or its own texture.
+    pub fn shown_item(&self) -> Option<crate::items::ItemStack> {
+        if let Some(stack) = &self.item {
+            return Some(stack.clone());
+        }
+        self.drawn_item().or_else(|| {
+            let item = self.item_sprite()?.strip_prefix("item/")?;
+            Some(crate::items::ItemStack::new(
+                &format!("minecraft:{item}"),
+                1,
+            ))
+        })
+    }
     /// The item sprite drawn for thrown projectiles (ThrownItemRenderer).
     pub fn item_sprite(&self) -> Option<&'static str> {
         Some(match &self.kind {

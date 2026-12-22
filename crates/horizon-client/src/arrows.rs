@@ -92,6 +92,8 @@ pub enum Touch {
 pub enum ArrowEvent {
     /// `level().addParticle` (the client's copy of the arrow adds them).
     Particle {
+        /// The arrow's entity id, `particle_created`'s `source_entity`.
+        arrow: u32,
         kind: ArrowParticle,
         position: Vec3,
         velocity: Vec3,
@@ -899,6 +901,7 @@ impl Ticker<'_, '_, '_, '_> {
             let v = self.p.velocity;
             for _ in 0..4 {
                 self.st.events.push(ArrowEvent::Particle {
+                    arrow: self.p.id,
                     kind: ArrowParticle::Bubble,
                     position: Vec3::new(
                         original.x - v.x * 0.25,
@@ -913,6 +916,7 @@ impl Ticker<'_, '_, '_, '_> {
             for i in 0..4 {
                 let f = f64::from(i) / 4.0;
                 self.st.events.push(ArrowEvent::Particle {
+                    arrow: self.p.id,
                     kind: ArrowParticle::Crit,
                     position: Vec3::new(
                         original.x + movement.x * f,
@@ -1783,6 +1787,7 @@ impl WaterSplashWorld for Ticker<'_, '_, '_, '_> {
         velocity: Vec3,
     ) -> Result<(), Error> {
         self.st.events.push(ArrowEvent::Particle {
+            arrow: self.p.id,
             kind: match kind {
                 SplashParticle::Bubble => ArrowParticle::Bubble,
                 SplashParticle::Splash => ArrowParticle::Splash,

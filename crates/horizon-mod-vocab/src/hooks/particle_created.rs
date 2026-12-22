@@ -33,10 +33,15 @@ pub trait Hooks {
     /// `level_event:2007`: the splashed potion's colour, `0xRRGGBB`, before vanilla darkens each
     /// of the hundred effect particles by its own random 0.75 to 1 (`color` is that darkened
     /// one); None for every other source.
+    ///
+    /// Version 5: `source` is `abstract_arrow`, with the arrow's id as `source_entity`, for what
+    /// `AbstractArrow.tick` adds behind a flying arrow: a critical one's four `minecraft:crit` a
+    /// tick (a player's critical hit makes the same particle as `unknown`), and the bubbles under
+    /// water.
     #[hook(
         side = "client",
         contract = "cancel",
-        version = 4,
+        version = 5,
         out = "cancel",
         target = "horizon_client_render::particles::hooks::native_particle_created",
         neoforge = "none (vanilla ParticleEngine.createParticle; NeoForge adds no event for it)"

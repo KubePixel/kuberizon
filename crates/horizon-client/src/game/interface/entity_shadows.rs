@@ -52,11 +52,18 @@ impl Game<'_> {
                     } else {
                         engine_strength
                     };
+                    let pos = pos + super::entity_culling::at(self.drawn_offset(m.id));
                     (!cancel).then_some((pos, radius, strength))
                 })
                 .collect()
         } else {
-            mob_casters(self.drawn_mobs(), alpha).collect()
+            self.drawn_mobs()
+                .flat_map(|m| {
+                    let offset = super::entity_culling::at(self.drawn_offset(m.id));
+                    mob_casters(std::iter::once(m), alpha)
+                        .map(move |(pos, radius, strength)| (pos + offset, radius, strength))
+                })
+                .collect()
         };
         let item = shadow_params("minecraft:item");
         casters.extend(

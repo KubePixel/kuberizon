@@ -380,9 +380,23 @@ impl Game<'_> {
                     * glam::Mat4::from_rotation_y((90.0 - f.yaw).to_radians())
                     * glam::Mat4::from_scale(glam::Vec3::new(-1.0, -1.0, 1.0))
                     * glam::Mat4::from_translation(glam::Vec3::new(0.0, -1.501, 0.0));
+            let drawn = self.entity_draw(camera, partial, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: [f.yaw, 0.0],
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        f.id,
+                        "minecraft:evoker_fangs",
+                        glam::DVec3::from_array(f.pos),
+                        packed,
+                    )
+                }
+            });
+            if drawn.hidden {
+                continue;
+            }
             horizon_client::mobs::render::draw(
                 model,
-                base,
+                drawn.place(base),
                 &poses,
                 [r.u0, r.v0, r.u1, r.v1],
                 0xFFFF_FFFF,

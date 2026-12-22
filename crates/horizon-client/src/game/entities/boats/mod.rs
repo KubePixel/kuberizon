@@ -1865,6 +1865,23 @@ impl Game<'_> {
                 b.position.z.floor() as i32,
             );
             let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
+            let drawn = self.entity_draw(camera, a, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: [yaw, b.pitch],
+                    velocity: [b.velocity.x, b.velocity.y, b.velocity.z],
+                    on_ground: b.status == Status::OnLand,
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        b.id,
+                        b.entity_type(),
+                        p + camera,
+                        packed,
+                    )
+                }
+            });
+            if drawn.hidden {
+                self.finish_lit_entity(culling, b, out, entity_start);
+                continue;
+            }
             horizon_client::mobs::render::draw(
                 model,
                 base,
@@ -1904,6 +1921,7 @@ impl Game<'_> {
                     out,
                 );
             }
+            drawn.apply(out);
             self.finish_lit_entity(culling, b, out, entity_start);
         }
     }

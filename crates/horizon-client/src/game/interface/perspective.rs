@@ -892,6 +892,11 @@ impl Game<'_> {
             local: true,
         };
         let hooks = self.mob_render_listened();
+        // The mods' `entity_draw`: all that follows is moved with it, or left out.
+        let drawn = self.mob_entity_draw(m, true, alpha as f32, camera, packed, out);
+        if drawn.hidden {
+            return;
+        }
         let pre = self.mod_render_pre(
             m,
             Some(who),
@@ -903,6 +908,7 @@ impl Game<'_> {
             out,
         );
         let Some(mut hidden) = pre else {
+            drawn.apply(out);
             return;
         };
         // Its models posed as the mods' `player_model_pose` wrote.
@@ -1018,6 +1024,7 @@ impl Game<'_> {
         }
         // The post hooks, whether or not the layers drew (a spectator draws none).
         self.mod_render_post(m, Some(who), parts, alpha as f32, camera, packed, out);
+        drawn.apply(out);
         // Minecraft.shouldEntityAppearGlowing: shared flag 6 (`own_glowing`), or a
         // spectator holding Highlight Players.
         let vanilla = (self.own_glowing() || self.spectator_highlights("minecraft:player"))
@@ -1041,6 +1048,7 @@ impl Game<'_> {
                     None,
                     &mut silhouette,
                 );
+                drawn.apply_to(&mut silhouette);
                 self.mark_outline(&silhouette, color);
             }
             self.mark_outline(&out[start..], color);

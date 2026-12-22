@@ -307,7 +307,7 @@ impl Game<'_> {
                     continue;
                 }
                 // EntityAttachment.NAME_TAG: 0.5 above the box of the current pose.
-                let p = name_tag_at(m, alpha);
+                let p = name_tag_at(m, alpha) + super::entity_culling::at(self.drawn_offset(m.id));
                 // The name tag distance is measured to the entity.
                 let distance_sqr = glam::DVec3::new(m.position.x, m.position.y, m.position.z)
                     .distance_squared(camera);

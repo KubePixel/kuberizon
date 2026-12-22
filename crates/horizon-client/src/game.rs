@@ -5948,7 +5948,10 @@ impl Game<'_> {
             // Blaze.isOnFire: a charged blaze burns.
             let blazing = m.species() == horizon_client::mobs::Species::Blaze && m.extra.flag;
             if (m.is_on_fire() || blazing) && !m.removed {
-                let at = m.previous.lerp(m.position, alpha);
+                let at = m
+                    .previous
+                    .lerp(m.position, alpha)
+                    .add_vector(self.drawn_offset(m.id));
                 if !fire_visible([at.x, at.y, at.z], m.width(), m.height()) {
                     continue;
                 }
@@ -5985,7 +5988,8 @@ impl Game<'_> {
         {
             let feet = self
                 .previous_position
-                .lerp(p.position, self.clock.camera_fraction());
+                .lerp(p.position, self.clock.camera_fraction())
+                .add_vector(self.drawn_offset(u32::try_from(self.own_entity_id()).unwrap_or(0)));
             if fire_visible(
                 [feet.x, feet.y, feet.z],
                 p.dimensions.width,
@@ -6373,11 +6377,31 @@ impl Game<'_> {
             let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
             let start = out.len();
             self.mark_motion(start, Self::MOTION_OBJECT | u64::from(f.id));
+            let drawn = self.entity_draw(camera, alpha as f32, &mut out, || {
+                let at = f.previous.lerp(f.position, alpha);
+                native_entity_draw::DrawnEntity {
+                    rotation: f.rotation,
+                    velocity: [f.velocity.x, f.velocity.y, f.velocity.z],
+                    on_ground: f.on_ground,
+                    state: Some(f.state),
+                    ..native_entity_draw::DrawnEntity::new(
+                        f.id,
+                        "minecraft:falling_block",
+                        glam::DVec3::new(at.x, at.y, at.z),
+                        packed,
+                    )
+                }
+            });
+            if drawn.hidden {
+                continue;
+            }
+            let start = out.len();
             self.falling_model_vertices(f.state, f.start_pos, o, packed, &mut out);
             let tint = horizon_client::mobs::render::abgr(tint);
             for vertex in &mut out[start..] {
                 vertex.color = horizon_client::hud_layout::multiply(vertex.color, tint);
             }
+            drawn.apply(&mut out);
         }
         self.mark_motion(out.len(), 0);
         self.mark_entity(out.len(), "");
@@ -6510,6 +6534,22 @@ impl Game<'_> {
                     o.position.z.floor() as i32,
                 );
                 let packed = o.render_light(i32::from(light));
+                let drawn = self.entity_draw(camera, partial, out, || {
+                    native_entity_draw::DrawnEntity {
+                        rotation: o.rotation,
+                        velocity: [o.velocity.x, o.velocity.y, o.velocity.z],
+                        on_ground: o.on_ground,
+                        ..native_entity_draw::DrawnEntity::new(
+                            o.id,
+                            "minecraft:experience_orb",
+                            glam::DVec3::from_array(at),
+                            packed,
+                        )
+                    }
+                });
+                if drawn.hidden {
+                    continue;
+                }
                 // `ExperienceOrbRenderer.submit`: the quad runs from
                 // (-0.5, -0.25) to (0.5, 0.75) and is scaled by 0.3, so the
                 // sprite hangs a quarter of its height below the orb's centre.
@@ -6535,6 +6575,7 @@ impl Game<'_> {
                         glint_uv: [0.0, 0.0],
                     });
                 }
+                drawn.apply(out);
                 self.lit_entity(out.len() - 4..out.len());
             }
         }
@@ -9340,7 +9381,27 @@ impl Game<'_> {
         // summoned outside the End (the server's AddEntity) is shown too.
         if !title {
             let dragon = entities.len();
-            self.dragon_geometry(camera, alpha, &mut entities, &mut additive);
+            let drawn = self.dragon.as_ref().map(|d| {
+                self.entity_draw(camera, alpha as f32, &mut entities, || {
+                    let at = d.previous.lerp(d.position, alpha);
+                    let cell = [at.x, at.y, at.z].map(|c| c.floor() as i32);
+                    let light = self.world.light(cell[0], cell[1], cell[2]);
+                    native_entity_draw::DrawnEntity::new(
+                        d.id,
+                        "minecraft:ender_dragon",
+                        glam::DVec3::new(at.x, at.y, at.z),
+                        horizon_client::block_entity_render::vertex_light(light),
+                    )
+                })
+            });
+            if !drawn.is_some_and(|d| d.hidden) {
+                let rays = additive.len();
+                self.dragon_geometry(camera, alpha, &mut entities, &mut additive);
+                if let Some(drawn) = drawn {
+                    drawn.apply(&mut entities);
+                    drawn.apply_to(&mut additive[rays..]);
+                }
+            }
             self.dragon_fireball_geometry(camera, alpha, &mut entities);
             self.lit_entity(dragon..entities.len());
         }

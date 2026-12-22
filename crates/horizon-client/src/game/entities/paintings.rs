@@ -515,6 +515,17 @@ impl Game<'_> {
             self.mark_motion(entity_start, Self::MOTION_OBJECT | u64::from(p.id));
             let light = self.world.light(p.pos[0], p.pos[1], p.pos[2]);
             let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
+            let drawn = self.entity_draw(camera, 1.0, out, || {
+                super::native_entity_draw::DrawnEntity::new(
+                    p.id,
+                    "minecraft:painting",
+                    c + camera,
+                    packed,
+                )
+            });
+            if drawn.hidden {
+                continue;
+            }
             let mut quad =
                 |corners: [glam::DVec3; 4], normal: glam::DVec3, uv: [[f32; 2]; 4], shade: f32| {
                     // Back faces are culled, as the entity pipeline culls them: inside the
@@ -616,6 +627,7 @@ impl Game<'_> {
                 strip,
                 0.6,
             );
+            drawn.apply(out);
             self.finish_lit_entity(culling, p, out, entity_start);
         }
     }

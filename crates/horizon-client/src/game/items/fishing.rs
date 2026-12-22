@@ -1466,7 +1466,7 @@ impl Game<'_> {
         out: &mut Vec<Vertex>,
     ) {
         let own = self.hook.as_ref().map(|h| h.id).zip(self.hook_position(alpha));
-        let hooks: Vec<glam::DVec3> = own
+        let hooks: Vec<(u32, glam::DVec3)> = own
             .into_iter()
             .chain(
                 self.remote_hook_ends(alpha)
@@ -1474,7 +1474,6 @@ impl Game<'_> {
                     .map(|(id, h, _)| (id, h)),
             )
             .filter(|(id, _)| !hidden.contains(id))
-            .map(|(_, h)| h)
             .collect();
         if hooks.is_empty() {
             return;
@@ -1493,7 +1492,7 @@ impl Game<'_> {
         let up = right.cross(forward).normalize_or_zero();
         let s = 0.25;
         let uv = [[r.u0, r.v1], [r.u1, r.v1], [r.u1, r.v0], [r.u0, r.v0]];
-        for p in hooks {
+        for (id, p) in hooks {
             let light =
                 self.world
                     .light(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
@@ -1504,6 +1503,17 @@ impl Game<'_> {
                 p + right * s + up * s,
                 p - right * s + up * s,
             ];
+            let drawn = self.entity_draw(camera, alpha as f32, out, || {
+                super::native_entity_draw::DrawnEntity::new(
+                    id,
+                    "minecraft:fishing_bobber",
+                    p,
+                    packed,
+                )
+            });
+            if drawn.hidden {
+                continue;
+            }
             for (v, uv) in corners.iter().zip(uv) {
                 out.push(Vertex {
                     normal: [0; 4],
@@ -1516,6 +1526,7 @@ impl Game<'_> {
                     glint_uv: [0.0, 0.0],
                 });
             }
+            drawn.apply(out);
         }
     }
     /// FishingHookRenderer: each line, 16 black `lines` segments sagging

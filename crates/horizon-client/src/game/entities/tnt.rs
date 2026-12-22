@@ -560,6 +560,26 @@ impl Game<'_> {
                 t.position.z.floor() as i32,
             );
             let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
+            let drawn = self.entity_draw(camera, alpha as f32, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: t.rotation,
+                    velocity: [t.velocity.x, t.velocity.y, t.velocity.z],
+                    on_ground: t.on_ground,
+                    state: Some(t.block_state.unwrap_or(state)),
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        t.id,
+                        "minecraft:tnt",
+                        base + camera - glam::DVec3::Y * 0.5,
+                        packed,
+                    )
+                }
+            });
+            if drawn.hidden {
+                if !sight.camera {
+                    self.ray_only(out, start);
+                }
+                continue;
+            }
             let v = |x: f32, y: f32, z: f32| o + glam::Vec3::new(x - 0.5, y - 0.5, z - 0.5) * scale;
             let faces = [
                 (
@@ -609,6 +629,7 @@ impl Game<'_> {
                     });
                 }
             }
+            drawn.apply(out);
             if !sight.camera {
                 self.ray_only(out, start);
             }

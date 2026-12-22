@@ -2297,6 +2297,23 @@ impl Game<'_> {
                 c.position.z.floor() as i32,
             );
             let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
+            let drawn =
+                self.entity_draw(camera, a, out, || super::native_entity_draw::DrawnEntity {
+                    rotation: [yaw, pitch],
+                    velocity: [c.velocity.x, c.velocity.y, c.velocity.z],
+                    on_ground: c.on_ground,
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        c.id,
+                        c.kind.id(),
+                        glam::DVec3::new(x, y, z) + offset,
+                        packed,
+                    )
+                });
+            if drawn.hidden {
+                self.finish_lit_entity(culling, c, out, entity_start);
+                continue;
+            }
+            let base = drawn.place(base);
             if let Some(state) = shown.unwrap_or_else(|| self.display_state(c)) {
                 let display = base
                     * glam::Mat4::from_scale(glam::Vec3::splat(0.75))

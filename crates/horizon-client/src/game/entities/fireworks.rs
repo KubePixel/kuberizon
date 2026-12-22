@@ -827,7 +827,23 @@ impl Game<'_> {
             );
             // Frame generation and temporal upscaling follow its own flight.
             self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(r.id));
-            self.submit_item_world(&state, pose, vertex_light(light), out);
+            let drawn = self.entity_draw(camera, alpha as f32, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: r.rotation,
+                    velocity: [r.velocity.x, r.velocity.y, r.velocity.z],
+                    on_ground: r.on_ground,
+                    stack: Some(std::borrow::Cow::Borrowed(&r.item)),
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        r.id,
+                        "minecraft:firework_rocket",
+                        p,
+                        vertex_light(light),
+                    )
+                }
+            });
+            if !drawn.hidden {
+                self.submit_item_world(&state, drawn.place(pose), vertex_light(light), out);
+            }
         }
         self.mark_motion(out.len(), 0);
     }
