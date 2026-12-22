@@ -1027,7 +1027,8 @@ loads; vanilla would drop the whole tag.
 NeoForge's convention tags are built in: the game ships the `c:` item, block, fluid and entity type tags
 `net.neoforged.neoforge.common.Tags` names (`c:ingots/iron`, `c:storage_blocks/raw_gold`, `c:dyes/red`,
 `c:glass_blocks`, `c:water`...), each with the vanilla members its meaning gives and a parent tag including its folder's
-tags, so a recipe naming `#c:ingots/iron` matches an iron ingot with no mod loaded. A mod's `data/c/tags` files add
+tags, so a recipe naming `#c:ingots/iron` matches an iron ingot with no mod loaded. A server sends them to its
+clients with its other tags, so `ClientHost::tags()` reads them too. A mod's `data/c/tags` files add
 to them as to any tag. NeoForge's `c:` worldgen biome tags (`c:is_jungle`, `c:is_hot/overworld`, `c:is_snowy`...,
 `data/c/tags/worldgen/biome` of its jar) are built in as well, so a biome modifier naming `#c:is_jungle` applies without
 the mod shipping the tag. (Members come from the public `Tags` field list and vanilla's registries; a tag whose vanilla

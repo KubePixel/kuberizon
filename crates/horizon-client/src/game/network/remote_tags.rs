@@ -248,6 +248,46 @@ mod tests {
         });
     }
 
+    /// The built-in `c:` tags reach a client mod in the packet a server really builds.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_mod_reads_the_servers_convention_tags() {
+        struct Idle;
+        #[mod_api::__subscriptions]
+        impl Hooks for Idle {}
+        let mods = vec![ModEntry::new("idle", Box::new(Idle))].into();
+        mod_platform::testing::with_mods(mods, || {
+            with_client_game(|game| {
+                let (pipe, _server) = horizon_protocol::connection::Pipe::pair();
+                game.connect_local(pipe, "Steve").unwrap();
+                game.handle_packet(login()).unwrap();
+                let root = std::env::var_os("HORIZON_TEST_RESOURCES").unwrap();
+                let root = std::path::Path::new(&root);
+                let sync = horizon_client::lan::data::SyncData::load(
+                    root,
+                    &horizon_world::loot::PackOverlay::NONE,
+                    &horizon_world::item_defaults::read(root).unwrap(),
+                    &horizon_client::crafting::ResolvedSources::default(),
+                )
+                .unwrap();
+                game.handle_packet(C::UpdateTags(sync.tags.clone()))
+                    .unwrap();
+                let host: &dyn mod_api::Host = game;
+                let tags = host.tags();
+                let key = |tag| tags.key(&Identifier::parse(tag).unwrap()).unwrap();
+                for (tag, item) in [
+                    ("c:tools/shear", "minecraft:shears"),
+                    ("c:buckets", "minecraft:water_bucket"),
+                    ("c:dyes", "minecraft:red_dye"),
+                    ("c:foods", "minecraft:apple"),
+                ] {
+                    let item = host.item_key(&Identifier::parse(item).unwrap()).unwrap();
+                    assert_eq!(tags.is_in_tag(item, key(tag)), Some(true), "{tag}");
+                }
+            });
+        });
+    }
+
     /// `handleUpdateTags` binds the server's tags into the registries the
     /// client's command tree parses against: a block tag only a server-side
     /// pack defines is a known `#tag` in a typed `execute if block`.

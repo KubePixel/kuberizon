@@ -946,6 +946,10 @@ impl SyncData {
             return;
         };
         let mut raw: HashMap<String, TagLayers> = HashMap::new();
+        // The lowest layer, as in the server's own tables (`items::load_tags`).
+        for (id, file) in horizon_items::convention_tags::layers(kind) {
+            raw.entry(id).or_default().push(&file);
+        }
         let mut own = BTreeMap::new();
         walk(&root.join("tags").join(kind), &mut own, false);
         // A pack's filter hides the game's own tag files.
@@ -1007,7 +1011,8 @@ impl SyncData {
         })
     }
 
-    /// TagNetworkSerialization.serializeTagsToNetwork from the tag files.
+    /// TagNetworkSerialization.serializeTagsToNetwork from the tag files and the built-in `c:`
+    /// tags.
     fn load_tags(
         root: &Path,
         builtin: &Builtin,
@@ -1024,12 +1029,9 @@ impl SyncData {
             .collect();
         keys.sort();
         for key in keys {
-            let dir = tag_root.join(key.trim_start_matches("minecraft:"));
-            if !dir.is_dir() {
-                continue;
-            }
-            let mut files = BTreeMap::new();
-            walk(&dir, &mut files, false);
+            let kind = key.trim_start_matches("minecraft:");
+            let mut files: BTreeMap<_, _> = horizon_items::convention_tags::layers(kind).collect();
+            walk(&tag_root.join(kind), &mut files, false);
             if files.is_empty() {
                 continue;
             }
@@ -1042,7 +1044,7 @@ impl SyncData {
                 let mut seen = HashSet::new();
                 Self::expand(&files, name, &names, &mut ids, &mut seen);
                 tags.push(TagEntry {
-                    name: format!("minecraft:{name}"),
+                    name: qualified(name),
                     ids,
                 });
             }
@@ -1233,6 +1235,43 @@ mod tests {
         };
         assert_eq!(sent("minecraft:mineable/pickaxe"), Some(vec![]));
         assert_eq!(sent("minecraft:climbable"), Some(vec![1]));
+    }
+
+    /// The built-in `c:` tags are sent, and a pack's file for one (a content mod's come as a
+    /// pack too) adds to it, its parent tag included.
+    #[test]
+    fn built_in_convention_tags_are_sent_and_a_pack_adds_to_them() {
+        let root = tempfile::tempdir().unwrap();
+        let builtin = Builtin {
+            registries: HashMap::from([(
+                "minecraft:item".to_owned(),
+                horizon_protocol::registry::Ids::from_names(vec![
+                    "minecraft:iron_ingot".into(),
+                    "minecraft:gold_ingot".into(),
+                    "minecraft:shears".into(),
+                    "tin:iron_bar".into(),
+                ]),
+            )]),
+        };
+        let files = vec![(
+            "tags/c:item/ingots/iron".to_owned(),
+            vec![br#"{"values":["tin:iron_bar"]}"#.to_vec()],
+        )];
+        let sent = |overlay: &horizon_world::loot::PackOverlay| {
+            let dynamic = Dynamic::default();
+            let mut tags = SyncData::load_tags(root.path(), &builtin, &dynamic, overlay.conditions);
+            SyncData::merge_pack_tags(&mut tags, root.path(), overlay, &builtin, &dynamic);
+            ["c:ingots/iron", "c:ingots", "c:tools/shear"].map(|tag| {
+                let tag = tags.registries[0].tags.iter().find(|t| t.name == tag);
+                let mut ids = tag.unwrap().ids.clone();
+                ids.sort_unstable();
+                ids
+            })
+        };
+        let none = horizon_world::loot::PackOverlay::NONE;
+        assert_eq!(sent(&none), [vec![0], vec![0, 1], vec![2]]);
+        let pack = horizon_world::loot::PackOverlay::new(&files);
+        assert_eq!(sent(&pack), [vec![0, 3], vec![0, 1, 3], vec![2]]);
     }
 
     #[test]
@@ -1616,14 +1655,17 @@ mod tests {
             &dynamic,
             &horizon_world::conditions::LoadConditions::vanilla(),
         );
-        let item_tags = RegistryTags {
-            registry: "minecraft:item".into(),
-            tags: vec![TagEntry {
-                name: "minecraft:sticks".into(),
-                ids: vec![0],
-            }],
-        };
-        tags.registries.push(item_tags.clone());
+        // A mark no source has, which reading the items again would lose.
+        let item_tags = tags
+            .registries
+            .iter_mut()
+            .find(|r| r.registry == "minecraft:item")
+            .unwrap();
+        item_tags.tags.push(TagEntry {
+            name: "minecraft:sticks".into(),
+            ids: vec![0],
+        });
+        let item_tags = item_tags.clone();
         let files = vec![
             (
                 "tags/minecraft:block/climbable".to_owned(),
@@ -1663,8 +1705,10 @@ mod tests {
             .iter()
             .find(|r| r.registry == "minecraft:item")
             .unwrap();
-        assert_eq!(items.tags.len(), 1);
-        assert_eq!(items.tags[0].ids, item_tags.tags[0].ids);
+        assert_eq!(items.tags.len(), item_tags.tags.len());
+        for (kept, read) in items.tags.iter().zip(&item_tags.tags) {
+            assert_eq!((&kept.name, &kept.ids), (&read.name, &read.ids));
+        }
         assert_eq!(
             tags.registries
                 .iter()

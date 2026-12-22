@@ -35,7 +35,7 @@ pub fn tags(registry: &str) -> &'static Table {
 /// The built-in tags of `registry` as tag-file layers, keyed `c:<path>`. Every entry is optional,
 /// as NeoForge's own datagen'd tags are for another game version's registry: one this build's
 /// registry lacks adds nothing instead of emptying the tag.
-pub(crate) fn layers(registry: &str) -> impl Iterator<Item = (String, serde_json::Value)> {
+pub fn layers(registry: &str) -> impl Iterator<Item = (String, serde_json::Value)> {
     tags(registry).iter().map(|(path, values)| {
         let values: Vec<_> = values
             .iter()

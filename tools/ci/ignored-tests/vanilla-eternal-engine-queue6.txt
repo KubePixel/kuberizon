@@ -6,3 +6,4 @@ horizon-client game::native_hooks::item_frame_draw::tests::a_mod_tints_or_hides_
 horizon-client game::native_hooks::cloud_time::tests::a_mod_speeds_up_the_clouds lib daily resources
 horizon-client game::native_hanging_tests::a_mod_follows_a_frame_from_its_stack_to_its_drop lib daily resources
 horizon-client game::native_hooks::overlay_message::tests::a_mod_changes_or_stops_an_overlay_message lib daily resources
+horizon-client game::remote_tags::tests::a_client_mod_reads_the_servers_convention_tags lib daily resources
