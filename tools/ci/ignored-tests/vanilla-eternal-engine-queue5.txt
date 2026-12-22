@@ -16,3 +16,4 @@ horizon-client game::native_skull_draw_tests::a_mod_reads_a_skins_pixels lib dai
 horizon-client game::native_client_screens::anvil_and_book_tests::a_mod_names_the_anvils_item_and_hears_the_box_change lib daily resources
 horizon-client game::native_client_screens::anvil_and_book_tests::a_mods_button_on_the_anvil_screen_tells_it_of_a_press lib daily resources
 horizon-client game::native_client_screens::anvil_and_book_tests::a_mod_sends_a_book_edit_as_the_book_screen_does lib daily resources
+horizon-client game::neoforge_coverage_entities_tests::a_client_mod_reads_the_creative_search_order_and_a_stacks_tooltip lib daily resources

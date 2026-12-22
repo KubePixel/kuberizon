@@ -65,9 +65,16 @@ of them left of a container's window, ask for its width in `screen_room` (`event
 ## The anvil's name and the player's books
 
 `host.anvil_name()` reads the open anvil screen's name box and `host.set_anvil_name("Excalibur")` types over it, with
-the box's own limit and the rename packet; `anvil_name_changed` tells of every change of it. `host.editing_book()` is
-the slot and stack of the book and quill being edited, and `host.send_book_edit(slot, &pages, title)` saves or signs a
-book in the hotbar or off hand as Done and Sign and Close do.
+the box's own limit and the rename packet; `anvil_name_changed` tells of every change of it.
+`host.editing_book_slot()` is the inventory slot of the book and quill being edited, and
+`host.send_book_edit(slot, &pages, title)` saves or signs a book in the hotbar or off hand as Done and Sign and Close
+do.
+
+## The creative tabs' stacks and an item's tooltip
+
+`host.creative_search_items()` lists the creative search tab in its order, with the creative screen shut too, and
+`ItemResource::of(&stack).tooltip(host, false, false)` gives the lines a stack's tooltip shows. `creative_search_refreshed`
+takes extra stacks for the search results.
 
 ## A config screen in the Mods list
 

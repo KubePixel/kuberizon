@@ -277,7 +277,7 @@ fn effect_clear_on_a_mob_asks_and_tells_the_mods() {
             assert!(game.run_command("effect give @e[type=cow] minecraft:speed 30 2"));
             let cleared = game.run_command(&format!("effect clear @e[type=cow]{command}"));
             assert_eq!(cleared, !cancel, "{command}");
-            assert_eq!(game.mobs[0].effects.len(), usize::from(cancel), "{command}");
+            assert_eq!(game.mobs[0].extra.effects.len(), usize::from(cancel), "{command}");
         });
         assert_eq!(*amplifiers.lock().unwrap(), [2], "{command}");
         let told: &[i32] = if cancel { &[] } else { &[2] };
@@ -516,6 +516,39 @@ fn a_mod_adds_a_stack_to_a_creative_tab() {
         tabs.contains(&"minecraft:tools_and_utilities".to_string()),
         "{tabs:?}"
     );
+}
+
+/// `CreativeModeTabs.searchTab().getDisplayItems()`, read with the creative screen shut: the
+/// building blocks tab's stacks first, and a mod's stack where its tab puts it.
+#[test]
+#[ignore = "daily"]
+fn a_client_mod_reads_the_creative_search_order_and_a_stacks_tooltip() {
+    with_probe(TabProbe, |game| {
+        let items = game.creative_search_items();
+        let at = |id: &str| items.iter().position(|s| *s.item == *id);
+        assert_eq!(at("minecraft:oak_log"), Some(0));
+        assert_eq!(at("minecraft:oak_wood"), Some(1));
+        assert!(at("minecraft:white_wool") < at("minecraft:light_gray_wool"));
+        assert!(at("minecraft:light_gray_wool") < at("minecraft:black_wool"));
+        assert!(at("minecraft:oak_log") < at("minecraft:diamond_pickaxe"));
+        assert_eq!(items.len(), game.creative_screen.search_items().len());
+
+        use crate::game::api_values::{TryIntoApi, TryIntoEngine};
+        let mut sword = ItemStack::new("minecraft:iron_sword", 1);
+        sword.set_crafting_enchantments(vec![("minecraft:sharpness".into(), 5)]);
+        let sword = (&sword).try_into_api().unwrap();
+        let host: &dyn mod_api::ClientHost = &*game;
+        let lines = mod_api::ItemResource::of(&sword).tooltip(host, false, false).unwrap();
+        let mut lines = lines.iter().map(|line| match line {
+            mod_api::TooltipElement::Text(text, _) => {
+                let text = text.clone().try_into_engine(&());
+                text.unwrap().plain()
+            }
+            _ => String::new(),
+        });
+        assert_eq!(lines.next().as_deref(), Some("Iron Sword"));
+        assert_eq!(lines.next().as_deref(), Some("Sharpness V"));
+    });
 }
 
 // ------------------------------------------------------------------ anvil_damaged

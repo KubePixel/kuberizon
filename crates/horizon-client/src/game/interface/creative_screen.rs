@@ -57,6 +57,11 @@ impl Game<'_> {
         }
         mod_api::Identifier::parse(&self.creative_screen.tab().id).ok()
     }
+    /// `ClientHost::creative_search_items`.
+    pub(in crate::game) fn creative_search_items(&mut self) -> Vec<ItemStack> {
+        self.refresh_creative_tabs();
+        self.creative_screen.search_items().to_vec()
+    }
     /// `ClientHost::creative_page`.
     pub(in crate::game) fn creative_page(&self) -> Option<u32> {
         (self.screen == Screen::Creative).then_some(self.creative_screen.page)

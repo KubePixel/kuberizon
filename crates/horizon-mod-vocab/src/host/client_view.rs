@@ -271,6 +271,12 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn creative_selected_tab(&self) -> Option<Identifier>;
     /// Side: client.
+    /// Every stack of the creative search tab, in its order (`CreativeModeTabs.searchTab()
+    /// .getDisplayItems()`), with the stacks mods add to the tabs and the player's own permissions
+    /// (`tryRebuildTabContents`). The creative screen need not be open, nor the player creative.
+    #[access(WorldOnly)]
+    fn creative_search_items(&mut self) -> Vec<ItemStack>;
+    /// Side: client.
     /// Selects creative tab `tab` of the open creative screen (`CreativeModeInventoryScreen.selectTab`),
     /// as a click on it does: the search box empties on a different tab and the scrollbar goes to
     /// the top. False, with nothing changed, when the creative screen is not open or has no such
