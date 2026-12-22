@@ -717,4 +717,11 @@ impl WorldDrawContext for GameWorldDrawContext<'_, '_> {
         self.game
             .native_pip_draw_entity(&mut *self.surface, entity, view)
     }
+    fn draw_block_entity(&mut self, state: BlockState, pos: [i32; 3]) -> bool {
+        let Ok(state) = state.try_into_engine(&()) else {
+            return false;
+        };
+        self.game
+            .native_world_draw_block_entity(&mut *self.surface, state, pos)
+    }
 }

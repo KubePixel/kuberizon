@@ -848,4 +848,14 @@ pub trait WorldDrawContext {
     ) -> Result<(), GuiEntityError> {
         Err(GuiEntityError::Unavailable)
     }
+    /// Draw at `pos`, lit by the level there, what the block-entity renderer of a block in
+    /// `state` draws of one just placed (`BlockEntityRenderDispatcher.submit` of an entity the
+    /// level does not hold): a closed chest, a blank sign, a plain banner, a skull. For a block a
+    /// mod shows where the level holds another; its baked model, if it has one, is
+    /// `SectionGeometryContext::add_block_model`'s. Shaded as the world's own block entities. True
+    /// with nothing drawn out of view. False for a state with no such renderer, past 16,384 quads
+    /// in one view, and in a picture-in-picture.
+    fn draw_block_entity(&mut self, state: BlockState, pos: [i32; 3]) -> bool {
+        unimplemented!("WorldDrawContext::draw_block_entity")
+    }
 }

@@ -6,11 +6,16 @@ through `RenderAssets::model` after resources are published. World render hooks 
 copies in a group. GUI scenes, mobs and kept/spinning renderers use their
 CPU routes; groups are a world-drawing facility, not another renderer.
 
-## A block model grown about its cell's centre
+## A block the level does not hold
 
-A section geometry renderer (`add_section_geometry`) that draws a second block in a cell calls
-`cx.add_block_model_scaled(&state, pos, 1.0001)`, so its faces do not fight those of the block already there
-(scales up to 2 are taken).
+A mod that shows a second block in a cell draws it in two halves, as vanilla draws the level's own:
+
+- its baked model, in the section mesh: an `add_section_geometry` renderer calls
+  `cx.add_block_model(&state, pos)`, or `add_block_model_scaled(&state, pos, 1.0001)` to grow it about the
+  cell's centre so its faces do not fight those of the block already there (scales up to 2 are taken);
+- what its block-entity renderer draws (a chest, sign, banner, skull), every frame:
+  `event.draw.draw_block_entity(state, pos)` in `submit_custom_geometry`. It is drawn as just placed (a closed
+  chest, a blank sign), lit by the level at `pos`; it answers `false` for a state with no such renderer.
 
 ## Bake-time standalone forms
 

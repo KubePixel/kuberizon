@@ -10,6 +10,8 @@ use mod_api::{
 
 /// Copies of resolved models accepted for one view. Reserved once, never grown in a frame.
 pub(crate) const INSTANCE_CAPACITY: u32 = 16_384;
+/// 16,384 quads of block entities the level does not hold.
+const BLOCK_ENTITY_VERTICES: usize = 16_384 * 4;
 
 /// One accepted copy, already checked. `light` and `overlay` are the renderer's vanilla packing.
 #[derive(Clone, Copy)]
@@ -46,6 +48,9 @@ pub struct WorldGeometry {
     /// `PipelineFrame.time` for this view.
     time: f32,
     copies: Vec<ModelCopy>,
+    /// Block entities the level does not hold, relative to the camera, for the entity stream;
+    /// None in a view with no such stream (a picture-in-picture).
+    block_entities: Option<Vec<Vertex>>,
     groups: std::collections::HashSet<mod_api::InstanceGroupRef>,
     accepted_models: u32,
     model_cut: u32,
@@ -66,6 +71,7 @@ impl Default for WorldGeometry {
             pipeline_runs: Vec::with_capacity(CAPACITY as usize),
             time: 0.0,
             copies: Vec::with_capacity(INSTANCE_CAPACITY as usize),
+            block_entities: None,
             groups: std::collections::HashSet::with_capacity(INSTANCE_CAPACITY as usize),
             accepted_models: 0,
             model_cut: 0,
@@ -85,6 +91,7 @@ impl WorldGeometry {
         self.pipeline_quads.clear();
         self.pipeline_runs.clear();
         self.clear_copies();
+        self.block_entities = None;
         self.model_cut = 0;
         self.groups.clear();
         self.stage = 0;
@@ -221,6 +228,19 @@ impl WorldGeometry {
     }
     pub fn copy(&self, index: usize) -> ModelCopy {
         self.copies[index]
+    }
+    /// This view has an entity stream: block entities may be added to it from now on.
+    pub fn take_block_entities_from_now(&mut self) {
+        self.block_entities = Some(Vec::new());
+    }
+    /// The view's block entity quads, None past their limit or with no stream for them.
+    pub fn block_entities(&mut self) -> Option<&mut Vec<Vertex>> {
+        self.block_entities
+            .as_mut()
+            .filter(|v| v.len() < BLOCK_ENTITY_VERTICES)
+    }
+    pub fn take_block_entities(&mut self) -> Vec<Vertex> {
+        self.block_entities.take().unwrap_or_default()
     }
     pub fn clear_copies(&mut self) {
         self.copies.clear();

@@ -80,6 +80,7 @@ impl Game<'_> {
             return;
         }
         draw.set_model_cut(entities.len() as u32);
+        draw.take_block_entities_from_now();
         // Seconds of game time, wrapping every hour (72,000 ticks) so f32 keeps sub-tick steps.
         draw.set_time(((self.world.game_time.rem_euclid(72_000) as f64 + alpha) / 20.0) as f32);
         let view = mod_api::WorldRenderView::new(camera, alpha as f32, self.world.game_time);
@@ -104,6 +105,39 @@ impl Game<'_> {
         self.draw_features(*last, &view, draw);
         self.clear_features();
         self.commit_model_instances(draw, DVec3::from(camera), entities);
+        let block_entities = draw.take_block_entities();
+        if !block_entities.is_empty() {
+            self.mark_model_copies(entities.len());
+            entities.extend(block_entities);
+        }
+    }
+    /// What the block-entity renderer draws of `state` just placed at `pos`, for the entity
+    /// stream. False when it draws nothing or the view takes no more.
+    pub(in crate::game) fn native_world_draw_block_entity(
+        &self,
+        draw: &mut WorldGeometry,
+        state: horizon_world::registry::BlockStateId,
+        pos: [i32; 3],
+    ) -> bool {
+        let at = (DVec3::from(pos.map(f64::from)) - DVec3::from(draw.camera())).as_vec3();
+        let Some(out) = draw.block_entities() else {
+            return false;
+        };
+        let start = out.len();
+        let light = self.world.light(pos[0], pos[1], pos[2]);
+        self.special_block_model(state, Mat4::from_translation(at), light, out);
+        if out.len() == start {
+            return false;
+        }
+        // The largest renderers (a banner, a conduit) stay within a block of their own.
+        if self
+            .view_frustum
+            .as_ref()
+            .is_some_and(|view| !view.intersects(at - Vec3::ONE, at + Vec3::splat(2.0)))
+        {
+            out.truncate(start);
+        }
+        true
     }
     /// Submit unlit ARGB world lines atomically. Invalid coordinates or widths,
     /// or a batch exceeding the view's fixed capacity, leave the batch unchanged.
@@ -1250,6 +1284,71 @@ mod tests {
             1.0,
             mod_api::WorldDepth::Tested,
         )
+    }
+
+    /// Draws a chest and a stone where the level holds air.
+    struct Ghost;
+    static GHOST_ARMED: AtomicBool = AtomicBool::new(false);
+    #[mod_api::__subscriptions]
+    impl Hooks for Ghost {
+        fn submit_custom_geometry(
+            &self,
+            host: &dyn ClientHost,
+            event: &mut SubmitCustomGeometryEvent<'_>,
+        ) {
+            if GHOST_ARMED.load(Ordering::Relaxed) {
+                let state = |name: &str| {
+                    let block = host.block_key(name).unwrap();
+                    host.block_state_default(block).unwrap()
+                };
+                assert!(
+                    event
+                        .draw
+                        .draw_block_entity(state("minecraft:chest"), [2, 70, -3])
+                );
+                // Stone has no block-entity renderer.
+                assert!(
+                    !event
+                        .draw
+                        .draw_block_entity(state("minecraft:stone"), [0, 70, 0])
+                );
+            }
+        }
+    }
+
+    /// `BlockEntityRenderDispatcher.submit` of an entity the level does not hold: a chest's
+    /// boxes join the world's entity stream at their place from the camera; a view with no such
+    /// stream takes none.
+    #[test]
+    #[ignore = "daily"]
+    fn a_block_entity_the_level_does_not_hold_draws_with_the_entities() {
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            mod_platform::__private::install(vec![ModEntry::new("ghost", Box::new(Ghost))].into());
+            GHOST_ARMED.store(true, Ordering::Relaxed);
+            game.view_frustum = None;
+            let (mut draw, mut entities) = (WorldGeometry::default(), Vec::new());
+            let camera = [1.0, 70.0, 0.0];
+            game.fill_world_geometry(false, camera, Mat4::IDENTITY, 0.0, &mut draw, &mut entities);
+            GHOST_ARMED.store(false, Ordering::Relaxed);
+            // Bottom, lid and lock: three boxes of six quads.
+            assert_eq!(entities.len(), 3 * 6 * 4);
+            for v in &entities {
+                let [x, y, z] = v.pos;
+                assert!(
+                    (1.0..=2.0).contains(&x) && (0.0..=1.0).contains(&y),
+                    "{x} {y}"
+                );
+                assert!((-3.0..=-2.0).contains(&z), "{z}");
+            }
+            let chest = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:chest")
+                .unwrap();
+            let mut picture = WorldGeometry::default();
+            assert!(!game.native_world_draw_block_entity(&mut picture, chest, [0; 3]));
+        });
     }
 
     /// Draws at every stage but AfterOpaqueBlocks, and in `submit_custom_geometry`.
