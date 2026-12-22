@@ -22,13 +22,14 @@ impl Game<'_> {
     /// and `ContainerClick`. Slots use the same menu order as `slot`; `None`
     /// is outside (-999). All clicks are validated before any prediction or send.
     /// A drag expands to one complete quick-craft gesture.
-    /// Refuses stale menus, invalid slots/hotbar indices, spectators, non-client hosts,
-    /// the creative screen's item tabs and empty batches without changing items. On its
-    /// inventory tab the clicks go as that screen's do (`CreativeModeInventoryScreen.slotClicked`:
-    /// the menu clicked here, the changed slots sent).
+    /// Refuses stale menus, invalid slots/hotbar indices, spectators, non-client hosts
+    /// and empty batches without changing items. On the creative screen the clicks go as that
+    /// screen's do (`CreativeModeInventoryScreen.slotClicked`: the menu clicked here, the changed
+    /// slots sent); its item tabs show only the hotbar of the inventory menu, and a batch with
+    /// any other slot is refused there.
     /// True means submitted, not accepted by the server: its corrections win.
     pub(super) fn menu_click(&mut self, menu: MenuRef, clicks: &[MenuClick]) -> bool {
-        if self.is_logical_server() || self.creative_tab_open() || self.spectator() {
+        if self.is_logical_server() || self.spectator() {
             return false;
         }
         let Some(name) = self.native_client_menu_name(menu) else {
@@ -37,6 +38,9 @@ impl Game<'_> {
         let Some(ops) = client_click_ops(name, clicks, self.instabuild()) else {
             return false;
         };
+        if self.creative_tab_open() && ops.iter().any(|op| op.0.is_some_and(|slot| slot >= 9)) {
+            return false;
+        }
         if self.screen == super::Screen::Creative {
             return self.menu_ops(&ops);
         }
@@ -122,12 +126,15 @@ impl Game<'_> {
     }
 
     fn container_screen_visible(&self) -> bool {
-        // CreativeModeInventoryScreen's inventory tab shows the inventory menu's own slots.
-        (self.screen == super::Screen::Inventory || self.creative_inventory_open())
-            && self
-                .remote
-                .as_ref()
-                .is_some_and(|remote| remote.has_level())
+        // CreativeModeInventoryScreen's tabs show the inventory menu's own slots: all of them on
+        // the inventory tab, the hotbar on an item tab.
+        matches!(
+            self.screen,
+            super::Screen::Inventory | super::Screen::Creative
+        ) && self
+            .remote
+            .as_ref()
+            .is_some_and(|remote| remote.has_level())
             && !self.screen_over_playing()
             && !self.remote_loading()
     }
@@ -171,7 +178,11 @@ impl Game<'_> {
     }
 
     pub(super) fn menu_slot_boxes(&self, menu: MenuRef) -> Option<Vec<Option<[f32; 4]>>> {
-        if self.screen != super::Screen::Inventory || !self.screen_hooks_open() {
+        if !matches!(
+            self.screen,
+            super::Screen::Inventory | super::Screen::Creative
+        ) || !self.screen_hooks_open()
+        {
             return None;
         }
         let name = self.native_client_menu_name(menu)?;
@@ -425,8 +436,13 @@ impl Game<'_> {
     ) -> Option<u32> {
         if self.remote.is_some() {
             let name = self.native_client_menu_name(menu)?;
-            Self::inventory_screen_slot(name, i32::try_from(slot).ok()?)?;
+            let internal = Self::inventory_screen_slot(name, i32::try_from(slot).ok()?)?;
             self.container_screen_visible().then_some(())?;
+            if self.creative_tab_open() {
+                // `ItemPickerMenu`: the hotbar comes after the 45 display slots.
+                (internal < 9).then_some(())?;
+                return self.inventory_menu_slot_holds(name, 45 + internal, stack);
+            }
             return self.inventory_menu_slot_holds(name, slot, stack);
         }
         let rules = self.native_menu_rules(menu, slot)?;
@@ -670,7 +686,7 @@ mod tests {
             assert_eq!(game.menu_slot_holds(inventory, 5, &helmet), Some(1));
 
             game.screen = Screen::Creative;
-            assert_eq!(game.screen_menu(), None);
+            assert_eq!(game.screen_menu(), Some(inventory));
             assert_eq!(game.inventory_menu_hovered_slot(inventory, &wide), None);
             game.handle_packet(Clientbound::OpenScreen(play::OpenScreen {
                 container: 7,
@@ -693,8 +709,9 @@ mod tests {
 
     /// `AbstractContainerScreen.isQuickCrafting`/`quickCraftingButton` read back, and
     /// `skipNextRelease = true` with `isQuickCrafting = false` written by a mod: the release
-    /// that would have ended the drag clicks nothing. The creative screen's inventory tab is
-    /// the inventory menu's screen (its hover in menu order); its item tabs are not.
+    /// that would have ended the drag clicks nothing. The creative screen shows the inventory
+    /// menu (its hover in menu order): every slot on its inventory tab, only the hotbar on an
+    /// item tab, whose clicks on any other slot are refused.
     #[test]
     #[ignore = "daily"]
     fn a_mod_reads_the_quick_craft_and_skips_the_release_on_container_screens() {
@@ -732,7 +749,7 @@ mod tests {
             );
             assert_eq!(release, Release::Nothing);
 
-            // The creative screen: its inventory tab shows the inventory menu, its item tabs not.
+            // The creative screen: an item tab shows the inventory menu's hotbar only.
             game.creative_screen = Creative::from_json(&serde_json::json!({
                 "schema": 2,
                 "tabs": [
@@ -743,11 +760,38 @@ mod tests {
             .unwrap();
             game.screen = Screen::Creative;
             game.creative_screen.select(0);
-            assert_eq!(game.screen_menu(), None);
-            assert!(!game.menu_skip_release(inventory));
-            game.creative_screen.select(1);
             assert_eq!(game.screen_menu(), Some(inventory));
             let batch = HudBatch::new([800, 600], game.settings.gui_scale_inputs());
+            let hover = |game: &mut Game, internal: usize| {
+                let (ox, oy) = game.inventory_origin(&batch);
+                let (x, y) = game.slot_position(internal);
+                game.cursor = (ox + x + 8.0, oy + y + 8.0);
+                game.inventory_menu_hovered_slot(inventory, &batch)
+            };
+            assert_eq!(hover(game, 2), Some(38));
+            assert_eq!(hover(game, Creative::DISPLAY), None, "an item on show");
+            let boxes = game.inventory_menu_slot_boxes("inventory", &batch).unwrap();
+            assert_eq!(boxes.len(), 46);
+            assert!((0..46).all(|i| boxes[i].is_some() == (36..45).contains(&i)));
+            let stone = ItemStack::new("minecraft:stone", 1);
+            assert_eq!(game.menu_slot_holds(inventory, 36, &stone), Some(64));
+            assert_eq!(game.menu_slot_holds(inventory, 9, &stone), None);
+            // Two pickups move a hotbar stack; a slot the tab does not show refuses the batch.
+            let pickup = |slot| MenuClick::Pickup {
+                slot: Some(slot),
+                button: MouseButton::Left,
+            };
+            game.inventory[0] = Some(ItemStack::new("minecraft:stone", 5));
+            assert!(!game.menu_click(inventory, &[pickup(36), pickup(9)]));
+            assert_eq!(game.inventory[0].as_ref().unwrap().count, 5);
+            assert!(game.menu_click(inventory, &[pickup(36), pickup(38)]));
+            assert_eq!(game.inventory[0], None);
+            assert_eq!(game.inventory[2].as_ref().unwrap().count, 5);
+            // `ItemPickerMenu.quickMoveStack`: a hotbar stack is deleted.
+            assert!(game.menu_click(inventory, &[MenuClick::QuickMove { slot: 38 }]));
+            assert_eq!(game.inventory[2], None);
+            game.creative_screen.select(1);
+            assert_eq!(game.screen_menu(), Some(inventory));
             let (ox, oy) = game.inventory_origin(&batch);
             // Internal 9 is the main inventory's first slot (menu 9), internal 0 the hotbar's
             // (menu 36), each at its creative place (`CreativeModeInventoryScreen.selectTab`).

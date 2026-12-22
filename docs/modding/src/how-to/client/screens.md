@@ -158,8 +158,9 @@ existing text checks and server validation.
 ## Reading and interacting with a container
 
 `host.screen_menu()` returns the live menu only when its container screen is open, including the
-normal player inventory and the creative screen's inventory tab (the inventory menu again; not its
-item tabs, and `menu.slot_boxes` stays `None` there). In `container_mouse_input_pre`, `event.menu` is that
+normal player inventory and the creative screen (the inventory menu again: all of it on the inventory
+tab, only the hotbar on an item tab, where the items on show are no menu slots: they give no hover, and
+a click on a slot the tab does not show is refused). In `container_mouse_input_pre`, `event.menu` is that
 same handle. Button presses and releases, held-button movement and wheel scroll arrive after the
 existing read-only screen Pre hook and before the screen acts. This hook has a mutable `ClientHost`.
 Returning `Flow::Cancel` replaces the screen's handling of that input, including its usual Post

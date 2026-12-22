@@ -194,7 +194,8 @@ A `Drag { kind, slots }` owns its menu-order slot list and always submits a comp
 `DragKind::Split` divides evenly, `One` places one per slot and `Clone` fills slots in creative mode.
 Every action in a batch is validated before any prediction or sending; out-of-range slots/hotbar
 indices, creative-only actions in survival and empty batches refuse without effects.
-Stale/replaced/respawned menus, spectators, non-client hosts and the creative inventory screen refuse with `false`.
+Stale/replaced/respawned menus, spectators and non-client hosts refuse with `false`, as does a slot
+other than the hotbar's on the creative screen's item tabs.
 `true` means submitted, not server acceptance: prediction uses the normal menu engine and sends
 `ContainerClick` with its state id, changed slots and carried item. Server corrections take precedence.
 Inventory reads and direct server-side item transactions keep their existing contracts; a click does

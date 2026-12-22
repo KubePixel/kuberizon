@@ -78,8 +78,8 @@ pub trait MenusClientHost {
     /// Side: client.
     /// The live menu shown by the current container screen (including the normal player
     /// inventory), or `None` without a supported open container screen. On the creative
-    /// screen it is the inventory menu while the inventory tab shows; its item tabs are
-    /// excluded: their slots cannot be addressed by normal menu clicks.
+    /// screen it is the inventory menu: all of it while the inventory tab shows, only its
+    /// hotbar on an item tab, whose items on show are not menu slots.
     #[access(WorldOnly)]
     fn screen_menu(&self) -> Option<MenuRef>;
     /// Side: client.
@@ -152,7 +152,8 @@ pub trait MenusClientBackend {
     /// (`AbstractContainerScreen.leftPos`/`topPos` plus each `Slot.x`/`Slot.y`, 16x16). A box
     /// is `[x, y, width, height]` in GUI pixels, with `None` for a hidden slot.
     /// Returns `None` for a stale menu, another screen, or an inventory covered
-    /// by the recipe book. The boxes follow the actual layout, including GUI
+    /// by the recipe book. On the creative screen the slots its tab does not show have no box.
+    /// The boxes follow the actual layout, including GUI
     /// scale and the recipe book's horizontal offset.
     #[access(WorldOnly)]
     fn menu_slot_boxes(&self, menu: MenuRef) -> Option<Vec<Option<[f32; 4]>>>;
@@ -211,9 +212,10 @@ pub trait MenusClientBackendMut {
     /// and `ContainerClick`. Slots use the same menu order as `slot`; `None`
     /// is outside (-999). All clicks are validated before any prediction or send.
     /// A drag expands to one complete quick-craft gesture.
-    /// Refuses stale menus, invalid slots/hotbar indices, spectators, non-client hosts,
-    /// the creative screen's item tabs and empty batches without changing items. On its
-    /// inventory tab the clicks go as that screen's own (`CreativeModeInventoryScreen.slotClicked`).
+    /// Refuses stale menus, invalid slots/hotbar indices, spectators, non-client hosts
+    /// and empty batches without changing items. On the creative screen the clicks go as that
+    /// screen's own (`CreativeModeInventoryScreen.slotClicked`): on an item tab only the hotbar
+    /// can be clicked, and a quick move there deletes the stack (`ItemPickerMenu.quickMoveStack`).
     /// True means submitted, not accepted by the server: its corrections win.
     #[access(WorldOnly)]
     fn menu_click(&mut self, menu: MenuRef, clicks: &[MenuClick]) -> bool;

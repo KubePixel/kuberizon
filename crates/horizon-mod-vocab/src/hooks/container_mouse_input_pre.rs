@@ -2,8 +2,8 @@
 // catalog-order: 0359
 
 pub trait Hooks {
-    /// Real mouse input on an open container screen (the creative screen's inventory tab
-    /// included, whose `menu` is the inventory menu; not its item tabs), after the matching
+    /// Real mouse input on an open container screen (the creative screen included, whose `menu`
+    /// is the inventory menu, only its hotbar shown on an item tab), after the matching
     /// read-only screen Pre hook let it through and before the screen handles it.
     /// `menu` is the screen's live menu, `input` the button, wheel or drag, and
     /// `modifiers` GLFW's bits (shift 1, control 2, alt 4, super 8).

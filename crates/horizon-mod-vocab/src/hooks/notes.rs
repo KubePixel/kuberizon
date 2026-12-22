@@ -991,7 +991,8 @@ Actions use menu-order slots; only `Pickup` accepts `None` for outside. Typed `M
 `SwapWith` and `DragKind` values replace vanilla's wire codes, and `Drag { kind, slots }` expands
 to a complete gesture. All actions are validated before the first is predicted or sent through the
 normal `ContainerClick` path. A stale handle, invalid slot/hotbar index, creative-only action in survival,
-spectator, non-client host or creative inventory screen returns `false` without side effects.
+spectator, non-client host or, on a creative item tab, a slot outside the hotbar returns `false` without
+side effects.
 `true` is submission, not server acceptance; authoritative slot/cursor corrections still win.
 `menu.close(host)` closes the menu's open screen as Escape does (`AbstractContainerScreen.onClose`,
 `LocalPlayer.closeContainer`, which sends `ServerboundContainerClosePacket`), and `menu.click_button(host, button)`
