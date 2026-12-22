@@ -25,6 +25,10 @@ struct Wish {
     hidden: bool,
     /// Draw a quad of its own a block above the feet.
     quad: bool,
+    /// The kind of thing stuck in a body to leave out.
+    unstuck: &'static str,
+    /// What was asked of things stuck in bodies: kind, index, direction.
+    stuck: Vec<(String, u32, [f32; 3])>,
     asked: Vec<Asked>,
     sources: Vec<(String, String, Option<i32>)>,
 }
@@ -44,7 +48,7 @@ struct Poser(Arc<Mutex<Wish>>);
 
 #[mod_api::__subscriptions]
 impl Hooks for Poser {
-    fn entity_draw(&self, _: &dyn mod_api::ClientHost, event: &mut EntityDrawEvent<'_>) {
+    fn entity_draw(&self, host: &dyn mod_api::ClientHost, event: &mut EntityDrawEvent<'_>) {
         if event.entity != ID {
             return;
         }
@@ -55,14 +59,14 @@ impl Hooks for Poser {
             velocity: event.velocity,
             in_ground: event.in_ground,
             shake: event.shake,
-            stack: event.stack.map(|s| s.item.to_string()),
+            stack: event.stack.map(|s| s.item().id(host)),
             block: event.state.is_some(),
         });
         if wish.turn {
             *event.pose = [0., 0., 1., 0., 0., 1., 0., 0., -1., 0., 0., 0.];
         }
         *event.offset = wish.offset;
-        *event.hidden = wish.hidden;
+        event.hidden = wish.hidden;
         if wish.quad {
             let corners = [
                 [0.0, 2.0, 0.0],
@@ -73,6 +77,22 @@ impl Hooks for Poser {
             event
                 .draw
                 .quad("block/stone", corners, [0.0, 0.0, 16.0, 16.0], 0xFF_FFFF);
+        }
+    }
+    fn stuck_in_body_item(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::StuckInBodyItemEvent<'_>,
+    ) {
+        let mut wish = self.0.lock().unwrap();
+        let asked = (event.kind.to_owned(), event.index, event.direction);
+        wish.stuck.push(asked);
+        event.hidden = event.kind == wish.unstuck;
+        if event.hidden {
+            let at = [[0.0; 3]; 4];
+            event
+                .draw
+                .quad("block/stone", at, [0.0, 0.0, 16.0, 16.0], 0xFF_FFFF);
         }
     }
     fn particle_created(&self, event: &mut ParticleCreatedEvent<'_>) -> Flow {
@@ -102,7 +122,9 @@ fn with_poser(check: impl FnOnce(&mut Game<'_>, &Mutex<Wish>)) {
 
 /// Everything the level's entities draw in one frame, at partial tick 1.
 fn frame(game: &mut Game<'_>) -> Vec<Vertex> {
-    game.entity_geometry(CAMERA, 1.0, None, &[], Vec::new()).0
+    let mut out = game.entity_geometry(CAMERA, 1.0, None, &[], Vec::new()).0;
+    game.end_geometry(CAMERA, &mut out);
+    out
 }
 
 fn arrow() -> Projectile {
@@ -224,7 +246,10 @@ fn a_mod_turns_moves_and_hides_any_vanilla_entitys_draw() {
             assert_eq!(asked.len(), 1, "{kind} is asked about once a frame");
             assert_eq!(asked[0].kind, kind);
             assert_eq!(asked[0].position, [0.5, 64.0, 0.5], "{kind}");
-            assert_eq!(asked[0].block, kind == "minecraft:falling_block" || kind == "minecraft:tnt");
+            assert_eq!(
+                asked[0].block,
+                kind == "minecraft:falling_block" || kind == "minecraft:tnt"
+            );
 
             {
                 let mut wish = wish.lock().unwrap();
@@ -239,7 +264,11 @@ fn a_mod_turns_moves_and_hides_any_vanilla_entitys_draw() {
                 for (a, b) in moved.pos.iter().zip(wanted) {
                     assert!((a - b).abs() < 1e-3, "{kind}: {:?} {wanted:?}", moved.pos);
                 }
-                assert_eq!((moved.uv, moved.color), (vanilla.uv, vanilla.color), "{kind}");
+                assert_eq!(
+                    (moved.uv, moved.color),
+                    (vanilla.uv, vanilla.color),
+                    "{kind}"
+                );
             }
 
             *wish.lock().unwrap() = Wish {
@@ -264,9 +293,11 @@ fn a_mod_is_told_an_arrow_is_stuck_and_what_a_thrown_item_shows() {
     with_poser(|game, wish| {
         only(game, "minecraft:arrow");
         frame(game);
-        let state = game.creatures.projectiles[0].arrow.as_mut().unwrap();
-        (state.in_ground, state.shake) = (true, 7);
-        state.pickup_item = ItemStack::new("minecraft:tipped_arrow", 1);
+        game.creatures.projectiles.update(0, |arrow| {
+            let state = arrow.arrow.as_mut().unwrap();
+            (state.in_ground, state.shake) = (true, 7);
+            state.pickup_item = ItemStack::new("minecraft:tipped_arrow", 1);
+        });
         frame(game);
         only(game, "minecraft:snowball");
         frame(game);
@@ -305,7 +336,11 @@ fn a_moved_mobs_shadow_goes_with_it() {
 fn an_arrows_crit_particles_name_the_arrow() {
     with_poser(|game, wish| {
         game.particles.camera = [0.5, 64.0, 0.5];
-        for kind in [ArrowParticle::Crit, ArrowParticle::Bubble, ArrowParticle::Splash] {
+        for kind in [
+            ArrowParticle::Crit,
+            ArrowParticle::Bubble,
+            ArrowParticle::Splash,
+        ] {
             game.arrow_event(
                 AT,
                 ArrowEvent::Particle {
@@ -331,5 +366,55 @@ fn an_arrows_crit_particles_name_the_arrow() {
                 ("minecraft:splash".to_owned(), "unknown".to_owned(), None),
             ]
         );
+    });
+}
+
+/// `StuckInBodyLayer.submit`: each arrow and stinger is asked about where vanilla sticks it, the
+/// same place every frame, and a hidden one leaves the mod's own there.
+#[test]
+#[ignore = "daily"]
+fn a_mod_replaces_the_arrows_stuck_in_a_player() {
+    with_poser(|game, wish| {
+        let player = game.res.player_type().clone().unwrap();
+        let mut player = Mob::new(66, player, AT, 0.0);
+        (player.extra.stuck.arrows, player.extra.stuck.stingers) = (3, 2);
+        let draw = |game: &Game<'_>| {
+            let mut out = Vec::new();
+            game.stuck_in_body_geometry(&player, 66, CAMERA, 1.0, 0xF0, &mut out);
+            out
+        };
+        let vanilla = draw(game);
+        let asked = std::mem::take(&mut wish.lock().unwrap().stuck);
+        let order: Vec<_> = asked
+            .iter()
+            .map(|(kind, i, _)| (kind.as_str(), *i))
+            .collect();
+        let (arrow, stinger) = ("minecraft:arrow", "minecraft:bee_stinger");
+        let wanted = [
+            (arrow, 0),
+            (arrow, 1),
+            (arrow, 2),
+            (stinger, 0),
+            (stinger, 1),
+        ];
+        assert_eq!(order, wanted);
+        // `-(2 * mid - 1)` of a `mid` in 0..1.
+        assert!(
+            asked
+                .iter()
+                .all(|(_, _, d)| d.iter().all(|v| v.abs() <= 1.0))
+        );
+        let stingers = {
+            wish.lock().unwrap().unstuck = arrow;
+            draw(game)
+        };
+        assert_eq!(wish.lock().unwrap().stuck, asked, "the same places again");
+        wish.lock().unwrap().unstuck = stinger;
+        let arrows = draw(game);
+        // Three quads for the arrows, two for the stingers, and the other kind as vanilla's.
+        assert_eq!(stingers.len() - 12 + arrows.len() - 8, vanilla.len());
+        assert!(stingers.len() > 12 && arrows.len() > 8);
+        let at = |vs: &[Vertex]| vs.iter().map(|v| v.pos).collect::<Vec<_>>();
+        assert_eq!(at(&stingers[12..]), at(&vanilla[arrows.len() - 8..]));
     });
 }

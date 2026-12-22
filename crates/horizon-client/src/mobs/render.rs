@@ -2067,7 +2067,9 @@ fn stuck_placements(
 /// `StuckInBodyLayer.submit` (with `submitStuckItem`) for a player: `count`
 /// copies of `item` (`ArrowLayer`'s arrow model, `BeeStingerLayer`'s stinger)
 /// stuck in random cubes of the posed body, placed from a random source
-/// seeded by the entity id `id`. `on_surface` is `PlacementStyle.ON_SURFACE`.
+/// seeded by the entity id `id`. `on_surface` is `PlacementStyle.ON_SURFACE`. `hides` is asked
+/// before each copy, with its number, its pose before its turns and its direction, and leaves it
+/// out when it answers true.
 #[allow(clippy::too_many_arguments)]
 pub fn stuck_in_body(
     m: &Mob,
@@ -2080,6 +2082,7 @@ pub fn stuck_in_body(
     item: &Part,
     uv: [f32; 4],
     light: u32,
+    mut hides: impl FnMut(u32, glam::Mat4, [f32; 3], &mut Vec<Vertex>) -> bool,
     out: &mut Vec<Vertex>,
 ) {
     if count <= 0 {
@@ -2097,7 +2100,8 @@ pub fn stuck_in_body(
     anim::setup(m, &s, &mut poses, &data.animations);
     // A part the model lacks has no cubes, which ends the copies as before.
     let cubes = BODY_PARTS.map(|name| find_part(&model, name).map(cube_bounds).unwrap_or_default());
-    for stuck in stuck_placements(id, count, on_surface, |part| cubes[part].len()) {
+    let placements = stuck_placements(id, count, on_surface, |part| cubes[part].len());
+    for (index, stuck) in (0..).zip(placements) {
         let name = BODY_PARTS[stuck.part];
         let cube = cubes[stuck.part][stuck.cube];
         let Some(mut t) = part_matrix(&model, base, &poses, name, 0.0) else {
@@ -2111,6 +2115,9 @@ pub fn stuck_in_body(
             -(mid[1] * 2.0 - 1.0),
             -(mid[2] * 2.0 - 1.0),
         );
+        if hides(index, t, [dx, dy, dz], out) {
+            continue;
+        }
         let dxz = f64::from(dx * dx + dz * dz).sqrt() as f32;
         let degrees = |y: f32, x: f32| {
             (horizon_core::jmath::atan2(f64::from(y), f64::from(x))

@@ -5,3 +5,4 @@ horizon-client game::native_entity_draw_tests::an_arrows_crit_particles_name_the
 horizon-client game::neoforge_coverage_entities_tests::effect_clear_on_a_mob_asks_and_tells_the_mods lib daily resources
 horizon-client game::neoforge_coverage_entities_tests::a_mod_turns_a_boat_and_a_minecart lib daily resources
 horizon-client game::commands::world_cmds::attribute_missing_tests::attribute_names_a_mods_attribute lib daily resources
+horizon-client game::native_entity_draw_tests::a_mod_replaces_the_arrows_stuck_in_a_player lib daily resources

@@ -229,6 +229,9 @@ the partial tick, whether an arrow is stuck (`in_ground`, `shake`) and the stack
 A mod that needs memory from frame to frame (an arrow's roll) keeps it by `entity`. The hook costs nothing while no mod
 listens; answer fast, since it is asked for every entity.
 
+`stuck_in_body_item` does the same for each arrow and bee stinger stuck in a player: `draw` starts where it sticks, and
+`direction` is what vanilla turns it by.
+
 ## Before and after a living entity draws
 
 Each mob and player in view gets the render hook pair once a frame, NeoForge's

@@ -1660,9 +1660,14 @@ impl Game<'_> {
                 "entity/bee/bee_stinger",
             ),
         ];
+        let listened = mod_api::__private::listened(mod_api::HookId::StuckInBodyItem);
         for (count, on_surface, model, texture) in layers {
             let (true, Some(model), Some(rect)) = (count > 0, model, sprites.get(texture)) else {
                 continue;
+            };
+            let kind = match on_surface {
+                true => "minecraft:bee_stinger",
+                false => "minecraft:arrow",
             };
             horizon_client::mobs::render::stuck_in_body(
                 m,
@@ -1675,6 +1680,12 @@ impl Game<'_> {
                 model,
                 [rect.u0, rect.v0, rect.u1, rect.v1],
                 light,
+                |index, pose, direction, out| {
+                    listened
+                        && self.stuck_item_hidden(
+                            id as u32, kind, index, pose, direction, partial, light, out,
+                        )
+                },
                 out,
             );
         }
