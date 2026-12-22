@@ -2,3 +2,4 @@
 horizon-client game::native_custom_geometry::tests::a_block_entity_the_level_does_not_hold_draws_with_the_entities lib daily resources
 horizon-client game::native_player_food::tests::mending_alone_gives_back_the_points_it_did_not_spend lib daily resources
 horizon-client game::native_hooks::entity_load_data_tests::a_mod_rewrites_an_entitys_saved_record_before_it_loads lib daily resources
+horizon-client game::general::tick_tests::a_row_that_leaves_in_its_own_tick_skips_no_other_row lib daily resources

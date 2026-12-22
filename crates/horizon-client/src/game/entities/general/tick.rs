@@ -53,8 +53,9 @@ impl Game<'_> {
         // lifted pass would take every row's residency slot, and a part's
         // writes reach its row through that slot. What joins during the pass
         // lands at or above `born`, ticks from the next pass, and never
-        // reaches this loop's rows.
-        let total = self.resident_entities.general.rows.len();
+        // reaches this loop's rows. What leaves (a flush inside a callback, a
+        // tree sent to another level) moves the later rows up, so each row is
+        // found by its id (`place_of`).
         // The rider adjacency, resolved once into the reusable first-child
         // and next-sibling index: a stable world's pass allocates nothing
         // (the index rebuilds in place only when the rows or a mount
@@ -64,10 +65,14 @@ impl Game<'_> {
             &self.resident_entities.general.rows,
             self.resident_entities.general.mount_writes,
         );
-        for index in 0..total {
-            let (id, slot, join, mount, at) = {
-                let row = &self.resident_entities.general.rows[index];
-                (row.id, row.type_slot, row.join, row.mount, row.position)
+        for index in 0..self.resident_entities.general.riders.ids.len() {
+            let id = self.resident_entities.general.riders.ids[index];
+            let Some(place) = place_of(self, id, index) else {
+                continue;
+            };
+            let (slot, join, mount, at) = {
+                let row = &self.resident_entities.general.rows[place];
+                (row.type_slot, row.join, row.mount, row.position)
             };
             // A rider ticks inside its vehicle's tick (`tickNonPassenger`
             // never takes one as a root); a row of this tick's join waits
@@ -84,8 +89,8 @@ impl Game<'_> {
             // list until the sweep — or rewritten its mount. The ordered
             // run re-resolves its join before each entity
             // (`run_ordered_ticks`' `locate`), and the mob tick checks
-            // `removed`; this walk re-reads the row by its index.
-            if !general_row_live(self, index, mount) {
+            // `removed`; this walk finds the row again by its id.
+            if general_row_live(self, id, index, mount).is_none() {
                 continue;
             }
             let kind = catalog.key(slot);
@@ -96,13 +101,13 @@ impl Game<'_> {
             // row that no longer ticks hears no Post, as a merged item's
             // does not (the round's own `not_ticked`).
             if ticks {
-                if general_row_live(self, index, mount) {
+                if let Some(place) = general_row_live(self, id, index, mount) {
                     // `Entity.commonTick`'s setOldPosAndRot: the row's
                     // previous position is its current one. The rest of the
                     // common tick (tick counting, invulnerable time) has no
                     // row field yet.
-                    self.resident_entities.general.rows[index].previous =
-                        self.resident_entities.general.rows[index].position;
+                    self.resident_entities.general.rows[place].previous =
+                        self.resident_entities.general.rows[place].position;
                     if subscribed.get(slot).copied().unwrap_or(false)
                         && let Some(epoch) = epoch
                     {
@@ -147,17 +152,21 @@ impl Game<'_> {
         let mut child = self.resident_entities.general.riders.first_child[vehicle];
         while let Some(index) = child {
             child = self.resident_entities.general.riders.next_sibling[index];
-            let (id, slot, join, mount) = {
-                let row = &self.resident_entities.general.rows[index];
-                (row.id, row.type_slot, row.join, row.mount)
+            let id = self.resident_entities.general.riders.ids[index];
+            let Some(place) = place_of(self, id, index) else {
+                continue;
+            };
+            let (slot, join, mount) = {
+                let row = &self.resident_entities.general.rows[place];
+                (row.type_slot, row.join, row.mount)
             };
             if join >= born {
                 continue;
             }
             // `tickPassenger`'s own gate: the rider still rides this
             // vehicle, and no callback has queued its removal.
-            if mount != Some(self.resident_entities.general.rows[vehicle].id)
-                || !general_row_live(self, index, mount)
+            if mount != Some(self.resident_entities.general.riders.ids[vehicle])
+                || general_row_live(self, id, index, mount).is_none()
             {
                 continue;
             }
@@ -167,16 +176,16 @@ impl Game<'_> {
             // or not: a rider removed in its own Pre — canceled or not —
             // neither ticks nor walks its descendants, and a row that no
             // longer ticks hears no Post.
-            if !general_row_live(self, index, mount) {
+            let Some(place) = general_row_live(self, id, index, mount) else {
                 if ticks {
                     round.not_ticked(id);
                 }
                 continue;
-            }
+            };
             // The bookkeeping runs even for a canceled rider: it still
             // follows its vehicle (the ruling).
-            self.resident_entities.general.rows[index].previous =
-                self.resident_entities.general.rows[index].position;
+            self.resident_entities.general.rows[place].previous =
+                self.resident_entities.general.rows[place].position;
             if ticks {
                 if subscribed.get(slot).copied().unwrap_or(false)
                     && let Some(epoch) = epoch
@@ -251,17 +260,20 @@ fn general_tick_subscribed(catalog: &GeneralTypeCatalog) -> Vec<bool> {
         .collect()
 }
 
-/// Whether the row at `index` is a live row still riding `mount`: re-read at
-/// every step of the walk, because a listener's callback can queue the row's
-/// removal — `entity_remove` leaves it in the list until the sweep — or
-/// rewrite its mount. The row's identity is its place: nothing in the pass
-/// reorders the storage, so an index read now is the row it names.
-fn general_row_live(game: &Game<'_>, index: usize, mount: Option<u32>) -> bool {
-    game.resident_entities
-        .general
-        .rows
-        .get(index)
-        .is_some_and(|row| {
-            row.mount == mount && !game.persist.removals.contains(&Target::General(row.id))
-        })
+/// Where row `id` is now, `None` once it left the level. It was at `index` when the pass began;
+/// rows only move up, as the ones before them leave.
+fn place_of(game: &Game<'_>, id: u32, index: usize) -> Option<usize> {
+    let rows = &game.resident_entities.general.rows;
+    let end = rows.len().min(index + 1);
+    rows[..end].iter().rposition(|row| row.id == id)
+}
+
+/// The place of row `id` while it is a live row still riding `mount`: re-read at every step of
+/// the walk, because a listener's callback can queue the row's removal (`entity_remove` leaves
+/// it in the list until the sweep), take it out, or rewrite its mount.
+fn general_row_live(game: &Game<'_>, id: u32, index: usize, mount: Option<u32>) -> Option<usize> {
+    let place = place_of(game, id, index)?;
+    (game.resident_entities.general.rows[place].mount == mount
+        && !game.persist.removals.contains(&Target::General(id)))
+    .then_some(place)
 }

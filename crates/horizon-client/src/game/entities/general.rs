@@ -610,6 +610,8 @@ pub struct RiderIndex {
     pub(super) first_child: Vec<Option<usize>>,
     /// Each rider's next sibling's place on the same vehicle.
     pub(super) next_sibling: Vec<Option<usize>>,
+    /// Each row's id at its place when the pass began.
+    pub(super) ids: Vec<u32>,
     /// Each vehicle's latest rider of the ongoing rebuild.
     last_child: Vec<Option<usize>>,
     /// Each row's place by id, for the rebuild's edge pass.
@@ -639,7 +641,9 @@ impl RiderIndex {
         self.last_child.clear();
         self.last_child.resize(rows.len(), None);
         self.places.clear();
+        self.ids.clear();
         for (place, row) in rows.iter().enumerate() {
+            self.ids.push(row.id);
             self.places.insert(row.id, place);
         }
         for (place, row) in rows.iter().enumerate() {
