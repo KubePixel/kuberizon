@@ -34,6 +34,8 @@ Version 3 adds `source` (which vanilla caller added it: `area_effect_cloud`, `ar
 living entity's id), so a mod can swap only an effect's swirls without keying on colour. Version 4 adds
 `source_data`: for the two splash level events, the potion's colour (`0xRRGGBB`) before vanilla darkens each
 particle by its own random factor, so a mod need not recover it from the darkened `color`.
+Version 6 adds `serial`, this particle's own number, which `particles_tick_post` gives back: key a map on
+it for what a Mixin would keep in a `@Unique` field on `Particle`, and drop the numbers no longer listed.
 
 `ClientHost::add_particle_with(options, at, velocity, override_limiter, always_show)` is
 `ClientLevel.addParticle` with vanilla's two flags: `override_limiter` draws past 32 blocks and under
@@ -110,3 +112,6 @@ carry, and its saved `OnGround` (`/data get entity @s OnGround`, `@a[nbt={OnGrou
 `particles_tick_post` runs at the end of the client's particle tick (`ParticleEngine.tick` TAIL) with every live
 particle as `(type id, position, age)`. Push an index to `event.remove` and that particle is gone before the next
 frame (`Particle.remove`): a culling mod drops the particles behind the camera or past its limit there.
+Version 2 adds `looks`, at the same index: each particle's `serial`, its position before this tick (draw
+between the two by the frame's partial tick) and its colour. A label over every particle is these plus
+`WorldText` in `submit_custom_geometry`.

@@ -51,6 +51,8 @@ impl ParticleEngine {
                 };
                 polytone::modify(registry, &id, options.source.as_deref(), &mut particle);
             }
+            self.serial += 1;
+            particle.serial = self.serial;
             // The mods' `particle_created`, after the packs'; the provider has drawn already.
             match hooks::particle_created(options, p, v, self.source, &mut particle) {
                 hooks::Created::Keep => {}
@@ -63,6 +65,7 @@ impl ParticleEngine {
                         return;
                     };
                     particle = made;
+                    particle.serial = self.serial;
                 }
             }
             // The provider has drawn, so rejecting here keeps vanilla's RNG order.

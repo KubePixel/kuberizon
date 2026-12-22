@@ -58,6 +58,7 @@ pub(super) fn particle_created(
         source,
         source_entity,
         source_data,
+        serial: particle.serial,
         cancel: &mut cancel,
     });
     match (cancel, replacement) {

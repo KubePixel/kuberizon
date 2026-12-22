@@ -232,3 +232,15 @@ pub struct FireworksRequest {
     /// silent rocket does (`!FireworkRocketEntity.isSilent()`).
     pub audible: bool,
 }
+
+/// More about a live particle than `particles_tick_post`'s `particles` says, at the same index.
+#[derive(horizon_mod_api_macros::Wire, Clone, Copy, Debug, PartialEq)]
+// exhaustive: the game builds it for each tick and a mod only reads its fields
+pub struct ParticleLook {
+    /// Its number, as `particle_created`'s `serial`; 0 for one made without that hook.
+    pub serial: u64,
+    /// Where it was before this tick's move (`Particle.xo`, `yo`, `zo`).
+    pub previous: [f64; 3],
+    /// Its colour now, RGBA from 0 to 1 (`SingleQuadParticle.rCol`, `gCol`, `bCol`, `alpha`).
+    pub color: [f32; 4],
+}

@@ -1001,13 +1001,20 @@ impl Game<'_> {
         if !self.is_logical_server()
             && mod_api::__private::listened(mod_api::HookId::ParticlesTickPost)
         {
-            let live: Vec<(String, [f64; 3], i32)> = self
+            let (live, looks): (Vec<_>, Vec<_>) = self
                 .particles
                 .live()
-                .map(|p| (p.ty.id(), p.position, p.age))
-                .collect();
+                .map(|p| {
+                    let look = mod_api::ParticleLook {
+                        serial: p.serial,
+                        previous: p.previous,
+                        color: p.rgba,
+                    };
+                    ((p.ty.id(), p.position, p.age), look)
+                })
+                .unzip();
             let mut remove = Vec::new();
-            self.native_particles_tick_post(&live, &mut remove);
+            self.native_particles_tick_post(&live, &looks, &mut remove);
             self.particles.remove_live(&remove);
         }
         self.tick_pickups();

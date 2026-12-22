@@ -38,10 +38,15 @@ pub trait Hooks {
     /// `AbstractArrow.tick` adds behind a flying arrow: a critical one's four `minecraft:crit` a
     /// tick (a player's critical hit makes the same particle as `unknown`), and the bubbles under
     /// water.
+    ///
+    /// Version 6: `serial` is this particle's own number, never used again while the game runs,
+    /// for a mod that keeps something about a particle (a Mixin's `@Unique` field on
+    /// `Particle`): `particles_tick_post` gives it back for every live particle. A
+    /// `replacement` takes the number of the particle it replaces.
     #[hook(
         side = "client",
         contract = "cancel",
-        version = 5,
+        version = 6,
         out = "cancel",
         target = "horizon_client_render::particles::hooks::native_particle_created",
         neoforge = "none (vanilla ParticleEngine.createParticle; NeoForge adds no event for it)"
@@ -56,6 +61,7 @@ pub trait Hooks {
         source: &str,
         source_entity: Option<i32>,
         source_data: Option<i32>,
+        serial: u64,
         cancel: &mut bool,
     );
 }

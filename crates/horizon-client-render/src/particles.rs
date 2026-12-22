@@ -307,6 +307,9 @@ pub struct Particle {
     additive: bool,
     /// The registered render group this particle belongs to, none for the built-in group.
     group: Option<u32>,
+    /// This particle's own number in its engine (`particle_created`'s `serial`), 0 for one made
+    /// outside `createParticle`.
+    pub serial: u64,
 }
 fn aabb_at(p: [f64; 3], w: f32, h: f32) -> Aabb {
     let w = f64::from(w) / 2.0;
@@ -666,6 +669,7 @@ impl Particle {
             orientation: polytone_gpu::Orientation::Camera,
             additive: false,
             group: None,
+            serial: 0,
         }
     }
     /// The normal age/removal test and previous pose, without vanilla motion.
@@ -1151,6 +1155,8 @@ pub struct ParticleEngine {
     /// Who is adding particles now (`from_source`): `particle_created`'s `source` and
     /// `source_entity`.
     source: (&'static str, Option<i32>, Option<i32>),
+    /// The last [`Particle::serial`] given.
+    serial: u64,
     names: Vec<String>,
     rects: Vec<Option<Rect>>,
     /// Each named sprite, and whether `SingleQuadParticle.Layer.bySprite` puts
@@ -1386,6 +1392,7 @@ impl ParticleEngine {
             requested: None,
             created_requests: None,
             source: ("unknown", None, None),
+            serial: 0,
             names: Vec::new(),
             rects: Vec::new(),
             atlas: HashMap::new(),
