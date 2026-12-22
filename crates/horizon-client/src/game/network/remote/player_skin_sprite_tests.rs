@@ -23,6 +23,7 @@ fn a_mod_reads_another_players_skin_sprite() {
                     position: [0.0; 3],
                     codec_base: [0.0; 3],
                     silent: false,
+                    on_fire: false,
                     vehicle: None,
                     general: None,
                 },

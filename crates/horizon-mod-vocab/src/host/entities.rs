@@ -582,8 +582,9 @@ pub trait EntitiesBackend {
     /// Side: both.
     /// Whether the entity is on fire (`Entity.isOnFire`): not fire-immune and either
     /// burning (`fire_ticks > 0`) or carrying the client shared on-fire flag. Players, mobs,
-    /// armor stands and dropped items on a server; on a client, the local player's own fire
-    /// state, and None for any other entity there. None for other kinds and stale handles.
+    /// armor stands and dropped items on a server, None for its other kinds. On a client, every
+    /// entity the server shows it: the local player's own fire state, the synced flag of the
+    /// rest. None for stale handles.
     #[access(WorldOnly)]
     fn entity_is_on_fire(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.
@@ -666,6 +667,19 @@ pub trait EntitiesBackend {
     /// direction, as it keeps one. None for another kind or a stale handle.
     #[access(WorldOnly)]
     fn entity_hanging_direction(&self, entity: EntityRef) -> Option<Direction>;
+    /// Side: both.
+    /// How far a boat's paddle has turned at `partial` of the current tick, in radians
+    /// (`AbstractBoat.getRowingTime`): it grows by pi/8 a tick while that side rows, and is 0
+    /// while it does not. `side` is 0 for the left paddle, 1 for the right. On a client, of any
+    /// boat it shows. None for another side, another kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_rowing_time(&self, entity: EntityRef, side: u32, partial: f32) -> Option<f32>;
+    /// Side: both.
+    /// How far a horse has reared at `partial` of the current tick, 0 to 1
+    /// (`AbstractHorse.getStandAnim`). On a client, of any horse it shows. 0 for camels and
+    /// llamas, which never rear; None for another kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_stand_anim(&self, entity: EntityRef, partial: f32) -> Option<f32>;
 }
 /// The handles' writes of the `entities` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

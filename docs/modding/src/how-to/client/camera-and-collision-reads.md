@@ -271,7 +271,12 @@ Another player a client shows (`AbstractClientPlayer`) is a living entity there 
 handle, and the reads its server synced answer for it: `is_sprinting` (the shared flags), `effects`, `effect` and
 `potion_affected` (the effects sent with it), `swing_state` (its swings), `item_use_remaining` and `used_item_hand` (the item
 it uses), `is_climbing` and `can_freeze`. The rest (health, attributes) answer None, and a mob is no living entity on a
-client. `EntityRef::velocity` is the motion its server last sent (`Entity.lerpMotion`).
+client. `EntityRef::velocity` is the motion its server last sent (`Entity.lerpMotion`). `EntityRef::is_on_fire` answers
+for every entity the server shows, players, mobs, boats and displays alike, from the shared flag it draws flames by.
+
+What a rider's pose follows is read from the vehicle: `rowing_time(host, side, partial)` is the turn of a boat's paddle
+(`AbstractBoat.getRowingTime`, 0 left, 1 right) and `stand_anim(host, partial)` how far a horse has reared, 0 to 1
+(`AbstractHorse.getStandAnim`).
 
 `client_attack_target` receives a mutable `targets` list before an ordinary melee click
 (spear jabs use their existing path). It starts with the crosshair entity. Replace it

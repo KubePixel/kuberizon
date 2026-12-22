@@ -1,0 +1,1 @@
+horizon-client game::remote::tests::a_client_reads_every_entitys_fire_a_boats_paddles_and_a_horses_rear lib daily resources

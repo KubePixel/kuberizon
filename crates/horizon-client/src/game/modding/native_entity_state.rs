@@ -153,13 +153,19 @@ impl Game<'_> {
     }
     /// Whether the entity is on fire (`Entity.isOnFire`): not fire-immune and either
     /// burning (`fire_ticks > 0`) or carrying the client's synced on-fire flag.
-    /// Players, mobs, armor stands and dropped items on a server; on a remote client,
-    /// only the local player's own fire state is available (`None` for any other entity).
+    /// Players, mobs, armor stands and dropped items on a server; on a remote client, the
+    /// local player's own fire state and the synced flag of any other entity it tracks.
     pub(super) fn entity_is_on_fire(&self, entity: EntityRef) -> Option<bool> {
-        let target = self.native_entity_read_target(entity)?;
-        if self.remote.is_some() && !matches!(target, Target::Player) {
-            return None;
+        let target = self.native_entity_read_target(entity);
+        if let Some(remote) = &self.remote
+            && !matches!(target, Some(Target::Player))
+        {
+            self.native_client_tracked(entity)?;
+            let immune = matches!(target, Some(Target::Mob(id))
+                if self.mobs.iter().any(|m| m.id == id && m.kind.flags.fire_immune));
+            return Some(!immune && remote.tracked_on_fire(entity.id() as i32)?);
         }
+        let target = target?;
         match self.native_target_body(target)? {
             Body::Player(p) => Some(
                 p.fire_ticks > 0
@@ -176,6 +182,35 @@ impl Game<'_> {
             }
             Body::Other(_) => None,
         }
+    }
+    /// `AbstractBoat.getRowingTime`: how far the paddle of `side` (0 left, 1 right) has turned.
+    pub(super) fn entity_rowing_time(
+        &self,
+        entity: EntityRef,
+        side: u32,
+        partial: f32,
+    ) -> Option<f32> {
+        let Target::Boat(id) = self.native_entity_read_target(entity)? else {
+            return None;
+        };
+        let boat = self.boats.iter().find(|b| b.id == id)?;
+        (side < 2).then(|| boat.rowing_time(side as usize, partial))
+    }
+    /// `AbstractHorse.getStandAnim`. Camels and llamas never rear.
+    pub(super) fn entity_stand_anim(&self, entity: EntityRef, partial: f32) -> Option<f32> {
+        use horizon_client::mobs::equine;
+        let Target::Mob(id) = self.native_entity_read_target(entity)? else {
+            return None;
+        };
+        let mob = self.mobs.iter().find(|m| m.id == id)?;
+        if !equine::is_equine(mob.species()) {
+            return None;
+        }
+        if !equine::grazes(mob.species()) {
+            return Some(0.0);
+        }
+        let (old, new) = (mob.anim.vo[equine::STAND], mob.anim.v[equine::STAND]);
+        Some(old + partial * (new - old))
     }
     /// `Entity.isValid`: the entity is in the level and not removed. A stale handle, a mob queued for
     /// removal and a frame or painting that is gone are not valid.

@@ -76,6 +76,7 @@ impl Game<'_> {
                     position,
                     codec_base: position,
                     silent: false,
+                    on_fire: false,
                     vehicle: None,
                     general: general_entities::GeneralPose::spawned(kind, position, [yaw, pitch]),
                 },

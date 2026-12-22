@@ -385,6 +385,7 @@ fn update_attributes_answers_the_local_players_living_reads() {
                 position: [0.0; 3],
                 codec_base: [0.0; 3],
                 silent: false,
+                on_fire: false,
                 vehicle: None,
                 general: None,
             },
@@ -4632,6 +4633,7 @@ fn any_tracked_passenger_makes_its_vehicle_a_vehicle() {
         position: [0.0, 64.0, 0.0],
         codec_base: [0.0, 64.0, 0.0],
         silent: false,
+        on_fire: false,
         vehicle: None,
         general: None,
     };
@@ -4678,6 +4680,7 @@ fn a_passenger_set_seats_as_the_list_scan_did() {
         position: [0.0, 64.0, 0.0],
         codec_base: [0.0, 64.0, 0.0],
         silent: false,
+        on_fire: false,
         vehicle,
         general: None,
     };
@@ -4733,6 +4736,7 @@ fn a_sound_entity_is_heard_where_its_entity_is() {
             position: [8.5, 64.0, -3.5],
             codec_base: [8.5, 64.0, -3.5],
             silent: false,
+            on_fire: false,
             vehicle: None,
             general: None,
         },
@@ -4778,6 +4782,7 @@ fn a_sound_entity_retains_silence_for_players_and_non_mob_targets() {
             position: [8.5, 64.0, -3.5],
             codec_base: [8.5, 64.0, -3.5],
             silent: true,
+            on_fire: false,
             vehicle: None,
             general: None,
         },
@@ -5439,7 +5444,9 @@ fn a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended
         let (client, server) = Pipe::pair();
         game.connect_local(client, "PhaseTest").unwrap();
         let (mut reader, mut writer) = Connection::local(server).split();
-        reader.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        reader
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
         reader.recv().unwrap();
         reader.recv().unwrap();
         if steps > 0 {
@@ -5465,10 +5472,18 @@ fn a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended
             let ends = connect_menu_test(game);
             assert_eq!(
                 pump(game, &heard, 3),
-                [P::LoginStart, P::ConfigurationStart, P::ConfigurationComplete]
+                [
+                    P::LoginStart,
+                    P::ConfigurationStart,
+                    P::ConfigurationComplete
+                ]
             );
             drop(ends);
-            assert_eq!(pump(game, &heard, 1), [], "a joined client's end is the play phase's");
+            assert_eq!(
+                pump(game, &heard, 1),
+                [],
+                "a joined client's end is the play phase's"
+            );
         });
         with_client_game(|game| {
             hang_up(game, 0);
@@ -5478,7 +5493,11 @@ fn a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended
             hang_up(game, 1);
             assert_eq!(
                 pump(game, &heard, 3),
-                [P::LoginStart, P::ConfigurationStart, P::ConfigurationDisconnect]
+                [
+                    P::LoginStart,
+                    P::ConfigurationStart,
+                    P::ConfigurationDisconnect
+                ]
             );
         });
     });
@@ -5506,5 +5525,99 @@ fn a_client_finds_the_players_its_server_shows_by_uuid() {
         let own = PlayersHost::player(game, 456).expect("this window's player");
         assert_eq!(own.entity().id(), 42);
         assert_eq!(PlayersHost::player(game, 1000), None);
+    });
+}
+
+/// On a client `Entity.isOnFire` is shared flag 0 of whatever entity the server shows, but a
+/// fire-immune one never burns; `AbstractBoat.getRowingTime` (pi/8 a tick, from the previous
+/// tick's stroke) and `AbstractHorse.getStandAnim` (0 to 0.45 in the first tick of a rear) read
+/// the client's own copies.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_every_entitys_fire_a_boats_paddles_and_a_horses_rear() {
+    use super::super::{boats::Boat, native_entity_refs::tests::with_client_game};
+    use horizon_client::mobs::{Mob, equine};
+    use horizon_core::geometry::Vec3;
+    use horizon_protocol::entity_data::{Value, serializer};
+    use horizon_protocol::packets::play::{self, Clientbound as C};
+    use std::f32::consts::PI;
+
+    with_client_game(|game| {
+        let (client, _server) = horizon_protocol::connection::Pipe::pair();
+        game.connect_local(client, "fire-client").unwrap();
+        let remote = game.remote.as_mut().unwrap();
+        remote.logged_in = true;
+        remote.entity_id = 42;
+        let player = remote.player_type.as_ref().unwrap().clone();
+        let of = |game: &super::super::Game<'_>, id: &str| game.res.mob_types()[id].clone();
+        let kinds = [
+            (60, player),
+            (61, of(game, "minecraft:blaze")),
+            (62, of(game, "minecraft:horse")),
+            (63, of(game, "minecraft:llama")),
+        ];
+        let track = |game: &mut super::super::Game<'_>, id: i32, kind: &str| {
+            game.remote.as_mut().unwrap().entities.insert(
+                id,
+                super::Tracked {
+                    kind: kind.into(),
+                    position: [0.0; 3],
+                    codec_base: [0.0; 3],
+                    silent: false,
+                    on_fire: false,
+                    vehicle: None,
+                    general: None,
+                },
+            );
+        };
+        for (id, kind) in kinds {
+            track(game, id, &kind.id);
+            game.mobs.push(Mob::new(id as u32, kind, Vec3::ZERO, 0.0));
+        }
+        track(game, 64, "minecraft:oak_boat");
+        game.boats
+            .push(Boat::new(64, "oak".into(), Vec3::ZERO, 0.0));
+        // Held outside the entity lists.
+        track(game, 65, "minecraft:text_display");
+        let burn = |game: &mut super::super::Game<'_>, id: i32, flags: i8| {
+            game.handle_packet(C::SetEntityData(play::SetEntityData {
+                id,
+                values: vec![(0, serializer::BYTE, Value::Byte(flags))],
+            }))
+            .unwrap();
+        };
+        for (id, burns) in [(60, true), (61, false), (62, true), (64, true), (65, true)] {
+            let entity = game.entity(id as u32).unwrap();
+            assert_eq!(entity.is_on_fire(game), Some(false), "{id}");
+            burn(game, id, 1);
+            assert_eq!(entity.is_on_fire(game), Some(burns), "{id}");
+            burn(game, id, 0x40);
+            assert_eq!(entity.is_on_fire(game), Some(false), "{id}");
+        }
+
+        let boat = game.entity(64).unwrap();
+        assert_eq!(boat.rowing_time(game, 0, 0.5), Some(0.0));
+        let last = game.boats.len() - 1;
+        game.boats.update(last, |b| {
+            b.paddling = [true, false];
+            b.paddle_controller = true;
+            b.paddles = [PI, PI];
+        });
+        let near = |a: Option<f32>, b: f32| a.is_some_and(|a| (a - b).abs() < 1.0e-5);
+        assert!(near(boat.rowing_time(game, 0, 0.5), PI * 15.0 / 16.0));
+        assert_eq!(boat.rowing_time(game, 1, 0.5), Some(0.0));
+        assert_eq!(boat.rowing_time(game, 2, 0.5), None);
+
+        let horse = game.entity(62).unwrap();
+        assert_eq!(horse.stand_anim(game, 1.0), Some(0.0));
+        let mob = game.mobs.iter_mut().find(|m| m.id == 62).unwrap();
+        equine::set_flags(mob, 32);
+        equine::client_tick(mob);
+        assert!(near(horse.stand_anim(game, 1.0), 0.45));
+        assert!(near(horse.stand_anim(game, 0.5), 0.225));
+        let llama = game.entity(63).unwrap();
+        assert_eq!(llama.stand_anim(game, 1.0), Some(0.0));
+        assert_eq!(boat.stand_anim(game, 1.0), None);
+        assert_eq!(horse.rowing_time(game, 0, 1.0), None);
     });
 }

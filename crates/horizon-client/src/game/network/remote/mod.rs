@@ -257,6 +257,8 @@ pub(super) struct Tracked {
     /// this base, so the server's next delta still lands where it means.
     codec_base: [f64; 3],
     silent: bool,
+    /// `Entity.DATA_SHARED_FLAGS_ID`'s FLAG_ONFIRE.
+    on_fire: bool,
     /// `Entity.vehicle`: the entity it rides (`SetPassengers`), whatever either one's type.
     pub(in crate::game) vehicle: Option<u32>,
     /// A mod's general entity's drawn pose; none for any other type.
@@ -2389,6 +2391,10 @@ impl Remote {
     /// The kind and last sent position of a tracked server entity.
     pub(super) fn tracked(&self, id: i32) -> Option<(&str, [f64; 3])> {
         self.entities.get(&id).map(|t| (&*t.kind, t.position))
+    }
+    /// Whether the server last said the tracked entity burns.
+    pub(in crate::game) fn tracked_on_fire(&self, id: i32) -> Option<bool> {
+        self.entities.get(&id).map(|t| t.on_fire)
     }
 }
 
