@@ -20,7 +20,7 @@ pub use invisible_body::render_seen_invisible;
 #[path = "model_submits.rs"]
 mod model_submits;
 pub use model_submits::{
-    ModelAnswer, ModelScope, draw_answered, layer_id, model_answers, model_submits,
+    ModelAnswer, ModelScope, draw_answered, draw_submits, layer_id, model_answers, model_submits,
 };
 
 /// A texture lookup into the shared atlas (name without namespace -> uv rect).

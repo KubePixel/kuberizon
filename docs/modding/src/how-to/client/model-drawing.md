@@ -263,6 +263,19 @@ Canceling only `render_living_pre` of a player still asks its `render_player_pos
 frame culls gets neither hook. The game asks once a frame whether any mod listens to the four (and
 to `render_worn_equipment`), and with none builds nothing for them.
 
+## An end crystal's parts
+
+`render_entity_models` gives one `ModelSubmit` per model; the end crystal's also lists its `parts` (`base`,
+`outer_glass`, `inner_glass`, `cube`). Clear `visible` to leave one out, or give it a `color` whose alpha fades it once
+`render_type` is `Translucent`. A submit pushed after it draws the crystal again with the parts it keeps:
+
+```rust,ignore
+let mut core = event.models[0].clone();
+core.parts.retain(|p| p.name == "cube");
+core.render_type = ModelRenderType::Eyes;
+event.models.push(core);
+```
+
 ## A player's or humanoid's parts
 
 `render_living_post` and `render_player_post` get a humanoid's parts as vanilla posed them this frame (`parts`,

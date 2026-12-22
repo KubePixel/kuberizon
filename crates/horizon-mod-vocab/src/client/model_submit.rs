@@ -15,6 +15,30 @@ pub enum ModelRenderType {
     Eyes,
 }
 
+/// One part of a model that lists its parts (`ModelPart`), itself without its children.
+#[derive(Clone, Debug, PartialEq, horizon_mod_api_macros::Wire)]
+#[non_exhaustive]
+pub struct ModelPartDraw {
+    /// Its name in the model (`outer_glass`). One the model lacks is ignored.
+    pub name: String,
+    /// Whether it draws. Its children keep their own answer (`ModelPart.skipDraw`).
+    pub visible: bool,
+    /// The colour it is multiplied by, over the submit's, `0xAARRGGBB`. An alpha below 255 shows
+    /// only in a blended render type ([`ModelRenderType::Translucent`]).
+    pub color: u32,
+}
+
+impl ModelPartDraw {
+    /// Part `name`, drawn or not, in the submit's own colour.
+    pub fn new(name: impl Into<String>, visible: bool) -> Self {
+        Self {
+            name: name.into(),
+            visible,
+            color: 0xFFFF_FFFF,
+        }
+    }
+}
+
 /// One model of an entity the entity pass is about to draw (`SubmitNodeCollection.submitModel`):
 /// its body or one of its layers. The game fills it as vanilla draws it; a mod changes the
 /// fields it wants. Left as they are, nothing about the draw changes.
@@ -38,6 +62,10 @@ pub struct ModelSubmit {
     pub emissive: Option<String>,
     /// True leaves this model out of this frame's draw; the entity's other models still draw.
     pub canceled: bool,
+    /// The model's parts, each to hide or colour on its own: an end crystal's `base`,
+    /// `outer_glass`, `inner_glass` and `cube` (its core). Empty for every other model, whose
+    /// parts are not read; a part taken out of the list is not drawn.
+    pub parts: Vec<ModelPartDraw>,
 }
 
 impl ModelSubmit {
@@ -55,6 +83,7 @@ impl ModelSubmit {
             render_type,
             emissive: None,
             canceled: false,
+            parts: Vec::new(),
         }
     }
 }

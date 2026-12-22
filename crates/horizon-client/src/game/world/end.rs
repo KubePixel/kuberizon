@@ -1429,30 +1429,38 @@ impl Game<'_> {
                 * glam::Mat4::from_scale(glam::Vec3::splat(2.0))
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.5, 0.0));
             // The mods' `render_entity_models` may retexture, restyle or cancel its model.
-            let submit = mod_api::ModelSubmit::new(
-                "minecraft:end_crystal#main",
-                "entity/end_crystal/end_crystal",
-                0xFFFF_FFFF,
-                mod_api::ModelRenderType::Cutout,
-            );
-            let answers = self.model_answers(crystal.id, "minecraft:end_crystal", vec![submit]);
+            let submits = mod_api::__private::listened(mod_api::HookId::RenderEntityModels)
+                .then(|| {
+                    let mut submit = mod_api::ModelSubmit::new(
+                        "minecraft:end_crystal#main",
+                        "entity/end_crystal/end_crystal",
+                        0xFFFF_FFFF,
+                        mod_api::ModelRenderType::Cutout,
+                    );
+                    submit.parts = ["base", "outer_glass", "inner_glass", "cube"]
+                        .map(|name| {
+                            let visible = name != "base" || crystal.show_bottom;
+                            mod_api::ModelPartDraw::new(name, visible)
+                        })
+                        .into();
+                    let mut after = vec![submit.clone()];
+                    let kind = "minecraft:end_crystal";
+                    self.native_render_entity_models(crystal.id, kind, &mut after);
+                    (submit, after)
+                })
+                .filter(|(before, after)| after[..] != [before.clone()]);
             let lookup = |name: &str| {
                 let r = self.gui.atlas.sprites.get(name)?;
                 Some([r.u0, r.v0, r.u1, r.v1])
             };
             let start = out.len();
-            horizon_client::mobs::render::draw_answered(
-                answers.as_ref().and_then(|a| a[0].as_ref()),
-                &lookup,
-                model,
-                base,
-                &poses,
-                uv,
-                0xFFFF_FFFF,
-                packed,
-                0,
-                out,
-            );
+            use horizon_client::mobs::render;
+            match &submits {
+                Some((before, after)) => render::draw_submits(
+                    before, after, &lookup, model, base, &poses, uv, packed, out,
+                ),
+                None => render::draw(model, base, &poses, uv, 0xFFFF_FFFF, packed, 0, out),
+            }
             // HDR output: the crystal shines; its tier's window leaves the dark base alone
             // (entity.wgsl hdr_entity_mark).
             for v in &mut out[start..] {
@@ -2084,6 +2092,10 @@ mod ticking_tests;
 #[cfg(test)]
 #[path = "tests/end_gateway_exit_search_tests.rs"]
 mod exit_search_tests;
+
+#[cfg(test)]
+#[path = "end/crystal_parts_tests.rs"]
+mod crystal_parts_tests;
 
 #[cfg(test)]
 mod tests {

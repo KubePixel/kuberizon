@@ -2,7 +2,7 @@
 //! (`SubmitNodeCollection.submitModel`): the body, then each layer, and what the mods changed of
 //! them, which [`super::render_visible`] reads while an [`ModelScope`] is entered.
 use super::{Layer, Mob, Species, body, body_color, layers, translucent_body, translucent_layer};
-use mod_api::{ModelRenderType, ModelSubmit};
+use mod_api::{ModelPartDraw, ModelRenderType, ModelSubmit};
 use std::cell::RefCell;
 
 /// What a mod changed of one model draw: only the fields it changed are set.
@@ -154,6 +154,57 @@ pub(super) fn answers_for(m: &Mob, draws: usize) -> Option<Vec<Option<ModelAnswe
             .filter(|(id, answers)| *id == m.id && answers.len() == draws)
             .map(|(_, answers)| answers.clone())
     })
+}
+
+/// Draws the model whose submit `before` lists its parts, once for each of `after` (the mods'
+/// answer to it, then the submits they pushed): `part` posed by `poses`, `uv` its own texture.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_submits(
+    before: &ModelSubmit,
+    after: &[ModelSubmit],
+    atlas: super::Atlas,
+    part: &super::Part,
+    base: glam::Mat4,
+    poses: &super::Poses,
+    uv: [f32; 4],
+    light: u32,
+    out: &mut Vec<crate::mesher::Vertex>,
+) {
+    for submit in after {
+        let mut answer = ModelAnswer::of(before, submit).unwrap_or_default();
+        // Each colour is a draw of its own, of the parts that wear it.
+        let mut colors: Vec<u32> = Vec::new();
+        for p in submit.parts.iter().filter(|p| p.visible) {
+            if !colors.contains(&p.color) {
+                colors.push(p.color);
+            }
+        }
+        for color in colors {
+            let mut only = super::Poses::pooled();
+            only.copy_from(poses);
+            for known in &before.parts {
+                let drawn =
+                    |p: &ModelPartDraw| p.visible && p.color == color && p.name == known.name;
+                only.visible(&known.name, true);
+                if !submit.parts.iter().any(drawn) {
+                    only.skip_draw(&known.name);
+                }
+            }
+            answer.color = Some(crate::hud_layout::multiply(submit.color, color));
+            draw_answered(
+                Some(&answer),
+                atlas,
+                part,
+                base,
+                &only,
+                uv,
+                submit.color,
+                light,
+                0,
+                out,
+            );
+        }
+    }
 }
 
 /// Draws `part` as vanilla's plain draw with `uv`, `color` and `light` would, as `answer` changed

@@ -1,1 +1,1 @@
-pub use client::model_submit::{ModelRenderType, ModelSubmit};
+pub use client::model_submit::{ModelPartDraw, ModelRenderType, ModelSubmit};
