@@ -228,8 +228,10 @@ pub trait FaceHider: Send + Sync + 'static {
 
 /// The registry `register_face_hiders` hands out.
 pub trait FaceHiders {
-    /// Uses `hider` for the blocks `blocks` (ids). A later registration for a block replaces the
-    /// earlier one.
+    /// Uses `hider` for the blocks `blocks`: ids, or block tags with a `#`
+    /// (`#horizon:class/leaves`), whose members are the world's, other mods' blocks included. A
+    /// later registration for an id or a tag replaces the earlier one; a block's own id wins over
+    /// a tag that holds it, and of two such tags the first by name.
     fn register(&mut self, blocks: Vec<String>, hider: std::sync::Arc<dyn FaceHider>);
 }
 

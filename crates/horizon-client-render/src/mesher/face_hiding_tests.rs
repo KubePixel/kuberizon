@@ -330,8 +330,7 @@ fn native_glass_and_stone(w: &mut World, stone_accepts: bool) {
             Arc::new(NativeHider::new(Arc::new(StoneAccepts(stone_accepts)))),
         ),
     ]);
-    w.tables
-        .apply_face_hiding(w.assets.registry, &[], &hiders);
+    w.tables.apply_face_hiding(w.assets.registry, &[], &hiders);
 }
 
 /// A native block's `supportsExternalFaceHiding` answer decides whether a glass neighbour hides
@@ -359,6 +358,58 @@ fn a_native_block_that_refuses_external_hiding_keeps_its_face() {
         plain,
         "stone refused external hiding: its face stays"
     );
+}
+
+/// A hider of a block tag (`#test:panes`) serves the tag's members as the world's tags stand when
+/// a section is meshed; a member with a hider of its own id keeps that one, and a tagged hider's
+/// `supports_external_face_hiding` counts for its members.
+#[test]
+fn a_hider_of_a_block_tag_serves_its_members() {
+    let Some(root) = resources() else {
+        return;
+    };
+    let mut w = world(&root);
+    let mut scratch = MeshScratch::default();
+    let blocks = pair(&w);
+    let plain = w.vertices(&blocks, &mut scratch);
+    let quad = w.vertices(&[([5, 5], w.stone)], &mut scratch) / 6;
+    w.native("#test:panes", Arc::new(GlassHides));
+    let states = w.tables.mod_tints.values.as_ref().unwrap().states.clone();
+    let tag = |name: &str| {
+        let member = w.assets.registry.default_state(name).unwrap();
+        super::face_hiding::install_block_tags(Arc::new(
+            [(
+                "test:panes".to_owned(),
+                [states[member.0 as usize].block()].into(),
+            )]
+            .into(),
+        ));
+    };
+    // The fixture tells apart only air, stone and leaves: any other block is its air.
+    tag("minecraft:oak_leaves");
+    assert_eq!(w.vertices(&blocks, &mut scratch), plain);
+    tag("minecraft:glass");
+    assert_eq!(w.vertices(&blocks, &mut scratch), plain - quad);
+
+    // The glass's own hider hides nothing.
+    let hiders = |tagged: Arc<dyn FaceHider>, glass: Arc<dyn FaceHider>| {
+        BTreeMap::from([
+            ("#test:panes".to_owned(), Arc::new(NativeHider::new(tagged))),
+            (
+                "minecraft:glass".to_owned(),
+                Arc::new(NativeHider::new(glass)),
+            ),
+        ])
+    };
+    let own = hiders(Arc::new(GlassHides), Arc::new(StoneAccepts(true)));
+    w.tables.apply_face_hiding(w.assets.registry, &[], &own);
+    assert_eq!(w.vertices(&blocks, &mut scratch), plain);
+
+    // The stone, by its tag, refuses to be hidden.
+    tag("minecraft:stone");
+    let refuses = hiders(Arc::new(StoneAccepts(false)), Arc::new(GlassHides));
+    w.tables.apply_face_hiding(w.assets.registry, &[], &refuses);
+    assert_eq!(w.vertices(&blocks, &mut scratch), plain);
 }
 
 /// Records what glass reads of the stone beside it: `isSolidRender` and a block tag.

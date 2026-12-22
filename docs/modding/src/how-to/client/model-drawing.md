@@ -488,3 +488,5 @@ A native `FaceHider` (`register_face_hiders`) answers `hides_neighbor_face` on t
 `BlockAndTintGetter` of the section's region. Besides states, light and tints it reads
 `is_solid_render(pos)` (`BlockState.isSolidRender`) and `block_in_tag(pos, tag)` (the world's block tags, class tags
 such as `horizon:class/leaves` included), so a leaf-culling mod counts a solid block or another leaf as cover.
+`hiders.register(vec!["#horizon:class/leaves".into()], hider)` puts the hider on every member of a block tag, other
+mods' leaves too; a block registered by its id keeps its own.

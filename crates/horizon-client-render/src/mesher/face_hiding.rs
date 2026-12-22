@@ -37,6 +37,17 @@ impl NativeHider {
             failed: AtomicBool::new(false),
         }
     }
+
+    /// `supports_external_face_hiding`; true from a hider that panics, which disables it.
+    fn accepts(&self, state: &mod_api::BlockState) -> bool {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.hider.supports_external_face_hiding(state)
+        }))
+        .unwrap_or_else(|_| {
+            self.failed.store(true, Ordering::Relaxed);
+            true
+        })
+    }
 }
 
 type Registered = (Vec<FaceHidingRule>, BTreeMap<String, Arc<NativeHider>>);
@@ -116,11 +127,19 @@ pub(super) struct FaceHiding {
     hiders: Vec<Option<Arc<Hider>>>,
     /// By state: `supportsExternalFaceHiding` is false.
     no_external: Vec<bool>,
+    /// Hiders of a block tag's members (`register(["#..."], _)`), looked up as a section is
+    /// meshed: the tags are the world's and change without a table build.
+    tagged: Vec<(String, Arc<Hider>)>,
 }
+
+/// What the tagged hiders say of a state: the one that hides for it, and whether it accepts
+/// external hiding.
+type Tagged = (Option<Arc<Hider>>, bool);
 
 /// The answers of native hiders for the section being meshed, and how many were asked.
 pub struct FaceMemo {
     answers: FxHashMap<(u32, u32, u8), bool>,
+    tagged: FxHashMap<u32, Tagged>,
     asks: u32,
     /// Most asks a section makes: [`MAX_ASKS_PER_SECTION`], lowered by tests.
     pub limit: u32,
@@ -130,6 +149,7 @@ impl Default for FaceMemo {
     fn default() -> Self {
         Self {
             answers: FxHashMap::default(),
+            tagged: FxHashMap::default(),
             asks: 0,
             limit: MAX_ASKS_PER_SECTION,
         }
@@ -140,13 +160,39 @@ impl FaceMemo {
     /// Forgets everything: a memo lives for one section.
     pub fn clear(&mut self) {
         self.answers.clear();
+        self.tagged.clear();
         self.asks = 0;
     }
 }
 
 impl FaceHiding {
     pub(super) fn is_empty(&self) -> bool {
-        self.hiders.is_empty()
+        self.hiders.is_empty() && self.tagged.is_empty()
+    }
+
+    /// The tagged hider of state `id`, none for a block registered by its id. Members are tested
+    /// once per state and section.
+    fn tagged(&self, tables: &MeshTables, memo: &mut FaceMemo, id: u32) -> Tagged {
+        let none = (None, true);
+        if self.tagged.is_empty() || matches!(self.hiders.get(id as usize), Some(Some(_))) {
+            return none;
+        }
+        if let Some(found) = memo.tagged.get(&id) {
+            return found.clone();
+        }
+        let state = (tables.mod_tints.values.as_ref()).and_then(|v| v.states.get(id as usize));
+        let found = state
+            .and_then(|state| {
+                let (_, hider) = (self.tagged.iter())
+                    .find(|(tag, _)| block_in_tag(state.block(), tag) == Some(true))?;
+                let Hider::Native(native) = &**hider else {
+                    return None;
+                };
+                Some((Some(hider.clone()), native.accepts(state)))
+            })
+            .unwrap_or(none);
+        memo.tagged.insert(id, found.clone());
+        found
     }
 
     /// Binds `rules` and `native` to `registry`'s states. A native hider needs `states`, the
@@ -205,8 +251,13 @@ impl FaceHiding {
             }
         }
         for (block, hider) in native {
-            let Some(own) = known(block) else {
-                continue;
+            let tag = block.strip_prefix('#');
+            let own = match tag {
+                Some(_) => None,
+                None => match known(block) {
+                    Some(own) => Some(own),
+                    None => continue,
+                },
             };
             let Some(states) = states else {
                 log::warn!(
@@ -215,19 +266,14 @@ impl FaceHiding {
                 continue;
             };
             let entry = Arc::new(Hider::Native(hider.clone()));
+            let Some(own) = own else {
+                out.tagged.push((block.clone(), entry));
+                continue;
+            };
             out.hiders.resize(len, None);
             for &id in own {
                 out.hiders[id as usize] = Some(entry.clone());
-                let supports = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    hider
-                        .hider
-                        .supports_external_face_hiding(&states[id as usize])
-                }))
-                .unwrap_or_else(|_| {
-                    hider.failed.store(true, Ordering::Relaxed);
-                    true
-                });
-                if !supports {
+                if !hider.accepts(&states[id as usize]) {
                     out.no_external.resize(len, false);
                     out.no_external[id as usize] = true;
                 }
@@ -265,9 +311,20 @@ impl FaceHiding {
         if self.no_external.get(a as usize).copied().unwrap_or(false) {
             return false;
         }
-        let Some(Some(hider)) = self.hiders.get(b as usize) else {
-            return false;
+        let tagged;
+        let hider = match self.hiders.get(b as usize) {
+            Some(Some(hider)) => hider,
+            _ => {
+                tagged = self.tagged(tables, memo, b).0;
+                let Some(hider) = &tagged else {
+                    return false;
+                };
+                hider
+            }
         };
+        if !self.tagged(tables, memo, a).1 {
+            return false;
+        }
         let toward = d.opposite();
         match &**hider {
             Hider::Rule { sides, hidden } => {
