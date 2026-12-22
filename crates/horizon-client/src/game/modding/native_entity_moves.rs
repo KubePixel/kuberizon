@@ -120,7 +120,7 @@ impl Game<'_> {
     }
     /// Turns the entity to `yaw` and `pitch` in degrees (`Entity.setYRot`,
     /// `setXRot`): the pitch wraps and is clamped to -90..90. False for kinds
-    /// whose rotation Horizon does not fully store, or an unavailable player.
+    /// other than players, mobs, boats, minecarts and the simple ones, or an unavailable player.
     /// Does not teleport or dismount.
     pub(super) fn entity_set_rotation(&mut self, entity: EntityRef, yaw: f32, pitch: f32) -> bool {
         let Some(t) = self.native_entity_target(entity) else {
@@ -157,6 +157,26 @@ impl Game<'_> {
                 self.others.update(i, |o| {
                     o.yaw = yaw;
                     o.pitch = pitch;
+                });
+                true
+            }
+            Target::Boat(id) => {
+                let Some(i) = self.boats.iter().position(|b| b.id == id) else {
+                    return false;
+                };
+                self.boats.update(i, |b| {
+                    b.yaw = yaw;
+                    b.pitch = pitch;
+                });
+                true
+            }
+            Target::Cart(id) => {
+                let Some(i) = self.carts.iter().position(|c| c.id == id) else {
+                    return false;
+                };
+                self.carts.update(i, |c| {
+                    c.yaw = yaw;
+                    c.pitch = pitch;
                 });
                 true
             }

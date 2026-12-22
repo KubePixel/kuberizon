@@ -285,6 +285,30 @@ fn effect_clear_on_a_mob_asks_and_tells_the_mods() {
     }
 }
 
+/// `Entity.setYRot` and `setXRot` turn a boat and a minecart as they do a mob; the pitch is
+/// clamped to 90 degrees.
+#[test]
+#[ignore = "daily"]
+fn a_mod_turns_a_boat_and_a_minecart() {
+    with_game(|game| {
+        let at = Vec3::new(10.5, 64.0, -3.25);
+        game.boats
+            .push(crate::game::boats::Boat::new(81, "oak".into(), at, 0.0));
+        let kind = crate::game::minecarts::CartKind::Rideable;
+        game.carts
+            .push(crate::game::minecarts::Minecart::new(82, kind, at));
+        game.reset_entity_residency();
+        for id in [81, 82] {
+            let entity = game.entity(id).unwrap();
+            assert!(game.entity_set_rotation(entity, 135.0, 100.0));
+            assert!(!game.entity_set_rotation(entity, f32::NAN, 0.0));
+        }
+        let (boat, cart) = (&game.boats[0], &game.carts[0]);
+        assert_eq!([boat.yaw, boat.pitch], [135.0, 90.0]);
+        assert_eq!([cart.yaw, cart.pitch], [135.0, 90.0]);
+    });
+}
+
 // ------------------------------------------------------------------ entity_can_glide
 
 struct CanGlideProbe(Arc<Mutex<u32>>);
