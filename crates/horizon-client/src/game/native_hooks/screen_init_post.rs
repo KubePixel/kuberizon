@@ -19,18 +19,19 @@ impl Game<'_> {
         use crate::game::api_values::TryIntoEngine;
         let mut answered = Vec::new();
         self.native_screen_init_post(screen, &mut answered);
-        let buttons = answered
+        let (buttons, actions) = answered
             .into_iter()
             .filter(|b| b.answer.rect.iter().all(|v| v.is_finite()))
             .filter_map(|b| {
                 let label = b.answer.label.try_into_engine(&()).ok()?;
-                Some((b.mod_id, b.answer.rect, label))
+                Some(((b.mod_id, b.answer.rect, label), b.answer.action))
             })
-            .collect();
+            .unzip();
         *self.screen_state.buttons.borrow_mut() = crate::game::screen_build::ModButtons {
             screen: screen.id,
             page: self.options_page(),
             buttons,
+            actions,
         };
     }
     /// The mods' buttons of the screen open now (`screen.id`): none once another screen, or
@@ -57,26 +58,36 @@ impl Game<'_> {
         !self.screen_state.buttons.borrow().buttons.is_empty()
     }
     /// A left press at the pointer on a button a mod added to the open screen: the click sound
-    /// and that mod's own screen over this one (`open_mod_screen_over`). False when no button is
-    /// there.
+    /// and that mod's own screen over this one (`open_mod_screen_over`), or its button's action
+    /// (`screen_button_pressed`). False when no button is there.
     pub(in crate::game) fn press_mod_button(&mut self) -> bool {
         let Some(screen) = self.screen_view_now().map(|view| view.id) else {
             return false;
         };
+        self.press_mod_button_on(screen)
+    }
+    /// `press_mod_button` with `screen` the one open.
+    pub(in crate::game) fn press_mod_button_on(&mut self, screen: &str) -> bool {
         if !self.mod_buttons_shown(screen) {
             return false;
         }
         let [mx, my] = self.cursor();
-        let owner = self.screen_state.buttons.borrow().buttons.iter().find_map(
-            |(owner, [x, y, w, h], _)| {
-                (mx >= *x && mx < x + w && my >= *y && my < y + h).then_some(*owner)
-            },
-        );
-        let Some(owner) = owner else {
+        let pressed = {
+            let shown = self.screen_state.buttons.borrow();
+            let mut buttons = shown.buttons.iter().zip(&shown.actions);
+            buttons.find_map(|((owner, [x, y, w, h], _), action)| {
+                (mx >= *x && mx < x + w && my >= *y && my < y + h).then_some((*owner, *action))
+            })
+        };
+        let Some((owner, action)) = pressed else {
             return false;
         };
         self.audio.play_button_click();
-        self.open_mod_screen_over(owner);
+        if let Some(action) = action {
+            self.native_screen_button_pressed(owner, screen, action);
+        } else {
+            self.open_mod_screen_over(owner);
+        }
         true
     }
     /// Opens mod `mod_id`'s own screen over the screen open now, as

@@ -246,4 +246,33 @@ pub trait ScreensClientHost {
     #[access(ClientSetup)]
     #[default_on_unavailable]
     fn title_splash(&self) -> Option<String>;
+    /// Side: client.
+    /// The text in the open anvil screen's name box (`AnvilScreen.name.getValue`). None when no
+    /// anvil screen is open.
+    #[access(ClientSetup)]
+    fn anvil_name(&self) -> Option<String>;
+    /// Side: client.
+    /// Puts `name` in the open anvil screen's name box, as if the player had typed it over what was
+    /// there (`EditBox` of 50, characters chat refuses left out): the menu renames its result and
+    /// the client sends its rename packet when the name changed (`AnvilScreen.onNameChanged`), then
+    /// `anvil_name_changed` is told. The text it holds already changes, sends and tells nothing.
+    /// False without an open anvil screen, or with nothing in its first slot.
+    #[access(WorldOnly)]
+    fn set_anvil_name(&mut self, name: &str) -> bool;
+    /// Side: client.
+    /// The inventory slot of the book and quill the open book screen edits or signs: 0 to 8 the
+    /// hotbar, 40 the off hand (`ClientHost::local_inventory_slot` reads the stack, without what is
+    /// typed since). None with no such screen open.
+    #[access(ClientSetup)]
+    fn editing_book_slot(&self) -> Option<u32>;
+    /// Side: client.
+    /// Saves `pages` in the book and quill of inventory slot `slot`, or with a `title` signs it, as
+    /// Done and Sign and Close do (`BookEditScreen.saveChanges`): this client's own copy changes
+    /// and `ServerboundEditBookPacket` goes to the server, which checks it as any player's. Works
+    /// with or without the book's screen open, and leaves an open one as it is. False, with
+    /// nothing sent, for a slot that is neither the hotbar (0 to 8) nor the off hand (40), one
+    /// holding no book and quill, and for what that packet or the sign screen can't carry: over
+    /// 100 pages, a page over 1024 characters, a title that is blank or over 32.
+    #[access(WorldOnly)]
+    fn send_book_edit(&mut self, slot: u32, pages: &[String], title: Option<&str>) -> bool;
 }

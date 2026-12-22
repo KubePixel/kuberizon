@@ -562,6 +562,11 @@ impl Game<'_> {
         }
         // BookSignScreen sends `getValue().trim()`: Java's trim, not Unicode's.
         let title = sign.then(|| horizon_core::java_character::trim(&title).to_owned());
+        self.send_book(slot, pages, title);
+        self.capture(true);
+    }
+    /// The book at `slot` as edited or signed: to the server, and in this client's own copy.
+    fn send_book(&mut self, slot: usize, pages: Vec<String>, title: Option<String>) {
         if self.remote.is_some() {
             self.send(S::EditBook(play::EditBook {
                 slot: slot as i32,
@@ -570,7 +575,35 @@ impl Game<'_> {
             }));
         }
         self.write_book(slot, pages, title);
-        self.capture(true);
+    }
+    /// `ClientHost::editing_book_slot`.
+    pub(in crate::game) fn editing_book_slot(&self) -> Option<u32> {
+        match self.book {
+            Some(BookScreen::Edit { slot, .. }) => u32::try_from(slot).ok(),
+            _ => None,
+        }
+    }
+    /// `ClientHost::send_book_edit`. The limits are `ServerboundEditBookPacket`'s own
+    /// (`stringUtf8(1024)` in `list(100)`, `stringUtf8(32)`), which would close the connection.
+    pub(in crate::game) fn send_book_edit(
+        &mut self,
+        slot: u32,
+        pages: &[String],
+        title: Option<&str>,
+    ) -> bool {
+        let slot = slot as usize;
+        let fits = |text: &str, most: usize| text.encode_utf16().count() <= most;
+        let book = |s: &ItemStack| &*s.item == "minecraft:writable_book";
+        if !(slot < 9 || slot == super::shield::OFFHAND_SLOT)
+            || !self.stack_in(slot).is_some_and(book)
+            || pages.len() > MAX_PAGES
+            || !pages.iter().all(|page| fits(page, PAGE_CHARS))
+            || title.is_some_and(|t| horizon_core::java_character::is_blank(t) || !fits(t, 32))
+        {
+            return false;
+        }
+        self.send_book(slot, pages.to_vec(), title.map(str::to_owned));
+        true
     }
     /// The book and quill at `slot` takes the pages, or with a title becomes
     /// the written book its writer signed.

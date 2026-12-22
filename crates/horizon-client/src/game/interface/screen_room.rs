@@ -1,30 +1,39 @@
 //! Room beside an open container screen's window for a mod's own panel (`screen_room`): the
 //! window, and the recipe book open beside it, move left by half the room when all three fit
 //! across the screen, as the book moves the window right to make room for itself
-//! (`RecipeBookComponent.updateScreenPosition`).
+//! (`RecipeBookComponent.updateScreenPosition`). Room on the left moves them right.
 use super::*;
 
-/// How far `room` right of a window `image` wide moves the window, its left edge at `left`, and
-/// the book open beside it, its visible left extent (including tabs) at `book`, on a screen `width` wide: half the room,
-/// rounded down, when the book, the window and the room all fit across the screen; else nothing.
-pub(super) fn room_shift(width: f32, left: f32, image: f32, book: Option<f32>, room: f32) -> f32 {
-    if !room.is_finite() || room <= 0.0 {
-        return 0.0;
-    }
-    let half = (room / 2.0).floor();
+/// How far left `rooms` (left and right of a window `image` wide) move the window, its left edge
+/// at `left`, and the book open beside it, its visible left extent (including tabs) at `book`, on a
+/// screen `width` wide: half the right room less half the left one, each rounded down, when the
+/// rooms, the book and the window all fit across the screen; else nothing.
+pub(super) fn room_shift(
+    width: f32,
+    left: f32,
+    image: f32,
+    book: Option<f32>,
+    rooms: [f32; 2],
+) -> f32 {
+    let [before, after] = rooms.map(asked);
+    let shift = (after / 2.0).floor() - (before / 2.0).floor();
     let first = book.map_or(left, |book| book.min(left));
-    if first - half >= 0.0 && left - half + image + room <= width {
-        half
+    if first - shift - before >= 0.0 && left - shift + image + after <= width {
+        shift
     } else {
         0.0
     }
 }
+/// What a mod asked for, nothing when it isn't finite or is below 0.
+fn asked(room: f32) -> f32 {
+    if room.is_finite() { room.max(0.0) } else { 0.0 }
+}
 
 impl Game<'_> {
-    /// The room the mods ask right of the open container screen's window (`screen_room`), asked
+    /// The rooms the mods ask left and right of the open container screen's window (`screen_room`), asked
     /// once a frame: 0 when no mod listens, for the creative inventory, a merchant's or a
     /// beacon's screen, and while the recipe book covers the window of a narrow screen.
-    pub(super) fn mod_room(&self, batch: &HudBatch) -> f32 {
+    pub(super) fn mod_room(&self, batch: &HudBatch) -> [f32; 2] {
         let kind = self.station.as_ref().map(|s| s.kind);
         if self.screen != Screen::Inventory
             || matches!(
@@ -34,7 +43,7 @@ impl Game<'_> {
             || self.book_covers_menu(batch.width)
             || !mod_api::__private::listened(mod_api::HookId::ScreenRoom)
         {
-            return 0.0;
+            return [0.0; 2];
         }
         if let Some(room) = self
             .screen_state
@@ -51,14 +60,10 @@ impl Game<'_> {
         // No room while the mods are asked, so a host call of theirs that lays the screen out
         // doesn't ask them again.
         let build = &self.screen_state.build;
-        build.keep_room_answer(self.frames, self.screen, 0.0);
-        let mut right = 0.0;
-        self.native_screen_room(&view, &mut right);
-        let room = if right.is_finite() {
-            right.max(0.0)
-        } else {
-            0.0
-        };
+        build.keep_room_answer(self.frames, self.screen, [0.0; 2]);
+        let (mut left, mut right) = (0.0, 0.0);
+        self.native_screen_room(&view, &mut right, &mut left);
+        let room = [left, right].map(asked);
         build.keep_room_answer(self.frames, self.screen, room);
         room
     }
@@ -67,7 +72,7 @@ impl Game<'_> {
     /// open beside it, left (`room_shift`).
     pub(super) fn screen_room_shift(&self, batch: &HudBatch) -> f32 {
         let room = self.mod_room(batch);
-        if room <= 0.0 {
+        if room == [0.0; 2] {
             return 0.0;
         }
         let image = self.native_screen_width().unwrap_or(176.0);
@@ -79,7 +84,28 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::room_shift;
+    /// Room on the right alone.
+    fn room_shift(width: f32, left: f32, image: f32, book: Option<f32>, room: f32) -> f32 {
+        super::room_shift(width, left, image, book, [0.0, room])
+    }
+
+    #[test]
+    fn room_on_the_left_moves_the_window_right() {
+        // A window's `leftPos` moved by 77 is 154 of room: at 427 the window goes from 125 to 202,
+        // ends at 378, and the panel starts at 48.
+        let shift = |width, left, book, rooms| super::room_shift(width, left, 176.0, book, rooms);
+        assert_eq!(shift(427.0, 125.0, None, [154.0, 0.0]), -77.0);
+        // The panel, 154, and the window, 176, are 330 wide.
+        assert_eq!(shift(330.0, 77.0, None, [154.0, 0.0]), -77.0);
+        assert_eq!(shift(328.0, 76.0, None, [154.0, 0.0]), 0.0);
+        // Both sides: 40 and 100 keep the three centred, 30 left of where the window was.
+        assert_eq!(shift(427.0, 125.0, None, [40.0, 100.0]), 30.0);
+        assert_eq!(shift(427.0, 125.0, None, [154.0, 149.0]), 0.0);
+        // The recipe book open at 128 keeps its place between the panel and the window.
+        assert_eq!(shift(640.0, 309.0, Some(128.0), [100.0, 0.0]), -50.0);
+        assert_eq!(shift(640.0, 309.0, Some(128.0), [300.0, 0.0]), 0.0);
+        assert_eq!(shift(427.0, 125.0, None, [f32::NAN, 0.0]), 0.0);
+    }
 
     #[test]
     fn the_room_moves_the_window_by_half_when_it_all_fits() {

@@ -831,7 +831,8 @@ pub enum ScreenOpening {
 /// the screen, while that screen (and, on Options, that page) stays open. A left press opens the
 /// adding mod's own screen over it, as a NeoForge button's `setScreen(new ConfigScreen(parent))`
 /// does: `ClientHost::mod_screen` names the mod then, and Escape comes back to the screen the button
-/// was on. Over the title screen too.
+/// was on. Over the title screen too. With an `action` the press tells the mod instead
+/// (`screen_button_pressed`) and the screen stays.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
@@ -840,12 +841,25 @@ pub struct ScreenButton {
     pub rect: [f32; 4],
     /// What it says.
     pub label: Text,
+    /// What `screen_button_pressed` is told of a press, None to open the mod's own screen.
+    pub action: Option<u32>,
 }
 
 impl ScreenButton {
     /// A button at `rect` saying `label`.
     pub fn new(rect: [f32; 4], label: Text) -> Self {
-        Self { rect, label }
+        Self {
+            rect,
+            label,
+            action: None,
+        }
+    }
+    /// A button whose press tells `screen_button_pressed` `action` and leaves the screen open.
+    pub fn with_action(rect: [f32; 4], label: Text, action: u32) -> Self {
+        Self {
+            action: Some(action),
+            ..Self::new(rect, label)
+        }
     }
 }
 

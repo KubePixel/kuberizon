@@ -77,6 +77,9 @@ impl Game<'_> {
 }
 
 #[cfg(test)]
+#[path = "native_client_screens/anvil_and_book_tests.rs"]
+mod anvil_and_book_tests;
+#[cfg(test)]
 #[path = "native_client_screens/editor_overlay_tests.rs"]
 mod editor_overlay_tests;
 

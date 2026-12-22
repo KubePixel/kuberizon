@@ -13,3 +13,6 @@ horizon-client game::end::crystal_parts_tests::a_mod_hides_and_fades_the_crystal
 horizon-client game::native_skull_draw_tests::a_mod_replaces_the_hat_of_a_worn_head lib daily resources
 horizon-client game::native_skull_draw_tests::a_mod_draws_on_a_placed_head lib daily resources
 horizon-client game::native_skull_draw_tests::a_mod_reads_a_skins_pixels lib daily resources
+horizon-client game::native_client_screens::anvil_and_book_tests::a_mod_names_the_anvils_item_and_hears_the_box_change lib daily resources
+horizon-client game::native_client_screens::anvil_and_book_tests::a_mods_button_on_the_anvil_screen_tells_it_of_a_press lib daily resources
+horizon-client game::native_client_screens::anvil_and_book_tests::a_mod_sends_a_book_edit_as_the_book_screen_does lib daily resources

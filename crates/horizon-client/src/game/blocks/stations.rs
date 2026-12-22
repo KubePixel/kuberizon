@@ -1221,11 +1221,12 @@ impl Game<'_> {
         true
     }
     /// Recompute after slot changes; the anvil box follows its input item.
-    fn station_after_input(&mut self) {
+    pub(super) fn station_after_input(&mut self) {
         let Some(s) = self.station.as_mut() else {
             return;
         };
-        if s.kind == Kind::Anvil && s.inputs[0] != s.anvil_last {
+        let refilled = s.kind == Kind::Anvil && s.inputs[0] != s.anvil_last;
+        if refilled {
             // AnvilScreen.slotChanged: the box follows its input item.
             s.anvil_last = s.inputs[0].clone();
             let name = s.inputs[0]
@@ -1235,6 +1236,9 @@ impl Game<'_> {
             anvil::input_changed(s, name);
         }
         self.station_changed();
+        if refilled {
+            self.anvil_name_told();
+        }
     }
     /// `StonecutterScreen.mouseClicked` on its recipe grid: `clickMenuButton`
     /// with the cell's index (an empty cell's too), and the select sound when
@@ -1371,9 +1375,52 @@ impl Game<'_> {
         } else if let Some(t) = text {
             s.rename.insert_text(t);
         }
+        self.anvil_renamed();
+    }
+    /// `AnvilScreen.onNameChanged`: the menu takes the rename box's text, the server hears it, and
+    /// then the mods.
+    fn anvil_renamed(&mut self) {
+        let Some(s) = self.station.as_mut() else {
+            return;
+        };
+        let changed = s.name != s.rename.value;
         s.name.clone_from(&s.rename.value);
         self.station_changed();
         self.remote_anvil_rename();
+        if changed {
+            self.anvil_name_told();
+        }
+    }
+    /// `anvil_name_changed` with what the name box holds.
+    fn anvil_name_told(&mut self) {
+        if mod_api::__private::listened(mod_api::HookId::AnvilNameChanged)
+            && let Some(name) = self.anvil_name()
+        {
+            self.native_anvil_name_changed(&name);
+        }
+    }
+    /// `ClientHost::anvil_name`.
+    pub(in crate::game) fn anvil_name(&self) -> Option<String> {
+        self.station
+            .as_ref()
+            .filter(|s| s.kind == Kind::Anvil && self.screen == Screen::Inventory)
+            .map(|s| s.rename.value.clone())
+    }
+    /// `ClientHost::set_anvil_name`: typed over the whole box, so its filter and limit apply.
+    pub(in crate::game) fn set_anvil_name(&mut self, name: &str) -> bool {
+        if !self.station_typing() {
+            return false;
+        }
+        let Some(s) = self.station.as_mut() else {
+            return false;
+        };
+        let before = s.rename.value.clone();
+        s.rename.set_value("");
+        s.rename.insert_text(name);
+        if s.rename.value != before {
+            self.anvil_renamed();
+        }
+        true
     }
     /// `AnvilScreen.keyPressed`: the rename box handles the key.
     pub(super) fn station_key(&mut self, key: winit::keyboard::KeyCode) -> bool {
@@ -1384,9 +1431,7 @@ impl Game<'_> {
         if !s.rename.key(key, ctrl, shift) {
             return false;
         }
-        s.name.clone_from(&s.rename.value);
-        self.station_changed();
-        self.remote_anvil_rename();
+        self.anvil_renamed();
         true
     }
     /// Ctrl+A/C/V/X in the anvil's rename box (an `EditBox` of 50) or the
@@ -1400,9 +1445,7 @@ impl Game<'_> {
             return;
         };
         if s.rename.shortcut(shortcut, &mut self.clipboard) {
-            s.name.clone_from(&s.rename.value);
-            self.station_changed();
-            self.remote_anvil_rename();
+            self.anvil_renamed();
         }
     }
     /// A click in the anvil's name box (`EditBox.onClick`).

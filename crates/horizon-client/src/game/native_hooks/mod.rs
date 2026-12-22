@@ -10,9 +10,12 @@
 mod fire;
 pub(in crate::game) use fire::{
     BlockDropsCall, BlockScreenEffectDrawCall, ConnectsToCall, EntityChangeBlockPreCall,
-    ItemAfterVerticalCollisionCall, OnDestroyedByPlayerCall, OnRemoveCall, UpdateShapeCall,
+    EntityDrawCall, ItemAfterVerticalCollisionCall, OnDestroyedByPlayerCall, OnRemoveCall,
+    UpdateShapeCall,
 };
+pub(in crate::game) use held_item_draw::HeldItemDraw;
 use mod_api::{BlockEntityDataSource, BlockEntityRef};
+pub(in crate::game) use skull_draw::DrawnSkull;
 
 use super::native_data_maps::DataMapType;
 use super::{

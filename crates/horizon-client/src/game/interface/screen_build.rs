@@ -318,6 +318,8 @@ pub(super) struct ModButtons {
     pub(super) page: Option<String>,
     /// Each button's mod, rect in GUI pixels and label.
     pub(super) buttons: Vec<(&'static str, [f32; 4], horizon_client::text::Text)>,
+    /// Each button's `ScreenButton::action`, as `buttons` lists them.
+    pub(super) actions: Vec<Option<u32>>,
 }
 
 /// One frame's `RenderInventoryMobEffects` answer and what it was taken for.
@@ -339,7 +341,7 @@ struct EffectsMemo {
 struct RoomMemo {
     frame: u64,
     screen: Screen,
-    room: f32,
+    room: [f32; 2],
 }
 
 /// The open screen's build and what it was made from.
@@ -391,7 +393,7 @@ impl ScreenBuildState {
     }
 
     /// The room the mods asked this frame for `screen`, if they were asked.
-    pub(super) fn room_answer(&self, frame: u64, screen: Screen) -> Option<f32> {
+    pub(super) fn room_answer(&self, frame: u64, screen: Screen) -> Option<[f32; 2]> {
         self.room
             .get()
             .filter(|memo| memo.frame == frame && memo.screen == screen)
@@ -399,7 +401,7 @@ impl ScreenBuildState {
     }
 
     /// Keeps this frame's room for the layout's other inputs in the same frame.
-    pub(super) fn keep_room_answer(&self, frame: u64, screen: Screen, room: f32) {
+    pub(super) fn keep_room_answer(&self, frame: u64, screen: Screen, room: [f32; 2]) {
         self.room.set(Some(RoomMemo {
             frame,
             screen,

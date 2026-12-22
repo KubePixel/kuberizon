@@ -58,6 +58,17 @@ page). They draw as the game's buttons while that screen and page stay open; a p
 it (`ClientHost::mod_screen` names you), over the title too, and Escape comes back to the screen it was on.
 A new Options page (Controls > Key Binds) asks `screen_init_post` again, as vanilla builds `KeyBindsScreen` anew.
 
+For a button that acts on the screen it is on, push `ScreenButton::with_action(rect, label, action)`:
+`screen_button_pressed` tells your mod, and only it, which `action` was pressed, and the screen stays. To put a column
+of them left of a container's window, ask for its width in `screen_room` (`event.left`); the window moves right by half.
+
+## The anvil's name and the player's books
+
+`host.anvil_name()` reads the open anvil screen's name box and `host.set_anvil_name("Excalibur")` types over it, with
+the box's own limit and the rename packet; `anvil_name_changed` tells of every change of it. `host.editing_book()` is
+the slot and stack of the book and quill being edited, and `host.send_book_edit(slot, &pages, title)` saves or signs a
+book in the hotbar or off hand as Done and Sign and Close do.
+
 ## A config screen in the Mods list
 
 A config screen for Options > Mods (NeoForge's `IConfigScreenFactory`) is `config_screen`: only your mod is asked,

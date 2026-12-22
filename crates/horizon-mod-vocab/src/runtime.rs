@@ -281,6 +281,27 @@ pub(crate) fn entered_with_id(
     entered_subscribers(hook_id, hook).map(|entry| (entry.id, &*entry.hooks))
 }
 
+/// [`entered`] for a hook only mod `owner` hears.
+pub(crate) fn entered_owned(
+    hook_id: generated::HookId,
+    hook: &'static str,
+    owner: &str,
+) -> impl Iterator<Item = &'static dyn Hooks> {
+    let mut crash_guard = crate::dispatch_scope::ModGuard::empty();
+    let scope = crate::dispatch_scope::snapshot();
+    listening(hook_id)
+        .filter(move |(_, entry)| entry.id == owner)
+        .map(move |(_, entry)| {
+            let id = entry.id;
+            let part = None;
+            scope.replace(
+                &mut crash_guard,
+                crate::content::crash::ModCall { id, hook, part },
+            );
+            &*entry.hooks
+        })
+}
+
 /// A hook's enabled subscribers in dispatch order (descending priority, then dependency order),
 /// each marked as running `hook` until the next one is (or the loop ends), so a panic in it
 /// names the mod.
