@@ -400,4 +400,11 @@ pub trait ClientViewClientHost {
     /// without a client world, for a face that is not a unit axis, or a point that is not finite.
     #[access(WorldOnly)]
     fn set_use_target_block(&mut self, pos: [i32; 3], hit: BlockHit) -> bool;
+    /// Side: client.
+    /// What slot `slot` of the local player's inventory holds, as this client has it
+    /// (`Inventory.getItem`): 0 to 8 the hotbar, 9 to 35 the rows above it, 36 to 39 the feet, legs,
+    /// chest and head, 40 the off hand. None for an empty or unknown slot, and with no client world
+    /// open. Sends nothing.
+    #[access(ClientSetup)]
+    fn local_inventory_slot(&self, slot: u32) -> Option<ItemStack>;
 }

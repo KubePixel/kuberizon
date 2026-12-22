@@ -83,6 +83,10 @@ item-decoration path, with absolute GUI coordinates. `Game::draw_recipe_book` ro
 open stock book through its own painter, while native screens keep their own book draw
 path. None of these draw stages changes the menu or sends a click.
 
+`hotbar_item_draw` is the hotbar's `container_item_draw`: asked for all nine slots (empty ones too) and the off hand,
+it scales and moves the item, takes over the pickup squeeze (`pop`), hides it, and paints under it with `draw`.
+`host.local_inventory_slot(slot)` reads what a slot of this window's player holds.
+
 ## Replace the ping bars in the player list
 
 Use the client hooks `tab_list_latency_width` and `tab_list_latency_draw` together. The first runs

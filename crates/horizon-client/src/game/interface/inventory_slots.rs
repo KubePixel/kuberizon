@@ -817,7 +817,7 @@ impl Game<'_> {
 
 /// Scales the vertices drawn since `start` about the centre of the item at (x, y), then moves
 /// them, as `container_item_draw` asked (a pose push around `renderSlot`).
-fn pose_item_since(
+pub(in crate::game) fn pose_item_since(
     batch: &mut HudBatch,
     start: usize,
     x: f32,

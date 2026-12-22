@@ -120,6 +120,18 @@ impl Game<'_> {
     /// The local player's item use (`isUsingItem`, `getUsedItemHand`, `getTicksUsingItem`,
     /// `getUseItemRemainingTicks`); None when no item is in use or outside a logged-in client
     /// world.
+    pub(in crate::game) fn local_inventory_slot(
+        &self,
+        slot: u32,
+    ) -> Option<horizon_client::items::ItemStack> {
+        self.player.as_ref()?;
+        let stack = match slot {
+            // `self.armor` runs from the head down, `Inventory` from the feet up.
+            36..=39 => self.armor[39 - slot as usize].as_ref(),
+            slot => self.stack_in(slot as usize),
+        };
+        stack.cloned()
+    }
     pub(in crate::game) fn local_item_use(&self) -> Option<mod_api::ItemUse> {
         self.native_session()?;
         let (_, ticks) = self.using?;

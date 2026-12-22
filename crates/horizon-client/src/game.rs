@@ -5380,16 +5380,15 @@ impl Game<'_> {
                     batch.stock_hotbar_origin =
                         Some(hud_layout::hotbar_origin(wi, hi).map(|v| v as f32));
                     hud_layout::paint_with_scratch(batch, &g.gui.atlas, &draws, &mut glyph_scratch);
+                    let [x, y] = hud_layout::hotbar_origin(wi, hi);
+                    for slot in 0..9u32 {
+                        let stack = g.inventory[slot as usize].as_ref();
+                        let at = [x + 3 + slot as i32 * 20, y + 3];
+                        g.draw_hotbar_item(batch, slot, stack, at, partial);
+                    }
                     for d in &draws {
-                        if let hud_layout::GuiDraw::Item { slot, x, y, .. } = *d {
-                            let stack = if slot == 40 {
-                                g.offhand.as_ref()
-                            } else {
-                                g.inventory[slot as usize].as_ref()
-                            };
-                            if let Some(stack) = stack {
-                                g.draw_item(batch, stack, x as f32, y as f32);
-                            }
+                        if let hud_layout::GuiDraw::Item { slot: 40, x, y, .. } = *d {
+                            g.draw_hotbar_item(batch, 40, g.offhand.as_ref(), [x, y], partial);
                         }
                     }
                 }
