@@ -86,4 +86,21 @@ pub trait ClientOptionsClientHost {
     /// False, changing nothing, outside 2..=128 chunks (the slider's range) or on a server.
     #[access(ClientSetup)]
     fn set_render_distance(&mut self, chunks: i32) -> bool;
+    /// Side: client.
+    /// Opens a web page in the player's browser, for a button on a mod's own screen
+    /// (`Util.getPlatform().openUri`). It asks first, as a link in chat does: vanilla's
+    /// `ConfirmLinkScreen` comes up over the current screen, unless the player turned Prompt on
+    /// Links off. False, doing nothing, for anything but an `http` or `https` address, with Web
+    /// Links off, or on a server.
+    #[access(ClientSetup)]
+    fn open_link(&mut self, url: &str) -> bool;
+    /// Side: client.
+    /// Opens one of the calling mod's own config files in the player's editor for it, for an
+    /// "Edit manually" button (`Util.getPlatform().openFile`). `file` is a path
+    /// [`crate::ConfigFiles`] reads. False, opening nothing, when it does not exist, is not the
+    /// mod's, or is no text config: the desktop runs a file by its extension, so only `json`,
+    /// `json5`, `jsonc`, `toml`, `cfg`, `conf`, `ini`, `properties`, `yml`, `yaml` and `txt` open.
+    /// An offscreen client checks the file and leaves the desktop alone.
+    #[access(ClientSetup)]
+    fn open_config_file(&mut self, file: &ConfigPath) -> bool;
 }

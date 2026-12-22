@@ -94,6 +94,33 @@ impl Game<'_> {
         }
         true
     }
+    /// `ClientHost::open_link`: the link a chat line's click opens, with its confirmation.
+    pub(in crate::game) fn open_link(&mut self, url: &str) -> bool {
+        if self.is_logical_server()
+            || !self.settings.chat_links
+            || !horizon_client::component::untrusted_http_url(url)
+        {
+            return false;
+        }
+        self.click_url(url.to_owned());
+        true
+    }
+    /// `ClientHost::open_config_file`: the calling mod's config file in the desktop's editor.
+    pub(in crate::game) fn open_config_file(&mut self, file: &mod_api::ConfigPath) -> bool {
+        if self.is_logical_server() {
+            return false;
+        }
+        let Some(path) = Self::openable_config_file(file) else {
+            return false;
+        };
+        if self.options.offscreen {
+            log::info!("Horizon: {} would open in its editor", path.display());
+            return true;
+        }
+        horizon_client::desktop::open_path(&path)
+            .inspect_err(|e| log::warn!("Horizon: could not open {}: {e}", path.display()))
+            .is_ok()
+    }
 }
 
 /// Convert live client settings into the API-owned GUI snapshot.
@@ -189,6 +216,26 @@ mod tests {
                 crate::game::execution_role::ExecutionRole::IntegratedServer;
             assert!(!game.set_render_distance(8));
             assert_eq!(game.settings.render_distance, 12);
+        });
+    }
+
+    /// A mod's link asks first, as a chat link does; only a web address opens, and nothing with
+    /// Web Links off.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_mods_link_asks_before_the_browser_opens() {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            assert!(game.settings.chat_links && game.settings.chat_links_prompt);
+            for refused in ["file:///C:/x.exe", "javascript:alert(1)", "x"] {
+                assert!(!game.open_link(refused), "{refused}");
+            }
+            assert_eq!(game.link_prompt, None);
+            assert!(game.open_link("https://example.com/a"));
+            assert_eq!(game.link_prompt.as_deref(), Some("https://example.com/a"));
+            game.answer_link_prompt(false);
+            game.settings.chat_links = false;
+            assert!(!game.open_link("https://example.com/a"));
+            assert_eq!(game.link_prompt, None);
         });
     }
 

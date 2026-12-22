@@ -370,7 +370,39 @@ impl GameConfigFiles {
     }
 }
 
+/// The config files the desktop may open: by its default verb a file opens by extension, and a
+/// mod writes its own files, so a script or program must never pass.
+const EDITABLE: [&str; 11] = [
+    "json",
+    "json5",
+    "jsonc",
+    "toml",
+    "cfg",
+    "conf",
+    "ini",
+    "properties",
+    "yml",
+    "yaml",
+    "txt",
+];
+
+/// `file` on disk when it is an existing text config of `mod_id`, reached through no link.
+fn openable_for(root: &FileRoot, file: &ConfigPath, mod_id: &str) -> Option<PathBuf> {
+    let (_, extension) = file.as_str().rsplit_once('.')?;
+    if !EDITABLE.iter().any(|e| extension.eq_ignore_ascii_case(e)) {
+        return None;
+    }
+    let (directory, name) = resolve_for(root, file, false, mod_id).ok()?;
+    let meta = directory.symlink_metadata(name).ok()?;
+    meta.is_file().then(|| root.path.join(file.as_str()))
+}
+
 impl Game<'_> {
+    /// The calling mod's config file `file` for `open_config_file`.
+    pub(in crate::game) fn openable_config_file(file: &ConfigPath) -> Option<PathBuf> {
+        let mod_id = mod_api::content::crash::current_native_mod()?;
+        openable_for(&CONFIG_FILES.root().ok()?, file, mod_id)
+    }
     /// The calling mod's `<world>/data/<name>.dat`'s `data` compound, or the root of a file
     /// without one (written with `NbtIo.writeCompressed`).
     pub(super) fn world_saved_data_read(
@@ -585,6 +617,27 @@ mod tests {
             part: None,
         });
         f()
+    }
+
+    /// The desktop gets the mod's own existing text config: no script it wrote, no other mod's
+    /// file, no folder.
+    #[test]
+    fn only_a_mods_own_text_config_opens_in_the_editor() {
+        let root = Root::new("editor");
+        let root = &root.0;
+        as_mod("fd", || {
+            for file in ["fd.json5", "fd/a.TOML", "fd/run.bat", "fd/noext"] {
+                write(root, &path(file), b"{}").unwrap();
+            }
+            write(root, &path("fd/dir.txt/x.txt"), b"").unwrap();
+        });
+        let open = |file: &str| openable_for(root, &path(file), "fd");
+        assert_eq!(open("fd.json5"), Some(root.path.join("fd.json5")));
+        assert!(open("fd/a.TOML").is_some());
+        for refused in ["fd/run.bat", "fd/noext", "fd/dir.txt", "fd.toml"] {
+            assert_eq!(open(refused), None, "{refused}");
+        }
+        assert_eq!(openable_for(root, &path("fd.json5"), "other"), None);
     }
 
     #[test]
