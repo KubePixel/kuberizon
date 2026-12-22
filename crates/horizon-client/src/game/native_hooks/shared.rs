@@ -4319,7 +4319,18 @@ mod tests {
             let error = root.unwrap_err().to_string();
             assert!(error.contains("be_test:shared"), "{error}");
             assert!(error.contains("be_test:missing"), "{error}");
-            assert!(!std::path::Path::new(".horizon-cache").exists());
+            // No root is built for it: only the lock file that guarded the attempt stays, which
+            // the next build's prune removes.
+            let built: Vec<_> = std::fs::read_dir(".horizon-cache/mod-content")
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            assert!(
+                built
+                    .iter()
+                    .all(|p| p.is_file() && p.extension().is_some_and(|e| e == "lock")),
+                "{built:?}"
+            );
             return;
         }
         if let Some(id) = unknown {
@@ -6164,11 +6175,13 @@ pub(super) mod particle_count_tests {
             ClearAt::Model
         };
         with_frame_scene(|game, at, calls| {
-            let manifest = br#"schema = 1
+            let manifest = format!(
+                "api = \"{}\"\n{}",
+                horizon_shader_api::manifest::API,
+                r#"schema = 1
 id = "particle_frame"
 name = "Particle Frame"
 version = "1.0.0"
-api = "0.1"
 [material]
 file = "material.wgsl"
 [[particle_lights]]
@@ -6178,9 +6191,10 @@ reach = 4.0
 [[lights]]
 blocks = ["minecraft:torch"]
 color = [0.0, 1.0, 0.0]
-"#;
+"#
+            );
             let pack = horizon_shader_api::Pack::from_files(std::collections::BTreeMap::from([
-                (horizon_shader_api::MANIFEST.into(), manifest.to_vec()),
+                (horizon_shader_api::MANIFEST.into(), manifest.into_bytes()),
                 ("material.wgsl".into(), b"fn material(input: MaterialInput) -> Surface { return Surface(input.albedo); }".to_vec()),
             ])).unwrap();
             let report = horizon_shader_api::check(&pack).unwrap();

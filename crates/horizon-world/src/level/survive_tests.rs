@@ -230,6 +230,13 @@ fn declared_growing_plant_pairs_survive_and_pop_in_both_directions() {
         assert!(b.can_survive(&mut level, &mut ticks, body_pos, body_state));
 
         b.set_block(&mut level, &mut ticks, support_pos, air, flags::UPDATE_ALL);
+        // Each pops a tick after what holds it goes (`scheduleTick(pos, this, 1)`).
+        for _ in 0..2 {
+            level.time += 1;
+            ticks.begin_handling_tick();
+            b.tick_scheduled(&mut level, &mut ticks);
+            ticks.end_handling_tick();
+        }
         assert_eq!(
             level.block_state(head_pos),
             air,

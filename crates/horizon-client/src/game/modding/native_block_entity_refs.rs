@@ -1834,7 +1834,7 @@ mod tests {
             ));
 
             // A client's copy of the level is not the server's.
-            game.options.dedicated = None;
+            game.options.execution_role = crate::game::execution_role::ExecutionRole::Client;
             assert!(!write(game, [0, 64, 0], api_stone, flags));
             assert_eq!(game.world.block(0, 64, 0), grown);
         });

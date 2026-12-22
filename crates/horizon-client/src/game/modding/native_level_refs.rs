@@ -3517,6 +3517,8 @@ mod environment_read_tests {
     #[ignore = "daily"]
     fn temperature_at_follows_the_biome_and_the_height() {
         with_game(|game| {
+            // The biomes' climates, which a world's load installs.
+            game.install_live_features();
             let level = game.level("minecraft:overworld").unwrap();
             paint_biome(game, "minecraft:desert");
             assert_eq!(game.level_temperature_at(level, [8, 64, 8]), Some(2.0));

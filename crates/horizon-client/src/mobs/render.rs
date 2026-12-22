@@ -233,7 +233,8 @@ pub fn armor_tint(undyed: Option<u32>, stack: Option<&crate::items::ItemStack>) 
     let Some(undyed) = undyed else {
         return 0xFFFF_FFFF;
     };
-    if undyed & FIXED_ARMOR_TINT != 0 {
+    // An opaque `color_when_undyed` has the marker's bit too: only the exact alpha marks it.
+    if undyed & 0xFF00_0000 == FIXED_ARMOR_TINT {
         return abgr(undyed & 0xFF_FFFF);
     }
     match stack
@@ -1177,8 +1178,8 @@ fn body_equipment(m: &Mob, worn: &WornArmor, model: &'static str, v: &mut Vec<La
         });
     }
 }
-/// Marks a [`WornArmor`] layer's colour as fixed: the low 24 bits (`0xRRGGBB`) are the tint,
-/// whatever the stack's dye (a mod's `armor_layer_tint` answered it).
+/// Marks a [`WornArmor`] layer's colour as fixed, as its whole alpha byte: the low 24 bits
+/// (`0xRRGGBB`) are the tint, whatever the stack's dye (a mod's `armor_layer_tint` answered it).
 pub const FIXED_ARMOR_TINT: u32 = 0x8000_0000;
 /// `HumanoidArmorLayer`: the armour models of the mob's main model with the
 /// equipment layers `worn` resolved (`EquipmentLayerRenderer.renderLayers`):
@@ -4403,6 +4404,11 @@ mod tests {
         // Dyed: the stack's own colour.
         stack.data_mut().dyed_color = Some(0x0000FF);
         assert_eq!(armor_tint(Some(0xA06540), Some(&stack)), abgr(0x0000FF));
+        // The asset's own colour is opaque (`ARGB.opaque`) and still gives way to the dye; a
+        // mod's fixed tint does not.
+        assert_eq!(armor_tint(Some(0xFFA0_6540), Some(&stack)), abgr(0x0000FF));
+        let fixed = Some(FIXED_ARMOR_TINT | 0x11_2233);
+        assert_eq!(armor_tint(fixed, Some(&stack)), abgr(0x11_2233));
         // A layer that is not dyeable is not tinted.
         assert_eq!(armor_tint(None, Some(&stack)), 0xFFFF_FFFF);
     }

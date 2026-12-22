@@ -308,6 +308,8 @@ fn ctrl_pick_with_include_data_prints_another_players_profile() {
 #[ignore = "daily"]
 fn fetchprofile_entity_prints_another_players_profile() {
     let (mut game, rx) = lan_game("fetchprofile-entity-test");
+    // A guest runs the world's commands only where it allows them.
+    game.set_allow_commands(true);
     pass(
         &mut game,
         1,
@@ -315,6 +317,7 @@ fn fetchprofile_entity_prints_another_players_profile() {
             command: "fetchprofile entity Target".into(),
         }),
     );
+    game.run_guest_commands();
     let chats: Vec<_> = output(&rx)
         .into_iter()
         .filter_map(|packet| match packet {
