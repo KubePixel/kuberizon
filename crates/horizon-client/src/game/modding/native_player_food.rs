@@ -160,6 +160,18 @@ impl Game<'_> {
             }
         })
     }
+    /// `ExperienceOrb.repairPlayerItems`: Mending spends `points` on the player's damaged items;
+    /// the points left over.
+    pub(super) fn player_repair_items(&mut self, player: PlayerRef, points: u32) -> Option<u32> {
+        i32::try_from(points).ok()?;
+        let mut rest = 0;
+        self.native_player_write(player, |game| {
+            if points > 0 {
+                rest = game.mending(points);
+            }
+        })
+        .then_some(rest)
+    }
     /// `Player.giveExperienceLevels`: adds `levels`, or takes them off when
     /// negative, as the anvil and the enchanting table charge with. Below 0
     /// the level, the total and the progress toward the next level are all 0.
@@ -211,6 +223,29 @@ mod tests {
             game.inventory[game.selected] = None;
             assert!(game.player_give_experience_points(player, 10));
             assert_eq!(game.experience.total, 10);
+        });
+    }
+
+    /// `ExperienceOrb.repairPlayerItems`: 10 points repair 20 damage, two a point, and an item 6
+    /// short of new takes 3 of them. The experience never moves.
+    #[test]
+    #[ignore = "daily"]
+    fn mending_alone_gives_back_the_points_it_did_not_spend() {
+        with_game(|game| {
+            let player = acting_player(game);
+            let mut sword = ItemStack::new("minecraft:diamond_sword", 1);
+            sword.damage = 26;
+            sword.enchant("minecraft:mending", 1);
+            game.inventory[game.selected] = Some(sword);
+            assert_eq!(game.player_repair_items(player, 0), Some(0));
+            assert_eq!(game.player_repair_items(player, 10), Some(0));
+            let damage = |game: &Game<'_>| game.inventory[game.selected].as_ref().unwrap().damage;
+            assert_eq!(damage(game), 6);
+            assert_eq!(game.player_repair_items(player, 10), Some(7));
+            assert_eq!(damage(game), 0);
+            assert_eq!(game.player_repair_items(player, 10), Some(10));
+            assert_eq!(game.player_repair_items(player, i32::MAX as u32 + 1), None);
+            assert_eq!(game.experience.total, 0);
         });
     }
 

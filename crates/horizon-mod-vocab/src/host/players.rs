@@ -1389,6 +1389,13 @@ pub trait PlayersBackendMut {
     #[access(WorldOnly)]
     fn player_add_experience_points(&mut self, player: PlayerRef, points: i32) -> bool;
     /// Side: server.
+    /// `ExperienceOrb.repairPlayerItems`: Mending spends `points` on the player's damaged items,
+    /// one drawn at random after another, and nothing goes to their experience. The points left
+    /// over, all of them with nothing to repair. None, and nothing spent, for a player the other
+    /// writes refuse and for `points` above `i32::MAX`.
+    #[access(WorldOnly)]
+    fn player_repair_items(&mut self, player: PlayerRef, points: u32) -> Option<u32>;
+    /// Side: server.
     /// `StopSoundCommand` for one player: their client stops the playing
     /// sounds that match `sound` (an event id) and `source`; `None` matches
     /// any. True means sent.
