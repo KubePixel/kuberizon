@@ -255,6 +255,36 @@ fn a_mod_can_keep_an_effect_the_game_removes() {
     );
 }
 
+/// `EffectCommands.clearEffect(s)` goes through `LivingEntity.removeEffect` and
+/// `removeAllEffects` for a mob too: a cancel keeps the effect, and its removal is told.
+#[test]
+#[ignore = "daily"]
+fn effect_clear_on_a_mob_asks_and_tells_the_mods() {
+    for (cancel, command) in [(true, " minecraft:speed"), (false, " minecraft:speed"), (false, "")] {
+        let amplifiers = Arc::new(Mutex::new(Vec::new()));
+        let removed = Arc::new(Mutex::new(Vec::new()));
+        let probe = RemoveProbe {
+            cancel,
+            amplifiers: amplifiers.clone(),
+            removed: removed.clone(),
+        };
+        with_probe(probe, |game| {
+            game.build_registries();
+            game.set_allow_commands(true);
+            creative_player(game);
+            push_mob(game, 77, "minecraft:cow", [10.5, 64.0, -3.25]);
+            game.reset_entity_residency();
+            assert!(game.run_command("effect give @e[type=cow] minecraft:speed 30 2"));
+            let cleared = game.run_command(&format!("effect clear @e[type=cow]{command}"));
+            assert_eq!(cleared, !cancel, "{command}");
+            assert_eq!(game.mobs[0].effects.len(), usize::from(cancel), "{command}");
+        });
+        assert_eq!(*amplifiers.lock().unwrap(), [2], "{command}");
+        let told: &[i32] = if cancel { &[] } else { &[2] };
+        assert_eq!(*removed.lock().unwrap(), told, "{command}");
+    }
+}
+
 // ------------------------------------------------------------------ entity_can_glide
 
 struct CanGlideProbe(Arc<Mutex<u32>>);

@@ -190,10 +190,20 @@ impl Game<'_> {
                 (Target::Player | Target::Guest(_), Some(e)) => self
                     .for_player(t, |g| g.remove_player_effects(Some(e.index)))
                     .unwrap_or(false),
-                (Target::Mob(id), e) => match self.mobs.iter_mut().find(|m| m.id == id) {
-                    Some(m) => m.retain_effects(|x| e.is_some_and(|e| x.id != namespaced(e.id))),
-                    None => false,
-                },
+                (Target::Mob(id), e) => {
+                    let key = e.map(|e| mod_api::__private::effect_key_by_index(e.index));
+                    let living = self
+                        .effect_living_ref(Some(id as i32))
+                        .filter(|living| self.native_living_target(*living).is_some());
+                    match (living, key) {
+                        (Some(living), Some(Some(key))) => self.living_remove_effect(living, key),
+                        (Some(living), None) => self.living_remove_all_effects(living),
+                        // No mod session to ask or tell.
+                        _ => self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
+                            m.retain_effects(|x| e.is_some_and(|e| x.id != namespaced(e.id)))
+                        }),
+                    }
+                }
                 _ => continue,
             };
             tracker.track(t, changed);

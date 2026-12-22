@@ -2,3 +2,4 @@ horizon-client game::native_entity_draw_tests::a_mod_turns_moves_and_hides_any_v
 horizon-client game::native_entity_draw_tests::a_mod_is_told_an_arrow_is_stuck_and_what_a_thrown_item_shows lib daily resources
 horizon-client game::native_entity_draw_tests::a_moved_mobs_shadow_goes_with_it lib daily resources
 horizon-client game::native_entity_draw_tests::an_arrows_crit_particles_name_the_arrow lib daily resources
+horizon-client game::neoforge_coverage_entities_tests::effect_clear_on_a_mob_asks_and_tells_the_mods lib daily resources
