@@ -160,7 +160,7 @@ impl Game<'_> {
                     "multiplayer.socialInteractions.not_available",
                     &[],
                 );
-                self.titles.set_overlay(message.clone(), false);
+                self.set_overlay_message(message.clone(), false);
                 self.say_system_now(&message);
             }
             KeyCode::KeyP if self.screen == Screen::Playing => {

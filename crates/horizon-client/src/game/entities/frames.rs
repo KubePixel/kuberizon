@@ -2,7 +2,7 @@
 //! `ItemFrame.survives`, `interact` (put an item in, then rotate it),
 //! `hurtServer` (take the item out, then break the frame) and
 //! `ItemFrameRenderer` (the frame model and the item at a 45 degree step).
-use super::{Game, Hit, InteractTarget};
+use super::{Game, Hit, InteractTarget, api_values::TryIntoApi};
 use horizon_assets::{
     bake::bake_model, item_model::OwnerState, model::CuboidModel, resolve::ModelLibrary,
 };
@@ -301,12 +301,29 @@ impl Game<'_> {
     /// Asks the mods whether the acting guest may place a hanging entity
     /// of type `kind` at `pos` (`native_hanging_place`): true when one
     /// cancelled it. A game's own player is not asked.
-    pub(super) fn hanging_place_cancelled(&mut self, kind: &str, pos: [i32; 3]) -> bool {
+    /// `entity` is the id it will have, `stack` what it is placed with.
+    pub(super) fn hanging_place_cancelled(
+        &mut self,
+        kind: &str,
+        pos: [i32; 3],
+        entity: Option<u32>,
+        stack: Option<&ItemStack>,
+    ) -> bool {
         let (Some(uuid), Some(name)) = (self.lan_acting_uuid, self.lan_acting_name.clone()) else {
             return false;
         };
         let mut cancel = false;
-        self.native_hanging_place(uuid, &name, kind, pos, &mut cancel);
+        let stack = stack.and_then(|stack| stack.try_into_api().ok());
+        self.native_hanging_place(mod_api::__private::HangingPlaceCall {
+            player: uuid,
+            name: &name,
+            kind,
+            pos,
+            cancel: &mut cancel,
+            dimension: self.dim.id(),
+            entity,
+            stack: stack.as_ref(),
+        });
         cancel
     }
     /// Asks the mods whether a hanging entity of type `kind` at `pos` may
@@ -318,6 +335,7 @@ impl Game<'_> {
         kind: &str,
         pos: [i32; 3],
         by_player: bool,
+        entity: u32,
     ) -> bool {
         let player = if by_player {
             let Some(uuid) = self.lan_acting_uuid else {
@@ -329,7 +347,7 @@ impl Game<'_> {
         };
         let mut cancel = false;
         let dimension = self.dim.id();
-        self.native_hanging_break(dimension, player, kind, pos, &mut cancel);
+        self.native_hanging_break(dimension, player, kind, pos, &mut cancel, entity);
         cancel
     }
     /// `ItemFrameItem.useOn`.
@@ -385,10 +403,11 @@ impl Game<'_> {
             self.award_stat("used", &stack.item, 1);
             return true;
         }
-        if self.hanging_place_cancelled(kind, pos) {
+        // Taken before the mods are asked, so nothing they spawn gets the id.
+        self.next_entity += 1;
+        if self.hanging_place_cancelled(kind, pos, Some(frame.id), Some(stack)) {
             return true;
         }
-        self.next_entity += 1;
         self.audio
             .play(&sound(&frame, "place"), Some(center(&frame)), 1.0, 1.0);
         // HangingEntityItem.useOn: ENTITY_PLACE at the frame, by the player, before it is
@@ -664,7 +683,7 @@ impl Game<'_> {
         let entity_id = self.item_frames[i].id;
         if with_frame {
             let (kind, pos) = (self.item_frames[i].kind(), self.item_frames[i].pos);
-            if self.hanging_break_cancelled(kind, pos, by_player) {
+            if self.hanging_break_cancelled(kind, pos, by_player, entity_id) {
                 return;
             }
             // The hook had `&mut self`: find the frame again by id.
@@ -780,7 +799,13 @@ impl Game<'_> {
         let mut drops = Vec::new();
         if with_frame {
             // `ItemFrame.getFrameItemStackWithData` (glow frames share it).
-            drops.push(f.item_stack_with_data());
+            let mut stack = f.item_stack_with_data();
+            if mod_api::__private::listened(mod_api::HookId::ItemFrameDrop) {
+                self.native_item_frame_drop(self.dim.id(), f.id, f.pos, &mut stack);
+            }
+            if stack.count > 0 {
+                drops.push(stack);
+            }
         }
         if let Some(item) = f.item.clone()
             && f.random.next_float() < f.drop_chance
@@ -868,7 +893,7 @@ impl Game<'_> {
     ) -> bool {
         let frame_id = self.item_frames[index].id;
         let (kind, pos) = (self.item_frames[index].kind(), self.item_frames[index].pos);
-        if self.hanging_break_cancelled(kind, pos, false) {
+        if self.hanging_break_cancelled(kind, pos, false, frame_id) {
             return false;
         }
         // The hook had `&mut self`: find the frame again by id.
@@ -903,7 +928,8 @@ impl Game<'_> {
             self.item_frames[i].check_interval = self.item_frames[i].check_interval.wrapping_add(1);
             if self.item_frames[i].check_interval.is_multiple_of(100) {
                 let mut f = self.item_frames[i].clone();
-                if !self.frame_survives(&f) && !self.hanging_break_cancelled(f.kind(), f.pos, false)
+                if !self.frame_survives(&f)
+                    && !self.hanging_break_cancelled(f.kind(), f.pos, false, f.id)
                 {
                     self.item_frames.remove(i);
                     // BlockAttachedEntity.tick discards without a death event.
@@ -962,6 +988,7 @@ impl Game<'_> {
         // ItemFrame.shouldRenderAtSqrDistance: 1024 blocks at a view scale
         // of 1.
         let range = 16.0 * 64.0 * self.view_scale();
+        let ask_frame = mod_api::__private::listened(mod_api::HookId::ItemFrameDraw);
         for (frame_idx, f) in self.item_frames.iter().enumerate() {
             // LevelExtractor: the camera entity is not drawn from its own eyes.
             if self.hides_as_camera(f.id) {
@@ -1035,7 +1062,21 @@ impl Game<'_> {
                     continue;
                 }
             }
-            if !f.invisible {
+            let (mut tint, mut hide_frame) = (0xFF_FFFF, false);
+            if ask_frame && !f.invisible {
+                let filled = map.is_some();
+                self.native_item_frame_draw(
+                    f.id,
+                    f.pos,
+                    f.glow,
+                    filled,
+                    &mut tint,
+                    &mut hide_frame,
+                );
+            }
+            if !f.invisible && !hide_frame {
+                let [_, r, g, b] = tint.to_be_bytes();
+                let color = u32::from_le_bytes([r, g, b, 0xFF]);
                 let (variant, model) = match (f.glow, map.is_some()) {
                     (false, false) => (0, &self.frame_model),
                     (true, false) => (1, &self.glow_frame_model),
@@ -1058,7 +1099,7 @@ impl Game<'_> {
                             pos: (origin + corner).as_vec3().to_array(),
                             uv,
                             layer,
-                            color: 0xFFFF_FFFF,
+                            color,
                             light: frame_packed,
                             glint_uv: [0.0, 0.0],
                         });
@@ -1072,17 +1113,35 @@ impl Game<'_> {
                 continue;
             }
             let cull_contents = culling.checks_vertices();
-            if let Some(stack) = &f.item {
+            let (mut offset, mut scale) = ([0.0; 3], 1.0_f32);
+            if mod_api::__private::listened(mod_api::HookId::RenderItemInFrame)
+                && let Some(stack) = &f.item
+                && let Ok(stack) = stack.try_into_api()
+            {
                 let mut canceled = false;
-                self.native_render_item_in_frame(f.id, f.pos, stack, &mut canceled);
+                self.native_render_item_in_frame(mod_api::__private::RenderItemInFrameCall {
+                    entity_id: f.id,
+                    pos: f.pos,
+                    stack: &stack,
+                    canceled: &mut canceled,
+                    invisible: f.invisible,
+                    offset: &mut offset,
+                    scale: &mut scale,
+                });
                 if canceled {
                     continue;
                 }
             }
+            if !offset.iter().all(|v| v.is_finite()) || !scale.is_finite() {
+                (offset, scale) = ([0.0; 3], 1.0);
+            }
             let Some(stack) = f.item.as_ref() else {
                 continue;
             };
-            let pose = glam::DMat4::from_translation(origin) * facing_rotations[facing_idx];
+            let pose = glam::DMat4::from_translation(origin)
+                * facing_rotations[facing_idx]
+                * glam::DMat4::from_translation(glam::Vec3::from(offset).as_dvec3());
+            let scale = f64::from(scale);
             if let Some(id) = map {
                 // ItemFrameRenderer: the map fills the face, in 90-degree steps.
                 let depth = if f.invisible { 0.5 } else { 0.4375 };
@@ -1095,7 +1154,7 @@ impl Game<'_> {
                         (f64::from(f.rotation % 4 * 2) * 45.0).to_radians(),
                     )
                     * glam::DMat4::from_rotation_z(std::f64::consts::PI)
-                    * glam::DMat4::from_scale(glam::DVec3::splat(0.0078125))
+                    * glam::DMat4::from_scale(glam::DVec3::splat(0.0078125 * scale))
                     * glam::DMat4::from_translation(glam::DVec3::new(-64.0, -64.0, -1.0));
                 maps.push((id, m.as_mat4(), item_light, cull_contents, f.kind()));
                 continue;
@@ -1111,7 +1170,7 @@ impl Game<'_> {
             let m = pose
                 * glam::DMat4::from_translation(glam::DVec3::new(0.0, 0.0, depth))
                 * rot_z
-                * glam::DMat4::from_scale(glam::DVec3::splat(0.5));
+                * glam::DMat4::from_scale(glam::DVec3::splat(0.5 * scale));
             let use_static = can_use_static
                 && stack.count > 0
                 && stack.damage == 0

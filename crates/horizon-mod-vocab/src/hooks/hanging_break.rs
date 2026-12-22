@@ -11,12 +11,14 @@ pub trait Hooks {
     /// it, before anything drops or sounds. Set `cancel` and it stays, as it
     /// was. A hit that only takes the item out of a frame does not break the
     /// frame and is not asked. The game's own player's hit is not asked, nor
-    /// is `/kill`.
+    /// is `/kill`. `entity` is its network id; what a frame drops of itself is asked next
+    /// (`item_frame_drop`).
     #[hook(
         side = "server",
         contract = "cancel",
         out = "cancel",
         cancellable = true,
+        version = 2,
         neoforge = "none (vanilla hanging entity breaking; NeoForge adds no event or extension for it); AttackEntityEvent fires for players only"
     )]
     fn hanging_break();

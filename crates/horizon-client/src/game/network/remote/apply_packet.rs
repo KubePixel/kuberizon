@@ -1743,7 +1743,7 @@ impl Game<'_> {
                 }
                 if p.overlay {
                     self.say_system_queued(&text);
-                    self.titles.set_overlay(text, false);
+                    self.set_overlay_message(text, false);
                 } else if self.add_chat_line(text.clone(), horizon_client::chat::ChatSource::Server)
                 {
                     // handleSystemMessage: said once the chat takes it.
@@ -2146,7 +2146,7 @@ impl Game<'_> {
             // ClientPacketListener.setActionBarText, setTitleText,
             // setSubtitleText, setTitlesAnimation and handleTitlesClear.
             C::BossEvent(p) => self.apply_boss_event(&p),
-            C::SetActionBarText(p) => self.titles.set_overlay(remote_text(&p.text), false),
+            C::SetActionBarText(p) => self.set_overlay_message(remote_text(&p.text), false),
             C::SetTitleText(p) => {
                 if let Some(text) = self.title_received(false, remote_text(&p.text)) {
                     self.titles.set_title(text);

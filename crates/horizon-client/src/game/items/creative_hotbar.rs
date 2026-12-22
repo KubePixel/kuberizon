@@ -98,7 +98,7 @@ impl Game<'_> {
         );
         // handleHotbarLoadOrSave: the overlay, said at once.
         self.say_system_now(&message);
-        self.titles.set_overlay(message, false);
+        self.set_overlay_message(message, false);
     }
     /// The saved row `index` into the hotbar, its stacks taken in against this
     /// world's item prototypes.

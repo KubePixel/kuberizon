@@ -127,6 +127,7 @@ fn copyable(value: String) -> Text {
 fn add(chat: &mut Chat, font: &Font, content: Text) {
     for content in font.wrap_components(&content, chat.max_width()) {
         chat.lines.push_front(Line {
+            id: (0, 0),
             added: 0,
             content,
             tag: None,
@@ -142,6 +143,7 @@ fn smooth_chat_slides_a_line_in_and_can_hide_the_indicator() {
         ..Chat::default()
     };
     chat.lines.push_back(Line {
+        id: (0, 0),
         added: 0,
         content: Text::literal("hi"),
         tag: Some(std::sync::Arc::new(Tag::system_single_player(
@@ -1666,4 +1668,87 @@ fn each_wrapped_line_is_told_with_its_message_id_and_place() {
             .collect();
         assert_eq!(*told.lock().unwrap(), again);
     });
+}
+
+/// `chat_line_draw` fades one line by its message, `chat_line_added` takes another's tag away, and
+/// the rest draw as before.
+#[test]
+fn a_mod_fades_one_line_and_hides_anothers_tag() {
+    struct Lines;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Lines {
+        fn chat_line_added(&self, event: &mut mod_api::ChatLineAddedEvent<'_>) {
+            event.hide_tag = event.message == 1;
+        }
+        fn chat_line_draw(&self, event: &mut mod_api::ChatLineDrawEvent) {
+            assert!(!event.focused && event.line == 0);
+            assert_eq!((event.age, event.alpha), (7.0, 1.0));
+            match event.message {
+                1 => event.alpha = 0.5,
+                2 => event.alpha = f32::NAN,
+                _ => event.alpha = 0.0,
+            }
+        }
+    }
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("lines", Box::new(Lines))].into();
+    let font = font();
+    let draw = || {
+        let mut chat = Chat::default();
+        for text in ["faded", "whole", "gone"] {
+            let tag = Some(std::sync::Arc::new(Tag::system_single_player(0xD0_D0D0)));
+            chat.add_message(
+                &font,
+                Text::literal(text),
+                tag,
+                ChatSource::Server,
+                3,
+                false,
+            );
+        }
+        let draws = chat.layout(361, 10.0, false);
+        let bars = (draws.iter())
+            .filter(|d| matches!(d, GuiDraw::Fill { x0: -4, x1: -2, .. }))
+            .count();
+        let lines: Vec<_> = (draws.iter())
+            .filter_map(|d| match d {
+                GuiDraw::Text { text, color, .. } => Some((text.plain(), color >> 24)),
+                _ => None,
+            })
+            .collect();
+        (bars, lines)
+    };
+    let shown = |text: &str, alpha| (text.to_owned(), alpha);
+    let (bars, lines) = draw();
+    assert_eq!(bars, 3);
+    assert_eq!(lines, ["faded", "whole", "gone"].map(|t| shown(t, 255)));
+    let (bars, lines) = mod_platform::testing::with_mods(mods, draw);
+    assert_eq!(bars, 1, "one line has no tag, one is gone");
+    assert_eq!(lines, [shown("faded", 127), shown("whole", 255)]);
+}
+
+/// `chat_input_offset`: the box and the band behind it are drawn moved, the suggestions are not.
+#[test]
+fn the_input_box_and_its_band_draw_moved_together() {
+    let font = font();
+    let m = Measure(&font);
+    let registries = Registries::default();
+    let c = Commands {
+        dispatcher: crate::command::vanilla::game_dispatcher(),
+        registries: &registries,
+    };
+    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360, full());
+    screen.type_text(&m, &c, "/");
+    let still = screen.draw(&m, (0, 0), 0, 0);
+    screen.y_offset = 2.5;
+    let moved = screen.draw(&m, (0, 0), 0, 0);
+    assert_eq!(moved.len(), still.len() + 2);
+    let Draw::PushPose { pose, .. } = &moved[0] else {
+        panic!("{:?}", moved[0]);
+    };
+    assert_eq!(*pose, Some([1.0, 0.0, 0.0, 0.0, 1.0, 2.5]));
+    let end = (moved.iter())
+        .position(|d| matches!(d, Draw::PopPose))
+        .unwrap();
+    assert!(end > 2, "the band and the box are inside");
+    assert!(end + 1 < moved.len(), "the suggestions are outside");
 }

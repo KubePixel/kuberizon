@@ -796,7 +796,10 @@ impl Game<'_> {
         if existing.is_empty()
             && existing_boats.is_empty()
             && (!in_hand.is_empty() || !boats_in_hand.is_empty())
-            && self.hanging_place_cancelled("minecraft:leash_knot", knot_pos)
+            && {
+                let held = self.held().cloned();
+                self.hanging_place_cancelled("minecraft:leash_knot", knot_pos, None, held.as_ref())
+            }
         {
             return true;
         }

@@ -221,6 +221,31 @@ and `minecraft:debug_overlay` after the screen and the toasts while F3 shows som
 and `y_offset` for a fraction of one, as a slide animation translates the pose by a float. `scroll` tells how many
 lines the chat is scrolled up (`chatScrollbarPos`), so an animation can stop while the player reads back.
 
+`chat_line_draw` fades single lines: `alpha` is vanilla's opacity of line `line` of message `message`, `age` ticks old;
+set it from 0 to 1. Both numbers are those of `chat_line_added`, whose `hide_tag` leaves a line without the coloured
+bar at its left. `chat_input_offset` draws the chat screen's input box and the band behind it `y_offset` GUI pixels
+further down.
+
+To hide the chat, cancel `gui_layer_pre` for `minecraft:chat`; to draw the sleep fade with another opacity, cancel
+`minecraft:sleep_overlay` and fill the screen yourself. `overlay_message` changes or stops the text above the hotbar
+(the action bar, "Press Shift to dismount", the sleep count).
+
+## Cloud speed
+
+`cloud_time` gives the ticks the clouds drifted by, each frame; write another `time` to speed them up or stop them.
+
+## Item frames
+
+`item_frame_draw` tints (`tint`, `0xRRGGBB`) or cancels the model of a frame, and `render_item_in_frame` its item:
+`invisible` tells a frame without a model, `offset` and `scale` move and size the item in the frame's own axes. To keep
+a colour with the frame itself, read the placing `stack` in `hanging_place` (server), whose `entity` is the id the frame
+gets, and put it back on the item in `item_frame_drop`.
+
+## Who rides what
+
+`client_riding_changed` tells a client that `rider` got on or off a vehicle, with its `position` from just before, for a
+mount drawn as a slide (`entity_draw`'s `offset`).
+
 ## Where vanilla's layers drew
 
 A widget that keeps clear of vanilla's HUD reads where a layer drew with

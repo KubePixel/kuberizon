@@ -219,11 +219,12 @@ For mods that run where the world is simulated: a dedicated server, a LAN host, 
   None). Set `cancel` and it is not primed: the block stays, or is put back if fire or a signal had already taken it
   out. TNT set off by a blast, a TNT minecart and a sulfur cube are not asked; `explosion_detonate` can spare
   the blocks of a blast.
-- **`hanging_place(player, name, kind, pos, cancel)`**: a server player places an item frame, a glow item
+- **`hanging_place(player, name, kind, pos, cancel, dimension, entity, stack)`**: a server player places an item frame, a glow item
   frame, a painting or a leash knot (tying a lead to a fence that has none; `pos` is the fence), once it fits and
   before it is placed or the item used. Set `cancel` and nothing happens; the item stays in the hand. The player's
-  state is swapped in, so `PlayerRef::tell` answers them. `/summon` and a lead tied to a mob are not heard.
-- **`hanging_break(dimension, player, kind, pos, cancel)`**: an item frame, a glow item frame or a painting (`kind`)
+  state is swapped in, so `PlayerRef::tell` answers them. `entity` is the id a frame or painting gets once it hangs and `stack` the item it is
+  placed with. `/summon` and a lead tied to a mob are not heard.
+- **`hanging_break(dimension, player, kind, pos, cancel, entity)`**: an item frame, a glow item frame or a painting (`kind`)
   hanging in `pos` of the level `dimension` (`&str`, as `entity_join_level` gives it) is about to break: a server player's hit (`player`, whose state is swapped in), a blast, or the
   wall it hangs on gone (`player` None for both), before anything drops or sounds. Set `cancel` and it stays as it
   was. A hit that only takes a frame's item out, the game's own player and `/kill` are not asked.
@@ -2410,7 +2411,7 @@ registration path.
 
 - A server player emptying a bucket: `bucket_empty(player, name, pos, fluid, cancel)` is heard right before the fluid is placed, once the player may build there. A mod sets `cancel` and nothing is poured. The player's state is swapped in, so the helpers reach them. `fill_bucket` hears the same click without the player and the fluid; dispensers and cauldrons are not heard.
 
-- A server player placing a hanging entity: `hanging_place(player, name, kind, pos, cancel)` is heard for an item frame, a glow item frame, a painting and a leash knot (a lead tied to a fence that has none), once it fits and before it is placed or the item used. A mod sets `cancel` and nothing is placed. The player's state is swapped in, so `PlayerRef::tell` answers them.
+- A server player placing a hanging entity: `hanging_place(player, name, kind, pos, cancel, dimension, entity, stack)` is heard for an item frame, a glow item frame, a painting and a leash knot (a lead tied to a fence that has none), once it fits and before it is placed or the item used. A mod sets `cancel` and nothing is placed. The player's state is swapped in, so `PlayerRef::tell` answers them.
 
 - TNT about to be primed: `tnt_primed(player, pos, cancel)` is heard before a flint and steel, a fire charge, fire, a redstone signal, an arrow or a dispenser lights the TNT at `pos`, with the player whose click lit it (None when no player did). A mod sets `cancel` and it is not primed: the block stays, or is put back when fire or a signal had already taken it out. The clicking player's state is swapped in. TNT set off by a blast, a TNT minecart and a sulfur cube are not asked.
 

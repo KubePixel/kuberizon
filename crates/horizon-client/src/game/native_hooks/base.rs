@@ -1881,13 +1881,9 @@ impl Game<'_> {
     /// are not heard, nor is a lead tied to a mob or a boat.
     pub(in crate::game) fn native_hanging_place(
         &mut self,
-        player: u128,
-        name: &str,
-        kind: &str,
-        pos: [i32; 3],
-        cancel: &mut bool,
+        call: mod_api::__private::HangingPlaceCall<'_>,
     ) {
-        self.fire_hanging_place(player, name, kind, pos, cancel);
+        self.fire_hanging_place(call);
     }
     /// An item frame (`minecraft:item_frame`, `minecraft:glow_item_frame`) or
     /// a painting (`minecraft:painting`), `kind` its entity type and `pos` the
@@ -1906,8 +1902,9 @@ impl Game<'_> {
         kind: &str,
         pos: [i32; 3],
         cancel: &mut bool,
+        entity: u32,
     ) {
-        self.fire_hanging_break(dimension, player, kind, pos, cancel);
+        self.fire_hanging_break(dimension, player, kind, pos, cancel, entity);
     }
     /// A server player empties a bucket at `pos` (`fluid`: `minecraft:water`,
     /// `minecraft:lava`, `minecraft:powder_snow`; a fish or axolotl bucket

@@ -241,9 +241,22 @@ struct Message {
 }
 /// Hook point for native mods (`chat_line_added`): a line of message `message` (`line` from 0
 /// at its top) was laid out with the text `text`; `again` for a message laid out before.
+/// `hide_tag` leaves the line without its message's tag.
 #[inline(never)]
-pub fn native_chat_line_added(message: u64, line: u32, text: &str, again: bool) {
-    mod_api::dispatch_chat_line_added(message, line, text, again);
+pub fn native_chat_line_added(
+    message: u64,
+    line: u32,
+    text: &str,
+    again: bool,
+    hide_tag: &mut bool,
+) {
+    mod_api::dispatch_chat_line_added(message, line, text, again, hide_tag);
+}
+/// Hook point for native mods (`chat_line_draw`): line `line` of message `message`, `age` ticks
+/// old, is about to be drawn at opacity `alpha`.
+#[inline(never)]
+pub fn native_chat_line_draw(message: u64, line: u32, age: f32, focused: bool, alpha: &mut f32) {
+    mod_api::dispatch_chat_line_draw(message, line, age, focused, alpha);
 }
 /// A wrapped line (`GuiMessage.Line`).
 #[derive(Clone, Debug)]
@@ -253,6 +266,8 @@ struct Line {
     tag: Option<std::sync::Arc<Tag>>,
     /// The whole message's text, for PvP & HUD's copy on click.
     message: std::sync::Arc<str>,
+    /// Its message's id and its place in it, as `chat_line_added` told them.
+    id: (u64, u32),
 }
 
 /// PvP & HUD's chat options (`pvp::ChatQol`): each changes the lines, so a change rewraps them.
@@ -588,8 +603,10 @@ impl Chat {
         self.laid_out = self.laid_out.max(message.id);
         let tell = mod_api::__private::listened(mod_api::HookId::ChatLineAdded);
         font.for_each_wrapped_component(&content, width, |line| {
+            let id = (message.id, count as u32);
+            let mut hide_tag = false;
             if tell {
-                native_chat_line_added(message.id, count as u32, &line.plain(), again);
+                native_chat_line_added(id.0, id.1, &line.plain(), again, &mut hide_tag);
             }
             if focused && self.scroll > 0 {
                 self.new_since_scroll = true;
@@ -604,8 +621,9 @@ impl Chat {
             self.lines.push_front(Line {
                 added: message.added,
                 content: line,
-                tag: message.tag.clone(),
+                tag: message.tag.clone().filter(|_| !hide_tag),
                 message: whole.clone(),
+                id,
             });
         });
         count
@@ -880,12 +898,26 @@ impl Chat {
         let visible = total
             .saturating_sub(self.scroll)
             .min(self.lines_per_page(focused));
+        let ask = mod_api::__private::listened(mod_api::HookId::ChatLineDraw);
         let lines: Vec<(usize, &Line, f32, f32)> = (0..visible)
             .rev()
             .map(|i| (i, &self.lines[i + self.scroll]))
             .map(|(i, line)| {
                 let (eased, slide) = intro_of(line);
-                (i, line, alpha_of(line) * eased, slide)
+                let vanilla = alpha_of(line) * eased;
+                let mut alpha = vanilla;
+                if ask {
+                    let (message, row) = line.id;
+                    let age = ticks - line.added as f32;
+                    native_chat_line_draw(message, row, age, focused, &mut alpha);
+                    // `clamp` keeps a NaN.
+                    alpha = if alpha.is_nan() {
+                        vanilla
+                    } else {
+                        alpha.clamp(0.0, 1.0)
+                    };
+                }
+                (i, line, alpha, slide)
             })
             .filter(|(_, _, alpha, _)| *alpha > 1.0e-5)
             .collect();
@@ -1448,6 +1480,8 @@ pub struct ChatScreen {
     /// `CommandSuggestions.setRestrictions`: what the Chat option allows.
     pub abilities: ChatAbilities,
     pub layout: SuggestLayout,
+    /// How far down the input box and the band behind it are drawn (`chat_input_offset`).
+    pub y_offset: f32,
     /// `MouseHandler.lastClick`: a click within 250 ms of the last one on
     /// this screen is a double click.
     last_click: Option<std::time::Instant>,
@@ -1587,6 +1621,7 @@ impl ChatScreen {
             auto_suggestions: true,
             abilities,
             layout: SuggestLayout::CHAT,
+            y_offset: 0.0,
             last_click: None,
         };
         s.update_command_info(m, c);
@@ -1627,6 +1662,7 @@ impl ChatScreen {
             auto_suggestions: true,
             abilities: ChatAbilities::new(ChatVisibility::Full),
             layout: SuggestLayout::COMMAND_BLOCK,
+            y_offset: 0.0,
             last_click: None,
         };
         s.update_command_info(m, c);
@@ -2301,11 +2337,21 @@ impl ChatScreen {
     ) -> Vec<Draw> {
         let (w, h) = (self.width, self.height);
         let mut out = Vec::new();
+        if self.y_offset != 0.0 {
+            out.push(Draw::PushPose {
+                pose: Some([1.0, 0.0, 0.0, 0.0, 1.0, self.y_offset]),
+                centre: [0.0; 2],
+                hidden: false,
+            });
+        }
         if self.layout.anchor_to_bottom {
             d::fill(&mut out, 2, h - 14, w - 2, h - 2, background);
         }
         let format = |s: &str, o: usize| self.format(s, o);
         self.input.draw(&mut out, m, blink_ms, Some(&format));
+        if self.y_offset != 0.0 {
+            out.push(Draw::PopPose);
+        }
         if let Some(mut l) = self.suggestions.take() {
             self.draw_list(&mut out, m, &mut l, mouse);
             self.suggestions = Some(l);

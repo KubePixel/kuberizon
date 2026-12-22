@@ -23,7 +23,7 @@ impl Game<'_> {
                     },
                 ));
         } else if self.options.dedicated.is_none() {
-            self.titles.set_overlay(message, false);
+            self.set_overlay_message(message, false);
         }
     }
     /// `Hud.extractOverlayMessage`: the action bar.

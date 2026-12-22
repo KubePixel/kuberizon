@@ -293,7 +293,7 @@ impl Game<'_> {
                 .overlay_message_here(horizon_client::lan::data::component_nbt(&text.component()));
         }
         if self.options.dedicated.is_none() {
-            self.titles.set_overlay(text, false);
+            self.set_overlay_message(text, false);
         }
     }
 

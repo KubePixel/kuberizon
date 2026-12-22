@@ -1635,7 +1635,7 @@ impl Game<'_> {
             self.clipboard.set(message);
             let copied =
                 Text::translate_with_fallback("horizon.chat.copied", "Message copied", &[]);
-            self.titles.set_overlay(copied, false);
+            self.set_overlay_message(copied, false);
             return;
         }
         let Some(style) = style else {
@@ -1921,6 +1921,11 @@ impl Game<'_> {
                 &super::screen_info::tr,
             )
         });
+        let mut y_offset = 0.0;
+        if mod_api::__private::listened(mod_api::HookId::ChatInputOffset) {
+            self.native_chat_input_offset(&mut y_offset);
+        }
+        screen.y_offset = if y_offset.is_finite() { y_offset } else { 0.0 };
         // The build made the box at this size (`ChatScreen.resize`).
         let m = Measure(&self.gui.atlas.font);
         // Options.getBackgroundColor(Integer.MIN_VALUE).

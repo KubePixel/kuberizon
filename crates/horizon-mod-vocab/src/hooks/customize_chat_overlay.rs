@@ -10,7 +10,7 @@ pub trait Hooks {
     /// clicks and hovers on messages, stay where vanilla puts them, as with NeoForge.
     /// `scroll` is how many lines the chat is scrolled up (`ChatComponent.chatScrollbarPos`, 0 at
     /// the newest), read only; `y_offset` (0 on entry) moves the chat further down by a fraction
-    /// of a GUI pixel, as a mod's `pose.translate(0, f)` does (Chat Animation's slide); a
+    /// of a GUI pixel, as a mod's `pose.translate(0, f)` does (a slide); a
     /// non-finite value is ignored. Client-side.
     #[hook(
         side = "client",

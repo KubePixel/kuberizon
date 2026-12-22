@@ -297,7 +297,8 @@ impl Game<'_> {
         if let horizon_core::nbt::Tag::Compound(map) = &mut raw {
             map.remove(&"UUID".into());
         }
-        if self.hanging_place_cancelled("minecraft:painting", pos) {
+        if self.hanging_place_cancelled("minecraft:painting", pos, Some(candidate.id), Some(stack))
+        {
             return true;
         }
         // The item's `entity_data` is a compound `Entity.load` reads, `Tags` included.
@@ -389,7 +390,7 @@ impl Game<'_> {
     /// chunk's save mark and the centre of its box.
     fn remove_painting(&mut self, index: usize, by_player: bool) -> Option<(Painting, [f64; 3])> {
         let (id, pos) = (self.paintings[index].id, self.paintings[index].pos);
-        if self.hanging_break_cancelled("minecraft:painting", pos, by_player) {
+        if self.hanging_break_cancelled("minecraft:painting", pos, by_player, id) {
             return None;
         }
         // The hook had `&mut self`: find the painting again by id.

@@ -9521,6 +9521,7 @@ impl Game<'_> {
         let glowing = std::mem::take(self.glowing_vertices.get_mut());
         let shadow_only = std::mem::take(self.shadow_only_vertices.get_mut());
         let skin = std::mem::take(self.skin_frame.get_mut());
+        let cloud_time = self.cloud_time_now(alpha);
         let frame = Frame {
             weather: &weather,
             weather_time: horizon_client::weather::Time::new(self.world.game_time, alpha as f32),
@@ -9590,15 +9591,18 @@ impl Game<'_> {
                 && horizon_client::clouds::visible(&self.settings.clouds, sky.cloud_color[3]))
             .then(|| self.gui.atlas.sprites.get("horizon/white"))
             .flatten()
-            .map(|white| horizon_client::clouds::Input {
-                texture: &self.pack.clouds,
-                uv: [(white.u0 + white.u1) / 2.0, (white.v0 + white.v1) / 2.0],
-                camera,
-                time: self.world.game_time,
-                partial_tick: alpha,
-                range: self.settings.cloud_range,
-                fast: self.settings.clouds == "fast",
-                color: sky.cloud_color,
+            .map(|white| {
+                let (time, partial_tick) = cloud_time;
+                horizon_client::clouds::Input {
+                    texture: &self.pack.clouds,
+                    uv: [(white.u0 + white.u1) / 2.0, (white.v0 + white.v1) / 2.0],
+                    camera,
+                    time,
+                    partial_tick,
+                    range: self.settings.cloud_range,
+                    fast: self.settings.clouds == "fast",
+                    color: sky.cloud_color,
+                }
             }),
             entities: &entities,
             static_block_entities: &static_block_entities,

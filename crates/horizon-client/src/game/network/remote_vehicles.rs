@@ -321,6 +321,50 @@ impl Game<'_> {
     /// `vehicle` now. The local player gets in or out; mobs and other
     /// players sit where the server keeps them.
     pub(super) fn remote_set_passengers(&mut self, vehicle: i32, passengers: &[i32]) {
+        let changed = if mod_api::__private::listened(mod_api::HookId::ClientRidingChanged) {
+            self.riding_changes(vehicle as u32, passengers)
+        } else {
+            Vec::new()
+        };
+        self.seat_remote_passengers(vehicle, passengers);
+        for (rider, now, was, position) in changed {
+            self.native_client_riding_changed(rider, now, was, position);
+        }
+    }
+    /// What a passengers list for `vehicle` changes of the entities this client has: each rider,
+    /// what it rides then, what it rode and where it is.
+    fn riding_changes(
+        &self,
+        vehicle: u32,
+        passengers: &[i32],
+    ) -> Vec<(u32, Option<u32>, Option<u32>, [f64; 3])> {
+        let Some(remote) = self.remote.as_ref() else {
+            return Vec::new();
+        };
+        let riders = &remote.passenger_vehicles;
+        let on = (passengers.iter().map(|&id| id as u32))
+            .filter(|id| riders.get(id) != Some(&vehicle))
+            .map(|id| (id, Some(vehicle)));
+        let mut off: Vec<u32> = (riders.iter())
+            .filter(|&(&id, &on)| on == vehicle && !passengers.contains(&(id as i32)))
+            .map(|(&id, _)| id)
+            .collect();
+        off.sort_unstable();
+        on.chain(off.into_iter().map(|id| (id, None)))
+            .filter_map(|(id, now)| {
+                let position = if id as i32 == remote.entity_id {
+                    {
+                        let feet = self.player.as_ref()?.position;
+                        [feet.x, feet.y, feet.z]
+                    }
+                } else {
+                    remote.tracked_entity(id as i32)?.1
+                };
+                Some((id, now, riders.get(&id).copied(), position))
+            })
+            .collect()
+    }
+    fn seat_remote_passengers(&mut self, vehicle: i32, passengers: &[i32]) {
         let Some(me) = self.remote.as_ref().map(|r| r.entity_id) else {
             return;
         };
@@ -424,7 +468,7 @@ impl Game<'_> {
                     &[keybinds::display_name(self.settings.keys.get("key.sneak"))],
                 );
                 self.say_system_now(&message);
-                self.titles.set_overlay(message, false);
+                self.set_overlay_message(message, false);
                 if let Some(i) = self.carts.iter().position(|c| c.id == vehicle_id) {
                     self.carts.update(i, |c| c.passenger_yaw_delta = 0.0);
                 }

@@ -297,7 +297,7 @@ impl Game<'_> {
         // Hud.setNowPlaying: the overlay, said at once.
         let message = Text::translate("record.nowPlaying", &[description]);
         self.say_system_now(&message);
-        self.titles.set_overlay(message, true);
+        self.set_overlay_message(message, true);
         self.update_song_volumes();
         self.notify_record_playing(pos, true);
         if self.audio.capture.is_some() {

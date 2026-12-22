@@ -747,6 +747,7 @@ impl Game<'_> {
         let (end_flash, end_flash_direction) = self.end_flash_for_pack(partial);
         let info = biome.map(|b| world_biomes!(self).get(b));
         let dimension = self.remote.as_ref().map(|r| &r.dimension);
+        let cloud_time = self.cloud_time_now(f64::from(partial));
         PackInputs {
             // `Level.getDefaultClockTime`: 0 in a dimension type with no default clock (the
             // Nether's has none), as Iris 1.11.7 reads `worldTime` there (probe pack).
@@ -791,8 +792,8 @@ impl Game<'_> {
             cloud_height: horizon_client::gfx::pack_uniforms::cloud_height(sky),
             // Vanilla's drift in float, times its 0.030000001F blocks a tick.
             cloud_time: horizon_client::clouds::drift(
-                self.world.game_time,
-                f64::from(partial),
+                cloud_time.0,
+                cloud_time.1,
                 self.pack.clouds.0,
             ) as f32
                 * 0.030_000_001,

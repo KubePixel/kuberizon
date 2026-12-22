@@ -312,3 +312,96 @@ fn a_painting_changes_its_variant_in_place() {
         assert_eq!(game.paintings.len(), 1, "no painting was added or removed");
     });
 }
+
+type Seen = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+fn item(key: mod_api::ItemKey) -> Option<String> {
+    mod_api::__private::item_key_id(key).map(Into::into)
+}
+/// Writes down which frame it is told of, and dyes what a broken one drops.
+struct Dyer(Seen);
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for Dyer {
+    fn hanging_place(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::HangingPlaceEvent<'_>,
+    ) -> mod_api::Flow {
+        let stack = event.stack.and_then(|s| item(s.item()));
+        let line = format!("{} {:?} {stack:?}", event.dimension, event.entity);
+        self.0.lock().unwrap().push(line);
+        mod_api::Flow::Continue
+    }
+    fn hanging_break(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::HangingBreakEvent<'_>,
+    ) -> mod_api::Flow {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("break {}", event.entity));
+        mod_api::Flow::Continue
+    }
+    fn item_frame_drop(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::ItemFrameDropEvent<'_>,
+    ) {
+        let line = format!(
+            "drop {} {:?} {}",
+            event.entity,
+            event.pos,
+            item(event.stack.item()).unwrap()
+        );
+        self.0.lock().unwrap().push(line);
+        event.stack.set_count(3).unwrap();
+    }
+}
+
+/// A frame's life by its id: `hanging_place` names the id it gets, its level and the stack it is
+/// placed with, `hanging_break` the same id, and `item_frame_drop` changes what it drops.
+#[test]
+#[ignore = "daily"]
+fn a_mod_follows_a_frame_from_its_stack_to_its_drop() {
+    use horizon_client::items::ItemStack;
+    let seen = Seen::default();
+    let mods = vec![mod_api::ModEntry::new("dyer", Box::new(Dyer(seen.clone())))];
+    let told = || std::mem::take(&mut *seen.lock().unwrap());
+    mod_platform::testing::with_mods(mods.into(), || {
+        super::native_guest_turn_tests::with_guests(|game| {
+            game.options.dedicated = Some(Vec::new());
+            let wall = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:stone")
+                .unwrap();
+            let chunk = horizon_client::chunk::Chunk::empty(0, 0);
+            game.world.chunks.insert((0, 0), std::sync::Arc::new(chunk));
+            game.world.set(4, 64, 6, wall).unwrap();
+            let stack = ItemStack::new("minecraft:item_frame", 1);
+            (game.lan_acting_uuid, game.lan_acting_name) = (Some(7), Some("Dyer".into()));
+            let hit = super::Hit {
+                pos: [4, 64, 6],
+                face: [-1, 0, 0],
+                point: [4.0, 64.5, 6.5],
+                inside: false,
+            };
+            assert!(game.place_item_frame(&hit, &stack));
+            (game.lan_acting_uuid, game.lan_acting_name) = (None, None);
+            let id = game.item_frames[0].id;
+            let stack = Some("minecraft:item_frame");
+            assert_eq!(
+                told(),
+                [format!("minecraft:overworld Some({id}) {stack:?}")]
+            );
+            assert!(game.break_frame_by(0, None));
+            let drop = format!("drop {id} [3, 64, 6] minecraft:item_frame");
+            assert_eq!(told(), [format!("break {id}"), drop]);
+            let dropped: Vec<_> = (game.dropped.iter())
+                .map(|d| (d.stack.item.to_string(), d.stack.count))
+                .collect();
+            assert_eq!(dropped, [("minecraft:item_frame".to_owned(), 3)]);
+        });
+    });
+}
