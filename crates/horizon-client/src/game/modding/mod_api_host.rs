@@ -779,6 +779,10 @@ impl<'a: 'b, 'b, L: std::ops::Deref<Target = super::GameLevel<'a>>> mod_api::Lev
         self.signals()
             .has_neighbor_signal(BlockPos::new(pos[0], pos[1], pos[2]))
     }
+    fn schedule_mod_tick(&mut self, pos: [i32; 3], id: &str, delay: i32) -> bool {
+        let time = self.level.world.game_time;
+        super::native_level_events::schedule_mod_tick(self.ticks, time, pos, id, delay)
+    }
 }
 
 impl<'a: 'b, 'b, L: std::ops::Deref<Target = super::GameLevel<'a>>> LevelTicks<'b, L> {

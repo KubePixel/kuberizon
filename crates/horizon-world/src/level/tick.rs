@@ -288,6 +288,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         {
             self.tick_block(current, pos);
         }
+        self.level.after_tick_block(self.ticks, pos, state);
     }
 
     /// Whether `current`, the block a dispatch that began on `state` reaches its template with,

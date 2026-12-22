@@ -3454,6 +3454,7 @@ impl Game<'_> {
             let pos = horizon_core::position::ChunkPos::new(x, z);
             self.block_ticks.blocks.unpack_chunk(pos, time);
             self.block_ticks.fluids.unpack_chunk(pos, time);
+            self.block_ticks.mods.unpack_chunk(pos, time);
         }
     }
 
@@ -6535,8 +6536,8 @@ impl Game<'_> {
                     o.position.z.floor() as i32,
                 );
                 let packed = o.render_light(i32::from(light));
-                let drawn = self.entity_draw(camera, partial, out, || {
-                    native_entity_draw::DrawnEntity {
+                let drawn =
+                    self.entity_draw(camera, partial, out, || native_entity_draw::DrawnEntity {
                         rotation: o.rotation,
                         velocity: [o.velocity.x, o.velocity.y, o.velocity.z],
                         on_ground: o.on_ground,
@@ -6546,8 +6547,7 @@ impl Game<'_> {
                             glam::DVec3::from_array(at),
                             packed,
                         )
-                    }
-                });
+                    });
                 if drawn.hidden {
                     continue;
                 }
@@ -9444,7 +9444,9 @@ impl Game<'_> {
                 bob * spin * horizon_client::camera::view_matrix(yaw, pitch),
                 [hud_fov, fov_degrees],
             )?;
-            Some(std::array::from_fn(|i| camera.to_array()[i] + f64::from(world[i])))
+            Some(std::array::from_fn(|i| {
+                camera.to_array()[i] + f64::from(world[i])
+            }))
         });
         let screen = if title {
             Vec::new()

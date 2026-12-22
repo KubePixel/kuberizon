@@ -4,11 +4,36 @@ use super::{states::BlockId, update::NeighborUpdater};
 use crate::fluid::FluidKind;
 use horizon_core::fast_hash::FxHashMap;
 use horizon_core::{
+    identifier::Identifier,
     position::{BlockPos, ChunkPos},
     ticks::{
         ChunkTicks, LevelTicks, ScheduleResult, ScheduledTick, TickError, TickPriority, TickTypeId,
     },
 };
+use std::sync::RwLock;
+
+/// The ids mods schedule their own ticks with; one's kind is its index.
+/// shortcut: searched in order, a map once mods use more than a handful of ids.
+static MOD_TICK_IDS: RwLock<Vec<Identifier>> = RwLock::new(Vec::new());
+
+/// The kind of the mod tick `id` in [`Ticks::mods`], the same for every level of this run.
+pub fn mod_tick_kind(id: &Identifier) -> u32 {
+    let known = |ids: &[Identifier]| ids.iter().position(|i| i == id);
+    if let Some(kind) = known(&MOD_TICK_IDS.read().unwrap_or_else(|e| e.into_inner())) {
+        return kind as u32;
+    }
+    let mut ids = MOD_TICK_IDS.write().unwrap_or_else(|e| e.into_inner());
+    known(&ids).unwrap_or_else(|| {
+        ids.push(id.clone());
+        ids.len() - 1
+    }) as u32
+}
+
+/// The id [`mod_tick_kind`] gave `kind` to.
+pub fn mod_tick_id(kind: u32) -> Option<Identifier> {
+    let ids = MOD_TICK_IDS.read().unwrap_or_else(|e| e.into_inner());
+    ids.get(kind as usize).cloned()
+}
 
 /// Owned by the caller next to its chunk storage. Chunks must be registered
 /// with [`Ticks::add_chunk`] before ticks can be scheduled in them, mirroring
@@ -18,6 +43,12 @@ pub struct Ticks {
     pub blocks: LevelTicks,
     /// Fluid ticks keyed by `FluidKind::tick_id`, vanilla's Fluid registry ID for its own.
     pub fluids: LevelTicks,
+    /// Mods' own ticks, keyed by [`mod_tick_kind`]: run after the block ticks, each told to the
+    /// mods, and saved with the chunk like the other two.
+    pub mods: LevelTicks,
+    /// Whether any mod tick was ever scheduled or loaded here: without one the level's tick does
+    /// not look at `mods`.
+    pub mods_used: bool,
     sub_tick: i64,
     /// `Level.randValue`, the LCG behind `getBlockRandomPos`.
     pub random_tick_value: i32,
@@ -79,6 +110,8 @@ impl Ticks {
         Self {
             blocks: LevelTicks::default(),
             fluids: LevelTicks::default(),
+            mods: LevelTicks::default(),
+            mods_used: false,
             sub_tick: 0,
             random_tick_value: random_tick_seed,
             updater: NeighborUpdater::default(),
@@ -151,7 +184,14 @@ impl Ticks {
         fluids: ChunkTicks,
     ) -> Result<(), TickError> {
         self.blocks.add_chunk(pos, blocks)?;
+        self.mods.add_chunk(pos, ChunkTicks::default())?;
         self.fluids.add_chunk(pos, fluids)
+    }
+    /// The mod ticks chunk `pos` was saved with, once [`Self::add_chunk`] registered it.
+    pub fn load_mod_ticks(&mut self, pos: ChunkPos, ticks: ChunkTicks) -> Result<(), TickError> {
+        self.mods.remove_chunk(pos);
+        self.mods_used = true;
+        self.mods.add_chunk(pos, ticks)
     }
     /// A moving-piston block entity loaded with its chunk, as a new ticker.
     pub fn load_moving_piston(&mut self, pos: BlockPos, piston: super::pistons::MovingPiston) {
@@ -226,6 +266,7 @@ impl Ticks {
         self.add_chunk(pos, ChunkTicks::default(), ChunkTicks::default())
     }
     pub fn remove_chunk(&mut self, pos: ChunkPos) -> (Option<ChunkTicks>, Option<ChunkTicks>) {
+        self.mods.remove_chunk(pos);
         (self.blocks.remove_chunk(pos), self.fluids.remove_chunk(pos))
     }
     /// `ServerLevel.nextSubTickCount`, shared by block and fluid ticks.
@@ -284,6 +325,25 @@ impl Ticks {
             sub_tick_order: self.next_sub_tick(),
         };
         self.fluids.schedule(tick)
+    }
+    /// Schedules a mod's own tick `id` (`mymod:decay`) at `pos`. One of that id already waiting
+    /// there is kept, as for a block's.
+    pub fn schedule_mod(
+        &mut self,
+        game_time: i64,
+        pos: BlockPos,
+        id: &Identifier,
+        delay: i32,
+    ) -> ScheduleResult {
+        let tick = ScheduledTick {
+            kind: TickTypeId(mod_tick_kind(id)),
+            pos,
+            trigger_tick: game_time.wrapping_add(i64::from(delay)),
+            priority: TickPriority::Normal,
+            sub_tick_order: self.next_sub_tick(),
+        };
+        self.mods_used = true;
+        self.mods.schedule(tick)
     }
     pub fn has_block_tick(&self, pos: BlockPos, block: BlockId) -> bool {
         self.blocks

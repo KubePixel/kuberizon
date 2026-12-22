@@ -643,6 +643,13 @@ impl LevelAccess for GameLevel<'_> {
             }
         }
     }
+    fn after_tick_block(&mut self, ticks: &mut Ticks, pos: BlockPos, old: BlockStateId) {
+        if self.native_authoritative && mod_api::__private::listened(mod_api::HookId::TickBlockPost)
+        {
+            let new = self.block_state(pos);
+            self.native_tick_block_post(ticks, self.dimension, pos, old, new);
+        }
+    }
     fn before_update_shape(
         &self,
         ticks: &mut Ticks,

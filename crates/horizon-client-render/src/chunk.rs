@@ -1437,6 +1437,8 @@ pub struct ChunkExtras {
     /// replaced with the scheduler's pending ticks when saving.
     pub block_ticks: Vec<horizon_core::ticks::SavedTick>,
     pub fluid_ticks: Vec<horizon_core::ticks::SavedTick>,
+    /// The mods' own block ticks (`horizon:mod_ticks`), kept like the two above.
+    pub mod_ticks: Vec<horizon_core::ticks::SavedTick>,
     /// Game time written as `LastUpdate`.
     pub last_update: i64,
     /// Unopened tables, owned only here and indexed by absolute block position.

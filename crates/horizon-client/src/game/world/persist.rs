@@ -698,6 +698,9 @@ impl Game<'_> {
         if let Some(t) = self.block_ticks.fluids.chunk(pos) {
             extras.fluid_ticks = t.pack(time);
         }
+        if let Some(t) = self.block_ticks.mods.chunk(pos) {
+            extras.mod_ticks = t.pack(time);
+        }
         extras.last_update = time;
         // PistonMovingBlockEntity.saveAdditional: a block caught mid-move is
         // saved with its chunk (arismoko/horizon#3310).
@@ -770,7 +773,8 @@ impl Game<'_> {
         let (blocks, fluids) = saved.as_deref().map_or((Vec::new(), Vec::new()), |s| {
             (s.block_ticks.clone(), s.fluid_ticks.clone())
         });
-        let loaded = !blocks.is_empty() || !fluids.is_empty();
+        let mods = saved.as_deref().map_or(Vec::new(), |s| s.mod_ticks.clone());
+        let loaded = !blocks.is_empty() || !fluids.is_empty() || !mods.is_empty();
         if self
             .block_ticks
             .add_chunk(
@@ -781,6 +785,10 @@ impl Game<'_> {
             .is_ok()
             && loaded
         {
+            if !mods.is_empty() {
+                let mods = ChunkTicks::from_saved(mods);
+                let _ = self.block_ticks.load_mod_ticks(pos, mods);
+            }
             self.tick_chunks.wait(key);
         }
         // The saved list is consumed: later saves take the scheduler's ticks.
@@ -791,6 +799,7 @@ impl Game<'_> {
                     let s = Arc::make_mut(s);
                     s.block_ticks.clear();
                     s.fluid_ticks.clear();
+                    s.mod_ticks.clear();
                 }
             });
         }

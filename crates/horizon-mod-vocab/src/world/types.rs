@@ -1702,6 +1702,12 @@ pub trait LevelTicksHost: LevelHost {
     fn has_neighbor_signal(&self, _pos: [i32; 3]) -> bool {
         unimplemented!("LevelTicksHost::has_neighbor_signal")
     }
+    /// Schedule a mod's own tick `id` (`mymod:decay`) for the block at `pos` in `delay` game ticks,
+    /// told by `Hooks::mod_block_tick` and saved with its chunk: `LevelRef::schedule_mod_tick`
+    /// from inside a block's update.
+    fn schedule_mod_tick(&mut self, _pos: [i32; 3], _id: &str, _delay: i32) -> bool {
+        unimplemented!("LevelTicksHost::schedule_mod_tick")
+    }
 }
 
 /// Mutable level services, like vanilla's `ServerLevel`.

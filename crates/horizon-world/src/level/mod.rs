@@ -781,6 +781,9 @@ pub trait LevelAccess: BlockEntityNeighbors {
         _handled: &mut bool,
     ) {
     }
+    /// `ServerLevel.tickBlock` ran for the block `old` at `pos`, whoever handled the tick. The
+    /// default does nothing.
+    fn after_tick_block(&mut self, _ticks: &mut Ticks, _pos: BlockPos, _old: BlockStateId) {}
     /// `BonemealableBlock.isValidBonemealTarget` for the block `state` at
     /// `pos`, a block the port knows no `BonemealableBlock` for: a native mod
     /// answers it for its own blocks, and bone meal is then used up on one as

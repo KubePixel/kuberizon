@@ -11,6 +11,22 @@ use mod_api::{
     BlockKey, EntityRef, ExplodeError, ExplosionInteraction, ExplosionSettings, LevelRef,
 };
 
+/// Schedules the mod tick `id` at `pos`; false for an id without a namespace or a chunk that isn't
+/// loaded. One already waiting there counts.
+pub(super) fn schedule_mod_tick(
+    ticks: &mut horizon_world::level::Ticks,
+    time: i64,
+    pos: [i32; 3],
+    id: &str,
+    delay: i32,
+) -> bool {
+    let Some(id) = horizon_core::identifier::Identifier::parse_namespaced(id) else {
+        return false;
+    };
+    let at = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
+    ticks.schedule_mod(time, at, &id, delay) != horizon_core::ticks::ScheduleResult::MissingChunk
+}
+
 /// A position inside the world's horizontal and vertical bounds.
 fn in_bounds(at: [f64; 3]) -> bool {
     at.iter().all(|v| v.is_finite())
@@ -134,6 +150,24 @@ impl Game<'_> {
             note_override: None,
         });
         true
+    }
+    /// A mod's own tick `id` for the block at `pos` in `delay` ticks (`Ticks::mods`).
+    pub(super) fn level_schedule_mod_tick(
+        &mut self,
+        level: LevelRef,
+        pos: [i32; 3],
+        id: &str,
+        delay: i32,
+    ) -> bool {
+        if !self.is_logical_server() || !self.level_in_place(level) {
+            return false;
+        }
+        let time = self.world.game_time;
+        let scheduled = schedule_mod_tick(&mut self.block_ticks, time, pos, id, delay);
+        if scheduled {
+            self.world.modified.insert((pos[0] >> 4, pos[2] >> 4));
+        }
+        scheduled
     }
     /// Explodes at `center` as vanilla's full `Level.explode(source,
     /// damageSource, calculator, x, y, z, radius, fire, interaction, particles...,

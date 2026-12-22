@@ -446,6 +446,9 @@ impl Game<'_> {
         for fluids in [false, true] {
             let mut laps = horizon_client::spans::laps();
             let name = if fluids { "tb_fluids" } else { "tb_scheduled" };
+            if fluids {
+                self.tick_mod_blocks()?;
+            }
             if !self.with_level(|b, level, ticks| b.scheduled_begin(level, ticks, fluids)) {
                 laps.lap(name);
                 continue;
@@ -472,6 +475,36 @@ impl Game<'_> {
             self.with_level(|b, _, ticks| b.scheduled_finish(ticks, fluids));
             laps.lap(name);
         }
+        Ok(())
+    }
+    /// The mods' own block ticks that are due, as a mod's `LevelTicks` run after `blockTicks`.
+    fn tick_mod_blocks(&mut self) -> Result<()> {
+        if !self.block_ticks.mods_used {
+            return Ok(());
+        }
+        let Some(level) = self.level(self.dim.id()) else {
+            return Ok(());
+        };
+        self.with_level(|_, level, ticks| {
+            let time = level.game_time();
+            ticks
+                .mods
+                .begin_tick(time, 65536, |chunk| level.is_ticking_chunk(chunk))
+        })?;
+        while let Some(tick) = self.block_ticks.mods.next_tick()? {
+            let pos = tick.pos;
+            // Its chunk's save still has the tick.
+            self.world.modified.insert((pos.x >> 4, pos.z >> 4));
+            if let Some(id) = horizon_world::level::ticks::mod_tick_id(tick.kind.0) {
+                let state = self.world.block(pos.x, pos.y, pos.z);
+                let id = format!("{}:{}", id.namespace(), id.path());
+                self.native_mod_block_tick(level, pos, &id, state);
+            }
+            if !self.level_events.is_empty() {
+                self.process_level_events()?;
+            }
+        }
+        self.block_ticks.mods.finish_tick()?;
         Ok(())
     }
 }

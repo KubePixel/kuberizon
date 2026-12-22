@@ -173,7 +173,9 @@ announces the bound defaults; it does not rebind those defaults.
 `LevelHost` has no random access: a draw from a read-only hook inside a level write would shift the level's random sequence away from vanilla's order. A hook that may draw is given a `LevelRandomHost`.
 `LevelRandomHost` provides vanilla's `Level.random` so
 mod draws come in vanilla's order. `LevelTicksHost` adds scheduling through
-`schedule_block_tick` and `schedule_fluid_tick`, while
+`schedule_block_tick` and `schedule_fluid_tick`, and `schedule_mod_tick(pos, "mymod:decay", delay)`
+(`LevelRef::schedule_mod_tick` outside a write) for a tick of the mod's own, told by `mod_block_tick` after the
+level's block ticks and saved with its chunk; `tick_block_post` tells what a block's own scheduled tick left, while
 `LevelWriteHost` adds random access, `set_block`, `set_block_property`, `play_sound` and
 `send_particles` and `level_event` (`levelEvent`, queued in order with the write's own events).
 Outside a write, a `LevelRef` plays level events, and their global form for every player on the server

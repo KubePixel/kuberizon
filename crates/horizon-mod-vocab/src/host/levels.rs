@@ -2331,6 +2331,22 @@ pub trait LevelsBackendMut {
         level: LevelRef,
         structure: StructureRef,
     ) -> Result<(), StructureRefusal>;
+    /// Side: server.
+    /// Schedules a tick of your own for the block at `pos` in `delay` game ticks, under `id`
+    /// (`mymod:decay`), as a mod's own `LevelTicks` beside `ServerLevel.blockTicks` would: the
+    /// level runs it after its block ticks and `Hooks::mod_block_tick` tells of it. It is saved
+    /// with its chunk, waits while that chunk isn't ticking, and goes on when the world or the
+    /// chunk is loaded again; the block may change meanwhile, so look at the event's `state`. One
+    /// of that `id` already waiting at `pos` is kept and counts as scheduled. False for an id
+    /// without a namespace, a chunk that isn't loaded, a parked level, a stale handle or a client.
+    #[access(WorldOnly)]
+    fn level_schedule_mod_tick(
+        &mut self,
+        level: LevelRef,
+        pos: [i32; 3],
+        id: &str,
+        delay: i32,
+    ) -> bool;
 }
 /// The handles' client writes of the `levels` area, implemented by the game and reached through [`ClientBackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

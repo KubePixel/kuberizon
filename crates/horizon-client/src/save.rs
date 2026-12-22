@@ -1911,13 +1911,24 @@ fn encode_root(
         put(&mut root, "block_ticks", tick_list(blocks, names));
         put(&mut root, "fluid_ticks", tick_list(fluids, fluid_name));
     }
+    // With the rest of the chunk, not among vanilla's lists: a backend keeps those apart.
+    if let Some(extras) = extras.filter(|e| !e.mod_ticks.is_empty()) {
+        let list = tick_list(&extras.mod_ticks, |kind| {
+            let id = horizon_world::level::ticks::mod_tick_id(kind)?;
+            Some(format!("{}:{}", id.namespace(), id.path()))
+        });
+        put(&mut root, MOD_TICKS_KEY, list);
+    }
     NamedTag {
         name: "".into(),
         tag: root,
     }
 }
+/// The mods' own block ticks in a chunk's root.
+const MOD_TICKS_KEY: &str = "horizon:mod_ticks";
 /// Root keys `encode_with` regenerates; everything else is kept as loaded.
-const GENERATED_KEYS: [&str; 14] = [
+const GENERATED_KEYS: [&str; 15] = [
+    MOD_TICKS_KEY,
     "DataVersion",
     "xPos",
     "zPos",
@@ -2210,6 +2221,10 @@ fn decode_after_sections(
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
     }
+    extras.mod_ticks = read_ticks(tag.get(MOD_TICKS_KEY), (x, z), |id| {
+        let id = horizon_core::identifier::Identifier::parse_namespaced(id)?;
+        Some(horizon_world::level::ticks::mod_tick_kind(&id))
+    });
     if let Some(t) = tables {
         extras.block_ticks = read_ticks(tag.get("block_ticks"), (x, z), |n| {
             t.block_ids.get(n).map(|&i| u32::from(i))
