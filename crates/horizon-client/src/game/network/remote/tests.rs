@@ -2081,12 +2081,13 @@ fn client_handles_reach_a_custom_level() {
             flat: true,
             last_death: None,
             portal_cooldown: 0,
-            sea_level: 63,
+            sea_level: 41,
         };
         game.enter_remote_dimension(&spawn, false, Reason::Other);
         game.remote.as_mut().unwrap().logged_in = true;
 
         let level = game.level("test:pocket").unwrap();
+        assert_eq!(level.sea_level(game), Some(41));
         assert_ne!(level.dimension(), DimensionKey::OVERWORLD);
         assert_eq!(level.dimension().id(game).as_deref(), Some("test:pocket"));
         assert!(game.level("minecraft:overworld").is_none());

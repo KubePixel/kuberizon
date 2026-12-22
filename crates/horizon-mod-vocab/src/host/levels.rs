@@ -721,12 +721,13 @@ pub trait LevelsBackend {
     /// fields for has the Overworld's. None for a stale handle; on a client, the level it shows.
     #[access(WorldOnly)]
     fn level_dimension_type(&self, level: LevelRef) -> Option<LevelDimensionType>;
-    /// Side: server.
+    /// Side: both.
     /// `Level.getSeaLevel`: 63 in the Overworld, 32 in the Nether, 0 in the End; for a level of the
     /// noise generator the `sea_level` of its noise settings (a data pack's too, when it replaces
     /// them), for another level the `sea_level` its `DimensionSettings` gave, else 63. It is the sea
     /// level the game uses for the level: terrain and aquifers, mob spawning and mob behaviour, rain
-    /// and snow, and maps. None for a stale handle and on a client.
+    /// and snow, and maps. On a client, what its server said of the level it shows
+    /// (`ClientLevel.getSeaLevel`, the login or respawn packet's). None for a stale handle.
     #[access(WorldOnly)]
     fn level_sea_level(&self, level: LevelRef) -> Option<i32>;
     /// Side: server.
