@@ -76,6 +76,16 @@ pub struct ModParticle {
     /// `SingleQuadParticle.oRoll`: the roll a frame interpolates from, toward `roll`. The game sets
     /// it to `roll` before each tick, as vanilla particles do first thing in `tick`.
     pub previous_roll: f32,
+    /// The rotation (a quaternion, `[x, y, z, w]`) that turns the quad out of the plane facing south
+    /// in place of facing the camera (what a vanilla particle's own `extract` gives to
+    /// `extractRotatedQuad`): `[-0.70710677, 0.0, 0.0, 0.70710677]` lays it flat, facing up.
+    /// `roll` turns it in its own plane. It shows from both sides. None, as it spawns, is the
+    /// orientation its type declares; back to None faces the camera. Kept from one tick to the
+    /// next, not interpolated between them.
+    pub rotation: Option<[f32; 4]>,
+    /// Whether the sprite is mirrored left to right and top to bottom (`getU0`/`getU1` and
+    /// `getV0`/`getV1` swapped). False when it spawns; kept from one tick to the next.
+    pub flip: [bool; 2],
 }
 
 /// What a provider's tick reads of the client level its particle is in: the `ClientLevel` calls a
@@ -187,6 +197,8 @@ mod tests {
             bbox: [0.2; 2],
             roll: 0.0,
             previous_roll: 0.0,
+            rotation: None,
+            flip: [false; 2],
         }
     }
 

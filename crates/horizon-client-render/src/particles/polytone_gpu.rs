@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 /// How a particle quad turns (`rotation_mode`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) enum Orientation {
     /// `look_at_xyz`: faces the camera (what every other mode falls back to).
     #[default]
@@ -25,6 +25,8 @@ pub(super) enum Orientation {
     Movement,
     /// `none`: fixed in the world's axes (its +Z facing south).
     Fixed,
+    /// A mod's own rotation of `Fixed` (`ModParticle::rotation`).
+    Turned(Quat),
 }
 
 impl Orientation {
@@ -54,6 +56,7 @@ pub(super) fn orient(
         Orientation::AroundY => rolled(Quat::from_rotation_y((-center.x).atan2(-center.z))),
         Orientation::Flat => rolled(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
         Orientation::Fixed => rolled(Quat::IDENTITY),
+        Orientation::Turned(q) => rolled(q),
         Orientation::Movement => {
             let up = velocity.normalize_or_zero();
             let right = up.cross((-center).normalize_or_zero()).normalize_or_zero();

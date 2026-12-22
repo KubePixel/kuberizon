@@ -52,7 +52,11 @@ A provider that reads the world answers `ParticleProvider::tick_in_level(particl
 entity (hand its id over in the spawn's `params`). `ModParticle::bbox` is `setSize` (the box
 `physics` collides, vanilla's 0.2 x 0.2 at spawn) and `ModParticle::roll` / `previous_roll` turn the quad
 about the view axis as `SingleQuadParticle.roll` / `oRoll` do; the game sets `previous_roll` to `roll`
-before each tick.
+before each tick. `ModParticle::rotation` (a quaternion) turns the quad itself in place of facing the camera, so a leaf
+can lie flat once it lands, and `flip` mirrors its sprite.
+
+`Hooks::fluid_animate_tick` is `Fluid.animateTick`: each display tick pick on a block with a fluid, waterlogged ones
+too. `LevelRef::fluid_flow` (`FluidState.getFlow`) gives the current there, on a client as well.
 
 `Hooks::client_explosion` hears each explosion a client draws (`ClientPacketListener.handleExplosion`):
 centre, radius, emitter particle id and block count. Set `vanilla_centre_particle` or

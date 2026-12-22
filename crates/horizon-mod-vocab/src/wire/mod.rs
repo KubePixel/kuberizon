@@ -1616,6 +1616,8 @@ mod tests {
             bbox: [0.02, 0.02],
             roll: 1.5,
             previous_roll: 1.25,
+            rotation: Some([0.0, 0.5, -0.5, 1.0]),
+            flip: [true, false],
         });
     }
 

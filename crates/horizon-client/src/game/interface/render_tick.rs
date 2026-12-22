@@ -795,11 +795,12 @@ impl Game<'_> {
             if let Some(registry) = &self.pack.polytone_particles {
                 registry.set_biomes(biomes);
             }
-            // `Block.animateTick` for mod parts: record the picks only while one listens.
-            self.particles.animate_picks = mod_api::__private::has_scoped_hook(
-                mod_api::HookId::AnimateTick,
-            )
-            .then(Vec::new);
+            // `Block.animateTick` for mod parts, `Fluid.animateTick` for mods: record the picks
+            // only while one listens.
+            self.particles.animate_picks =
+                (mod_api::__private::has_scoped_hook(mod_api::HookId::AnimateTick)
+                    || mod_api::__private::listened(mod_api::HookId::FluidAnimateTick))
+                .then(Vec::new);
             animate_tick(self.res.animate(), &mut self.particles, &ctx, block);
             animated_picks = self.particles.animate_picks.take().map(|p| (p, block));
             laps.lap("tp_animate");

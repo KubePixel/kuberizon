@@ -3,7 +3,10 @@
 //! lands on a block with a part tells it.
 use crate::game::native_entity_refs::tests::with_game;
 use horizon_client::chunk::Chunk;
-use mod_api::{AnimateTickEvent, BlockPart, BlockPos, ClientHost, Hooks, ModEntry, Registrar};
+use mod_api::{
+    AnimateTickEvent, BlockPart, BlockPos, ClientHost, FluidAnimateTickEvent, Hooks, ModEntry,
+    Registrar,
+};
 use std::sync::{Arc, Mutex};
 
 type Heard = Arc<Mutex<Vec<(BlockPos, BlockPos)>>>;
@@ -48,4 +51,40 @@ fn a_block_part_hears_each_display_tick_pick_on_its_block() {
             );
         });
     });
+}
+
+struct Fluids(Arc<Mutex<Vec<(i32, mod_api::FluidState)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for Fluids {
+    fn fluid_animate_tick(&self, _: &mut dyn ClientHost, event: &mut FluidAnimateTickEvent) {
+        self.0.lock().unwrap().push((event.pos.x, event.fluid));
+    }
+}
+
+/// `Fluid.animateTick` runs for the fluid a pick's block holds: a waterlogged slab's water and a
+/// lava block's lava, not a dry block.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_the_display_tick_of_a_waterlogged_blocks_water() {
+    let heard = Arc::<Mutex<Vec<(i32, mod_api::FluidState)>>>::default();
+    let mods = vec![ModEntry::new("fluids", Box::new(Fluids(heard.clone())))];
+    mod_platform::testing::with_mods(mods.into(), || {
+        with_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            game.build_registries();
+            game.set_allow_commands(true);
+            assert!(game.run_command("setblock 1 64 2 minecraft:oak_slab[waterlogged=true]"));
+            assert!(game.run_command("setblock 2 64 2 minecraft:oak_slab"));
+            assert!(game.run_command("setblock 3 64 2 minecraft:lava"));
+            game.animate_ticked(vec![[1, 64, 2], [2, 64, 2], [3, 64, 2]], [0, 64, 0]);
+        });
+    });
+    let heard = heard.lock().unwrap();
+    let [(1, water), (3, lava)] = heard[..] else {
+        panic!("{heard:?}");
+    };
+    assert!(water.is_source() && lava.is_source());
+    assert_ne!(water.fluid, lava.fluid);
 }

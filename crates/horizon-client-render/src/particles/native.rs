@@ -95,6 +95,9 @@ pub(super) struct Provided {
     spawn_on_remove: Option<mod_api::ParticleOptions>,
     /// The spawn's `params`, copied into each tick's view.
     params: Vec<f32>,
+    /// `ModParticle::rotation`, `flip`, kept from one tick to the next.
+    rotation: Option<[f32; 4]>,
+    flip: [bool; 2],
 }
 impl Debug for Provided {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -113,6 +116,8 @@ impl Provided {
             physics: false,
             spawn_on_remove: None,
             params,
+            rotation: None,
+            flip: [false; 2],
         }
     }
 }
@@ -141,6 +146,8 @@ impl ParticleController for Provided {
             bbox: [particle.bb_width, particle.bb_height],
             roll: particle.roll,
             previous_roll: particle.o_roll,
+            rotation: self.rotation,
+            flip: self.flip,
         };
         let from = particle.position;
         self.provider.tick_in_level(&mut view, level);
@@ -158,6 +165,7 @@ impl ParticleController for Provided {
             || !view.bbox.iter().all(|c| c.is_finite())
             || !view.roll.is_finite()
             || !view.previous_roll.is_finite()
+            || !view.rotation.iter().flatten().all(|c| c.is_finite())
         {
             particle.remove();
             return ParticleUpdate::default();
@@ -170,6 +178,20 @@ impl ParticleController for Provided {
         particle.bb_height = view.bbox[1].clamp(0.0, 16.0);
         particle.roll = view.roll;
         particle.o_roll = view.previous_roll;
+        if view.rotation != self.rotation {
+            self.rotation = view.rotation;
+            particle.orientation = match view.rotation.map(glam::Quat::from_array) {
+                Some(q) if q.length_squared() > 0.0 => {
+                    super::polytone_gpu::Orientation::Turned(q.normalize())
+                }
+                _ => super::polytone_gpu::Orientation::Camera,
+            };
+        }
+        if view.flip != self.flip {
+            self.flip = view.flip;
+            let [u, v] = view.flip.map(|on| if on { [1.0, 0.0] } else { [0.0, 1.0] });
+            particle.uv = [u[0], v[0], u[1], v[1]];
+        }
         self.physics = view.physics;
         if self.physics {
             // `Particle.move`: the tick's step, collided from where the particle was.
@@ -770,6 +792,39 @@ pub(super) mod tests {
             ];
         }
     }
+    /// Lies flat, a quarter turned in its own plane and mirrored left to right, on its first tick.
+    struct Lying;
+    impl ParticleProvider for Lying {
+        fn tick(&self, particle: &mut ModParticle) {
+            if particle.age == 1 {
+                let half = std::f32::consts::FRAC_1_SQRT_2;
+                particle.rotation = Some([-half, 0.0, 0.0, half]);
+                particle.flip = [true, false];
+            }
+        }
+    }
+    /// A leaf on the ground: its quad stays level with its corners a `size` from its middle,
+    /// whatever way the camera looks, and shows its sprite's right side at the left.
+    #[test]
+    fn a_providers_rotation_lays_the_quad_flat_and_flips_its_sprite() {
+        let scene = Scene::new();
+        let mut e = engine();
+        let mut p = provided(&mut e, Arc::new(Lying));
+        p.lifetime = 20;
+        p.size = 0.25;
+        let faced = p.uv;
+        for _ in 0..2 {
+            e.tick_particle(&mut p, &scene.level());
+        }
+        assert_eq!(faced, [0.0, 0.0, 1.0, 1.0]);
+        assert_eq!(p.uv, [1.0, 0.0, 0.0, 1.0]);
+        for camera in [glam::Quat::IDENTITY, glam::Quat::from_rotation_y(1.0)] {
+            let turn = super::super::particle_rotation(&p, glam::Vec3::ONE, 0.5, camera);
+            let corner = turn * glam::Vec3::new(0.25, 0.25, 0.0);
+            let flat = glam::Vec3::new(0.25, 0.0, -0.25);
+            assert!((corner - flat).length() < 1e-6, "{corner}");
+        }
+    }
     /// Follows the entity whose id its spawn carried, one block over its feet, and goes with it.
     struct Follower;
     impl ParticleProvider for Follower {
@@ -790,7 +845,11 @@ pub(super) mod tests {
         let scene = Scene::new();
         let mut e = engine();
         let mut p = provided(&mut e, Arc::new(Follower));
-        p.controller = Some(Box::new(super::Provided::new(Arc::new(Follower), 0, vec![7.0])));
+        p.controller = Some(Box::new(super::Provided::new(
+            Arc::new(Follower),
+            0,
+            vec![7.0],
+        )));
         p.lifetime = 20;
         let mut tick = |at: Option<[f64; 3]>| {
             let entities = at.map(|at| (7, at)).into_iter().collect();
