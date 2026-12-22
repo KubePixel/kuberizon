@@ -198,6 +198,9 @@ impl SoundEngine {
                 }
                 if edited != original {
                     instance.apply_play_settings(edited);
+                    if instance.identifier != original.identifier {
+                        *self.renamed.entry(instance.identifier.clone()).or_default() += 1;
+                    }
                 }
                 let mut cache = instance.live_play_settings().borrow_mut();
                 instance.write_play_settings(&mut cache.original);
@@ -310,6 +313,11 @@ mod tests {
                         sound.pitch = 2.0;
                     }
                 }
+                "minecraft:block.other" => {
+                    if let Some(sound) = event.sound.as_mut() {
+                        sound.identifier = "minecraft:block.plain".into();
+                    }
+                }
                 _ => {}
             }
         }
@@ -388,6 +396,9 @@ mod tests {
             assert_eq!(backend.volume.values().copied().collect::<Vec<_>>(), [0.5]);
             play(&mut engine, &mut backend, "minecraft:block.plain");
             play(&mut engine, &mut backend, "minecraft:music.menu");
+            assert!(engine.renamed.is_empty(), "each played under its own name");
+            play(&mut engine, &mut backend, "minecraft:block.other");
+            assert_eq!(engine.renamed["minecraft:block.plain"], 1);
         });
         assert_eq!(
             *log.lock().unwrap(),
@@ -400,6 +411,8 @@ mod tests {
                 "source minecraft:block.plain 1",
                 "play minecraft:music.menu 1",
                 "stream minecraft:music.menu",
+                "play minecraft:block.other 1",
+                "source minecraft:block.plain 1",
             ]
         );
     }

@@ -1855,7 +1855,12 @@ impl Game<'_> {
         status["pending_uploads"] = self.pending_uploads.len().into();
         status["destroying"] = json!(destroying);
         status["physical_keys"] = json!(physical_keys);
-        status["heard"] = json!(self.audio.heard);
+        // A sound a mod's `play_sound` renamed counts under both names: as asked for and as played.
+        let mut heard = self.audio.heard.clone();
+        for (event, count) in &self.audio.engine.renamed {
+            *heard.entry(event.clone()).or_default() += count;
+        }
+        status["heard"] = json!(heard);
         status["stopped_sounds"] = json!(self.audio.stopped);
         // Boats, minecarts, armor stands, item frames and paintings.
         status["objects"] = json!(self.objects_status());

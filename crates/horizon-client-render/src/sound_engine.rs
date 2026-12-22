@@ -1130,6 +1130,9 @@ pub struct SoundEngine {
     pub source_volumes: [f32; 11],
     /// A `SoundEventListener` is registered.
     pub listening: bool,
+    /// How many times each event played in the place of another, a mod's `play_sound` having
+    /// named it (the control socket's `status`; `Audio::heard` counts the sounds asked for).
+    pub renamed: std::collections::BTreeMap<String, u32>,
     /// Static channels positional sounds leave free for the ones played to the
     /// listener: 0 as vanilla, `HEARD_RESERVE` with the `uiSoundReserve` extra.
     pub listener_reserve: usize,
@@ -1176,6 +1179,7 @@ impl SoundEngine {
             limits: [STATIC_CHANNELS, STREAMING_CHANNELS],
             source_volumes: [1.0; 11],
             listening: false,
+            renamed: Default::default(),
             listener_reserve: 0,
             notifications: Vec::new(),
             loop_context: None,
