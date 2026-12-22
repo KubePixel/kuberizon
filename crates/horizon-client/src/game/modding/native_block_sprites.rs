@@ -178,6 +178,47 @@ impl Game<'_> {
         let (sprite, _) = self.gui.atlas.sprites.get_key_value(mob.skin.as_deref()?)?;
         Some((sprite.as_str(), mob.slim))
     }
+    /// For a client mod: a skin sprite's pixels and size, from its download, else the atlas.
+    pub(super) fn skin_pixels(&self, skin: &str) -> Option<(Vec<u8>, [u32; 2])> {
+        if let Some(image) = self.skin_downloads.borrow().image(skin) {
+            return Some((image.to_vec(), [64, 64]));
+        }
+        let atlas = &self.gui.atlas;
+        let rect = atlas.sprites.get(skin)?;
+        let (w, h) = rect.texels((atlas.width, atlas.height));
+        let x = (rect.u0 * atlas.width as f32).round() as usize;
+        let y = (rect.v0 * atlas.height as f32).round() as usize;
+        let pixels = atlas.pixels();
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        for row in y..y + h as usize {
+            let start = (row * atlas.width as usize + x) * 4;
+            out.extend_from_slice(pixels.get(start..start + w as usize * 4)?);
+        }
+        Some((out, [w, h]))
+    }
+    /// For a client mod: the skin sprite a player head item is drawn with.
+    pub(super) fn head_item_skin(
+        &self,
+        stack: &horizon_client::items::ItemStack,
+    ) -> Option<String> {
+        (*stack.item == *"minecraft:player_head").then(|| {
+            let profile = stack
+                .extra
+                .as_deref()
+                .and_then(|d| d.other.iter().find(|(k, _)| k == "minecraft:profile"))
+                .map(|(_, t)| self.skin_profiles.borrow_mut().head_profile_nbt(t))
+                .unwrap_or_else(|| std::sync::Arc::new(serde_json::Value::Null));
+            self.profile_head_skin(&profile)
+        })
+    }
+    /// `PlayerHeadSpecialRenderer`'s skin for `profile`, steve for none.
+    pub(in crate::game) fn profile_head_skin(&self, profile: &serde_json::Value) -> String {
+        use horizon_client::item_render::SpecialHost;
+        (!profile.is_null())
+            .then(|| self.item_host().player_skin(profile))
+            .flatten()
+            .unwrap_or_else(|| "entity/player/slim/steve".to_owned())
+    }
     /// The player or mannequin model `entity` names on this client, the window's own included.
     fn skinned_mob(&self, entity: EntityRef) -> Option<&horizon_client::mobs::Mob> {
         use super::commands::Target;

@@ -1698,6 +1698,10 @@ impl ItemRenderer {
     ) {
         special::submit(self, model, argument, has_foil, pose, sprites, host, sink);
     }
+    /// The sprite a skull of `kind` other than a player's is drawn with.
+    pub fn skull_texture<'a>(&self, kind: &'a str) -> &'a str {
+        special::skull_texture(self, kind)
+    }
     /// `Item.getId` (0 when the registry report is missing).
     pub fn item_id(&self, item: &str) -> i32 {
         self.item_ids.get(item).copied().unwrap_or(0)

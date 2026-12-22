@@ -225,7 +225,7 @@ fn skull_layer(kind: &str) -> &str {
     }
 }
 /// `SkullBlockRenderer.SKIN_BY_TYPE`, with the kinds native mods registered.
-fn skull_texture<'a>(renderer: &ItemRenderer, kind: &'a str) -> &'a str {
+pub(super) fn skull_texture<'a>(renderer: &ItemRenderer, kind: &'a str) -> &'a str {
     match kind {
         "skeleton" => "entity/skeleton/skeleton",
         "wither_skeleton" => "entity/skeleton/wither_skeleton",

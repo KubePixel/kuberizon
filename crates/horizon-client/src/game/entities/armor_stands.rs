@@ -2826,7 +2826,7 @@ impl Game<'_> {
     ) {
         let lights = horizon_client::block_entity_render::diffuse_lights(self.nether_lighting());
         let mut submit = |state: &horizon_client::item_render::ItemRenderState,
-                          drawn: super::native_hooks::held_item_draw::HeldItemDraw,
+                          drawn: super::native_hooks::HeldItemDraw,
                           out: &mut Vec<Vertex>| {
             let (pose, light) = (drawn.pose, drawn.light);
             let on_gpu = drawn.tint == 0xFF_FFFF
@@ -2902,6 +2902,7 @@ impl Game<'_> {
                     }
                 },
             };
+            let start = out.len();
             let mut sink = horizon_client::item_render::WorldSink {
                 out,
                 light,
@@ -2926,6 +2927,9 @@ impl Game<'_> {
                 &self.item_host(),
                 &mut sink,
             );
+            let own = start..sink.out.len();
+            let partial = self.clock.fraction() as f32;
+            self.worn_skull_drawn(kind, &profile, a.id, partial, pose, light, own, out);
             return;
         }
         // A head item that is not worn armour.
@@ -2941,7 +2945,7 @@ impl Game<'_> {
             // `updateForLiving`: seeded by the entity id plus HEAD's ordinal.
             let state =
                 self.resolve_item(stack, DisplayContext::Head, Some(&owner), a.id as i32 + 5);
-            let drawn = super::native_hooks::held_item_draw::HeldItemDraw {
+            let drawn = super::native_hooks::HeldItemDraw {
                 pose,
                 light,
                 tint: 0xFF_FFFF,

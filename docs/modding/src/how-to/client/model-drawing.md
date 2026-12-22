@@ -224,7 +224,7 @@ the partial tick, whether an arrow is stuck (`in_ground`, `shake`) and the stack
 - `pose` turns or scales the draw about the entity's feet, in world axes; `offset` moves it, a mob's shadow and name
   tag included.
 - `hidden` leaves vanilla's draw out, and `draw` paints a mod's own there, so a flat arrow is
-  `*event.hidden = true` and an `event.draw.item(..)`.
+  `event.hidden = true` and an `event.draw.item(..)`.
 
 A mod that needs memory from frame to frame (an arrow's roll) keeps it by `entity`. The hook costs nothing while no mod
 listens; answer fast, since it is asked for every entity.
@@ -352,6 +352,15 @@ like a player, and every other entity answers `None`.
 `player_skin_sprite(entity)` gives the same skin as the atlas sprite's name and whether the model is slim, to pass
 to `draw.model_part(part, sprite, 0xFFFFFF)` with a baked `minecraft:player#main` (`player_slim#main` when slim).
 
+## A skin's pixels, and heads
+
+`host.skin_pixels(sprite)` gives the RGBA pixels of the skin `player_skin_sprite` (or `skull_draw`) names, to build
+geometry from: read them once per sprite, as a new download has a new sprite.
+
+`skull_draw` is asked for every head placed or worn, after vanilla drew it. Set `hat_hidden` to take the flat second
+layer out and draw your own from the model's root (blocks, y down, face to -z). For a head held in a hand use
+`held_item_draw`, with `host.head_item_skin(stack)` for its skin.
+
 ## Drawing the player's arms with a held item
 
 In `render_hand`, call `host.local_player_arm_skin()` to get `(sprite, slim)` for
@@ -377,7 +386,7 @@ space, where `quads` lists the corners of what is about to be drawn, so an outli
 ```rust,ignore
 fn held_item_draw(&self, _: &dyn ClientHost, event: &mut HeldItemDrawEvent<'_>) {
     if event.stack.enchantments().is_empty() { return; }
-    *event.light = 0xF000F0;
+    event.light = 0xF000F0;
     for quad in event.quads {
         event.draw.quad("mymod:misc/glow", pushed_out(quad.corners), [0.0, 0.0, 16.0, 16.0], 0xB040FF);
     }

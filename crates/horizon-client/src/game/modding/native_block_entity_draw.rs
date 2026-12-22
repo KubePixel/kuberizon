@@ -1046,6 +1046,21 @@ impl Game<'_> {
         *out = draw.vertices;
         if canceled {
             out.drain(start..added);
+        } else if mod_api::__private::listened(mod_api::HookId::SkullDraw)
+            && let Some((kind, own_skin, pose)) =
+                self.res.block_entity_render().placed_skull(state)
+        {
+            let skin = (kind == "player").then(|| self.skull_skin_at(pos)).flatten();
+            let skull = super::native_hooks::DrawnSkull {
+                kind,
+                skin: skin.as_deref().unwrap_or(own_skin),
+                pos: Some(pos),
+                wearer: None,
+                partial,
+                light: vertex_light(self.world.light(pos[0], pos[1], pos[2])),
+                pose: Mat4::from_translation(origin) * pose,
+            };
+            self.ask_skull_draw(skull, start..added, out);
         }
     }
 

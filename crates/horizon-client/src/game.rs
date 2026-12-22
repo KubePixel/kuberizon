@@ -6196,6 +6196,8 @@ impl Game<'_> {
             // one's own geometry, drawn afresh: the callback path, with no geometry cache.
             let vanilla_hook =
                 mod_api::__private::listened(mod_api::HookId::VanillaBlockEntitySubmit);
+            let vanilla_hook =
+                vanilla_hook || mod_api::__private::listened(mod_api::HookId::SkullDraw);
             // A mod posing block entities (`block_entity_pose`) moves each one's geometry too.
             let pose_hook = mod_api::__private::listened(mod_api::HookId::BlockEntityPose);
             let block_entity_cache = if vanilla_hook || pose_hook {

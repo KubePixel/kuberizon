@@ -262,4 +262,21 @@ pub trait ClientRenderClientHost {
     /// sprite: ask each frame you draw.
     #[access(WorldOnly)]
     fn player_skin_sprite(&self, entity: EntityRef) -> Option<(&str, bool)>;
+    /// Side: client.
+    /// For a client mod building geometry from a skin (`NativeImage.getPixel` of a player's
+    /// `SkinTextureDownloader` image; 3D skin layers): the pixels of the skin atlas sprite `skin`
+    /// (`player_skin_sprite`'s, `skull_draw`'s or [`Self::head_item_skin`]'s), RGBA8 with rows top
+    /// to bottom, and its width and height: 64 by 64, a legacy 64 by 32 skin laid out anew as
+    /// vanilla does, or a resource pack's own size for a default skin. A cape's sprite answers
+    /// too. None for a sprite the atlas lacks. It can copy a whole atlas: ask once for each sprite
+    /// and again after `block_sprites_version` changes; a downloaded skin's sprite names its image,
+    /// so another download is another sprite.
+    #[access(WorldOnly)]
+    fn skin_pixels(&self, skin: &str) -> Option<(Vec<u8>, [u32; 2])>;
+    /// Side: client.
+    /// The atlas sprite of the skin the player head `stack` is drawn with
+    /// (`PlayerHeadSpecialRenderer.extractArgument`): its profile's once downloaded, the
+    /// profile's default until then, steve without a profile. None for any other item.
+    #[access(WorldOnly)]
+    fn head_item_skin(&self, stack: &ItemStack) -> Option<String>;
 }

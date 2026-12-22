@@ -510,6 +510,21 @@ enum ChestPart {
     Left,
     Right,
 }
+/// `SkullBlockRenderer`'s transformations: a skull model's root from its block's corner, on a
+/// wall or standing at `segment` sixteenths of a turn.
+fn skull_pose(wall: Option<&str>, segment: u8) -> Mat4 {
+    let (at, yaw) = match wall {
+        Some(facing) => {
+            let s = step(facing);
+            let at = Vec3::new(0.5 - s[0] as f32 * 0.25, 0.25, 0.5 - s[2] as f32 * 0.25);
+            (at, y_rot(opposite(facing)))
+        }
+        None => (Vec3::new(0.5, 0.0, 0.5), f32::from(segment) * 22.5),
+    };
+    Mat4::from_translation(at)
+        * Mat4::from_rotation_y((-yaw).to_radians())
+        * Mat4::from_scale(Vec3::new(-1.0, -1.0, 1.0))
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SkullType {
     Skeleton,
@@ -1939,6 +1954,28 @@ impl BlockEntityRenderer {
                 *kind = sign(form.hanging, form.wall, &prop);
             }
         }
+    }
+    /// The placed skull of `state`: its `SkullBlock.Type` name, its type's own texture and its
+    /// model's pose from the block's corner. None for any other block.
+    pub fn placed_skull(&self, state: u32) -> Option<(&'static str, &'static str, Mat4)> {
+        let Kind::Skull {
+            kind,
+            wall,
+            segment,
+        } = self.kind(state)
+        else {
+            return None;
+        };
+        let (name, texture) = match kind {
+            SkullType::Skeleton => ("skeleton", "entity/skeleton/skeleton"),
+            SkullType::WitherSkeleton => ("wither_skeleton", "entity/skeleton/wither_skeleton"),
+            SkullType::Zombie => ("zombie", "entity/zombie/zombie"),
+            SkullType::Creeper => ("creeper", "entity/creeper/creeper"),
+            SkullType::Dragon => ("dragon", "entity/enderdragon/dragon"),
+            SkullType::Piglin => ("piglin", "entity/piglin/piglin"),
+            SkullType::Player => ("player", "entity/player/slim/steve"),
+        };
+        Some((name, texture, skull_pose(*wall, *segment)))
     }
     fn kind(&self, state: u32) -> &Kind {
         self.kinds.get(state as usize).unwrap_or(&Kind::None)
@@ -3608,22 +3645,7 @@ impl BlockEntityRenderer {
                 else {
                     return;
                 };
-                let m = match wall {
-                    Some(facing) => {
-                        let s = step(facing);
-                        base * Mat4::from_translation(Vec3::new(
-                            0.5 - s[0] as f32 * 0.25,
-                            0.25,
-                            0.5 - s[2] as f32 * 0.25,
-                        )) * Mat4::from_rotation_y((-y_rot(opposite(facing))).to_radians())
-                            * Mat4::from_scale(Vec3::new(-1.0, -1.0, 1.0))
-                    }
-                    None => {
-                        base * Mat4::from_translation(Vec3::new(0.5, 0.0, 0.5))
-                            * Mat4::from_rotation_y((-(f32::from(*segment) * 22.5)).to_radians())
-                            * Mat4::from_scale(Vec3::new(-1.0, -1.0, 1.0))
-                    }
-                };
+                let m = base * skull_pose(*wall, *segment);
                 // SkullBlockEntity.getAnimation: the dragon jaw and piglin ears
                 // (DragonHeadModel / PiglinHeadModel use double-precision Math).
                 let (animating, count) = (scene.anim)(pos, AnimKind::Skull).skull;

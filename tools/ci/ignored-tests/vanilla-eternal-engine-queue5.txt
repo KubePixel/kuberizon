@@ -10,3 +10,6 @@ horizon-client game::native_held_item_draw_tests::a_mod_restyles_what_a_mob_hold
 horizon-client game::native_hotbar_item_draw_tests::a_mod_scales_moves_and_replaces_a_hotbar_item lib daily resources
 horizon-client game::native_hotbar_item_draw_tests::a_client_reads_its_inventory_slot_by_slot lib daily resources
 horizon-client game::end::crystal_parts_tests::a_mod_hides_and_fades_the_crystals_parts_and_adds_a_glow lib daily resources
+horizon-client game::native_skull_draw_tests::a_mod_replaces_the_hat_of_a_worn_head lib daily resources
+horizon-client game::native_skull_draw_tests::a_mod_draws_on_a_placed_head lib daily resources
+horizon-client game::native_skull_draw_tests::a_mod_reads_a_skins_pixels lib daily resources

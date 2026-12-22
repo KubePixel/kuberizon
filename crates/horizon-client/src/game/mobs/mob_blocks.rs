@@ -667,6 +667,37 @@ impl Game<'_> {
     /// `CustomHeadLayer.submit`: non-armour items worn in the head slot (carved
     /// pumpkins, mob skulls and player heads, or custom blocks) on players and
     /// the mobs whose renderer adds the layer ([`custom_head_transforms`]).
+    /// A worn skull was drawn as `out[own]` at `pose`: the mods' `skull_draw`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn worn_skull_drawn(
+        &self,
+        kind: &str,
+        profile: &serde_json::Value,
+        wearer: u32,
+        partial: f32,
+        pose: glam::Mat4,
+        light: u32,
+        own: std::ops::Range<usize>,
+        out: &mut Vec<Vertex>,
+    ) {
+        if !mod_api::__private::listened(mod_api::HookId::SkullDraw) {
+            return;
+        }
+        let skin = match kind {
+            "player" => self.profile_head_skin(profile),
+            _ => self.pack.item_renderer.skull_texture(kind).to_owned(),
+        };
+        let skull = super::native_hooks::DrawnSkull {
+            kind,
+            skin: &skin,
+            pos: None,
+            wearer: Some(wearer),
+            partial,
+            light,
+            pose,
+        };
+        self.ask_skull_draw(skull, own, out);
+    }
     pub(super) fn head_item_geometry(
         &self,
         mob: &Mob,
@@ -783,7 +814,13 @@ impl Game<'_> {
                 &self.item_host(),
                 &mut sink,
             );
-            render::tint_vertices(&mut sink.out[start..], shown.tint_color(worn));
+            let own = start..sink.out.len();
+            let wearer = match local_player {
+                true => self.own_entity_id() as u32,
+                false => mob.id,
+            };
+            self.worn_skull_drawn(kind, &profile, wearer, alpha as f32, pose, light, own, out);
+            render::tint_vertices(&mut out[start..], shown.tint_color(worn));
             return;
         }
         use horizon_assets::item_model::DisplayContext;
