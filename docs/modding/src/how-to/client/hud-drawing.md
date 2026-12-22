@@ -119,6 +119,20 @@ fn tab_list_latency_draw(
 }
 ```
 
+## Animating the game's own buttons
+
+`button_draw` is asked for each text button of the game's screens as it is drawn. `button` is the same number every
+frame, so keep a spring per button under it; `pose` is a 2x3 matrix about the button's centre, and `highlighted`,
+`sprite` and `hidden` restyle, replace or drop the vanilla look. `button_pressed` names the button a click, Enter or a
+controller pressed, with the same number. Both fire without a host, from the drawing itself.
+
+```rust,ignore
+fn button_draw(&self, event: &mut ButtonDrawEvent<'_>) {
+    let s = self.spring(event.button, event.hovered);
+    *event.pose = [s, 0.0, 0.0, 0.0, s, 0.0];
+}
+```
+
 ## Gradient fills
 
 `DrawContext::fill_gradient(rect, top, bottom)` is vanilla's `GuiGraphics.fillGradient`, the call screen

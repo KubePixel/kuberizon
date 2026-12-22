@@ -10251,6 +10251,16 @@ impl Game<'_> {
                 return Ok(());
             }
             self.key_focus_mouse_press(&event);
+            // `button_pressed`; the keyboard's and the controller's presses are clicks here too.
+            if let WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } = &event
+                && !self.captured
+            {
+                horizon_client::button_hooks::pressed_at(self.cursor);
+            }
             match event {
                 WindowEvent::CloseRequested => {
                     if !self.settings.quit_shortcuts

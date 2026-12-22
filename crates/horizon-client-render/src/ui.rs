@@ -744,14 +744,9 @@ fn button_with_room(
     }
     crate::widgets::narratable(|| narration([x, y, w, h]).hovered(hover || focused));
     crate::widgets::widget_cursor(hover, active);
-    let sprite = if !active {
-        "gui/sprites/widget/button_disabled"
-    } else if hover || focused {
-        "gui/sprites/widget/button_highlighted"
-    } else {
-        "gui/sprites/widget/button"
-    };
-    nine_slice(batch, atlas, sprite, x, y, w, h, u32::MAX);
+    let look = crate::button_hooks::button_look(&plain, [x, y, w, h], active, hover, focused);
+    let start = batch.vertices.len();
+    nine_slice(batch, atlas, look.sprite_in(atlas), x, y, w, h, u32::MAX);
     let color = if active {
         rgba(255, 255, 255, 255)
     } else {
@@ -771,6 +766,7 @@ fn button_with_room(
         crate::hud_overlays::now_ms(),
         color,
     );
+    look.apply(batch, start);
 }
 /// AbstractSliderButton: track, 8px handle at `value` (0..1) and the label.
 pub fn slider(

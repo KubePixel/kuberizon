@@ -851,17 +851,14 @@ impl Title {
                 button_tooltip = Some((key, [b.x, b.y, b.w, 20.0]));
             }
             let is_focused = self.focused_button == Some(b.id);
-            let hover = b.enabled && (inside || is_focused);
-            let sprite = if !b.enabled {
-                "gui/sprites/widget/button_disabled"
-            } else if hover {
-                "gui/sprites/widget/button_highlighted"
-            } else {
-                "gui/sprites/widget/button"
-            };
+            let rect = [b.x, b.y, b.w, 20.0];
+            let look =
+                crate::button_hooks::button_look(&b.label, rect, b.enabled, inside, is_focused);
+            let start = batch.vertices.len();
             // `Button.extractContents`: `blitSprite` with the sprite's own `gui.scaling`, so
             // a pack's button of another size (a 20x20 nine-slice) draws as it does on the
             // other screens.
+            let sprite = look.sprite_in(atlas);
             crate::ui::nine_slice(batch, atlas, sprite, b.x, b.y, b.w, 20.0, u32::MAX);
             let color = if b.enabled {
                 u32::MAX
@@ -880,6 +877,7 @@ impl Title {
                     size,
                     u32::MAX,
                 );
+                look.apply(batch, start);
                 continue;
             }
             b.draw_label(batch, atlas, color);
@@ -895,6 +893,7 @@ impl Title {
                     u32::MAX,
                 );
             }
+            look.apply(batch, start);
         }
         // RealmsHeader's notification badges sit on their buttons, so they draw after.
         if let Mode::Realms(screen) = &self.mode {

@@ -1103,19 +1103,11 @@ impl Game<'_> {
         // AbstractButton.renderDefaultSprite: the highlighted sprite while hovered.
         let (mx, my) = self.cursor;
         let hovered = mx >= bx && mx < bx + 200.0 && my >= by && my < by + 20.0;
-        batch.sprite_scaled(
-            atlas,
-            if hovered {
-                "gui/sprites/widget/button_highlighted"
-            } else {
-                "gui/sprites/widget/button"
-            },
-            bx,
-            by,
-            200.0,
-            20.0,
-            u32::MAX,
-        );
+        let rect = [bx, by, 200.0, 20.0];
+        let look =
+            horizon_client::button_hooks::button_look(&done_label(), rect, true, hovered, false);
+        let start = batch.vertices.len();
+        batch.sprite_scaled(atlas, look.sprite_in(atlas), bx, by, 200.0, 20.0, u32::MAX);
         let done = done_label();
         let tw = HudBatch::text_width(atlas, &done);
         batch.text(
@@ -1126,6 +1118,7 @@ impl Game<'_> {
             u32::MAX,
             true,
         );
+        look.apply(batch, start);
         if let Some(view) = view {
             self.native_screen_render_foreground(batch, view);
         }

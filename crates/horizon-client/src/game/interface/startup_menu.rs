@@ -914,6 +914,7 @@ impl Loading {
                 }
                 if *state == ElementState::Pressed && *button == MouseButton::Left {
                     let (cx, cy) = self.menu.cursor;
+                    horizon_client::button_hooks::pressed_at((cx, cy));
                     self.menu.key_origin = self
                         .menu_key_targets()
                         .into_iter()

@@ -17,6 +17,7 @@ pub mod block_entities;
 pub mod block_entity_anim;
 pub mod block_entity_cem;
 pub mod block_entity_render;
+pub mod button_hooks;
 pub mod block_sprites;
 pub mod block_states;
 pub mod border_render;

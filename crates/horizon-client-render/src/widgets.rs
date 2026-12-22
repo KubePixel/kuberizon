@@ -523,6 +523,7 @@ pub fn end_frame(frames: u64) {
             STEPPERS.with_borrow_mut(|(current, last)| {
                 *last = std::mem::take(current);
             });
+            crate::button_hooks::end_frame();
             NARRATION.with_borrow_mut(|(current, last)| {
                 *last = std::mem::replace(current, Narration::EMPTY);
             });

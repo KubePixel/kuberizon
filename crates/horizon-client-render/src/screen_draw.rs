@@ -76,6 +76,14 @@ pub enum Draw {
         y1: i32,
     },
     NoScissor,
+    /// What a mod's `button_draw` made of the draws up to the `PopPose`: a row-major 2x3 pose
+    /// about `centre`, or none of them.
+    PushPose {
+        pose: Option<[f32; 6]>,
+        centre: [f32; 2],
+        hidden: bool,
+    },
+    PopPose,
     /// `setTooltipForNextFrame`: the split lines and the mouse.
     Tooltip {
         lines: Vec<Text>,
@@ -582,14 +590,18 @@ pub fn button(
             active,
         )
     });
-    let sprite_id = if !active {
-        "widget/button_disabled"
-    } else if highlighted {
-        "widget/button_highlighted"
-    } else {
-        "widget/button"
-    };
-    sprite(out, sprite_id, x, y, w, h);
+    let rect = [x, y, w, h].map(|v| v as f32);
+    let look = crate::button_hooks::button_look(&label.plain(), rect, active, highlighted, false);
+    let posed = look.hidden || look.pose.is_some();
+    if posed {
+        out.push(Draw::PushPose {
+            pose: look.pose,
+            centre: look.centre,
+            hidden: look.hidden,
+        });
+    }
+    let sprite_id = look.sprite.replacen("gui/sprites/", "", 1);
+    sprite(out, &sprite_id, x, y, w, h);
     // `AbstractWidget.WithInactiveMessage.defaultInactiveMessage`: an inactive
     // widget's message is -6250336 (0xFFA0A0A0), not the active white.
     let inactive;
@@ -600,6 +612,9 @@ pub fn button(
         &inactive
     };
     scrolling_string_over_contents(out, m, label, x, y, w, h, 2, now_ms);
+    if posed {
+        out.push(Draw::PopPose);
+    }
 }
 /// `Tooltip.splitTooltip` of a widget's tooltip, shown under the mouse.
 pub fn tooltip(out: &mut Vec<Draw>, m: &Measure, message: &Text, mouse: (i32, i32)) {
@@ -1068,6 +1083,7 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
     // otherwise; closing it puts the enclosing one back.
     let screen = [0, 0, batch.width as i32, batch.height as i32];
     let mut clips: Vec<(usize, [i32; 4])> = Vec::new();
+    let mut poses = Vec::new();
     let mut tooltip = None;
     // The vertex count before each draw, for the text fields drawn into the list.
     let mut marks = Vec::new();
@@ -1194,6 +1210,16 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
             Draw::NoScissor => {
                 if let Some((start, [x0, y0, x1, y1])) = clips.pop() {
                     batch.clip_since(start, x0 as f32, y0 as f32, x1 as f32, y1 as f32);
+                }
+            }
+            Draw::PushPose {
+                pose,
+                centre,
+                hidden,
+            } => poses.push((batch.vertices.len(), *pose, *centre, *hidden)),
+            Draw::PopPose => {
+                if let Some((start, pose, centre, hidden)) = poses.pop() {
+                    crate::button_hooks::apply_look(batch, start, pose, centre, hidden);
                 }
             }
             Draw::Tooltip { .. } => tooltip = Some(index),

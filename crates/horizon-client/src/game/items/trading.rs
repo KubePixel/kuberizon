@@ -944,12 +944,14 @@ impl Game<'_> {
                 && local.0 < 93.0 + SHIFT
                 && local.1 >= 18.0 + 20.0 * row as f32
                 && local.1 < 38.0 + 20.0 * row as f32;
-            let sprite = if hover || focused == Some(row) {
-                "gui/sprites/widget/button_highlighted"
-            } else {
-                "gui/sprites/widget/button"
-            };
+            // `TradeOfferButton`: an empty label; what is traded draws over it.
+            let rect = [bx, by, 88.0, 20.0];
+            let on = focused == Some(row);
+            let look = horizon_client::button_hooks::button_look("", rect, true, hover, on);
+            let start = batch.vertices.len();
+            let sprite = look.sprite_in(&self.gui.atlas);
             batch.sprite_scaled(&self.gui.atlas, sprite, bx, by, 88.0, 20.0, u32::MAX);
+            look.apply(batch, start);
             let y = oy + 16.0 + 1.0 + 20.0 * row as f32 + 2.0;
             let base = offer.base_cost_a.stack.clone();
             let cost_a = costs[index].clone();
