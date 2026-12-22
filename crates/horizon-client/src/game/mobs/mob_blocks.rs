@@ -596,9 +596,28 @@ impl Game<'_> {
                     layer.foil = horizon_assets::item_model::FoilType::None;
                 }
             }
+            let holder = match local_player {
+                true => self.own_entity_id() as u32,
+                false => mob.id,
+            };
+            let Some(drawn) = self.held_item_draw(
+                &state,
+                &stack,
+                context,
+                holder,
+                off_hand,
+                alpha as f32,
+                t,
+                light,
+                out,
+            ) else {
+                continue;
+            };
+            let (t, light) = (drawn.pose, drawn.light);
             // A tinted item is drawn on the CPU, where its colours are multiplied.
             let tint = shown.tint_color(worn_hand);
             if lit
+                && drawn.tint == 0xFF_FFFF
                 && tint == 0xFF_FFFF
                 && let Some(skinned) = skin.as_deref_mut()
                 && self.skin_item_into(&state, t, light, skinned)
@@ -612,6 +631,7 @@ impl Game<'_> {
                 self.submit_item_unlit(&state, t, light, out);
             }
             render::tint_vertices(&mut out[start..], tint);
+            render::tint_vertices(&mut out[start..], drawn.tint);
         }
     }
     /// `CustomHeadLayer.submit` up to the worn item: the renderer's `Transforms`, and the pose

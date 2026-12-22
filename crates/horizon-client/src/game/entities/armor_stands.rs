@@ -2826,13 +2826,17 @@ impl Game<'_> {
     ) {
         let lights = horizon_client::block_entity_render::diffuse_lights(self.nether_lighting());
         let mut submit = |state: &horizon_client::item_render::ItemRenderState,
-                          pose: glam::Mat4,
+                          drawn: super::native_hooks::held_item_draw::HeldItemDraw,
                           out: &mut Vec<Vertex>| {
-            let on_gpu = skin
-                .as_deref_mut()
-                .is_some_and(|skin| self.skin_item(state, pose, light, lights, skin));
+            let (pose, light) = (drawn.pose, drawn.light);
+            let on_gpu = drawn.tint == 0xFF_FFFF
+                && skin
+                    .as_deref_mut()
+                    .is_some_and(|skin| self.skin_item(state, pose, light, lights, skin));
             if !on_gpu {
+                let start = out.len();
                 self.submit_item_world(state, pose, light, out);
+                horizon_client::mobs::render::tint_vertices(&mut out[start..], drawn.tint);
             }
         };
         use horizon_assets::item_model::DisplayContext;
@@ -2874,7 +2878,12 @@ impl Game<'_> {
             } else {
                 self.resolve_item(stack, context, Some(&owner), seed)
             };
-            submit(&state, pose, out);
+            let partial = self.clock.fraction() as f32;
+            if let Some(drawn) = self
+                .held_item_draw(&state, stack, context, a.id, left, partial, pose, light, out)
+            {
+                submit(&state, drawn, out);
+            }
         }
         // `CustomHeadLayer`: a worn skull draws the skull model.
         if let Some(stack) = &a.equipment[5]
@@ -2932,7 +2941,12 @@ impl Game<'_> {
             // `updateForLiving`: seeded by the entity id plus HEAD's ordinal.
             let state =
                 self.resolve_item(stack, DisplayContext::Head, Some(&owner), a.id as i32 + 5);
-            submit(&state, pose, out);
+            let drawn = super::native_hooks::held_item_draw::HeldItemDraw {
+                pose,
+                light,
+                tint: 0xFF_FFFF,
+            };
+            submit(&state, drawn, out);
         }
     }
 }

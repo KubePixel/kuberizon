@@ -505,12 +505,24 @@ impl Game<'_> {
                 eye[1].floor() as i32,
                 eye[2].floor() as i32,
             );
-            self.submit_item_world(
+            // `held_item_draw`: the mods pose, light, tint or hide it, and draw under it.
+            let Some(drawn) = self.held_item_draw(
                 &state,
+                &stack,
+                context,
+                self.own_entity_id() as u32,
+                hand == Hand::Off,
+                a,
                 m,
                 block_entity_render::vertex_light(light),
                 &mut out,
-            );
+            ) else {
+                continue;
+            };
+            m = drawn.pose;
+            let start = out.len();
+            self.submit_item_world(&state, m, drawn.light, &mut out);
+            horizon_client::mobs::render::tint_vertices(&mut out[start..], drawn.tint);
             self.hand_item_tips[i] = state.model_tip().map(|tip| m.transform_point3(tip));
         }
         // The hand has its own submit storage, which never uses improved

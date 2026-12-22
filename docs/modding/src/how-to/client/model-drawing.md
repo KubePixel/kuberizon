@@ -355,6 +355,22 @@ and the off arm is the opposite. Pose the part in the draw context's hand space
 (blocks, +x right, +y up, -z away). Return `Flow::Continue` to keep the default
 held item in addition to the arm you drew.
 
+## Restyling what a hand holds
+
+`held_item_draw` is asked for every item in a hand, first and third person, with its stack, display context and holder.
+Write `pose`, `light` (`0xF000F0` for full bright), `tint` or `hidden`; `draw` paints under the item in the item's own
+space, where `quads` lists the corners of what is about to be drawn, so an outline is each quad pushed out a little:
+
+```rust,ignore
+fn held_item_draw(&self, _: &dyn ClientHost, event: &mut HeldItemDrawEvent<'_>) {
+    if event.stack.enchantments().is_empty() { return; }
+    *event.light = 0xF000F0;
+    for quad in event.quads {
+        event.draw.quad("mymod:misc/glow", pushed_out(quad.corners), [0.0, 0.0, 16.0, 16.0], 0xB040FF);
+    }
+}
+```
+
 ## Where the held item's tip shows
 
 `ClientHost::first_person_item_tip(hand)` is the world position where the tip of the first-person item showed in

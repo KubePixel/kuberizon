@@ -44,6 +44,7 @@ pub(crate) mod loading_overlay;
 #[doc(hidden)]
 pub mod mesher;
 pub(crate) mod model_instance;
+pub(crate) mod item_quad;
 pub(crate) mod model_layers;
 pub(crate) mod model_loader;
 pub(crate) mod model_submit;
