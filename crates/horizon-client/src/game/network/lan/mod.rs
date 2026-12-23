@@ -5637,6 +5637,8 @@ pub(crate) mod world_spawn_sync_tests {
         )
         .unwrap();
         let (tx, rx) = mpsc::channel();
+        // A player takes its id from the level's counter, as the mobs summoned after it do.
+        game.next_entity += 1;
         let mut guest = Guest::new(
             Joined {
                 conn: 1,
@@ -5650,7 +5652,7 @@ pub(crate) mod world_spawn_sync_tests {
                 address: "127.0.0.1:1".parse().unwrap(),
                 expected: false,
             },
-            1,
+            game.next_entity as i32,
             [0.5, 80.0, 0.5],
             2,
         );
