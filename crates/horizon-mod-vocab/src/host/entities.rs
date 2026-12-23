@@ -1017,9 +1017,12 @@ pub trait EntitiesBackendMut {
     /// the same boxes. Entity colliders and the world border still stop it. Each call replaces
     /// the last set; an empty slice clears it, and so do a change of level, a respawn and
     /// leaving. Nothing is saved, and nothing reaches the player's client: its own half sets the
-    /// same boxes with `ClientHost::set_collision_exclusions`. Refused, keeping the set there
+    /// same boxes with `ClientHost::set_collision_exclusions`. A mob keeps a set too, for its own
+    /// moves and for the server's check of a mount its rider's client moves
+    /// (`ClientHost::set_vehicle_collision_exclusions`): there only the collision changes, a block
+    /// still acts on a mob inside it, and the set stays until the next call. Refused, keeping the set there
     /// was: more than 64 boxes, a value that isn't finite, a minimum above its maximum, an
-    /// entity that isn't a player, a stale handle.
+    /// entity that is neither, a stale handle.
     #[access(WorldOnly)]
     fn entity_set_collision_exclusions(
         &mut self,

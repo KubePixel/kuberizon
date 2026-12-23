@@ -965,7 +965,7 @@ impl NoBackend for PierceLevelError {
 pub enum CollisionExclusionsError {
     /// The handle is stale, or a client has no player of its own.
     Stale,
-    /// The entity is not a player: only players keep collision exclusions.
+    /// The entity is neither a player nor a mob: only they keep collision exclusions.
     NotAPlayer,
     /// More than 64 boxes.
     TooMany,

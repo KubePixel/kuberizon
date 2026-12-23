@@ -154,6 +154,8 @@ pub fn armed(
 #[allow(clippy::disallowed_methods)]
 mod collide {
     use super::*;
+    use horizon_world::collision_exclusions::{CollisionExclusions, resolve_world_movement};
+    use horizon_world::world_movement::MovementRequest;
     /// `SceneCollisions::resolve` through the gate: the armed move's
     /// collision, stopped by the blocks (and powder snow by the scene's
     /// `subject`).
@@ -197,6 +199,38 @@ mod collide {
         let _ = gate;
         scene.resolve_in_border_with(bounds, movement, max_step, on_ground, border, entities)
     }
+    /// [`scene_in_border_with`] for a mob a mod gave boxes: blocks don't stop it inside
+    /// `exclusions`, and its `carried` boxes (from `position`) are stopped by blocks and the
+    /// border as it is.
+    pub fn scene_with_boxes(
+        gate: &mut MoveGate,
+        scene: SceneCollisions<'_, '_>,
+        [exclusions, carried]: [&CollisionExclusions; 2],
+        position: Vec3,
+        request: MovementRequest<'_>,
+        border: Option<&BorderGeometry>,
+        entities: &[Aabb],
+    ) -> crate::Result<Vec3> {
+        let _ = gate;
+        let border = border.map(|b| (b, [position.x, position.z]));
+        let mut world = EntityCollisions {
+            blocks: scene,
+            entities,
+            border,
+        };
+        let mut moved = resolve_world_movement(&mut world, exclusions, request)?;
+        world.entities = &[];
+        for carried in carried.boxes() {
+            let request = MovementRequest {
+                bounds: carried.move_by(position),
+                movement: moved,
+                max_step: 0.0,
+                ..request
+            };
+            moved = resolve_world_movement(&mut world, exclusions, request)?;
+        }
+        Ok(moved)
+    }
     /// `EntityCollisions::resolve` through the gate.
     pub fn entities<W>(
         gate: &mut MoveGate,
@@ -232,5 +266,5 @@ mod collide {
 pub use collide::{
     entities as entities_resolve, entities_with_context as entities_resolve_with_context,
     scene as scene_resolve, scene_in_border_with as scene_resolve_in_border_with,
-    scene_with_context as scene_resolve_with_context,
+    scene_with_boxes as scene_resolve_with_boxes, scene_with_context as scene_resolve_with_context,
 };

@@ -277,3 +277,78 @@ fn a_client_reads_whose_inventory_screen_is_open() {
     });
 }
 
+/// A horse walks through the leaves a mod excludes, at the pace of a block it is stuck in, and
+/// stops where a box it carries meets a block.
+#[test]
+#[ignore = "daily"]
+fn a_mod_changes_what_stops_the_ridden_mount() {
+    joined(|game| {
+        let chunk = std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0));
+        game.world.chunks.insert((0, 0), chunk);
+        let state = |name: &str| game.pack.assets.registry.default_state(name).unwrap();
+        let (stone, leaves) = (state("minecraft:stone"), state("minecraft:oak_leaves"));
+        for (x, z) in (0..16).flat_map(|x| (0..16).map(move |z| (x, z))) {
+            game.world.set(x, 63, z, stone).unwrap();
+            if z == 8 {
+                game.world.set(x, 64, z, leaves).unwrap();
+                game.world.set(x, 65, z, leaves).unwrap();
+            }
+        }
+        add(game, 50, "minecraft:horse", 0);
+        let refused = Err(mod_api::CollisionExclusionsError::Stale);
+        assert_eq!(game.set_vehicle_collision_exclusions(&[]), refused);
+        assert_eq!(game.set_vehicle_carried_boxes(&[]), refused);
+        assert!(!game.make_vehicle_stuck_in_block([0.9, 1.5, 0.9]));
+        let i = game.mobs.iter().position(|m| m.id == 50).unwrap();
+        game.mobs[i].extra.set_saddled(true);
+        board(game, 50);
+        assert!(game.driven_mount().is_some());
+        // Its half width, 1.3964844 / 2, from the leaves at z 8.
+        let half = f64::from(game.mobs[i].width()) / 2.0;
+        let walk = |game: &mut Game<'_>, dz: f64| {
+            let mount = &mut game.mobs[i];
+            mount.position = Vec3::new(8.5, 64.0, 7.0);
+            mount.velocity = Vec3::new(0.0, 0.0, dz);
+            mount.on_ground = true;
+            let mut mount = game.mobs[i].clone();
+            let mut lent = horizon_client::health::LentLevel::take(&mut game.world);
+            let hooks = game.damage_hooks.client_side();
+            let base = game.mob_world_base(&[]);
+            let registry = game.pack.assets.registry;
+            let mut level = horizon_client::health::DamageLevel::lent(
+                &game.world,
+                registry,
+                &mut lent,
+                None,
+                None,
+                &hooks,
+            )
+            .on_client(true);
+            mount.do_move(&base, &mut level, &mut Vec::new(), &mut Default::default());
+            drop(level);
+            lent.give_back(&mut game.world);
+            mount.position.z
+        };
+        assert!(
+            (walk(game, 0.5) - (8.0 - half)).abs() < 1.0e-6,
+            "leaves stop it"
+        );
+        let wall = [[0.0, 64.0, 8.0, 16.0, 66.0, 9.0]];
+        assert_eq!(game.set_vehicle_collision_exclusions(&wall), Ok(()));
+        assert!((walk(game, 0.5) - 7.5).abs() < 1.0e-9);
+        assert!(game.make_vehicle_stuck_in_block([0.9, 1.5, 0.9]));
+        assert!((walk(game, 0.5) - 7.45).abs() < 1.0e-9);
+        game.mobs[i].stuck_multiplier = Vec3::ZERO;
+        // A rider's box over its head, a block of stone in its way.
+        game.world.set(8, 67, 8, stone).unwrap();
+        assert!((walk(game, 0.5) - 7.5).abs() < 1.0e-9, "over the horse");
+        let rider = [[-0.3, 2.0, -0.3, 0.3, 3.8, 0.3]];
+        assert_eq!(game.set_vehicle_carried_boxes(&rider), Ok(()));
+        assert!(
+            (walk(game, 0.8) - 7.7).abs() < 1.0e-9,
+            "the rider's box meets it"
+        );
+        assert_eq!(game.set_vehicle_carried_boxes(&[]), Ok(()));
+        assert!((walk(game, 0.8) - 7.8).abs() < 1.0e-9);
+    });
+}

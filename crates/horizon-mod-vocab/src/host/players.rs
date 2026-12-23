@@ -220,6 +220,39 @@ pub trait PlayersClientHost {
         &mut self,
         boxes: &[[f64; 6]],
     ) -> Result<(), CollisionExclusionsError>;
+    /// Side: client.
+    /// For a client mod: the collision exclusions of the mount its player steers (a saddled horse,
+    /// a camel, a pig with its stick), which this client moves: inside these boxes of the level
+    /// blocks don't stop it. The rules and refusals of `set_collision_exclusions`, but what a block
+    /// does to a mount inside it still happens; `Stale` when the player steers no mount. The mount
+    /// keeps them until the next call: set them again each tick for what is around it, and clear
+    /// them before the ride ends. The server checks the mount's moves, so set the same boxes there
+    /// with `EntityRef::set_collision_exclusions`.
+    #[access(WorldOnly)]
+    fn set_vehicle_collision_exclusions(
+        &mut self,
+        boxes: &[[f64; 6]],
+    ) -> Result<(), CollisionExclusionsError>;
+    /// Side: client.
+    /// For a client mod: more boxes that stop the mount or boat its player steers, as its own does
+    /// (`Entity.collide`): its riders', so that no head goes through a ceiling. They are offsets from
+    /// the vehicle's position, not places in the level. Blocks and the world border stop them;
+    /// other entities don't, and they climb no step. A box already in a block isn't held by it. At
+    /// most 64; each call replaces the last set, an empty slice clears it, and the vehicle keeps it
+    /// after the ride. `Stale` when the player steers neither. The server needs nothing: the vehicle
+    /// only stops sooner.
+    #[access(WorldOnly)]
+    fn set_vehicle_carried_boxes(
+        &mut self,
+        boxes: &[[f64; 6]],
+    ) -> Result<(), CollisionExclusionsError>;
+    /// Side: client.
+    /// For a client mod: `Entity.makeStuckInBlock` on the mount its player steers: its fall is
+    /// forgotten, its next move is multiplied by `multiplier` (a cobweb's is 0.25, 0.05, 0.25) and
+    /// its velocity then stops. Call it each tick the block holds it. False when the player steers no
+    /// mount, or a factor isn't finite.
+    #[access(WorldOnly)]
+    fn make_vehicle_stuck_in_block(&mut self, multiplier: [f64; 3]) -> bool;
     /// Moves the window's player through `passage` (arismoko/horizon#3775), one its server told it of, as
     /// Immersive Portals' client does: its feet, where it was a tick ago (so the frames
     /// between two ticks do not jump), its velocity and its look come out at the far side,

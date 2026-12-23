@@ -1602,6 +1602,11 @@ pub struct Mob {
     pub fall_distance: f64,
     /// `Entity.stuckSpeedMultiplier`: the next move is scaled by it.
     pub stuck_multiplier: Vec3,
+    /// Boxes of the level in which its blocks don't stop this mob, as a mod set them.
+    pub collision_exclusions: horizon_world::collision_exclusions::CollisionExclusions,
+    /// Boxes, from its position, that move with it and are stopped as its own box is (its
+    /// riders'), as a mod set them.
+    pub carried_boxes: horizon_world::collision_exclusions::CollisionExclusions,
     /// `Entity.pistonDeltas` and `pistonDeltasGameTime`: how far a moving
     /// block has pushed this mob this tick (0.51 at most on any axis).
     pub piston: horizon_world::piston_movement::PistonMovement,
@@ -3891,6 +3896,8 @@ impl Mob {
             ambient_timer: 0,
             fall_distance: 0.0,
             stuck_multiplier: Vec3::ZERO,
+            collision_exclusions: Default::default(),
+            carried_boxes: Default::default(),
             piston: Default::default(),
             persistent: false,
             random,

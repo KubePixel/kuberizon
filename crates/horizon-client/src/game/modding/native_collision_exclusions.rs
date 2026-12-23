@@ -1,4 +1,4 @@
-//! A player's collision exclusions for mods (arismoko/horizon#3717): boxes of its own level in which that level's
+//! A player's or mount's collision exclusions for mods (arismoko/horizon#3717): boxes of its own level in which that level's
 //! blocks don't stop it, as a portal in a wall needs. The server keeps them on the guest, and its
 //! body takes them at each turn; a client keeps its own player's on the body it moves. Neither
 //! side sends its set to the other: a mod sets both.
@@ -29,6 +29,11 @@ impl Game<'_> {
         {
             Target::Guest(conn) => conn,
             Target::Player => self.lan_acting.ok_or(CollisionExclusionsError::Stale)?,
+            Target::Mob(id) => {
+                let mob = self.mobs.iter_mut().find(|m| m.id == id);
+                let mob = mob.ok_or(CollisionExclusionsError::Stale)?;
+                return mob.collision_exclusions.set(boxes).map_err(refused);
+            }
             _ => return Err(CollisionExclusionsError::NotAPlayer),
         };
         // During the guest's own turn its body is the game's player.
@@ -63,6 +68,55 @@ impl Game<'_> {
             .as_mut()
             .ok_or(CollisionExclusionsError::Stale)?;
         body.collision_exclusions.set(boxes).map_err(refused)
+    }
+
+    /// The mount this client moves, by its place in the list.
+    fn driven_mount_index(&self) -> Option<usize> {
+        let id = self.driven_mount()?.id;
+        self.mobs.iter().position(|m| m.id == id)
+    }
+    /// For a client mod: the collision exclusions of the mount this client moves.
+    pub(super) fn set_vehicle_collision_exclusions(
+        &mut self,
+        boxes: &[[f64; 6]],
+    ) -> Result<(), CollisionExclusionsError> {
+        let i = self
+            .driven_mount_index()
+            .ok_or(CollisionExclusionsError::Stale)?;
+        let set = &mut self.mobs[i].collision_exclusions;
+        set.set(boxes).map_err(refused)
+    }
+    /// For a client mod: the boxes the vehicle this client moves carries, from its position.
+    pub(super) fn set_vehicle_carried_boxes(
+        &mut self,
+        boxes: &[[f64; 6]],
+    ) -> Result<(), CollisionExclusionsError> {
+        if let Some(i) = self.driven_mount_index() {
+            return self.mobs[i].carried_boxes.set(boxes).map_err(refused);
+        }
+        let boat = self.riding.filter(|&id| self.controls_boat(id));
+        let i = self
+            .boats
+            .iter()
+            .position(|b| Some(b.id) == boat)
+            .ok_or(CollisionExclusionsError::Stale)?;
+        self.boats
+            .update(i, |b| b.carried_boxes.set(boxes))
+            .map_err(refused)
+    }
+    /// For a client mod: `Entity.makeStuckInBlock` on the mount this client moves.
+    pub(super) fn make_vehicle_stuck_in_block(&mut self, multiplier: [f64; 3]) -> bool {
+        let Some(i) = self.driven_mount_index() else {
+            return false;
+        };
+        if !multiplier.iter().all(|v| v.is_finite()) {
+            return false;
+        }
+        let mount = &mut self.mobs[i];
+        mount.fall_distance = 0.0;
+        mount.stuck_multiplier =
+            horizon_core::geometry::Vec3::new(multiplier[0], multiplier[1], multiplier[2]);
+        true
     }
 }
 

@@ -25,11 +25,18 @@ way round, the client stops at a wall the server would have let it through.
 
 Each call replaces the last set, and an empty slice clears it. A change of level, a respawn and leaving clear it too,
 on each side; a mod that still wants boxes after a respawn sets them again (the client's `client_player_clone` hook is
-the moment). Nothing is saved. Only players keep a set.
+the moment). Nothing is saved.
+
+A mob keeps a set too, set by the same server call. A mount its rider steers is moved by the rider's client, so its
+client half is `host.set_vehicle_collision_exclusions(&boxes)`, set each tick for the blocks around it: a mount then
+walks through leaves. Only the collision changes for a mob (a cobweb inside a box still holds it), and its set stays
+until the next call. `host.make_vehicle_stuck_in_block([0.9, 1.5, 0.9])` slows that mount as `Entity.makeStuckInBlock`
+does. The other way round, `host.set_vehicle_carried_boxes(&boxes)` adds boxes, as offsets from the mount or boat, that
+blocks stop along with it: its riders', so that they don't pass through what the vehicle passes under.
 
 A call is refused with a `CollisionExclusionsError`, and the set there was stays: `TooMany` for more than 64 boxes,
 `NotFinite` for a value that is NaN or infinite, `Inverted` for a box whose minimum is above its maximum on an axis,
-`NotAPlayer` for another entity, and `Stale` for a stale handle or a client with no player of its own.
+`NotAPlayer` for an entity that is neither a player nor a mob, and `Stale` for a stale handle or a client with no player of its own.
 
 A player with no boxes pays one empty-slice check per move. With boxes, each block shape a box reaches is joined
 with it, which allocates, and the server copies the guest's set into its body every turn.

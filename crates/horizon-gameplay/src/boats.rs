@@ -103,6 +103,9 @@ pub struct Boat {
     /// (`PowderSnowBlock.entityInside`) or a cobweb (`WebBlock.entityInside`),
     /// spent by the next move.
     pub stuck: Vec3,
+    /// Boxes, from its position, that move with it and are stopped as its own box is (its
+    /// riders'), as a mod set them.
+    pub carried_boxes: horizon_world::collision_exclusions::CollisionExclusions,
     /// `ChestBoat`: a chest with 27 slots in the back seat.
     pub chest: bool,
     pub items: Vec<Option<ItemStack>>,
@@ -205,6 +208,7 @@ impl Boat {
             fall_distance: 0.0,
             last_yd: 0.0,
             stuck: Vec3::ZERO,
+            carried_boxes: Default::default(),
             chest: false,
             items: Vec::new(),
             leash: None,

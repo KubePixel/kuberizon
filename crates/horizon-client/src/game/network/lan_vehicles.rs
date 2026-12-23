@@ -598,19 +598,55 @@ impl Game<'_> {
         // the driver is put back whatever the distance - the flag comes from
         // the gate, not from the numbers.
         let overridden = gate.overridden();
-        let resolved = horizon_client::move_gate::scene_resolve(
-            &mut gate, &mut scene, bounds, wanted, step, on_ground,
-        )
+        let exclusions = mount.map_or_else(Default::default, |i| {
+            self.mobs[i].collision_exclusions.clone()
+        });
+        let resolved = if exclusions.is_empty() {
+            horizon_client::move_gate::scene_resolve(
+                &mut gate, &mut scene, bounds, wanted, step, on_ground,
+            )
+        } else {
+            let y = bounds.min_position().y;
+            let blocks = SceneCollisions { ..scene };
+            horizon_client::move_gate::scene_resolve_with_boxes(
+                &mut gate,
+                blocks,
+                [&exclusions, &Default::default()],
+                old,
+                horizon_world::world_movement::MovementRequest {
+                    entity: horizon_world::entity_obstruction::EntityIdentity(0),
+                    context: SceneCollisions::subject_context(None, y),
+                    bounds,
+                    movement: wanted,
+                    max_step: step,
+                    on_ground,
+                    candidate_budget: 1_000_000,
+                },
+                None,
+                &[],
+            )
+        }
         .unwrap_or(wanted);
         let reached = old.add_vector(resolved);
         let wrongly =
             overridden || (target.x - reached.x).powi(2) + (target.z - reached.z).powi(2) > 0.0625;
-        let free_before = scene.unobstructed(bounds).unwrap_or(true);
+        let mut free = |bounds: Aabb| {
+            horizon_world::collision_exclusions::no_world_collision(
+                &mut scene,
+                &exclusions,
+                horizon_world::world_movement::CollisionCheckRequest {
+                    entity: horizon_world::entity_obstruction::EntityIdentity(0),
+                    context: SceneCollisions::subject_context(None, bounds.min_position().y),
+                    bounds,
+                    candidate_budget: 1_000_000,
+                },
+            )
+            .unwrap_or(true)
+        };
+        let free_before = free(bounds);
         // isEntityCollidingWithAnythingNew: a box that was free is not there.
         let moved_box = bounds.move_by(target.subtract(old));
-        let free_after = scene
-            .unobstructed(moved_box.deflate(Vec3::new(1.0E-5, 1.0E-5, 1.0E-5)))
-            .unwrap_or(true);
+        let free_after = free(moved_box.deflate(Vec3::new(1.0E-5, 1.0E-5, 1.0E-5)));
         // Entity.move's applyMovementEmissionAndPlaySound runs on the server,
         // before the checks: a living mount's hoof steps, gallops and swim
         // strokes go from here to every player in range, its rider too, and

@@ -37,6 +37,7 @@ pub trait EntityMovementWorld {
     ) -> Result<Option<VoxelShape>, Self::Error>;
 }
 
+#[derive(Clone, Copy)]
 pub struct MovementRequest<'a> {
     pub entity: EntityIdentity,
     /// Captured context for this entity. Experimental minecart exclusions need

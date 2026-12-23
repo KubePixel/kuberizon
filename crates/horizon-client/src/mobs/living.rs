@@ -881,16 +881,39 @@ impl Mob {
         // do the entities it may not pass through.
         let border = w.border.map(|b| (b, [self.position.x, self.position.z]));
         let entities = self.entity_collisions(w, wanted);
-        let moved = crate::move_gate::scene_resolve_in_border_with(
-            gate,
-            scene,
-            self.bounds(),
-            wanted,
-            step,
-            self.on_ground,
-            border,
-            &entities,
-        )
+        let bounds = self.bounds();
+        let moved = if self.collision_exclusions.is_empty() && self.carried_boxes.is_empty() {
+            crate::move_gate::scene_resolve_in_border_with(
+                gate,
+                scene,
+                bounds,
+                wanted,
+                step,
+                self.on_ground,
+                border,
+                &entities,
+            )
+        } else {
+            let y = bounds.min_position().y;
+            let request = horizon_world::world_movement::MovementRequest {
+                entity: horizon_world::entity_obstruction::EntityIdentity(0),
+                context: SceneCollisions::subject_context(scene.subject, y),
+                bounds,
+                movement: wanted,
+                max_step: step,
+                on_ground: self.on_ground,
+                candidate_budget: 1_000_000,
+            };
+            crate::move_gate::scene_resolve_with_boxes(
+                gate,
+                scene,
+                [&self.collision_exclusions, &self.carried_boxes],
+                self.position,
+                request,
+                w.border,
+                &entities,
+            )
+        }
         .unwrap_or(Vec3::ZERO);
         let length = moved.x * moved.x + moved.y * moved.y + moved.z * moved.z;
         let wanted_length = wanted.x * wanted.x + wanted.y * wanted.y + wanted.z * wanted.z;

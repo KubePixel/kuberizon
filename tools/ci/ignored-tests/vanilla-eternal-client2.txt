@@ -18,3 +18,4 @@ horizon-client game::ridden_vehicle_hooks_tests::a_mod_lets_a_boat_climb_a_carpe
 horizon-client game::ridden_vehicle_hooks_tests::a_mod_chooses_who_fits_in_a_boat lib daily resources
 horizon-client game::ridden_vehicle_hooks_tests::a_mod_has_a_size_worked_out_again lib daily resources
 horizon-client game::trigger_summoned_entity_tests::a_mods_shears_grant_shear_brilliance lib daily resources
+horizon-client game::remote::entity_reads_tests::a_mod_changes_what_stops_the_ridden_mount lib daily resources
