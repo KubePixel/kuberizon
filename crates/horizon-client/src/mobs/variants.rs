@@ -6,6 +6,7 @@
 //! entries that are not the game's own are kept here, so a world without any costs one flag.
 use super::{Species, finalize::SpawnRegistries};
 use crate::datapack::{DataPack, vanilla_registry_files};
+use horizon_core::identifier::registry_order;
 use horizon_world::conditions::LoadConditions;
 use serde_json::Value;
 use std::{
@@ -149,20 +150,13 @@ fn short(id: &str) -> &'static str {
     names.insert(name);
     name
 }
-/// Sorts registry ids as the registries load them: by path, then namespace.
-pub(super) fn registry_order(ids: &mut [String]) {
-    ids.sort_by_cached_key(|id| {
-        let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
-        (format!("{path}.json"), ns.to_owned())
-    });
-}
 
 /// `files` gives a registry's entries that are not the game's own, and all its ids.
 fn build(files: impl Fn(&str) -> (BTreeMap<String, Value>, Vec<String>)) -> Table {
     let mut out = Table::default();
     for (species, variants, sounds, own) in SPECIES {
         let (changed, mut ids) = files(variants);
-        registry_order(&mut ids);
+        ids.sort_by(|a, b| registry_order(a, b));
         let mut next = own;
         for id in &ids {
             let Some(json) = changed.get(id) else {
@@ -191,7 +185,7 @@ fn build(files: impl Fn(&str) -> (BTreeMap<String, Value>, Vec<String>)) -> Tabl
         if changed.is_empty() {
             continue;
         }
-        registry_order(&mut ids);
+        ids.sort_by(|a, b| registry_order(a, b));
         let voices = changed.iter().filter_map(|(id, json)| {
             let voice = Voice::read(json);
             if voice.is_none() {

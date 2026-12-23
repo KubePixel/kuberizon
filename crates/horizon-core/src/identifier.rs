@@ -79,6 +79,23 @@ impl Identifier {
 pub fn parse_or_keep(text: &str) -> String {
     Identifier::parse(text).map_or_else(|_| text.to_owned(), |id| id.to_string())
 }
+/// The order a data pack registry holds its entries in, for ids written `ns:path`:
+/// `ResourceManagerRegistryLoadTask` registers them sorted by their files'
+/// `Identifier` (`<folder>/<path>.json`), whose `compareTo` compares the path
+/// first and the namespace second. The `.json` counts: `x-y` comes before `x`.
+/// Whatever numbers or picks a registry's entries at random goes by it.
+pub fn registry_order(a: &str, b: &str) -> Ordering {
+    fn split(id: &str) -> (&str, &str) {
+        id.split_once(':').unwrap_or(("minecraft", id))
+    }
+    fn file(path: &str) -> impl Iterator<Item = u8> {
+        path.bytes().chain(*b".json")
+    }
+    let ((a_space, a_path), (b_space, b_path)) = (split(a), split(b));
+    file(a_path)
+        .cmp(file(b_path))
+        .then_with(|| a_space.cmp(b_space))
+}
 impl Ord for Identifier {
     fn cmp(&self, other: &Self) -> Ordering {
         self.path()
@@ -124,6 +141,35 @@ impl TryFrom<String> for Identifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_registry_is_ordered_by_file_path_then_namespace() {
+        let mut ids = [
+            "minecraft:b",
+            "b:same",
+            "minecraft:a",
+            "a:same",
+            "z:a_b",
+            "z:a",
+            "m:a/b",
+            "m:a-b",
+        ];
+        ids.sort_by(|a, b| registry_order(a, b));
+        // `-` sorts before the `.` of `.json`, `/` and `_` after it.
+        assert_eq!(
+            ids,
+            [
+                "m:a-b",
+                "minecraft:a",
+                "z:a",
+                "m:a/b",
+                "z:a_b",
+                "minecraft:b",
+                "a:same",
+                "b:same",
+            ]
+        );
+    }
 
     /// `Identifier.isValidNamespace` rejects the namespace `..` and nothing else that has valid
     /// characters: `.`, `...` and `a.b` stay valid, and `..` stays valid as a path.

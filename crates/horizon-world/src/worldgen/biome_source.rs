@@ -30,7 +30,7 @@ impl std::fmt::Display for CheckerboardError {
 impl std::error::Error for CheckerboardError {}
 #[derive(Clone, Debug)]
 pub struct CheckerboardBiomeSource<T> {
-    biomes: Vec<T>,
+    pub(crate) biomes: Vec<T>,
     scale: i32,
 }
 impl<T> CheckerboardBiomeSource<T> {

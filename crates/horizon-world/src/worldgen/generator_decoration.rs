@@ -104,6 +104,7 @@ fn possible_biomes(source: &ResolvedBiomeSource) -> Vec<String> {
         .into_iter()
         .cloned()
         .collect(),
+        ResolvedBiomeSource::Checkerboard(source) => source.biomes.clone(),
         other => other
             .possible_biomes()
             .into_iter()

@@ -27,7 +27,7 @@ use std::{
 };
 use {
     crate::{lazy_json::LazyJson, native_load_context::LoadContext},
-    horizon_core::{identifier::parse_or_keep, nbt::Tag},
+    horizon_core::{identifier::{parse_or_keep, registry_order}, nbt::Tag},
 };
 
 /// Raw files a world's data packs add over the game's own data, by
@@ -414,11 +414,11 @@ pub struct LootData {
     modifiers: HashMap<String, Value>,
     predicates: HashMap<String, Value>,
     items: HashMap<String, ItemFacts>,
-    /// Enchantments in registry (identifier) order.
+    /// Enchantments in registry order.
     enchantments: Vec<Enchantment>,
     /// Tag files' layers by (registry, tag id).
     tags: HashMap<(String, String), crate::tag_layers::TagLayers>,
-    /// Smelting recipes in recipe id order: (ingredient, result, result count).
+    /// Smelting recipes in registry order: (ingredient, result, result count).
     smelting: Vec<(Value, String, i32)>,
 }
 
@@ -970,7 +970,7 @@ impl LootData {
         load_kind(&all, "enchantment", &mut raw_enchantments, overlay)?;
         overlay_map(overlay, "enchantment", &mut raw_enchantments);
         let mut names: Vec<&String> = raw_enchantments.keys().collect();
-        names.sort();
+        names.sort_by(|a, b| registry_order(a, b));
         let enchantments: Vec<Enchantment> = names
             .into_iter()
             .map(|name| {
@@ -1035,7 +1035,7 @@ impl LootData {
             r["type"] == "minecraft:smelting"
         });
         let mut ids: Vec<&String> = recipes.keys().collect();
-        ids.sort();
+        ids.sort_by(|a, b| registry_order(a, b));
         let smelting = ids
             .into_iter()
             .map(|id| &recipes[id])

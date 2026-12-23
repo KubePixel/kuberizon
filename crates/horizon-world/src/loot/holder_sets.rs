@@ -51,15 +51,8 @@ impl Binding {
                 universes.insert(registry, entries.into_keys().collect());
             }
         }
-        for (registry, ids) in &mut universes {
-            if matches!(*registry, "worldgen/biome" | "instrument") {
-                ids.sort_by_cached_key(|id| {
-                    let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
-                    (path.to_owned(), ns.to_owned())
-                });
-            } else {
-                ids.sort();
-            }
+        for ids in universes.values_mut() {
+            ids.sort_by(|a, b| horizon_core::identifier::registry_order(a, b));
             ids.dedup();
         }
         Ok(Self { universes })

@@ -73,11 +73,7 @@ impl Banners {
         let mut files: Vec<_> = data_files(root, "banner_pattern", overlay)
             .into_iter()
             .collect();
-        // As the registry loads them (`file_order`).
-        files.sort_by_cached_key(|(id, _)| {
-            let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
-            (format!("{path}.json"), ns.to_owned())
-        });
+        files.sort_by(|(a, _), (b, _)| horizon_core::identifier::registry_order(a, b));
         for (id, v) in files {
             let asset = v["asset_id"]
                 .as_str()

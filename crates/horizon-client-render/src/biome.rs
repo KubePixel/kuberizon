@@ -3,7 +3,9 @@
 use crate::Result;
 use horizon_assets::resource_source::{ResourceRoot, ResourceSource};
 use horizon_client_core::particle_type::ParticleType;
-use horizon_core::{noise::SimplexNoise, position::BlockPos, random::LegacyRandom};
+use horizon_core::{
+    identifier::registry_order, noise::SimplexNoise, position::BlockPos, random::LegacyRandom,
+};
 pub use mod_api::world::biome::{BiomeColors, SpawnEntry};
 use serde_json::Value;
 use std::{
@@ -315,14 +317,6 @@ impl BiomeInfo {
         }
     }
 }
-/// `Identifier.compareTo`: the path first, then the namespace.
-pub fn identifier_order(a: &str, b: &str) -> std::cmp::Ordering {
-    fn split(id: &str) -> (&str, &str) {
-        let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
-        (path, ns)
-    }
-    split(a).cmp(&split(b))
-}
 /// The content mods' own biomes (every id outside `minecraft`) from the content root's
 /// `worldgen/biomes.json` bundle (id to file text), in registry order; none when the root has
 /// no bundle. A file that does not parse is warned and left out.
@@ -345,7 +339,7 @@ pub fn mod_biome_files(prepared: &std::path::Path) -> Vec<(String, Value)> {
             }
         })
         .collect();
-    out.sort_by(|a, b| identifier_order(&a.0, &b.0));
+    out.sort_by(|a, b| registry_order(&a.0, &b.0));
     out
 }
 impl Biomes {
@@ -421,7 +415,7 @@ impl Biomes {
         out.placeholders = Arc::default();
         out.exhausted = Arc::default();
         let mut files: Vec<(&str, &Value)> = files.into_iter().collect();
-        files.sort_by(|a, b| identifier_order(a.0, b.0));
+        files.sort_by(|a, b| registry_order(a.0, b.0));
         for (name, json) in files {
             let info = BiomeInfo::from_json(name.to_owned(), json, &out.colormaps);
             match out.index.get(name) {
@@ -469,7 +463,7 @@ impl Biomes {
     /// sorts a registry's files by `Identifier` (path, then namespace).
     pub fn registry_order(&self) -> Vec<&str> {
         let mut names: Vec<&str> = self.list.iter().map(|b| b.name.as_str()).collect();
-        names.sort_by(|a, b| identifier_order(a, b));
+        names.sort_by(|a, b| registry_order(a, b));
         names
     }
     pub fn id(&self, name: &str) -> u16 {
@@ -781,16 +775,6 @@ mod pack_tests {
             packs: BTreeMap::new(),
             files: Arc::default(),
         }
-    }
-
-    #[test]
-    fn registry_order_is_path_then_namespace() {
-        use std::cmp::Ordering::*;
-        assert_eq!(identifier_order("minecraft:a", "minecraft:b"), Less);
-        assert_eq!(identifier_order("z:a", "a:b"), Less);
-        assert_eq!(identifier_order("b:same", "a:same"), Greater);
-        assert_eq!(identifier_order("minecraft:a", "minecraft:a_b"), Less);
-        assert_eq!(identifier_order("minecraft:a-b", "minecraft:a"), Greater);
     }
 
     #[test]

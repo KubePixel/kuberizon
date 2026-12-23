@@ -165,7 +165,7 @@ pub struct VariantRegistry {
 impl VariantRegistry {
     fn load(files: &BTreeMap<String, Value>, structure_tags: &dyn Fn(&str) -> Vec<String>) -> Self {
         let mut ids: Vec<String> = files.keys().cloned().collect();
-        super::variants::registry_order(&mut ids);
+        ids.sort_by(|a, b| horizon_core::identifier::registry_order(a, b));
         let mut selectors = Vec::new();
         for (i, id) in ids.iter().enumerate() {
             let v = &files[id];

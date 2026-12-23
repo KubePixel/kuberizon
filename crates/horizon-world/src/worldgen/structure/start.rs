@@ -388,8 +388,15 @@ impl StructureRegistry {
         // before `Unsupported` (`"type": "modid:tower"`).
         mod_types: &ModStructureTypes,
     ) -> Result<Self, DecodeError> {
+        // The place of a structure in its registry seeds what it generates.
+        let in_order = |files: &'_ BTreeMap<String, String>| {
+            let mut names: Vec<String> = files.keys().cloned().collect();
+            names.sort_by(|a, b| horizon_core::identifier::registry_order(a, b));
+            names
+        };
         let mut defs = Vec::new();
-        for (name, json) in structures {
+        for name in &in_order(structures) {
+            let json = &structures[name];
             let v: Value = serde_json::from_str(json)?;
             let draws = match v["type"].as_str() {
                 Some("yungsapi:yung_jigsaw") => super::jigsaw::Draws::Yung,
@@ -500,7 +507,8 @@ impl StructureRegistry {
         let index = |name: &str| defs.iter().position(|d| d.name == name);
         let mut out = Vec::new();
         let rules = super::mod_rules::mod_structure_rules();
-        for (name, json) in sets {
+        for name in &in_order(sets) {
+            let json = &sets[name];
             // A mod switched this set off (`Registrar::disable_structure_set`).
             if rules.disabled_sets.contains(name) {
                 continue;
@@ -2132,6 +2140,32 @@ mod tests {
             &ModStructureTypes::new(),
         )
         .unwrap()
+    }
+
+    /// `ChunkGenerator.applyBiomeDecoration` seeds a structure with its place in the registry,
+    /// where a mod's `a:a_tower` comes before all of `minecraft:`'s with a later path.
+    #[test]
+    fn structures_and_sets_are_in_registry_order() {
+        let igloo = json!({"type": "minecraft:igloo", "biomes": []});
+        let set = json!({"structures": [{"structure": "m:b_hut", "weight": 1}],
+            "placement": {"type": "minecraft:random_spread", "spacing": 2, "separation": 1}});
+        let registry = registry(
+            &[
+                ("minecraft:igloo", igloo.clone()),
+                ("minecraft:village_plains", igloo.clone()),
+                ("z:a_tower", igloo.clone()),
+                ("m:b_hut", igloo),
+            ],
+            &[("minecraft:villages", set.clone()), ("z:towers", set)],
+        );
+        let names: Vec<&str> = registry.structures.iter().map(|s| &*s.name).collect();
+        assert_eq!(
+            names,
+            ["z:a_tower", "m:b_hut", "minecraft:igloo", "minecraft:village_plains"]
+        );
+        let sets: Vec<&str> = registry.sets.iter().map(|s| &*s.name).collect();
+        assert_eq!(sets, ["z:towers", "minecraft:villages"]);
+        assert_eq!(registry.sets[0].structures, [(1, 1)]);
     }
 
     fn try_registry(placement: Value) -> Result<StructureRegistry, DecodeError> {

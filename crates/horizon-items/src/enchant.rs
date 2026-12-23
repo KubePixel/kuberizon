@@ -411,7 +411,6 @@ impl Enchantments {
             // Small tools/fixtures may not carry the prepared catalog.
             Err(_) => unordered(read_tag_dir(&data, "damage_type", overlay)),
         };
-        // The registry lists entries sorted by id, like the data-pack loader.
         let mut files: BTreeMap<String, Value> =
             crate::items::data_files(root, "enchantment", overlay)
                 .into_iter()
@@ -474,6 +473,8 @@ impl Enchantments {
             }
         }
         let mut custom_damage = HashMap::new();
+        let mut files: Vec<_> = files.into_iter().collect();
+        files.sort_by(|(a, _), (b, _)| horizon_core::identifier::registry_order(a, b));
         let list = files
             .iter()
             .filter_map(|(id, v)| {
