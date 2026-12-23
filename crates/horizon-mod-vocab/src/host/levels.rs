@@ -1637,8 +1637,8 @@ pub trait LevelsBackendMut {
     ) -> bool;
     /// Side: server.
     /// `level_play_sound` leaving out the player `except` (`Level.playSound(except, ...)`), by
-    /// UUID. The queue reaches LAN guests only, so a guest is skipped; the host's own player is
-    /// not (nothing is sent to it either way). A UUID that is no connected guest excludes no one.
+    /// UUID: what a player who already heard it on their own client is left out of, a single player
+    /// too (they join their own world's server). A UUID that is no connected player excludes no one.
     #[access(WorldOnly)]
     fn level_play_sound_except(
         &mut self,
