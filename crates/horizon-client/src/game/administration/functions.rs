@@ -676,6 +676,7 @@ impl Game<'_> {
         let (overrides, _) = horizon_client::datapack::worldgen_overrides(&enabled, |_| true);
         for (bundle, registry) in [
             ("biomes", "minecraft:worldgen/biome"),
+            ("features", "minecraft:worldgen/feature"),
             ("structures", "minecraft:worldgen/structure"),
             ("structure_sets", "minecraft:worldgen/structure_set"),
             ("template_pools", "minecraft:worldgen/template_pool"),

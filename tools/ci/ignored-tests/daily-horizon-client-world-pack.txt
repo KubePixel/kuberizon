@@ -1,0 +1,2 @@
+# What a world's data pack adds, from opening the world.
+horizon-client game::world_pack_tests::a_world_packs_features_paintings_and_timelines_are_the_worlds lib daily resources
