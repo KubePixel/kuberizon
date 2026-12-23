@@ -362,6 +362,14 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn map_colors(&self, id: i32) -> Option<Vec<u8>>;
     /// Side: client.
+    /// What map `id` marks as this client has it (`MapItemSavedData.getDecorations`), in drawing
+    /// order: the players' arrows, banners with their names, frames and structures. A map held in
+    /// hand shows them all, one in an item frame those with `shown_on_frame`. `MapRenderer` draws
+    /// each sprite 8 map pixels wide about `(x / 2 + 64, y / 2 + 64)`, turned by `rot`. None for a
+    /// map this client has not been sent. What mods add with the `map_decorations` hook is not here.
+    #[access(WorldOnly)]
+    fn map_decorations(&self, id: i32) -> Option<Vec<MapMarker>>;
+    /// Side: client.
     /// How far the local player is through advancement `id`, as the client knows it
     /// (`ClientAdvancements.progress`, from the server's `ClientboundUpdateAdvancements`;
     /// the player's own state in single player): whether it is done and each criterion's state.

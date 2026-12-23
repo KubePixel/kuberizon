@@ -1802,6 +1802,28 @@ impl Game<'_> {
     pub(in crate::game) fn map_colors(&self, id: i32) -> Option<Vec<u8>> {
         self.with_map(id, |map| map.colors.clone())
     }
+    /// `MapItemSavedData.getDecorations` of map `id` as this client has it.
+    pub(in crate::game) fn map_decorations(&self, id: i32) -> Option<Vec<mod_api::MapMarker>> {
+        use crate::game::api_values::TryIntoApi;
+        use horizon_client::scoreboard::{comp_text, tag_to_json};
+        let marker = |d: &Decoration| mod_api::MapMarker {
+            // A mod's type has its namespace already.
+            kind: match decoration_type(d.sprite).unwrap_or_default() {
+                modded if modded.contains(':') => modded.to_owned(),
+                vanilla => format!("minecraft:{vanilla}"),
+            },
+            decoration: mod_api::MapDecoration {
+                sprite: d.sprite.to_owned(),
+                x: d.x,
+                y: d.y,
+                rot: d.rot,
+                shown_on_frame: shown_on_frame(d.sprite),
+            },
+            name: (d.name.as_ref())
+                .and_then(|name| comp_text(&tag_to_json(name)).try_into_api().ok()),
+        };
+        self.with_map(id, |map| map.decorations.iter().map(marker).collect())
+    }
     /// `MapRenderer.render`: the map texture and its decorations under `m`
     /// (map pixels 0..128, y down), drawn at depth offsets toward the viewer.
     /// `show_only_frame` (a map in an item frame) leaves out the decorations that

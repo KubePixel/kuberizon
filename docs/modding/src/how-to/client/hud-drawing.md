@@ -283,3 +283,10 @@ fn gui_layer_draw(&self, host: &dyn ClientHost, event: &mut GuiLayerDrawEvent<'_
   frame late.
 - **Cost.** The HUD keeps one box per layer, measured as it draws; the call is a lookup. Native
   and wasm mods make the same call.
+
+## A filled map of your own
+
+`ClientHost::map_colors(id)` gives the 128 by 128 colour bytes of a map this client has, and
+`ClientHost::map_decorations(id)` what it marks: the players' arrows, banners, frames and structures as `MapMarker`s,
+each with its type, `map/decorations/...` sprite, place in half map pixels, turn (0 to 15) and styled name. A map in an
+item frame shows those with `shown_on_frame`; one held in hand shows them all.

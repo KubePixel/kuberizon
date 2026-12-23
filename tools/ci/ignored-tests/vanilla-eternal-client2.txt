@@ -2,3 +2,4 @@
 horizon-client game::remote::entity_reads_tests::a_client_reads_an_end_crystals_time lib daily resources
 horizon-client game::remote::entity_reads_tests::a_client_reads_an_entitys_passengers_in_the_servers_order lib daily resources
 horizon-client game::remote::entity_reads_tests::a_client_reads_who_threw_a_projectile lib daily resources
+horizon-client game::maps::client_view_tests::a_mod_reads_what_a_map_marks lib daily resources

@@ -425,6 +425,19 @@ pub struct MapDecoration {
     /// (`MapDecorationType.showOnItemFrame`); a held map shows all.
     pub shown_on_frame: bool,
 }
+/// A decoration a map shows by itself (`MapItemSavedData.getDecorations`): the players' arrows, the
+/// banners, the frames and the structures of an explorer map. `ClientHost::map_decorations` reads them.
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: the game builds it with a literal; mods only read it
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct MapMarker {
+    /// Its `MapDecorationType` (`minecraft:player`, `minecraft:banner_red`, `minecraft:red_x`).
+    pub kind: String,
+    /// Its sprite, place and turn.
+    pub decoration: MapDecoration,
+    /// The label under it (a named banner's), with its style.
+    pub name: Option<Text>,
+}
 // no wire: borrowed call-scoped view; transport uses owned snapshots rather than serializing references.
 /// One mob's frame, as `EntityRenderer.extractRenderState` fills a
 /// `LivingEntityRenderState`: what a model reads to pose and animate itself.
