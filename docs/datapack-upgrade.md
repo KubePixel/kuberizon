@@ -1,4 +1,4 @@
-# Upgrading a 26.2 data pack to 26.3
+# Upgrading a data pack to 26.3
 
 26.3 reworked the world generation registries, and vanilla 26.3 refuses a
 worldgen data pack written for 26.2 (registry errors on load). Horizon
@@ -23,6 +23,11 @@ it in vanilla 26.3.
 A modpack's mod jars that are only a data pack go through the same upgrade when the launcher
 ports the pack, into the packs every new world of its profile starts with
 ([modpacks.md](modpacks.md#data-packs-in-mod-jars)).
+
+The rest of the pack is upgraded too, from 1.20.1 on: its folders take their 1.21 names, and its
+recipes, loot tables, item modifiers, predicates, advancements, enchantments, trial spawners and
+tags take 26.3's form, as a ported mod's data do. A pack whose `pack.mcmeta` says it is for 26.3
+(format 121 or later) is copied as it is.
 
 The command prints what it rewrote, what it could not rewrite faithfully
 (`not faithful`) and the types it does not know (`left as it is`).
@@ -56,6 +61,8 @@ Each rewrite is the one vanilla's own data went through between 26.2 and
 | block states `{Name, Properties}` | `{id, properties}`, or the id alone | Rosetta |
 | `configured_carver/` | `carver/`, `config` unwrapped; the cave carvers' hard-coded count, thickness and room scale written out (`nether_cave` is a `cave`); canyon `yScale` into `shape.y_scale`; `lava_level`, `replaceable`, `debug_settings` dropped | all 4 vanilla carvers identical to 26.3's |
 | `configured_feature/` | `feature/`, `config` unwrapped, block state providers renamed (`simple_state_provider` is its state) | Rosetta |
+| features `kelp`, `seagrass`, `sea_pickle`, `glowstone_blob`, `basalt_pillar`, `desert_well`, `weeping_vines`, `twisting_vines`, which searched for their place | the same search as placement modifiers, before vanilla's feature | equal to vanilla's own placed features (unit test) |
+| features `nether_forest_vegetation`, `basalt_columns`, `random_patch`, `flower` | one plant or column and the modifiers that try it | unit test |
 | placement `random_offset` (`xz_spread`, `y_spread`) | `offset` with `x`, `y`, `z` | Rosetta |
 | biome `spawners`, `spawn_costs` | attribute `minecraft:gameplay/natural_mob_spawns` (overlay), counts as int providers; empty categories kept so none comes from the dimension's defaults | Rosetta (vanilla leaves empty ones out) |
 | biome `creature_spawn_probability` | attribute `minecraft:gameplay/creature_world_gen_spawn_probability` (left out at the default 0.1) | Rosetta |
@@ -63,9 +70,11 @@ Each rewrite is the one vanilla's own data went through between 26.2 and
 | dimension type `bed_rule.explodes` | `bed_rule.destroy_on_use` | Rosetta |
 | `pack.mcmeta` | pack format 121 | vanilla loads it |
 
-Not rewritten: the feature types 26.3 replaced by compositions of other
-features (`seagrass`, `kelp`, `basalt_columns`, `nether_forest_vegetation`
-and others; listed by the command), a `cache_2d` around a function of y, a
+A feature without a `config` is in 26.3's form already and stays.
+
+Not rewritten: the feature type `coral_mushroom`, a pack's own replacement of
+vanilla's feature that would have to name itself (both listed by the
+command), a `cache_2d` around a function of y, a
 `y_clamped_gradient` with `from_y == to_y` (a step instead of 26.2's NaN at
 that y), carvers' custom `lava_level`/`replaceable`, and noises with more
 than 32 octaves or negative amplitudes.

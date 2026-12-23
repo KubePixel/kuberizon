@@ -1,4 +1,6 @@
-//! A 26.2 data pack's world generation, rewritten in 26.3's formats.
+//! A data pack made for 26.2 or older, rewritten in 26.3's formats: its world generation here,
+//! its recipes, loot tables, advancements and the like as the carry of a mod does
+//! ([`crate::carry::upgrade_data`]).
 //!
 //! 26.3 reworked the worldgen registries: configured carvers and features
 //! became `carver` and `feature` with their `config` unwrapped, noise
@@ -21,6 +23,7 @@ pub(crate) mod registries;
 mod settings;
 mod vanilla_patches;
 
+use crate::{legacy, source::Mc};
 use density::Context;
 use noise::noise;
 pub use noise::parity_base_amplitude;
@@ -62,16 +65,27 @@ impl Report {
 }
 
 /// Every file of a pack, by its path inside the pack (`data/...`,
-/// `pack.mcmeta`), upgraded. Files outside world generation are kept as
-/// they are.
+/// `pack.mcmeta`), upgraded. A pack that says it is for 26.3 stays as it is.
 pub fn upgrade_pack(files: &BTreeMap<String, Vec<u8>>) -> (BTreeMap<String, Vec<u8>>, Report) {
     let mut report = Report::default();
     let mut json: BTreeMap<String, Value> = BTreeMap::new();
     let mut out: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let format = data_format(files);
+    if format.is_some_and(|format| format >= PACK_FORMAT) {
+        return (files.clone(), report);
+    }
+    // The release it is made for, up to the last whose steps `legacy` has.
+    let from = format
+        .and_then(|format| u32::try_from(format).ok())
+        .and_then(crate::source::from_pack_format);
+    let folders_1_20 = from.is_some_and(|from| from < Mc::new(1, 21, 0));
     for (path, bytes) in files {
+        let path = &crate::carry::renamed_in_1_21(path)
+            .filter(|new| folders_1_20 && !files.contains_key(new))
+            .unwrap_or_else(|| path.clone());
         let parsed = path
             .ends_with(".json")
-            .then(|| serde_json::from_slice::<Value>(bytes).ok())
+            .then(|| crate::carry::lenient_json(bytes))
             .flatten();
         match parsed {
             Some(v) if path.starts_with("data/") => {
@@ -82,12 +96,23 @@ pub fn upgrade_pack(files: &BTreeMap<String, Vec<u8>>) -> (BTreeMap<String, Vec<
             }
         }
     }
+    let mut notes = Vec::new();
+    for (path, v) in &mut json {
+        if let Some(from) = from
+            && let Some((_, rest)) = path["data/".len()..].split_once('/')
+            && let Some(kind) = legacy::kind_of(rest)
+        {
+            legacy::upgrade(kind, v, from, false, &mut notes);
+        }
+    }
+    for note in notes {
+        report.unknown(note);
+    }
     // 1.21.11's format is 94.1; 26.x renamed tags and reads some words otherwise.
-    if data_format(files).is_some_and(|format| format < FORMAT_26) {
+    if format.is_some_and(|format| format < FORMAT_26) {
         let mut gone = BTreeSet::new();
         for (path, v) in &mut json {
             if let Some((_, rest)) = path["data/".len()..].split_once('/')
-                && (rest.starts_with("worldgen/") || rest.starts_with("tags/"))
                 && !rest.starts_with("worldgen/configured_carver/")
                 && before_26::reads(rest)
             {
@@ -135,7 +160,10 @@ pub fn upgrade_pack(files: &BTreeMap<String, Vec<u8>>) -> (BTreeMap<String, Vec<
                 states(&mut v);
                 Some(v)
             }
-            _ => None,
+            kind => {
+                let mut v = v.clone();
+                crate::carry::upgrade_data(kind, &mut v).then_some(v)
+            }
         };
         let path = match file.registry.as_str() {
             "worldgen/configured_carver" => file.with_registry("worldgen/carver"),
@@ -613,6 +641,51 @@ mod tests {
             let weight = |v: &Value| v["weight"].as_i64().unwrap();
             assert_eq!(weight(&grass["features"][i]), 10 * weight(theirs));
         }
+    }
+
+    /// The rest of a data pack takes 26.3's form too, and one made for 26.3 stays.
+    #[test]
+    fn a_whole_data_pack_is_upgraded() {
+        let recipe = r#"{"type": "crafting_shapeless", "ingredients": [{"item": "minecraft:dirt"}], "result": {"id": "minecraft:chain"}}"#;
+        let table = r##"{"pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:stick",
+            "conditions": [{"condition": "minecraft:survives_explosion"}]}]}]}"##;
+        let hurt = r#"{"criteria": {"a": {"trigger": "minecraft:entity_hurt_player",
+            "conditions": {"damage": {"source_entity": {"type": "minecraft:cow"}}}}}}"#;
+        let pack = |format: u64, folders: [&str; 3]| {
+            let meta = json!({"pack": {"description": "", "pack_format": format}}).to_string();
+            let [recipes, tables, advancements] = folders;
+            BTreeMap::from([
+                ("pack.mcmeta".to_owned(), meta.into_bytes()),
+                (format!("data/x/{recipes}/r.json"), recipe.into()),
+                (format!("data/x/{tables}/t.json"), table.into()),
+                (format!("data/x/{advancements}/a.json"), hurt.into()),
+            ])
+        };
+        let new = ["recipe", "loot_table", "advancement"];
+        let files = pack(48, new);
+        let (out, report) = upgrade_pack(&files);
+        let read = |path: &str| -> Value { serde_json::from_slice(&out[path]).unwrap() };
+        assert_eq!(
+            read("data/x/recipe/r.json"),
+            json!({"type": "crafting_shapeless", "ingredients": ["minecraft:dirt"], "result": {"id": "minecraft:iron_chain"}})
+        );
+        assert_eq!(
+            read("data/x/loot_table/t.json")["pools"][0]["entries"][0]["condition"],
+            json!({"type": "minecraft:survives_explosion"})
+        );
+        assert_eq!(
+            read("data/x/advancement/a.json")["criteria"]["a"]["conditions"]["damage"],
+            json!({"source_entity": {"minecraft:entity_type": "minecraft:cow"}})
+        );
+        assert_eq!(report.upgraded["recipe"], 1);
+        // 1.20's folders, by 1.21's names.
+        let (out, _) = upgrade_pack(&pack(15, ["recipes", "loot_tables", "advancements"]));
+        assert!(new.iter().all(|folder| {
+            let prefix = format!("data/x/{folder}/");
+            out.keys().any(|path| path.starts_with(&prefix))
+        }));
+        let now = pack(PACK_FORMAT, new);
+        assert_eq!(upgrade_pack(&now).0, now);
     }
 
     /// `#minecraft:dirt` lost grass in 26.1; a pack made for 1.21.11 (format 94) meant it.

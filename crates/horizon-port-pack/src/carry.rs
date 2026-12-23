@@ -362,8 +362,10 @@ pub fn ingredient(v: &Value) -> Option<Value> {
 /// A vanilla recipe upgraded in place; `false` (unchanged) when it is not
 /// a vanilla type or one of its ingredients has no 26.3 form.
 pub fn upgrade_recipe(recipe: &mut Value) -> bool {
-    let kind = recipe["type"].as_str().unwrap_or("");
-    if !kind.starts_with("minecraft:") || recipe.get("neoforge:conditions").is_some() {
+    let kind = recipe["type"].as_str().unwrap_or(":");
+    if (kind.contains(':') && !kind.starts_with("minecraft:"))
+        || recipe.get("neoforge:conditions").is_some()
+    {
         return false;
     }
     let mut out = recipe.clone();
@@ -764,6 +766,36 @@ fn upgrade_function(f: &mut Value) {
         }
         _ => {}
     }
+}
+
+/// The folders of a mod's data the carry upgrades with [`upgrade_data`] alone.
+const UPGRADED: [&str; 6] = [
+    "advancement",
+    "enchantment",
+    "item_modifier",
+    "loot_table",
+    "predicate",
+    "trial_spawner",
+];
+
+/// A 1.21.1 data file outside world generation in 26.3's shape, in place, by its folder under
+/// `data/<ns>/`; whether it changed.
+pub(crate) fn upgrade_data(folder: &str, v: &mut Value) -> bool {
+    let before = v.clone();
+    match folder {
+        "advancement" => return upgrade_advancement(v),
+        "enchantment" => upgrade_enchantment(v),
+        "item_modifier" => upgrade_item_modifier(v),
+        "loot_table" => upgrade_loot(v),
+        "predicate" => upgrade_predicate(v),
+        "recipe" => {
+            upgrade_recipe(v);
+        }
+        "trial_spawner" => return crate::processors::upgrade_trial_spawner(v),
+        _ => return false,
+    }
+    renamed_ids(v);
+    *v != before
 }
 
 /// An enchantment in 26.3's shape, in place: every effect's `requirements` is one loot
@@ -1678,16 +1710,6 @@ pub fn carry(
                         &serde_json::to_vec_pretty(&added).unwrap_or_default(),
                     )?;
                 }
-            } else if rel.starts_with("trial_spawner/")
-                && name.starts_with("data/")
-                && name.ends_with(".json")
-            {
-                // Trial spawner configs (Moog's arenas): their mobs' NBT.
-                if let Ok(mut config) = serde_json::from_slice::<Value>(&bytes)
-                    && crate::processors::upgrade_trial_spawner(&mut config)
-                {
-                    bytes = serde_json::to_vec_pretty(&config).unwrap_or(bytes);
-                }
             } else if rel.starts_with("tags/worldgen/biome/") && name.starts_with("data/") {
                 if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
                     crate::worldgen::convention_tags(&v, &mut biome_conventions);
@@ -1743,17 +1765,9 @@ pub fn carry(
                         bytes = serde_json::to_vec_pretty(&damage).unwrap_or(bytes);
                     }
                 }
-            } else if rel.starts_with("advancement/")
-                && name.starts_with("data/")
-                && name.ends_with(".json")
-            {
-                if let Ok(mut advancement) = serde_json::from_slice::<Value>(&bytes)
-                    && upgrade_advancement(&mut advancement)
-                {
-                    report.advancements_upgraded += 1;
-                    bytes = serde_json::to_vec_pretty(&advancement).unwrap_or(bytes);
-                }
-            } else if rel.starts_with("loot_table/") && name.starts_with("data/") {
+            } else if let Some((folder, _)) = rel.split_once('/').filter(|(folder, _)| {
+                name.starts_with("data/") && UPGRADED.contains(folder) && name.ends_with(".json")
+            }) {
                 if let Some(b) = rel
                     .strip_prefix("loot_table/blocks/")
                     .and_then(|b| b.strip_suffix(".json"))
@@ -1761,52 +1775,16 @@ pub fn carry(
                 {
                     block_loot.insert(b.to_owned());
                 }
-                if let Ok(mut table) = serde_json::from_slice::<Value>(&bytes) {
-                    let before = table.clone();
-                    upgrade_loot(&mut table);
-                    renamed_ids(&mut table);
-                    if table != before {
-                        report.loot_tables_upgraded += 1;
-                        bytes = serde_json::to_vec_pretty(&table).unwrap_or(bytes);
+                if let Ok(mut file) = serde_json::from_slice::<Value>(&bytes)
+                    && upgrade_data(folder, &mut file)
+                {
+                    match folder {
+                        "advancement" => report.advancements_upgraded += 1,
+                        "loot_table" | "item_modifier" => report.loot_tables_upgraded += 1,
+                        "predicate" => report.predicates_upgraded += 1,
+                        _ => {}
                     }
-                }
-            } else if rel.starts_with("enchantment/")
-                && name.starts_with("data/")
-                && name.ends_with(".json")
-            {
-                if let Ok(mut enchantment) = serde_json::from_slice::<Value>(&bytes) {
-                    let before = enchantment.clone();
-                    upgrade_enchantment(&mut enchantment);
-                    renamed_ids(&mut enchantment);
-                    if enchantment != before {
-                        bytes = serde_json::to_vec_pretty(&enchantment).unwrap_or(bytes);
-                    }
-                }
-            } else if rel.starts_with("item_modifier/")
-                && name.starts_with("data/")
-                && name.ends_with(".json")
-            {
-                if let Ok(mut modifier) = serde_json::from_slice::<Value>(&bytes) {
-                    let before = modifier.clone();
-                    upgrade_item_modifier(&mut modifier);
-                    renamed_ids(&mut modifier);
-                    if modifier != before {
-                        report.loot_tables_upgraded += 1;
-                        bytes = serde_json::to_vec_pretty(&modifier).unwrap_or(bytes);
-                    }
-                }
-            } else if rel.starts_with("predicate/")
-                && name.starts_with("data/")
-                && name.ends_with(".json")
-            {
-                if let Ok(mut predicate) = serde_json::from_slice::<Value>(&bytes) {
-                    let before = predicate.clone();
-                    upgrade_predicate(&mut predicate);
-                    renamed_ids(&mut predicate);
-                    if predicate != before {
-                        report.predicates_upgraded += 1;
-                        bytes = serde_json::to_vec_pretty(&predicate).unwrap_or(bytes);
-                    }
+                    bytes = serde_json::to_vec_pretty(&file).unwrap_or(bytes);
                 }
             } else if let Some(b) = rel
                 .strip_prefix("blockstates/")
