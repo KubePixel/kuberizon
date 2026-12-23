@@ -51,8 +51,10 @@ impl Game<'_> {
         if self.spectator() || !mod_api::__private::listened(mod_api::HookId::EntityInteract) {
             return None;
         }
-        let entity = self.level_entity(id)?;
-        let kind = self.target_type(entity);
+        let kind = match self.level_entity(id) {
+            Some(entity) => self.target_type(entity),
+            None => self.general_kind(id as u32)?.to_owned(),
+        };
         let stack = self.with_hand(hand, |g| g.held().cloned());
         let mut result = None;
         let dimension = self.dim.id();

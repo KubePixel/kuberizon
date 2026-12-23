@@ -23,7 +23,9 @@ impl Game<'_> {
     /// Whether any entity stops movers at all (`stand_entity_collisions` would not be empty): a
     /// boat, a living shulker, a held-still happy ghast.
     pub(in crate::game) fn stand_obstacles_exist(&self) -> bool {
-        !self.boats.is_empty() || self.mobs.iter().any(stops_movers)
+        !self.boats.is_empty()
+            || self.mobs.iter().any(stops_movers)
+            || self.solid_general().next().is_some()
     }
     /// Client `EntityGetter.getEntityCollisions` for the player: the
     /// entities that `canBeCollidedWith` it, solid happy ghasts, living
@@ -48,6 +50,7 @@ impl Game<'_> {
                     .filter(|b| Some(b.id) != self.riding)
                     .map(super::boats::Boat::bounds),
             )
+            .chain(self.solid_general())
             .collect()
     }
     /// `EntityGetter.getEntityCollisions` for a mover that is neither a player nor a
@@ -63,6 +66,7 @@ impl Game<'_> {
             .filter(|m| stops_movers(m))
             .map(|m| m.bounds())
             .chain(self.boats.iter().map(super::boats::Boat::bounds))
+            .chain(self.solid_general())
             .collect()
     }
     /// Server `EntityGetter.getEntityCollisions` for a guest's move
@@ -78,7 +82,8 @@ impl Game<'_> {
                 .iter()
                 .filter(|m| stops_movers(m))
                 .map(|m| m.bounds())
-                .chain(self.boats.iter().map(super::boats::Boat::bounds)),
+                .chain(self.boats.iter().map(super::boats::Boat::bounds))
+                .chain(self.solid_general()),
         );
     }
     /// [`Self::item_entity_collisions`] for an armor stand, which mobs can ride
@@ -96,6 +101,10 @@ impl Game<'_> {
         }
         for b in &self.boats {
             boxes.push(b.bounds());
+            roots.push(None);
+        }
+        for bounds in self.solid_general() {
+            boxes.push(bounds);
             roots.push(None);
         }
         horizon_client::entities::ObstacleGrid::with_roots(boxes, roots)

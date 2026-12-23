@@ -614,6 +614,10 @@ impl Game<'_> {
         {
             return Ok(false);
         }
+        // A general entity takes no damage: `attack_entity` was its blow.
+        if self.general_kind(id as u32).is_some() {
+            return Ok(false);
+        }
         if let Some(victim) = self.pvp_victim(conn, id) {
             if let Ok(Some(strike)) = self.as_guest_at(gi, conn, |g| g.pvp_strike(id as u32))
                 && let Some(dealt) = self.pvp_land(victim, &strike)

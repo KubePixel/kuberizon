@@ -82,6 +82,7 @@ impl Game<'_> {
                         .any(|m| m.extra.mount.is_some_and(|r| r as i32 == hit.id)));
             let passes = is_painting
                 || is_tnt
+                || self.general_kind(hit.id as u32).is_some()
                 || frame_passes.unwrap_or(false)
                 || boat_passes
                 || cart_passes

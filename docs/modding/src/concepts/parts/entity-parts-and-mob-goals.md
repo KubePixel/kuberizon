@@ -89,6 +89,11 @@ let full = Robot::edit_state(host, robot, |_, charge| {
   expects none: a mod that needs continuity follows the entity's UUID, not its `EntityRef`.
 - A general entity a mod summons (`host.summon(level, "mymod:robot", pos, nbt)`) gets a random UUID when its
   compound names none, as `EntityType.create` gives every new entity one; riders of the compound too.
+- A general entity is walked through and not picked until its `EntityPart`s say so: `entity_pickable`
+  (`Entity.isPickable`) lets the crosshair meet it, so uses, attacks and the pick key reach it
+  (`entity_pick_result` names the stack); `entity_solid` (`Entity.canBeCollidedWith`) stops players,
+  boats, dropped items, primed TNT and falling blocks. Mobs and projectiles pass through it. Both are
+  asked on the server and on a player's own client: answer alike on both.
 - Inside an action that is rolled back after the entity changed level, the state stays with the
   entity under its new id, and the old handle stays `Stale`. The map's own writes inside the action
   roll back, and the old level's attachment queries still see the entity until the action ends.

@@ -157,7 +157,7 @@ impl Game<'_> {
         } else if self.crystals.iter().any(|c| c.id == id) {
             "minecraft:end_crystal".to_owned()
         } else {
-            return None;
+            return self.general_pick_result(id);
         };
         Some(ItemStack::new(&item, 1))
     }

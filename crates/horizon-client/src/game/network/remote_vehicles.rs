@@ -271,6 +271,11 @@ impl Game<'_> {
                 hits.push((id, d, [p.x, p.y, p.z]));
             }
         }
+        for (id, bounds, p) in self.pickable_general() {
+            if let Some(d) = ray_box(eye, dir, reach, bounds) {
+                hits.push((id as i32, d, [p.x, p.y, p.z]));
+            }
+        }
         if !attacking && let Some((id, d, p)) = self.remote_knot_hit() {
             hits.push((id, d, p));
         }

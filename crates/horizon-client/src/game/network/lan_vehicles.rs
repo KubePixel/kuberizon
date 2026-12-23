@@ -192,7 +192,11 @@ impl Game<'_> {
             let (lo, hi) = f.bounds();
             return Some((lo, hi, centre(f.pos)));
         }
-        let p = self.paintings.iter().find(|p| p.id == id)?;
+        let Some(p) = self.paintings.iter().find(|p| p.id == id) else {
+            let (_, bounds, p) = (self.pickable_general().into_iter()).find(|g| g.0 == id)?;
+            let (lo, hi) = corners(bounds);
+            return Some((lo, hi, at(p)));
+        };
         let (lo, hi) = p.bounds();
         Some((lo, hi, centre(p.pos)))
     }
