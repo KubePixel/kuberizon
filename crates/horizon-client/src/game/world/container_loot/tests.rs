@@ -741,6 +741,7 @@ fn random_selection_streams() {
             random,
             sequences,
             123,
+            &Default::default(),
             Default::default(),
             |_| {},
         );

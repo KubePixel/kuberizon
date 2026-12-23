@@ -2960,6 +2960,8 @@ impl<R: RandomSource> LootContext<'_, R> {
                 _ => {}
             }
         }
+        // `PatchedDataComponentMap.set`: the item's own default is no part of the patch.
+        crate::item_data::clean_stack(stack, &self.items.component_defaults);
     }
 }
 
@@ -2988,11 +2990,8 @@ fn apply_components(stack: &mut ItemStack, patch: &Value) {
                 format!("!{id}").as_str().into(),
                 Tag::compound(Vec::<(&str, Tag)>::new()),
             );
-        } else {
-            saved.insert(
-                id.as_str().into(),
-                horizon_client_core::scoreboard::json_to_tag(value),
-            );
+        } else if let Ok(value) = horizon_core::json_nbt::json_to_tag(value) {
+            saved.insert(id.as_str().into(), value);
         }
     }
     (stack.damage, stack.extra) = crate::item_data::decode_components(Some(&Tag::Compound(saved)));
@@ -5392,6 +5391,54 @@ mod tests {
         let drops = ctx(&items, None, &props, "").evaluate(&apple, &mut LegacyRandom::new(1));
         let saved = crate::item_data::encode_components(&drops[0]).expect("components");
         assert!(saved.get("!minecraft:food").is_some());
+    }
+
+    /// `SetComponentsFunction` decodes its JSON with each component's codec, so the stack is the
+    /// one a command or a template gives, and `PatchedDataComponentMap.set` keeps no default.
+    #[test]
+    fn set_components_gives_the_stack_a_command_gives() {
+        let Some(items) = super::prepared_items() else {
+            return;
+        };
+        let props = horizon_world::chunk::BlockProperties::new();
+        for (item, json, command) in [
+            (
+                "trial_key",
+                json!({"minecraft:custom_model_data":{"floats":[6161],"flags":[true],"strings":[]},
+                    "minecraft:item_name":{"text":"Key"}, "minecraft:max_stack_size": 16}),
+                r#"[custom_model_data={floats:[6161.0f],flags:[1b]},item_name="Key",max_stack_size=16]"#,
+            ),
+            (
+                "stick",
+                json!({"minecraft:food":{"nutrition":3,"saturation":2,"can_always_eat":false},
+                    "minecraft:tool":{"rules":[{"blocks":"stone","speed":4}],"damage_per_block":1},
+                    "minecraft:custom_data":{"n":1},
+                    "minecraft:potion_contents":{"custom_effects":[{"id":"speed","duration":600,"amplifier":1}]}}),
+                r#"[food={nutrition:3,saturation:2.0f},tool={rules:[{blocks:"minecraft:stone",speed:4.0d}]},custom_data={n:1b},potion_contents={custom_effects:[{id:"minecraft:speed",duration:600,amplifier:1b}]}]"#,
+            ),
+            // The prototype's own instrument.
+            (
+                "goat_horn",
+                json!({"minecraft:instrument":"minecraft:ponder_goat_horn"}),
+                "[]",
+            ),
+        ] {
+            let table = json!({"pools":[{"rolls":1,"entries":[{"type":"minecraft:item",
+                "name":format!("minecraft:{item}"),
+                "modifier":{"type":"minecraft:set_components","components":json}}]}]});
+            let drops = ctx(&items, None, &props, "").evaluate(&table, &mut LegacyRandom::new(1));
+            let components = crate::item_data::command_components(command).unwrap();
+            let given = crate::item_nbt::item_from_nbt(&horizon_core::nbt::Tag::compound([
+                ("id", horizon_core::nbt::Tag::String(item.into())),
+                ("components", components),
+            ]))
+            .unwrap();
+            assert!(
+                drops[0].same_item_same_components(&given),
+                "{:?} is not {given:?}",
+                drops[0]
+            );
+        }
     }
 
     /// `/loot give` and every other table this dispatcher rolls: the two

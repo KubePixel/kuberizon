@@ -3,6 +3,8 @@
 //! `trim`, with their NBT form in vanilla's `components` compound.
 #[path = "item_data/brewing_fuel.rs"]
 pub mod brewing_fuel;
+#[path = "item_data/canonical.rs"]
+mod canonical;
 #[path = "item_data/component_values.rs"]
 pub mod component_values;
 #[path = "item_data/cooking_fuel.rs"]
@@ -329,7 +331,8 @@ struct ConsumableComponent {
     value: crate::items::ItemConsumable,
 }
 impl ConsumableComponent {
-    fn new(raw: Tag) -> Option<Arc<Self>> {
+    fn new(mut raw: Tag) -> Option<Arc<Self>> {
+        canonical::canonicalize("minecraft:consumable", &mut raw);
         let mut value =
             crate::items::parse_consumable(&horizon_client_core::scoreboard::tag_to_json(&raw))
                 .ok()?;
@@ -558,7 +561,8 @@ impl StackData {
             return;
         }
         if let Some(v) = value {
-            self.other.push((id.to_owned(), v));
+            self.other
+                .push((id.to_owned(), canonical_other_component(id, &v)));
             self.other.sort_by(|a, b| a.0.cmp(&b.0));
         }
     }
@@ -1500,10 +1504,13 @@ pub fn parse_stack_in(
     let (tag, _) = horizon_core::nbt::parse_snbt(snbt)?;
     Ok(crate::item_nbt::item_from_nbt_in(&tag, prototypes))
 }
+/// A component value as its codec writes it ([`canonical::canonicalize`]), so the same value
+/// is equal whether JSON, a command or a template gave it.
 /// `MapDecorations.Entry.CODEC`: a bare type ID uses the default resource namespace.
 /// Keep preserved entry keys and numeric tags intact; this is not registry validation.
 fn canonical_other_component(id: &str, tag: &Tag) -> Tag {
     let mut value = tag.clone();
+    canonical::canonicalize(id, &mut value);
     if id == "minecraft:map_decorations"
         && let Tag::Compound(entries) = &mut value
     {
@@ -2023,9 +2030,12 @@ fn decode_component_patch(
         return (0, None);
     };
     let seen = Seen::read(c);
+    let potion_contents = seen
+        .potion_contents
+        .map(|contents| canonical_other_component("minecraft:potion_contents", contents));
     // NbtOps.getNumberValue supplies a boxed number; Codec.INT truncates its value.
     let damage = horizon_world::datafix::dynamic::as_int(seen.damage, 0).max(0) as u32;
-    let potion = match seen.potion_contents {
+    let potion = match &potion_contents {
         Some(Tag::String(s)) => Some(Arc::from(s.to_string_lossy().as_str())),
         Some(t) => t
             .get("potion")
@@ -2033,7 +2043,7 @@ fn decode_component_patch(
             .map(|s| Arc::from(s.as_str())),
         None => None,
     };
-    let potion_extra = match seen.potion_contents {
+    let potion_extra = match &potion_contents {
         Some(Tag::Compound(map)) => map
             .iter()
             .filter(|(k, _)| k.to_string_lossy() != "potion")
@@ -2386,7 +2396,7 @@ fn validate_strict(stack: &ItemStack, items: &crate::items::Items) -> bool {
 /// (`Number.intValue`, `floatValue`): a loaded prototype keeps JSON's
 /// narrowest tag (`250` is a short) and `250.5f` decodes to 250. The break
 /// sound's registry reference accepts the default namespace and `use_effects`
-/// compares decoded fields. Other components compare NBT exactly.
+/// compares decoded fields. Other components compare as their codec writes them.
 pub fn same_component_value(key: &str, a: &Tag, b: &Tag) -> bool {
     let int = |tag: &Tag| match tag {
         Tag::Byte(v) => Some(i32::from(*v)),
@@ -2421,7 +2431,7 @@ pub fn same_component_value(key: &str, a: &Tag, b: &Tag) -> bool {
             (ingredient_components::use_effects(a), ingredient_components::use_effects(b)),
             (Ok(a), Ok(b)) if a == b
         ),
-        _ => a == b,
+        _ => a == b || canonical_other_component(key, a) == canonical_other_component(key, b),
     }
 }
 
@@ -2828,7 +2838,7 @@ mod tests {
         );
         assert_eq!(
             built(iron, r#"{"minecraft:max_damage":251.5f}"#, &pickaxe),
-            snbt(r#"{"minecraft:max_damage":251.5f}"#)
+            snbt(r#"{"minecraft:max_damage":251}"#)
         );
 
         // The effective components: the prototype under the patch, removals out.
@@ -3296,7 +3306,7 @@ mod tests {
         ] {
             let contents = |suffix: &str| {
                 format!(
-                    r#"{{potion:"minecraft:water",custom_color:123456,custom_effects:[{{id:"minecraft:speed",duration:100,amplifier:2{suffix}}}]}}"#
+                    r#"{{potion:"minecraft:water",custom_color:123456,custom_effects:[{{id:"minecraft:speed",duration:100,amplifier:2b{suffix}}}]}}"#
                 )
             };
             let input = parse(&format!(
@@ -3888,11 +3898,11 @@ mod tests {
             data.other("minecraft:damage").is_some(),
             "a damage set before stays"
         );
-        // Saved as before: the patch's contents, with the codec's icon flag.
+        // Saved with the codec's number types and its icon flag.
         let saved = encode_components(&custom).unwrap();
         assert_eq!(
             saved.get("minecraft:potion_contents").unwrap(),
-            &horizon_core::json_nbt::json_to_tag(&json!({"custom_effects": [{"id": "minecraft:resistance", "amplifier": 1, "duration": 1800, "show_icon": true}]})).unwrap()
+            &horizon_core::nbt::parse_snbt(r#"{custom_effects:[{id:"minecraft:resistance",amplifier:1b,duration:1800,show_icon:1b}]}"#).unwrap().0
         );
         // A null value takes the potion away again.
         swift
@@ -4304,7 +4314,7 @@ mod tests {
                 "every modelled id",
                 parse(
                     r#"{"minecraft:damage": 7,
-                        "minecraft:potion_contents": {potion:"minecraft:water",custom_color:255,custom_effects:[{id:"minecraft:speed",duration:100,amplifier:1}]},
+                        "minecraft:potion_contents": {potion:"minecraft:water",custom_color:255,custom_effects:[{id:"minecraft:speed",duration:100,amplifier:1b}]},
                         "minecraft:enchantments": {levels:{"minecraft:sharpness":3}},
                         "minecraft:stored_enchantments": {levels:{"minecraft:mending":1}},
                         "minecraft:repair_cost": 4,

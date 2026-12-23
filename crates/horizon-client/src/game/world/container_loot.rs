@@ -193,6 +193,7 @@ impl Game<'_> {
         };
         let mut random = self.world.random.clone();
         let mut sequences = std::mem::take(&mut self.rand_sequences);
+        let prototypes = self.items().component_defaults.clone();
         fill_with_random(
             &pending,
             &mut slots,
@@ -200,6 +201,7 @@ impl Game<'_> {
             &mut random,
             &mut sequences,
             self.level.seed,
+            &prototypes,
             context,
             |items| self.container_fill_hook(&table, target, origin, player, items),
         );
@@ -281,6 +283,7 @@ fn fill_with_random(
     level_random: &mut LegacyRandom,
     sequences: &mut horizon_client::random_sequences::RandomSequences,
     world_seed: i64,
+    prototypes: &horizon_client::item_data::ItemPrototypes,
     context: horizon_world::loot::ContainerLootContext<'_>,
     mut hook: impl FnMut(&mut Vec<horizon_world::loot::LootStack>),
 ) {
@@ -305,6 +308,8 @@ fn fill_with_random(
     } else {
         unpack_slots(pending, slots, loot, level_random, context, &mut hook);
     }
+    // `PatchedDataComponentMap.set`: a default a table writes out is no part of the patch.
+    horizon_client::item_data::clean_stacks(slots.iter_mut().flatten(), prototypes);
 }
 
 /// The single roll/placement implementation used by Game and its mutable level adapter.
@@ -379,6 +384,7 @@ impl super::GameLevel<'_> {
                 &mut random,
                 &mut sequences,
                 self.seed,
+                &self.items.component_defaults,
                 horizon_world::loot::ContainerLootContext {
                     biome: biome.as_deref(),
                     ..Default::default()
@@ -433,6 +439,7 @@ impl super::GameLevel<'_> {
             &mut random,
             &mut sequences,
             self.seed,
+            &self.items.component_defaults,
             horizon_world::loot::ContainerLootContext {
                 biome: biome.as_deref(),
                 ..Default::default()

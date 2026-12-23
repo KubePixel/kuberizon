@@ -786,11 +786,11 @@ mod h285_saved_adventure_tests {
             ]))
         );
         assert!(stack.matches_saved(&item_from_nbt(&saved).unwrap()));
-        // The live stack keeps what it was given: only the save is canonical.
+        // The live stack holds what the codec made of it too.
         assert_eq!(
             stack.data().unwrap().other("minecraft:attribute_modifiers"),
             Some(&Tag::List(vec![
-                entry("attack_damage", "base_attack_damage"),
+                entry("minecraft:attack_damage", "minecraft:base_attack_damage"),
                 entry("minecraft:armor", "mod:x"),
             ]))
         );
