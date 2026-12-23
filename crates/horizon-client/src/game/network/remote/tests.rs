@@ -1187,7 +1187,18 @@ pub(crate) fn connect_menu_test(
 #[test]
 #[ignore = "daily"]
 fn dimension_transition_screen_is_selected_at_entry_drawn_and_dropped() {
-    use super::super::{execution_role::ExecutionRole, native_entity_refs::tests::with_game};
+    use super::super::{
+        execution_role::ExecutionRole,
+        native_entity_refs::tests::{run_fresh_cases, with_game},
+    };
+    // The first registration of a process stays: another test's would hide this one's.
+    if run_fresh_cases(
+        "game::remote::tests::dimension_transition_screen_is_selected_at_entry_drawn_and_dropped",
+        "HORIZON_DIMENSION_TRANSITION_FIXTURE",
+        &["1"],
+    ) {
+        return;
+    }
     use horizon_client::{hud::HudBatch, level_loading::Reason};
     use mod_api::__private::game::RegistrationContextNew;
     use mod_api::{DimensionTransition, DimensionTransitionScreen};
