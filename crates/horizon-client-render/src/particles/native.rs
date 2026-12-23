@@ -156,8 +156,7 @@ impl ParticleController for Provided {
             particle.set_full_bright(view.emissive);
         }
         let finite = |v: &[f64; 3]| v.iter().all(|c| c.abs() <= LIMIT);
-        if view.removed
-            || !finite(&view.position)
+        if !finite(&view.position)
             || !finite(&view.previous)
             || !finite(&view.velocity)
             || !view.size.is_finite()
@@ -169,6 +168,11 @@ impl ParticleController for Provided {
         {
             particle.remove();
             return ParticleUpdate::default();
+        }
+        if view.removed {
+            // Its writes are dropped, so what it leaves behind is where it was drawn last.
+            particle.remove();
+            return self.leave_behind(particle.position);
         }
         particle.previous = view.previous;
         particle.velocity = view.velocity;
@@ -214,13 +218,10 @@ impl ParticleController for Provided {
         self.state = view.state;
         let frame = (view.frame != self.frame).then_some(view.frame as usize);
         self.frame = view.frame;
-        let mut update = if view.removed {
-            self.leave_behind(particle.position)
-        } else {
-            ParticleUpdate::default()
-        };
-        update.frame = frame;
-        update
+        ParticleUpdate {
+            frame,
+            ..Default::default()
+        }
     }
 }
 /// The client level as a provider's tick reads it (`Particle.level`).
@@ -550,6 +551,38 @@ pub(super) mod tests {
         e.tick_particle(&mut p, &level);
         assert!(p.removed);
         assert_eq!(probe.0.load(std::sync::atomic::Ordering::Relaxed), 2);
+    }
+    /// A provider that removes its particle in the tick leaves `spawn_on_remove` behind, where the
+    /// particle was, as one that runs out of lifetime does; not when the tick's numbers are bad.
+    #[test]
+    fn a_particle_its_own_tick_removes_leaves_another_behind() {
+        super::register_particle_options_converter(|_| {
+            Some(ParticleOptions::named("example:orbit"))
+        });
+        let scene = Scene::new();
+        let level = scene.level();
+        let mut e = engine();
+        let left = |e: &mut ParticleEngine, tick| {
+            let mut p = provided(e, Arc::new(Broken(tick)));
+            e.tick_particle(&mut p, &level);
+            assert!(p.removed);
+            std::mem::take(&mut e.pending).len()
+        };
+        fn anything() -> mod_api::ParticleOptions {
+            let key = mod_api::__private::parts_installation::particle_key(0);
+            mod_api::ParticleOptions::simple(key)
+        }
+        let landing: fn(&mut ModParticle) = |p| {
+            p.spawn_on_remove = Some(anything());
+            p.removed = true;
+        };
+        assert_eq!(left(&mut e, landing), 1);
+        let broken: fn(&mut ModParticle) = |p| {
+            p.spawn_on_remove = Some(anything());
+            p.removed = true;
+            p.position[0] = f64::NAN;
+        };
+        assert_eq!(left(&mut e, broken), 0);
     }
     /// Asks for physics on its first tick, then steps down a block a tick and keeps what it was
     /// told in `state`: the flags it saw, and the position it ended at.
