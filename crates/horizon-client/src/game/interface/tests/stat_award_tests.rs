@@ -19,7 +19,9 @@ impl Hooks for Rewrite {
     ) -> Flow {
         match self.0.load(Ordering::Relaxed) {
             0 => event.value *= 2,
-            1 => {
+            // The guest's tick awards its time counters too: only the jump is rewritten.
+            8 if event.stat.as_str() != "minecraft:jump" => {}
+            1 | 8 => {
                 *event.stat_type = "minecraft:custom".into();
                 *event.stat = "rewrite:steps".into();
                 event.value = 3;
@@ -410,7 +412,7 @@ fn lan_real_break_and_jump(mods: mod_api::Mods, custom: &str, mode: Option<&Atom
                 2,
             );
             if let Some(mode) = mode {
-                mode.store(1, Ordering::Relaxed);
+                mode.store(8, Ordering::Relaxed);
             }
             game.guest_jump(12, [4.5, 64.0, 4.5], 0.0);
             game.tick_guests();
