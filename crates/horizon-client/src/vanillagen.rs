@@ -1087,7 +1087,7 @@ impl ChunkGenerator for VanillaTerrain {
                 let Some(VanillaProto::Ready(chunk)) = proto.downcast_ref::<VanillaProto>() else {
                     return Vec::new();
                 };
-                let (made, _) = crate::structure_blocks::block_entities(chunk);
+                let (made, _, _) = crate::structure_blocks::block_entities(chunk);
                 made.into_iter()
                     .filter(|((x, y, z), _)| writes.iter().any(|(p, _)| *p == [*x, *y, *z]))
                     .collect()
@@ -1316,8 +1316,9 @@ impl ChunkGenerator for VanillaTerrain {
             VanillaProto::Failed(x, z) => return Chunk::with_layout(x, z, self.layout()),
         };
         let mut out = chunk.column(self);
-        let (block_entities, pending_loot) = crate::structure_blocks::block_entities(&chunk);
+        let (block_entities, names, made) = crate::structure_blocks::block_entities(&chunk);
         out.block_entities = block_entities;
+        out.block_names = names;
         // The block entities Horizon does not model (decorated pots with their
         // sherds and loot table) stay as placed, like a
         // loaded chunk's.
@@ -1342,14 +1343,18 @@ impl ChunkGenerator for VanillaTerrain {
             })
             .collect();
         add_default_block_entities(&self.block_entity_types, &mut out, &mut unmodelled);
-        if !unmodelled.is_empty() || !pending_loot.is_empty() {
+        if !unmodelled.is_empty()
+            || !made.pending_loot.is_empty()
+            || !made.block_entity_sources.is_empty()
+        {
             let mut extras = out
                 .saved
                 .take()
                 .map(Arc::unwrap_or_clone)
                 .unwrap_or_default();
             extras.block_entities = unmodelled;
-            extras.pending_loot = pending_loot;
+            extras.pending_loot = made.pending_loot;
+            extras.block_entity_sources = made.block_entity_sources;
             out.saved = Some(Arc::new(extras));
         }
         let entities = std::mem::take(&mut chunk.entities);

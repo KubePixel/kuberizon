@@ -276,36 +276,99 @@ fn generated_block_entity(block: &str, nbt: &Compound) -> Option<BlockEntity> {
         .or(fallback)
 }
 
-/// Client block entities for the generated block entities of a chunk, and the
-/// pending loot metadata of its containers.
-pub fn block_entities(
-    chunk: &ProtoChunk,
-) -> (
-    Vec<((i32, i32, i32), BlockEntity)>,
-    std::collections::HashMap<(i32, i32, i32), crate::save::PendingContainerLoot>,
-) {
-    let mut out = Vec::new();
-    let mut pending = std::collections::HashMap::new();
-    for (pos, nbt) in &chunk.block_entities {
+/// Client block entities for the generated block entities of a chunk, their names
+/// (`Chunk::block_names`), and what a chunk load keeps in its extras for them: the
+/// containers' pending loot, and the NBT of those with a `lock` or `components`.
+pub fn block_entities(chunk: &ProtoChunk) -> Generated {
+    generated(chunk.block_entities.iter().map(|(pos, nbt)| {
         let [x, y, z] = *pos;
-        let Some(entity) = generated_block_entity(chunk.block_name(x, y, z), nbt) else {
+        (chunk.block_name(x, y, z), *pos, nbt)
+    }))
+}
+type Generated = (
+    Vec<((i32, i32, i32), BlockEntity)>,
+    Vec<((i32, i32, i32), Tag)>,
+    crate::chunk::ChunkExtras,
+);
+fn generated<'a>(placed: impl Iterator<Item = (&'a str, [i32; 3], &'a Compound)>) -> Generated {
+    let mut out = Vec::new();
+    let mut names = Vec::new();
+    let mut extras = crate::chunk::ChunkExtras::default();
+    for (block, pos @ [x, y, z], nbt) in placed {
+        let Some(entity) = generated_block_entity(block, nbt) else {
             continue;
         };
+        let mut tag = Tag::Compound(nbt.clone());
+        if let Some(name) = crate::save::block_entity_name(&entity, &tag) {
+            names.push(((x, y, z), name));
+        }
         if matches!(entity, BlockEntity::Chest(_))
-            && let Some(loot) =
-                crate::save::PendingContainerLoot::from_tag(&Tag::Compound(nbt.clone()))
+            && let Some(loot) = crate::save::PendingContainerLoot::from_tag(&tag)
         {
-            pending.insert((x, y, z), loot);
+            extras.pending_loot.insert((x, y, z), loot);
+        }
+        if let Tag::Compound(source) = &mut tag
+            && ["lock", "components"]
+                .iter()
+                .any(|k| source.contains_key(&(*k).into()))
+        {
+            source.insert(
+                "id".into(),
+                Tag::String(crate::save::block_entity_id(&entity, block).into()),
+            );
+            for (key, v) in ["x", "y", "z"].into_iter().zip(pos) {
+                source.insert(key.into(), Tag::Int(v));
+            }
+            source.remove(&"LootTable".into());
+            source.remove(&"LootTableSeed".into());
+            extras.block_entity_sources.push(((x, y, z), tag));
         }
         out.push(((x, y, z), entity));
     }
-    (out, pending)
+    (out, names, extras)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use horizon_world::loot::{ExplorationMap, LootStack};
+
+    #[test]
+    fn a_templates_container_keeps_its_name_lock_and_table() {
+        let nbt = |text: &str| match horizon_core::nbt::parse_snbt(text).unwrap().0 {
+            Tag::Compound(nbt) => nbt,
+            _ => panic!("not a compound"),
+        };
+        let crate_nbt = nbt(
+            r#"{id:"minecraft:dispenser",CustomName:{text:"Old Crate",color:"gold"},LootTable:"test:loot",LootTableSeed:7L}"#,
+        );
+        let barrel_nbt = nbt(r#"{id:"minecraft:barrel",CustomName:"Keg",lock:{count:1}}"#);
+        let (entities, names, extras) = generated(
+            [
+                ("minecraft:dispenser", [1, 2, 3], &crate_nbt),
+                ("minecraft:barrel", [17, 2, 3], &barrel_nbt),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(entities.len(), 2);
+        assert_eq!(
+            names,
+            [
+                ((1, 2, 3), crate_nbt[&"CustomName".into()].clone()),
+                ((17, 2, 3), Tag::String("Keg".into())),
+            ]
+        );
+        assert_eq!(extras.pending_loot[&(1, 2, 3)].seed, Some(Tag::Long(7)));
+        let [((17, 2, 3), source)] = &extras.block_entity_sources[..] else {
+            panic!("only the locked one keeps its NBT")
+        };
+        assert_eq!(source.get("lock"), barrel_nbt.get(&"lock".into()));
+        assert_eq!(
+            source.get("id"),
+            Some(&Tag::String("minecraft:barrel".into()))
+        );
+        assert_eq!(source.get("x"), Some(&Tag::Int(17)));
+    }
 
     #[test]
     #[ignore = "daily"]

@@ -1037,6 +1037,18 @@ pub fn full_block_entity_data(
     }
     saved
 }
+/// The `CustomName` kept beside a block entity loaded from `tag` (`Chunk::block_names`).
+/// A banner keeps its name in its model (`decode_banner`).
+pub(crate) fn block_entity_name(entity: &crate::containers::BlockEntity, tag: &Tag) -> Option<Tag> {
+    use crate::containers::BlockEntity;
+    match entity {
+        BlockEntity::Banner(_) => None,
+        BlockEntity::Sign(_) | BlockEntity::Mod(_) => {
+            text(tag.get("CustomName")).map(|name| string(&name))
+        }
+        _ => tag.get("CustomName").and_then(nbt_component),
+    }
+}
 /// `BannerBlockEntity.loadAdditional` (and the `components` a block entity keeps).
 pub fn decode_banner(tag: &Tag) -> crate::containers::Banner {
     crate::containers::Banner {
@@ -2147,16 +2159,7 @@ fn decode_after_sections(
                             horizon_mod_runtime::attachments::Attachments::from_nbt(data.clone()),
                         ));
                     }
-                    // A banner keeps its name in its model (`decode_banner`).
-                    let name = match &be.1 {
-                        crate::containers::BlockEntity::Banner(_) => None,
-                        crate::containers::BlockEntity::Sign(_)
-                        | crate::containers::BlockEntity::Mod(_) => {
-                            text(e.get("CustomName")).map(|name| string(&name))
-                        }
-                        _ => e.get("CustomName").and_then(nbt_component),
-                    };
-                    if let Some(name) = name {
+                    if let Some(name) = block_entity_name(&be.1, e) {
                         chunk.block_names.push((be.0, name));
                     }
                     let randomizable = matches!(be.1, crate::containers::BlockEntity::Chest(_));

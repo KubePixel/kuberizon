@@ -1760,7 +1760,11 @@ fn place_entities<W: PlacementContext>(
         );
         nbt.remove(&"UUID".into());
         if nbt.contains_key(&"block_pos".into()) {
-            nbt.insert("block_pos".into(), Tag::IntArray(block_pos.to_vec()));
+            // `Entity.snapTo` comes last, and `BlockAttachedEntity.setPos` takes the block that
+            // holds the position: a painting two blocks high or wide is centred on a block edge
+            // and hangs a block away from its saved one.
+            let hung = pos.map(|v| v.floor() as i32);
+            nbt.insert("block_pos".into(), Tag::IntArray(hung.to_vec()));
         }
         for (key, i) in [("TileX", 0), ("TileY", 1), ("TileZ", 2)] {
             if nbt.contains_key(&key.into()) {
@@ -2425,6 +2429,34 @@ mod tests {
         let mut mirrored = PlaceSettings::new(Rotation::None);
         mirrored.mirror = Mirror::LeftRight;
         assert_eq!(placed_rotation(mirrored), [180.0, 0.0]);
+    }
+
+    #[test]
+    fn a_hanging_entity_takes_the_block_of_its_centre() {
+        // A 2x2 painting saved at 0 1 0 facing south: its box is centred on 1.0 2.0.
+        let mut template = StructureTemplate::empty();
+        let mut nbt = Compound::new();
+        nbt.insert("id".into(), Tag::String("minecraft:painting".into()));
+        nbt.insert("block_pos".into(), Tag::IntArray(vec![40, 1, 40]));
+        template.entities.push(super::super::EntityInfo {
+            pos: [1.0, 2.0, 0.03125],
+            block_pos: [0, 1, 0],
+            nbt,
+        });
+        for (rotation, expected) in [
+            (Rotation::None, [1, 66, 0]),
+            (Rotation::Clockwise90, [0, 66, 1]),
+            (Rotation::Clockwise180, [0, 66, 0]),
+        ] {
+            let mut sink = EntitySink(Vec::new());
+            let settings = PlaceSettings::new(rotation);
+            place_entities(&mut sink, &template, [0, 64, 0], &settings).unwrap();
+            assert_eq!(
+                sink.0[0].get(&"block_pos".into()),
+                Some(&Tag::IntArray(expected.to_vec())),
+                "{rotation:?}"
+            );
+        }
     }
 
     #[test]
