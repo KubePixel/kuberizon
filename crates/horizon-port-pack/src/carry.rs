@@ -531,8 +531,12 @@ pub fn upgrade_advancement(v: &mut Value) -> bool {
         if let Some(damage) = conditions.get_mut("killing_blow") {
             upgrade_damage_predicate(damage);
         }
-        if let Some(damage) = conditions.get_mut("damage").and_then(|d| d.get_mut("type")) {
+        // `DamagePredicate`: who dealt it, and its source (`type`).
+        if let Some(damage) = conditions.get_mut("damage") {
             upgrade_damage_predicate(damage);
+            if let Some(source) = damage.get_mut("type") {
+                upgrade_damage_predicate(source);
+            }
         }
         for (key, field) in conditions.iter_mut() {
             if key == "victims"
@@ -3438,6 +3442,17 @@ versionRange = "[1.20.1,1.21)"
         );
         // Already 26.3's: unchanged.
         assert!(!upgrade_advancement(&mut a));
+        // `DamagePredicate.source_entity`, beside its source's own entities.
+        let mut hurt = json!({"criteria": {"hurt": {"trigger": "minecraft:entity_hurt_player", "conditions": {
+            "damage": {"dealt": {"min": 1}, "source_entity": {"type": "minecraft:cow"},
+                "type": {"direct_entity": {"type": "minecraft:arrow"}}}}}}});
+        assert!(upgrade_advancement(&mut hurt));
+        assert_eq!(
+            hurt["criteria"]["hurt"]["conditions"]["damage"],
+            json!({"dealt": {"min": 1}, "source_entity": {"minecraft:entity_type": "minecraft:cow"},
+                "type": {"direct_entity": {"minecraft:entity_type": "minecraft:arrow"}}})
+        );
+        assert!(!upgrade_advancement(&mut hurt));
         // A single condition stays one on the next pass, not an entity type of its name.
         let mut chance = json!({"criteria": {"luck": {"trigger": "minecraft:tick",
             "conditions": {"player": [{"condition": "minecraft:random_chance", "chance": 0.5}]}}}});
