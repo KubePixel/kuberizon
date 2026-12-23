@@ -2,6 +2,8 @@
 //! tags, `/schedule`), predicates, `/reload` and `/datapack`.
 #[path = "functions/loading.rs"]
 mod loading;
+#[path = "functions/pack_ids.rs"]
+mod pack_ids;
 #[path = "functions/registry_graph.rs"]
 mod registry_graph;
 #[path = "functions/slot_sources.rs"]
@@ -142,6 +144,8 @@ pub(super) struct FnState {
     packs: Vec<Arc<DataPack>>,
     /// Enabled pack ids, in load order (later overrides earlier).
     enabled: Vec<String>,
+    /// What the last load gave the command registries (`sync_data_ids`).
+    added_ids: pack_ids::AddedIds,
     loaded: bool,
     /// Run the `minecraft:load` tag on the next tick.
     load_pending: bool,
@@ -532,6 +536,10 @@ impl Game<'_> {
         // `ServerFunctionLibrary` compiles its functions: an item or block
         // argument's `#tag` resolves against them.
         self.sync_pack_tag_ids();
+        // So does every other registry: a function may name its pack's own biome tag,
+        // damage type or enchantment tag.
+        self.sync_worldgen_ids(stack);
+        self.sync_data_ids(&store);
         // The same candidate the prepare step checked: on a world's first open its item tags
         // are not in the live tables yet.
         let mut registries = match self.candidate_slot_source_registries(&store) {
@@ -587,7 +595,7 @@ impl Game<'_> {
             log::warn!("Horizon: failed to load function {id}: {e}");
         }
         self.fns.replace_store(store);
-        self.sync_function_registries(stack);
+        self.sync_function_registries();
     }
     /// The item and block tags the world's packs define, as `TagLoader` binds
     /// them into the registries before the functions compile: the item and
@@ -644,7 +652,7 @@ impl Game<'_> {
         let json = serde_json::json!({"enabled": self.fns.enabled, "disabled": disabled});
         let _ = std::fs::write(self.datapack_settings_path(), json.to_string());
     }
-    pub(super) fn sync_function_registries(&mut self, stack: &PackStack) {
+    pub(super) fn sync_function_registries(&mut self) {
         self.sync_schedule_registry();
         self.sync_enchantment_registries();
         let reg = &mut self.ui.registries;
@@ -668,10 +676,14 @@ impl Game<'_> {
 
         (reg.datapacks_enabled, reg.datapacks_disabled) =
             datapack_names(&self.fns.enabled, &self.fns.packs);
-        // A pack's worldgen ids join the completion registries
-        // (`command-registries.json` lists only the game's own), and so do
-        // its worldgen tag ids for the `#tag` completions. The packs are the
-        // ones the world's worldgen is built from.
+    }
+
+    /// A pack's worldgen ids join the completion registries
+    /// (`command-registries.json` lists only the game's own), and so do
+    /// its worldgen tag ids for the `#tag` completions. The packs are the
+    /// ones the world's worldgen is built from.
+    fn sync_worldgen_ids(&mut self, stack: &PackStack) {
+        let reg = &mut self.ui.registries;
         let enabled: Vec<_> = stack.enabled_packs().collect();
         let (overrides, _) = horizon_client::datapack::worldgen_overrides(&enabled, |_| true);
         for (bundle, registry) in [
@@ -2800,9 +2812,48 @@ mod tests {
                 "scoreboard players \\\nset sequence h144 17\nreturn 5\n",
             ),
             ("slash", "/say invalid\n"),
+            // The pack's own registries are bound before its functions compile.
+            (
+                "own_ids",
+                "damage @s 1 h144:burn\ndialog show @s h144:menu\n\
+                 execute if biome ~ ~ ~ #h144:cold run say cold\n\
+                 execute if biome ~ ~ ~ h144:moor run say moor\n\
+                 clear @s *[enchantments~[{enchantments:\"#h144:set\"}]]\n\
+                 particle block{block_state:{id:\"cherry_leaves\"}} ~ ~ ~\n",
+            ),
+            ("not_own_ids", "damage @s 1 h144:absent\n"),
         ] {
             std::fs::write(functions.join(format!("{name}.mcfunction")), text).unwrap();
         }
+        for (file, text) in [
+            (
+                "damage_type/burn",
+                r#"{"message_id":"burn","exhaustion":0.1,"scaling":"never"}"#,
+            ),
+            (
+                "dialog/menu",
+                r#"{"type":"minecraft:notice","title":"Menu"}"#,
+            ),
+            (
+                "tags/worldgen/biome/cold",
+                r#"{"values":["minecraft:snowy_plains"]}"#,
+            ),
+            (
+                "tags/enchantment/set",
+                r#"{"values":["minecraft:sharpness"]}"#,
+            ),
+        ] {
+            let path = pack.join(format!("data/h144/{file}.json"));
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let biomes = pack.join("data/h144/worldgen/biome");
+        std::fs::create_dir_all(&biomes).unwrap();
+        std::fs::copy(
+            root.join("data/minecraft/worldgen/biome/plains.json"),
+            biomes.join("moor.json"),
+        )
+        .unwrap();
         game.world_root = dir.clone();
         let run = |game: &mut Game<'_>, line: &str| {
             game.exec = ExecState::default();
@@ -2827,7 +2878,12 @@ mod tests {
         // Intended old failure: the invalid file previously ran both valid lines.
         assert!(run(&mut game, "function h144:bad").is_err());
         assert_eq!(game.score.board.score("bad", "h144").unwrap().value, -99);
-        for name in ["bad", "forbidden", "macro_bad", "slash"] {
+        assert!(
+            game.fns.store.functions.contains_key("h144:own_ids"),
+            "{:?}",
+            game.fns.store.errors
+        );
+        for name in ["bad", "forbidden", "macro_bad", "slash", "not_own_ids"] {
             assert!(
                 !game
                     .fns

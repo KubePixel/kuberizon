@@ -695,6 +695,9 @@ pub struct DataStore {
     /// `<kind-dir>/<ns>:<path>`, each id's files in pack order. The tables
     /// merge them over what they read from the resource root.
     pub files: BTreeMap<String, Vec<Vec<u8>>>,
+    /// The content mods' files in the built-in pack, named as `files` names them and with
+    /// their `worldgen/<registry>/`. The tables read these from the resource root.
+    mod_entries: std::collections::BTreeSet<String>,
     /// Functions that failed to parse (id, message), for logging.
     pub errors: Vec<(String, String)>,
     /// The loaded packs' `pack.mcmeta` filters, lowest pack first. Each has
@@ -765,9 +768,9 @@ fn content_id(file: &str) -> Option<String> {
 /// `<kind>/<ns>:<path>` is `data/<ns>/<kind>/<path>.json`, tags included
 /// (`tags/<ns>:<registry>/<path>`).
 pub fn hides_content(filter: &PackFilter, key: &str) -> bool {
-    key.split_once('/')
-        .and_then(|(kind, id)| Some((kind, id.split_once(':')?)))
-        .is_some_and(|(kind, (ns, path))| filter.hides(ns, &format!("{kind}/{path}.json")))
+    key.split_once(':')
+        .and_then(|(head, path)| Some((head.rsplit_once('/')?, path)))
+        .is_some_and(|((kind, ns), path)| filter.hides(ns, &format!("{kind}/{path}.json")))
 }
 /// The entries of vanilla's registry `kind` (`data/<ns>/<kind>/`) in `packs`, lowest priority first,
 /// that `conditions` let in: a higher pack's file for an id wins, and its `filter` hides the
@@ -949,6 +952,16 @@ impl DataStore {
             // listed by both kinds: handle every file once.
             let mut seen = std::collections::BTreeSet::new();
             let builtin = pack.id == "vanilla";
+            if builtin {
+                // The packs' worldgen goes through `worldgen_overrides`.
+                let files = pack.list_kinds(&["worldgen"]);
+                s.mod_entries.extend(files.iter().filter_map(|f| {
+                    let (ns, rest) = f.strip_prefix("data/")?.split_once('/')?;
+                    let at = rest.match_indices('/').nth(1)?.0;
+                    let path = rest[at + 1..].strip_suffix(".json")?;
+                    (ns != "minecraft").then(|| format!("{}/{ns}:{path}", &rest[..at]))
+                }));
+            }
             for f in pack.list_kinds(&[
                 "advancement",
                 "banner_pattern",
@@ -996,8 +1009,12 @@ impl DataStore {
                 // Preserve JSON stacks independently of the command views
                 // below. World-table readers evaluate the winning resource's
                 // conditions using their captured server inventory.
-                if !builtin
-                    && let Some(id) = content_id(&f)
+                if builtin {
+                    // Vanilla's own names are in the command registries already.
+                    if !f.starts_with("data/minecraft/") {
+                        s.mod_entries.extend(content_id(&f));
+                    }
+                } else if let Some(id) = content_id(&f)
                     && let Some(bytes) = pack.read(&f)
                 {
                     s.files.entry(id).or_default().push(bytes);
@@ -1110,6 +1127,7 @@ impl DataStore {
                 .is_some_and(|(ns, path)| filter.hides(ns, &format!("{folder}/{path}{ext}")))
         };
         self.files.retain(|key, _| !hides_content(filter, key));
+        self.mod_entries.retain(|key| !hides_content(filter, key));
         self.functions
             .retain(|id, _| !hidden("function", id, ".mcfunction"));
         self.errors
@@ -1126,6 +1144,10 @@ impl DataStore {
             .retain(|(id, _)| !hidden("slot_source", id, ".json"));
         self.slot_source_tags
             .retain(|id, _| !hidden("tags/slot_source", id, ".json"));
+    }
+    /// The registry entries and tags of the packs and the content mods, as `files` names them.
+    pub fn registry_names(&self) -> impl Iterator<Item = &String> {
+        self.files.keys().chain(&self.mod_entries)
     }
     /// `ServerFunctionLibrary.getTag`: only valid function tags expand
     /// (nested tags included, each function once, each tag resolved once).

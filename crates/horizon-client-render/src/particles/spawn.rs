@@ -38,6 +38,10 @@ impl ParticleEngine {
             requests.push((options.clone(), p, v));
             return;
         }
+        if options.ty == ParticleType::ElderGuardian {
+            // ElderGuardianParticle: the mob before the camera, wherever it spawns.
+            return self.elder_guardian();
+        }
         let seed = self.seeds.next_long();
         if let Some(mut particle) = self.make(options, p, v, seed) {
             *self.made.entry(options.ty.name()).or_default() += 1;

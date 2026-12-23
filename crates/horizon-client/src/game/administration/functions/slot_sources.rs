@@ -55,6 +55,7 @@ impl Game<'_> {
             entry.tags.clone_from(&item_tags);
         }
         registries.item_tags = item_tags;
+        super::pack_ids::add_data_ids(&mut registries, store.registry_names(), &[]);
         let entry = registries
             .by_registry
             .entry("minecraft:slot_source".into())

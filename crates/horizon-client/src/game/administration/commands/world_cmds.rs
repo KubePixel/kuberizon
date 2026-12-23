@@ -694,12 +694,12 @@ impl Game<'_> {
             | ParticleType::FallingDust
             | ParticleType::DustPillar
             | ParticleType::BlockMarker => {
-                // BlockParticleOption: a block id, or {Name, Properties}.
-                let text = match field("block_state") {
-                    Some(Tag::String(s)) => s.to_string_lossy(),
+                // BlockParticleOption: a block id, or {id, properties}.
+                let (name, properties) = match field("block_state") {
+                    Some(Tag::String(s)) => (s.to_string_lossy(), String::new()),
                     Some(Tag::Compound(c)) => {
-                        let name = c.get(&"Name".into()).and_then(string).unwrap_or_default();
-                        let props: Vec<String> = match c.get(&"Properties".into()) {
+                        let name = c.get(&"id".into()).and_then(string).unwrap_or_default();
+                        let props: Vec<String> = match c.get(&"properties".into()) {
                             Some(Tag::Compound(p)) => p
                                 .iter()
                                 .filter_map(|(k, v)| {
@@ -708,18 +708,17 @@ impl Game<'_> {
                                 .collect(),
                             _ => Vec::new(),
                         };
-                        if props.is_empty() {
-                            name
-                        } else {
-                            format!("{name}[{}]", props.join(","))
-                        }
+                        (name, format!("[{}]", props.join(",")))
                     }
-                    _ => String::new(),
+                    _ => Default::default(),
                 };
-                let mut reader = horizon_client::command::Reader::new(&text);
-                let block = horizon_client::command::args::ArgType::BlockState
-                    .parse(&mut reader, &self.ui.registries);
-                match block {
+                let parse = |text: &str| {
+                    let mut reader = horizon_client::command::Reader::new(text);
+                    horizon_client::command::args::ArgType::BlockState
+                        .parse(&mut reader, &self.ui.registries)
+                };
+                // `lenientOptionalFieldOf("properties")`: with a bad one, the default state.
+                match parse(&format!("{name}{properties}")).or_else(|_| parse(&name)) {
                     Ok(Arg::Block(b)) => {
                         let state = self.block_state(&b)?;
                         block_state = Some(state);

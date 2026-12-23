@@ -2158,6 +2158,8 @@ impl ParticleEngine {
         let mut local = LegacyRandom::new(seed);
         let r = &mut local;
         let mut particle = match ty {
+            // `create` queues it on its own: it is a mob's model, not a sprite.
+            T::ElderGuardian => return None,
             T::Block | T::BlockCrumble | T::DustPillar => {
                 let (sprite, tint) = o.block.clone()?;
                 let mut q = Particle::terrain(r, p, v, sprite, tint);

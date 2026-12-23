@@ -1155,14 +1155,31 @@ fn particle_value_checks(id: &str) -> &'static [(&'static str, OptionCheck)] {
         _ => &[],
     }
 }
-/// `BlockParticleOption.CODEC`: `BlockState.CODEC`, or a block id.
-fn block_state_option(t: &Tag, _reg: &Registries) -> Result<(), String> {
-    use super::codec::{either, no_key, not_map};
+/// `BlockParticleOption.CODEC`: `BlockState.CODEC` (a block id, or `{id, properties}` whose
+/// `properties` are lenient), or a block id.
+fn block_state_option(t: &Tag, reg: &Registries) -> Result<(), String> {
+    use super::codec::{either, get, no_key, not_map};
     if matches!(t, Tag::String(_)) {
         return Ok(());
     }
     let first = match t {
-        Tag::Compound(_) => either("Not a string".into(), no_key("id", t)),
+        Tag::Compound(map) => {
+            let error = match get(map, "id") {
+                None => no_key("id", t),
+                Some(Tag::String(raw)) => {
+                    let raw = raw.to_string_lossy();
+                    match parse_identifier(&raw) {
+                        None => format!("Not a valid resource location: {raw}"),
+                        Some(id) if reg.ids("minecraft:block").contains(&id) => return Ok(()),
+                        Some(id) => format!(
+                            "Unknown registry key in ResourceKey[minecraft:root / minecraft:block]: {id}"
+                        ),
+                    }
+                }
+                Some(_) => "Not a string".into(),
+            };
+            either("Not a string".into(), error)
+        }
         _ => not_map(t),
     };
     Err(either(first, "Not a string".into()))

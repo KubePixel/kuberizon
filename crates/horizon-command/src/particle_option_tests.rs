@@ -9,13 +9,15 @@ fn registries() -> Registries {
         permission: 4,
         ..Registries::default()
     };
-    r.by_registry.insert(
-        "minecraft:item".into(),
-        RegistryIds {
-            ids: vec!["minecraft:stone".into()],
-            tags: Vec::new(),
-        },
-    );
+    for registry in ["minecraft:item", "minecraft:block"] {
+        r.by_registry.insert(
+            registry.into(),
+            RegistryIds {
+                ids: vec!["minecraft:stone".into()],
+                tags: Vec::new(),
+            },
+        );
+    }
     r
 }
 
@@ -95,6 +97,10 @@ fn particle_options_the_codecs_refuse_fail_the_argument() {
             "particle minecraft:item{item:{id:\"minecraft:not_an_item\"}}",
             "Failed to parse either. First: Unknown registry key in ResourceKey[minecraft:root / minecraft:item]: minecraft:not_an_item; Second: Not a string",
         ),
+        (
+            "particle minecraft:block{block_state:{id:\"minecraft:not_a_block\"}}",
+            "Failed to parse either. First: Failed to parse either. First: Not a string; Second: Unknown registry key in ResourceKey[minecraft:root / minecraft:block]: minecraft:not_a_block; Second: Not a string",
+        ),
         // A `count` error on its own keeps the record's partial value.
         (
             "particle minecraft:item{item:{id:\"minecraft:stone\",count:0}}",
@@ -134,6 +140,9 @@ fn particle_options_the_codecs_accept_still_parse() {
         "particle minecraft:item{item:{id:\"minecraft:stone\",count:5}}",
         "particle minecraft:item{item:{id:\"minecraft:stone\",count:1.5}}",
         "particle minecraft:block{block_state:\"minecraft:stone\"}",
+        "particle minecraft:block{block_state:{id:\"stone\"}}",
+        "particle minecraft:falling_dust{block_state:{id:\"minecraft:stone\",properties:{none:\"1\"}}}",
+        "particle minecraft:elder_guardian",
     ] {
         assert_eq!(error(line), None, "{line}");
     }
