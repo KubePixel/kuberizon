@@ -222,7 +222,7 @@ and `y_offset` for a fraction of one, as a slide animation translates the pose b
 lines the chat is scrolled up (`chatScrollbarPos`), so an animation can stop while the player reads back.
 
 `chat_line_draw` fades single lines: `alpha` is vanilla's opacity of line `line` of message `message`, `age` ticks old;
-set it from 0 to 1. Both numbers are those of `chat_line_added`, whose `hide_tag` leaves a line without the coloured
+set it from 0 to 1. The background goes with it unless `background_alpha` gets an opacity of its own. Both numbers are those of `chat_line_added`, whose `hide_tag` leaves a line without the coloured
 bar at its left. `chat_input_offset` draws the chat screen's input box and the band behind it `y_offset` GUI pixels
 further down.
 

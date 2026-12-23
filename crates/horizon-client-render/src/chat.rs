@@ -253,10 +253,18 @@ pub fn native_chat_line_added(
     mod_api::dispatch_chat_line_added(message, line, text, again, hide_tag);
 }
 /// Hook point for native mods (`chat_line_draw`): line `line` of message `message`, `age` ticks
-/// old, is about to be drawn at opacity `alpha`.
+/// old, is about to be drawn at opacity `alpha`, its background too unless `background_alpha`
+/// gets one of its own.
 #[inline(never)]
-pub fn native_chat_line_draw(message: u64, line: u32, age: f32, focused: bool, alpha: &mut f32) {
-    mod_api::dispatch_chat_line_draw(message, line, age, focused, alpha);
+pub fn native_chat_line_draw(
+    message: u64,
+    line: u32,
+    age: f32,
+    focused: bool,
+    alpha: &mut f32,
+    background_alpha: &mut Option<f32>,
+) {
+    mod_api::dispatch_chat_line_draw(message, line, age, focused, alpha, background_alpha);
 }
 /// A wrapped line (`GuiMessage.Line`).
 #[derive(Clone, Debug)]
@@ -899,17 +907,18 @@ impl Chat {
             .saturating_sub(self.scroll)
             .min(self.lines_per_page(focused));
         let ask = mod_api::__private::listened(mod_api::HookId::ChatLineDraw);
-        let lines: Vec<(usize, &Line, f32, f32)> = (0..visible)
+        // Each line in view, its text's and its background's opacity, and how far it slid in.
+        let lines: Vec<(usize, &Line, f32, f32, f32)> = (0..visible)
             .rev()
             .map(|i| (i, &self.lines[i + self.scroll]))
             .map(|(i, line)| {
                 let (eased, slide) = intro_of(line);
                 let vanilla = alpha_of(line) * eased;
-                let mut alpha = vanilla;
+                let (mut alpha, mut background) = (vanilla, None);
                 if ask {
                     let (message, row) = line.id;
                     let age = ticks - line.added as f32;
-                    native_chat_line_draw(message, row, age, focused, &mut alpha);
+                    native_chat_line_draw(message, row, age, focused, &mut alpha, &mut background);
                     // `clamp` keeps a NaN.
                     alpha = if alpha.is_nan() {
                         vanilla
@@ -917,15 +926,18 @@ impl Chat {
                         alpha.clamp(0.0, 1.0)
                     };
                 }
-                (i, line, alpha, slide)
+                let background = background
+                    .filter(|own| !own.is_nan())
+                    .map_or(alpha, |own| own.clamp(0.0, 1.0));
+                (i, line, alpha, background, slide)
             })
-            .filter(|(_, _, alpha, _)| *alpha > 1.0e-5)
+            .filter(|(_, _, alpha, background, _)| alpha.max(*background) > 1.0e-5)
             .collect();
         let mut out = vec![GuiDraw::Push(vec![
             PoseOp::Scale(scale, scale),
             PoseOp::Translate(4.0, 0.0),
         ])];
-        for &(i, _, alpha, slide) in &lines {
+        for &(i, _, _, alpha, slide) in &lines {
             let bottom = chat_bottom - i as i32 * entry_height;
             if slide != 0.0 {
                 out.push(GuiDraw::Push(vec![PoseOp::Translate(slide, 0.0)]));
@@ -941,7 +953,7 @@ impl Chat {
                 out.push(GuiDraw::Pop);
             }
         }
-        for &(i, line, alpha, slide) in &lines {
+        for &(i, line, alpha, _, slide) in &lines {
             let bottom = chat_bottom - i as i32 * entry_height;
             if slide != 0.0 {
                 out.push(GuiDraw::Push(vec![PoseOp::Translate(slide, 0.0)]));

@@ -1726,6 +1726,62 @@ fn a_mod_fades_one_line_and_hides_anothers_tag() {
     assert_eq!(lines, [shown("faded", 127), shown("whole", 255)]);
 }
 
+/// `background_alpha` fades a line's background apart from its text and tag; without it the
+/// background follows `alpha`.
+#[test]
+fn a_mod_fades_a_lines_text_and_background_apart() {
+    struct Lines;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Lines {
+        fn chat_line_draw(&self, event: &mut mod_api::ChatLineDrawEvent) {
+            assert_eq!(*event.background_alpha, None);
+            (event.alpha, *event.background_alpha) = match event.message {
+                1 => (0.5, None),
+                2 => (0.5, Some(0.2)),
+                3 => (0.0, Some(1.0)),
+                _ => (1.0, Some(f32::NAN)),
+            };
+        }
+    }
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("lines", Box::new(Lines))].into();
+    let font = font();
+    let mut chat = Chat::default();
+    for text in ["both", "apart", "band", "vanilla"] {
+        chat.add_message(
+            &font,
+            Text::literal(text),
+            None,
+            ChatSource::Server,
+            3,
+            false,
+        );
+    }
+    let draws = mod_platform::testing::with_mods(mods, || chat.layout(361, 10.0, false));
+    let bands: Vec<_> = (draws.iter())
+        .filter_map(|d| match d {
+            GuiDraw::Fill { x0: -4, color, .. } => Some(color >> 24),
+            _ => None,
+        })
+        .collect();
+    let half = |alpha: f32| hud_layout::as8(alpha * 0.5);
+    assert_eq!(bands, [0.5, 0.2, 1.0, 1.0].map(half));
+    let texts: Vec<_> = (draws.iter())
+        .filter_map(|d| match d {
+            GuiDraw::Text { text, color, .. } => Some((text.plain(), color >> 24)),
+            _ => None,
+        })
+        .collect();
+    let shown = |text: &str, alpha| (text.to_owned(), alpha);
+    assert_eq!(
+        texts,
+        [
+            shown("both", 127),
+            shown("apart", 127),
+            shown("vanilla", 255)
+        ]
+    );
+}
+
 /// `chat_input_offset`: the box and the band behind it are drawn moved, the suggestions are not.
 #[test]
 fn the_input_box_and_its_band_draw_moved_together() {
