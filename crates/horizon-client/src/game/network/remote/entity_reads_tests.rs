@@ -21,7 +21,7 @@ fn joined(test: impl FnOnce(&mut Game<'_>)) {
 }
 
 fn add(game: &mut Game<'_>, id: i32, kind: &str, data: i32) {
-    let kinds = &game.remote.as_ref().unwrap().builtin["minecraft:entity_type"];
+    let kinds = &game.remote.as_ref().unwrap().builtin.registries["minecraft:entity_type"];
     let kind = kinds.id(kind).unwrap();
     game.handle_packet(C::AddEntity(play::AddEntity {
         id,
@@ -129,5 +129,46 @@ fn a_client_reads_an_entitys_passengers_in_the_servers_order() {
         seat(game, 51, &[]);
         assert_eq!(aboard(game, 51), Vec::<u32>::new());
         assert_eq!(game.entity(61).unwrap().vehicle(game), None);
+    });
+}
+
+/// `getDismountLocationForPassenger` on a client, for its own player, another one and a mob, before
+/// the server says where they are.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_where_a_rider_would_get_off() {
+    joined(|game| {
+        let registry = game.pack.assets.registry;
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        for chunk in [(2, -1), (2, 0), (3, -1), (3, 0)] {
+            let empty = horizon_client::chunk::Chunk::empty(chunk.0, chunk.1);
+            game.world.chunks.insert(chunk, std::sync::Arc::new(empty));
+        }
+        for (x, z) in (46..55).flat_map(|x| (-4..5).map(move |z| (x, z))) {
+            game.world.set(x, 63, z, stone).unwrap();
+        }
+        add(game, 50, "minecraft:oak_boat", 0);
+        for (id, kind) in [(51, "minecraft:zombie"), (52, "minecraft:player")] {
+            add(game, id, kind, 0);
+        }
+        // `(1.375 * sqrt 2 + 0.6 + 1e-5) / 2` ahead of the boat's middle, on the floor.
+        let ahead = 1.27229;
+        let boat = game.entity(50).unwrap();
+        let off = |game: &mut Game<'_>, rider: u32, yaw: f32| {
+            game.yaw = yaw;
+            let rider = mod_api::LivingRef::new(game.entity(rider).unwrap());
+            boat.dismount_location(game, rider).unwrap()
+        };
+        for (rider, yaw, expected) in [
+            (ME as u32, 0.0, [50.0, 64.0, ahead]),
+            (ME as u32, 90.0, [50.0 - ahead, 64.0, 0.0]),
+            (51, 90.0, [50.0, 64.0, ahead]),
+            (52, 90.0, [50.0, 64.0, ahead]),
+        ] {
+            let at = off(game, rider, yaw);
+            for (a, e) in at.iter().zip(expected) {
+                assert!((a - e).abs() < 1.0e-4, "{rider} {yaw}: {at:?} {expected:?}");
+            }
+        }
     });
 }

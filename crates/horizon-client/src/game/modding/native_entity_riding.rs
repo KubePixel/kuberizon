@@ -279,6 +279,10 @@ impl Game<'_> {
                 == self.native_root_vehicle_id(other.id(), other_target)?,
         )
     }
+    fn is_other_player(&self, id: u32) -> bool {
+        let mob = self.mobs.iter().find(|m| m.id == id);
+        mob.is_some_and(|m| &*m.kind.id == "minecraft:player")
+    }
     /// Where getting off this vehicle puts `passenger` as it stands now, riding it or not. This
     /// is the game's own placement, from the code `stop_riding` runs, so it can differ from
     /// `Entity.getDismountLocationForPassenger`. A player leaves a boat ahead of them or on top
@@ -295,9 +299,18 @@ impl Game<'_> {
         vehicle: EntityRef,
         passenger: LivingRef,
     ) -> Option<[f64; 3]> {
-        self.native_entity_target(vehicle)?;
+        self.native_entity_read_target(vehicle)?;
         let id = vehicle.id();
-        let at = match self.native_entity_target(passenger.entity())? {
+        let at = match self.native_entity_read_target(passenger.entity())? {
+            // Another player on a client is a mob of its own.
+            Target::Mob(rider) if !self.is_logical_server() && self.is_other_player(rider) => {
+                let avatar = self.mobs.iter().find(|m| m.id == rider)?;
+                let mut motion =
+                    horizon_client::motion::PlayerMotion::new(self.motion, avatar.position).ok()?;
+                motion.dimensions =
+                    horizon_client::pose::Pose::Standing.dimensions(avatar.model_scale());
+                self.player_dismount_point(id, avatar.yaw, &motion)
+            }
             Target::Mob(rider) => self.mob_dismount_point(id, rider),
             Target::Player => self.player_dismount_point(id, self.yaw, self.player.as_ref()?),
             Target::Guest(conn) => {

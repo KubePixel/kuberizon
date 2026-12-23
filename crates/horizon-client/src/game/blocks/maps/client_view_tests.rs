@@ -66,7 +66,8 @@ fn a_mod_reads_what_a_map_marks() {
     with_tint(Tint::default(), |game| {
         let (client, _server) = horizon_protocol::connection::Pipe::pair();
         game.connect_local(client, "reader").unwrap();
-        let kinds = &game.remote.as_ref().unwrap().builtin["minecraft:map_decoration_type"];
+        let kinds =
+            &game.remote.as_ref().unwrap().builtin.registries["minecraft:map_decoration_type"];
         let kinds = ["minecraft:player", "minecraft:banner_red"].map(|k| kinds.id(k).unwrap());
         let named = Tag::compound([
             ("text", Tag::String("Home".into())),

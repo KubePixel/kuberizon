@@ -473,7 +473,9 @@ pub trait EntitiesBackend {
         entity: EntityRef,
         other: EntityRef,
     ) -> Option<bool>;
-    /// Side: server.
+    /// Side: both. On a client it is where its own copy of the level would put the passenger, asked
+    /// before the server has answered; another player gets off standing, crouching or crawling by
+    /// their scale, as this one does.
     /// Where getting off this vehicle puts `passenger` as it stands now, riding it or not. This
     /// is the game's own placement, from the code `stop_riding` runs, so it can differ from
     /// `Entity.getDismountLocationForPassenger`. A player leaves a boat ahead of them or on top
