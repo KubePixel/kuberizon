@@ -49,12 +49,12 @@ impl BlockPart for Press {}
 impl BlockEntityPart for Press {
     fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
         let level = host.level(host.dimension()).unwrap();
+        let entity = host.block_entity_identity(level, event.pos).unwrap();
         assert_eq!(
             host.block_entity(level, event.pos),
-            None,
-            "out for its tick"
+            Some(entity),
+            "found though it is out for its tick"
         );
-        let entity = host.block_entity_identity(level, event.pos).unwrap();
         Press::edit_state(host, entity, |_, ticks| *ticks += 1).unwrap();
     }
 }
