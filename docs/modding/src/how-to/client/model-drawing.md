@@ -501,3 +501,6 @@ A native `FaceHider` (`register_face_hiders`) answers `hides_neighbor_face` on t
 such as `horizon:class/leaves` included), so a leaf-culling mod counts a solid block or another leaf as cover.
 `hiders.register(vec!["#horizon:class/leaves".into()], hider)` puts the hider on every member of a block tag, other
 mods' leaves too; a block registered by its id keeps its own.
+
+`draws_solid(level, pos, state)`, false unless the hider says otherwise, draws the block at one position in the solid
+layer: leaves with leaves all around, whose see-through texels are then not tested and show the texture's own colour.

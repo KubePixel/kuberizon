@@ -57,6 +57,11 @@ impl World {
 
     /// How many vertices the section with `blocks` (section-local x, z at one height) meshes to.
     fn vertices(&self, blocks: &[([i32; 2], BlockStateId)], scratch: &mut MeshScratch) -> usize {
+        let mesh = self.mesh(blocks, scratch);
+        mesh.solid.len() + mesh.translucent.len()
+    }
+
+    fn mesh(&self, blocks: &[([i32; 2], BlockStateId)], scratch: &mut MeshScratch) -> SectionMesh {
         let mut chunk = Chunk::empty(0, 0);
         for ([x, z], id) in blocks {
             chunk.set(*x, MIN_Y + 5, *z, id.0);
@@ -84,8 +89,7 @@ impl World {
             hidden_states: &[],
             part_tables: Default::default(),
         };
-        let mesh = mesher.mesh_reusing(&region, 0, SectionMesh::default(), scratch);
-        mesh.solid.len() + mesh.translucent.len()
+        mesher.mesh_reusing(&region, 0, SectionMesh::default(), scratch)
     }
 }
 
@@ -410,6 +414,57 @@ fn a_hider_of_a_block_tag_serves_its_members() {
     let refuses = hiders(Arc::new(StoneAccepts(false)), Arc::new(GlassHides));
     w.tables.apply_face_hiding(w.assets.registry, &[], &refuses);
     assert_eq!(w.vertices(&blocks, &mut scratch), plain);
+}
+
+/// Draws the glass beside stone in the solid layer.
+struct SolidBesideStone;
+impl FaceHider for SolidBesideStone {
+    fn hides_neighbor_face(
+        &self,
+        _: &dyn BlockAndTintGetter,
+        _: [i32; 3],
+        _: &ModState,
+        _: &ModState,
+        _: horizon_core::geometry::Direction,
+    ) -> bool {
+        false
+    }
+    fn draws_solid(&self, level: &dyn BlockAndTintGetter, pos: [i32; 3], _: &ModState) -> bool {
+        horizon_core::geometry::Direction::ALL.iter().any(|d| {
+            let [dx, dy, dz] = d.normal();
+            level.is_solid_render([pos[0] + dx, pos[1] + dy, pos[2] + dz])
+        })
+    }
+}
+
+/// `ChunkSectionLayer.SOLID` for one position: the glass beside the stone draws opaque, the same
+/// block elsewhere keeps its layer, and no quad is lost.
+#[test]
+fn a_mod_draws_one_position_of_a_block_in_the_solid_layer() {
+    let Some(root) = resources() else {
+        return;
+    };
+    let mut w = world(&root);
+    let mut scratch = MeshScratch::default();
+    let glass = pair(&w)[1].1;
+    let mut blocks = pair(&w).to_vec();
+    blocks.push(([9, 9], glass));
+    let solid = |w: &World, blocks: &[_], scratch: &mut MeshScratch| {
+        let mesh = w.mesh(blocks, scratch);
+        let opaque = (mesh.solid.iter()).filter(|v| v.layer & super::OPAQUE_LAYER != 0);
+        (opaque.count(), mesh.solid.len() + mesh.translucent.len())
+    };
+    let (plain, all) = solid(&w, &blocks, &mut scratch);
+    w.native("minecraft:glass", Arc::new(SolidBesideStone));
+    let (mod_solid, same) = solid(&w, &blocks, &mut scratch);
+    assert_eq!(same, all);
+    let one_glass = w.vertices(&[([9, 9], glass)], &mut scratch);
+    assert!(
+        mod_solid > plain && mod_solid - plain <= one_glass,
+        "{plain} {mod_solid}"
+    );
+    let (alone, _) = solid(&w, &[([9, 9], glass)], &mut scratch);
+    assert_eq!(alone, 0, "no stone beside it");
 }
 
 /// Records what glass reads of the stone beside it: `isSolidRender` and a block tag.

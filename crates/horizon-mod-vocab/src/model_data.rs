@@ -224,6 +224,20 @@ pub trait FaceHider: Send + Sync + 'static {
     fn pure_by_state(&self) -> bool {
         false
     }
+    /// Whether `state`, the registered block at `pos`, is drawn in the solid layer there, as
+    /// `ItemBlockRenderTypes.getChunkRenderType` answering `ChunkSectionLayer.SOLID` for one
+    /// position: leaves with leaves all around, whose see-through texels need not be tested. They
+    /// are drawn opaque, in the texture's own colour. Asked once for each such block a section draws, whatever
+    /// [`Self::pure_by_state`] says.
+    fn draws_solid(
+        &self,
+        level: &dyn crate::BlockAndTintGetter,
+        pos: [i32; 3],
+        state: &crate::BlockState,
+    ) -> bool {
+        let _ = (level, pos, state);
+        false
+    }
 }
 
 /// The registry `register_face_hiders` hands out.

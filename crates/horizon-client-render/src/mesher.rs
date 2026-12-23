@@ -2964,9 +2964,19 @@ impl Mesher<'_> {
                         ],
                         None => [x as f32, y as f32, z as f32],
                     };
+                    // Drawn in the solid layer here: a leaf inside a canopy, or what a mod says.
                     let interior_leaf = state.leaves
                         && self.leaf_culling.is_interior()
-                        && leaf.interior(self.leaf_culling, x, y, z);
+                        && leaf.interior(self.leaf_culling, x, y, z)
+                        || !hiding.is_empty()
+                            && hiding.draws_solid(
+                                self.tables,
+                                &mut scratch.face_memo,
+                                &mut tints,
+                                self.nether_shading,
+                                id,
+                                [world.x, world.y, world.z],
+                            );
                     let connected = &self.render.connected;
                     let start = [out.solid.len(), out.translucent.len()];
                     let mut tint0: Option<Option<u32>> = None;

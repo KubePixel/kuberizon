@@ -38,6 +38,19 @@ impl NativeHider {
         }
     }
 
+    /// The hider's answer; None once it panicked, which disables it.
+    fn ask(&self, ask: impl FnOnce(&dyn FaceHider) -> bool) -> Option<bool> {
+        if self.failed.load(Ordering::Relaxed) {
+            return None;
+        }
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ask(&*self.hider)))
+            .inspect_err(|_| {
+                self.failed.store(true, Ordering::Relaxed);
+                log::error!("Horizon: a face hider panicked; it is disabled");
+            })
+            .ok()
+    }
+
     /// `supports_external_face_hiding`; true from a hider that panics, which disables it.
     fn accepts(&self, state: &mod_api::BlockState) -> bool {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -361,30 +374,46 @@ impl FaceHiding {
                     tints: RefCell::new(&mut *tints),
                     nether,
                 };
-                let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    native.hider.hides_neighbor_face(
-                        &region,
-                        pos_b,
-                        &values.states[b as usize],
-                        &values.states[a as usize],
-                        toward,
-                    )
-                }));
-                match asked {
-                    Ok(answer) => {
-                        if pure {
-                            memo.answers.insert(key, answer);
-                        }
-                        answer
-                    }
-                    Err(_) => {
-                        native.failed.store(true, Ordering::Relaxed);
-                        log::error!("Horizon: a face hider panicked; it is disabled");
-                        false
-                    }
+                let asked = native.ask(|hider| {
+                    let (own, other) = (&values.states[b as usize], &values.states[a as usize]);
+                    hider.hides_neighbor_face(&region, pos_b, own, other, toward)
+                });
+                if pure && let Some(answer) = asked {
+                    memo.answers.insert(key, answer);
                 }
+                asked.unwrap_or(false)
             }
         }
+    }
+
+    /// Whether the block of state `id` at `pos` draws in the solid layer there
+    /// (`FaceHider::draws_solid`): false without a native hider.
+    pub(super) fn draws_solid(
+        &self,
+        tables: &MeshTables,
+        memo: &mut FaceMemo,
+        tints: &mut Tints,
+        nether: bool,
+        id: u32,
+        pos: [i32; 3],
+    ) -> bool {
+        let hider = match self.hiders.get(id as usize) {
+            Some(Some(hider)) => Some(hider.clone()),
+            _ => self.tagged(tables, memo, id).0,
+        };
+        let (Some(Hider::Native(native)), Some(values)) =
+            (hider.as_deref(), tables.mod_tints.values.as_ref())
+        else {
+            return false;
+        };
+        let region = Region {
+            tables,
+            tints: RefCell::new(tints),
+            nether,
+        };
+        let state = &values.states[id as usize];
+        let asked = native.ask(|hider| hider.draws_solid(&region, pos, state));
+        asked.unwrap_or(false)
     }
 }
 
