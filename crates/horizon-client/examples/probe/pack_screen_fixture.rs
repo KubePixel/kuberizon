@@ -58,6 +58,7 @@ pub fn encode(draws: &[Draw]) -> Value {
                 }
                 Draw::Scissor { x0, y0, x1, y1 } => json!({"type": "scissor", "x0": x0, "y0": y0, "x1": x1, "y1": y1}),
                 Draw::NoScissor => json!({"type": "noscissor"}),
+                Draw::PushPose { .. } | Draw::PopPose => unreachable!("only a mod's `button_draw` adds poses"),
                 Draw::Tooltip { lines, x, y } => {
                     json!({"type": "tooltip", "lines": lines.iter().map(runs).collect::<Vec<_>>(), "x": x, "y": y})
                 }

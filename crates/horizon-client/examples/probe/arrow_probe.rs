@@ -153,6 +153,7 @@ pub fn main() -> Result<()> {
                                 kind,
                                 position,
                                 velocity,
+                                ..
                             } => events.push(format!(
                                 "particle {} {} {}",
                                 particle(kind),
