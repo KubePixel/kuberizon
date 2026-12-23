@@ -3681,6 +3681,116 @@ mod tests {
             assert_eq!(pipeline.base_height(&mut worker.state, 8, 8, kind), -64);
         }
     }
+    /// `CappedProcessor.evaluatesEntirePieceForProcessing`: each chunk processes the whole
+    /// piece, whose rules read the level at blocks `WorldGenRegion` answers with an empty proto
+    /// chunk. The piece spans four chunks: both ends get all their blocks, and the cap counts
+    /// over the piece.
+    #[test]
+    #[ignore = "daily"]
+    fn a_capped_processor_keeps_a_piece_wider_than_the_region() {
+        use super::super::structure::{BlockInfo, StateTransforms, save_nbt};
+        use horizon_core::nbt::{Limits, NamedTag, write_named};
+        let root = std::env::var_os("HORIZON_TEST_RESOURCES")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/horizon-client/26.3")
+            });
+        if !root.join("worldgen/world_presets.json").exists() {
+            eprintln!("skipping: no worldgen bundle at {}", root.display());
+            return;
+        }
+        let registry: &'static BlockRegistry =
+            Box::leak(Box::new(crate::level::data::load_registry(&root).unwrap()));
+        let bricks = registry.default_state("minecraft:bricks").unwrap();
+        let gold = registry.default_state("minecraft:gold_block").unwrap();
+        let blocks = (0..64 * 64)
+            .map(|i| BlockInfo {
+                pos: [i % 64, 0, i / 64],
+                state: bricks,
+                nbt: None,
+            })
+            .collect();
+        let transforms =
+            std::fs::read_to_string(root.join("worldgen/blocks/structure-blocks.json"));
+        let transforms = StateTransforms::from_json(&transforms.unwrap(), registry.len()).unwrap();
+        let version = horizon_core::version::DATA_VERSION;
+        let named = NamedTag {
+            name: "".into(),
+            tag: save_nbt(registry, &transforms, [64, 1, 64], blocks, &[], version),
+        };
+        let raw = write_named(&named, Limits::templates()).unwrap();
+        let file = crate::compression::Compression::Gzip.encode(&raw).unwrap();
+
+        let mut ov = WorldgenOverrides::default();
+        ov.set_template(
+            "t:slab".into(),
+            horizon_assets::resource_source::Resource::bytes(file),
+        );
+        ov.set(
+            "processor_lists",
+            "t:capped",
+            r#"{"processors": [{"processor_type": "minecraft:capped", "limit": 5, "delegate": {
+                "processor_type": "minecraft:rule", "rules": [{
+                    "input_predicate": {"predicate_type": "minecraft:block_match", "block": "minecraft:bricks"},
+                    "location_predicate": {"predicate_type": "minecraft:always_true"},
+                    "output_state": {"id": "minecraft:gold_block"}}]}}]}"#
+                .into(),
+        );
+        ov.set(
+            "template_pools",
+            "t:slab",
+            r#"{"fallback": "minecraft:empty", "elements": [{"weight": 1, "element": {
+                "element_type": "minecraft:single_pool_element", "location": "t:slab",
+                "projection": "rigid", "processors": "t:capped"}}]}"#
+                .into(),
+        );
+        ov.set(
+            "structures",
+            "t:slab",
+            r##"{"type": "minecraft:jigsaw", "biomes": "#minecraft:is_overworld",
+                "step": "surface_structures", "spawn_overrides": {}, "start_pool": "t:slab",
+                "size": 1, "start_height": {"absolute": 250}, "max_distance_from_center": 80,
+                "use_expansion_hack": false}"##
+                .into(),
+        );
+        ov.set(
+            "structure_sets",
+            "t:slabs",
+            r#"{"structures": [{"structure": "t:slab", "weight": 1}], "placement": {
+                "type": "minecraft:random_spread", "salt": 7, "spacing": 12, "separation": 11}}"#
+                .into(),
+        );
+        let data = GeneratorData::load_with(&root.join("worldgen"), registry, &ov).unwrap();
+        let generator = OverworldGenerator::new(data, 4242).unwrap();
+        let mut worker = generator.worker();
+        worker.set_structures_only(true);
+        let (_, at) = worker
+            .locate(&["t:slab".to_owned()], [0, 64, 0], 8)
+            .unwrap();
+        let start = worker
+            .structure_start("t:slab", ChunkPos::new(at[0] >> 4, at[2] >> 4))
+            .unwrap();
+        let bounds = start.pieces[0].bounding_box();
+        assert_eq!(bounds.max[0] - bounds.min[0], 63);
+        let mut golden = 0;
+        for corner in [bounds.min, bounds.max] {
+            let center = ChunkPos::new(corner[0] >> 4, corner[2] >> 4);
+            let mut region = std::array::from_fn(|i| {
+                let pos = ChunkPos::new(center.x + i as i32 % 3 - 1, center.z + i as i32 / 3 - 1);
+                worker.generate_proto(pos).unwrap()
+            });
+            assert_eq!(worker.decorate(&mut region).unwrap().failed, 0);
+            for i in 0..256 {
+                let (x, z) = (center.x * 16 + i % 16, center.z * 16 + i / 16);
+                let inside = (bounds.min[0]..=bounds.max[0]).contains(&x)
+                    && (bounds.min[2]..=bounds.max[2]).contains(&z);
+                let block = region[4].block(x, bounds.min[1], z);
+                assert_eq!(block == bricks || block == gold, inside, "{x} {z}");
+                golden += i32::from(block == gold);
+            }
+        }
+        assert!(golden <= 5, "{golden}");
+    }
     #[test]
     fn end_identity_surface_matches_normal_surface_and_rejects_custom_rules() {
         let root = std::env::var_os("HORIZON_TEST_RESOURCES")

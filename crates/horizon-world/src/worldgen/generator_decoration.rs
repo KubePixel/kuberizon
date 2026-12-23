@@ -556,7 +556,7 @@ impl Decoration {
                                     None => Ok(false),
                                 }
                             };
-                        if place_in_chunk(
+                        if let Err(error) = place_in_chunk(
                             start,
                             world,
                             &structures.resources,
@@ -564,9 +564,13 @@ impl Decoration {
                             random,
                             chunk_box,
                             &mut place_feature,
-                        )
-                        .is_err()
-                        {
+                        ) {
+                            log::warn!(
+                                "Horizon: structure {} lost pieces in chunk {}, {}: {error}",
+                                start.name,
+                                center.x,
+                                center.z
+                            );
                             structure_errors += 1;
                         }
                     }
@@ -1036,6 +1040,31 @@ impl DecorationWorld for World<'_> {
     }
 }
 impl World<'_> {
+    /// Whether `x`, `z` is in a chunk `WorldGenRegion` lets the FEATURES step read
+    /// (`ChunkPyramid`: 8 chunks around) but whose terrain need not be there yet, so that
+    /// Java reads an empty proto chunk. Past that Java throws, and so do the reads here.
+    fn is_unbuilt_chunk(&self, x: i32, z: i32) -> bool {
+        let far = |block: i32, center: i32| (block >> 4).abs_diff(center);
+        let distance = far(x, self.center.x).max(far(z, self.center.z));
+        (2..=8).contains(&distance)
+    }
+    /// `WorldGenRegion.getBlockState`.
+    #[inline]
+    fn read_block(&self, position: [i32; 3]) -> Result<BlockStateId, RegionError> {
+        match self.region.block(position) {
+            Err(_) if self.is_unbuilt_chunk(position[0], position[2]) => {
+                Ok(self.decoration.blocks.air)
+            }
+            read => read,
+        }
+    }
+    /// `WorldGenRegion.getFluidState`.
+    fn read_fluid(&mut self, position: [i32; 3]) -> Result<FluidState, PlacementQueryError> {
+        match self.region.fluid_state(position) {
+            Err(_) if self.is_unbuilt_chunk(position[0], position[2]) => Ok(FluidState::EMPTY),
+            read => read,
+        }
+    }
     /// Whether `position` is in one of the region's full chunks.
     fn is_full_chunk(&self, [x, _, z]: [i32; 3]) -> bool {
         self.full.iter().any(|p| p.x == x >> 4 && p.z == z >> 4)
@@ -1045,7 +1074,7 @@ impl FeatureWorld for World<'_> {
     type Error = RegionError;
     #[inline]
     fn block(&mut self, position: [i32; 3]) -> Result<BlockStateId, RegionError> {
-        self.region.block(position)
+        self.read_block(position)
     }
     fn scan_column(
         &mut self,
@@ -1242,14 +1271,14 @@ impl DynamicCollisionWorld for World<'_> {
 }
 impl SurvivalWorld for World<'_> {
     fn fluid_state(&mut self, position: [i32; 3]) -> Result<FluidState, PlacementQueryError> {
-        self.region.fluid_state(position)
+        self.read_fluid(position)
     }
     /// Unlit generation chunks report no sky or block light.
     fn raw_brightness(&mut self, _: [i32; 3], _: i32) -> Result<i32, PlacementQueryError> {
         Ok(0)
     }
     fn block_state(&mut self, position: [i32; 3]) -> Result<BlockStateId, PlacementQueryError> {
-        self.region.block_state(position)
+        self.read_block(position).map_err(Into::into)
     }
 }
 impl PlacementContext for World<'_> {
@@ -1695,7 +1724,7 @@ impl PlacementContext for World<'_> {
         Ok(0)
     }
     fn fluid_state(&mut self, position: [i32; 3]) -> Result<FluidState, PlacementQueryError> {
-        self.region.fluid_state(position)
+        self.read_fluid(position)
     }
     fn sea_level(&mut self) -> Result<i32, PlacementQueryError> {
         self.region.sea_level()
@@ -1712,7 +1741,10 @@ impl PlacementContext for World<'_> {
         self.region.mark_postprocessing(position)
     }
     fn water_at(&mut self, position: [i32; 3]) -> Result<bool, PlacementQueryError> {
-        self.region.water_at(position)
+        match self.region.water_at(position) {
+            Err(_) if self.is_unbuilt_chunk(position[0], position[2]) => Ok(false),
+            read => read,
+        }
     }
     fn schedule_block_tick(
         &mut self,
@@ -1747,7 +1779,7 @@ impl PlacementContext for World<'_> {
             .is_some_and(|w| w >> (feature.0 % 64) & 1 != 0))
     }
     fn block_state(&mut self, position: [i32; 3]) -> Result<BlockStateId, PlacementQueryError> {
-        self.region.block_state(position)
+        self.read_block(position).map_err(Into::into)
     }
     /// TerrainRegion::block_matches_tag (the region holds the same tag
     /// table), with the last tag's states kept: predicates ask one tag for
@@ -1757,7 +1789,7 @@ impl PlacementContext for World<'_> {
         position: [i32; 3],
         tag: &str,
     ) -> Result<bool, PlacementQueryError> {
-        let state = self.region.block(position)?;
+        let state = self.read_block(position)?;
         if self
             .last_tag
             .as_ref()
@@ -1785,7 +1817,10 @@ impl PlacementContext for World<'_> {
         self.region.min_y()
     }
     fn height(&mut self, kind: HeightmapType, x: i32, z: i32) -> Result<i32, PlacementQueryError> {
-        self.region.height(kind, x, z)
+        match self.region.height(kind, x, z) {
+            Err(_) if self.is_unbuilt_chunk(x, z) => self.region.min_y(),
+            read => read,
+        }
     }
     /// OreFeature's search for a column under its blob, without a trait call
     /// per column. Defers to `height` when a heightmap still has to be primed.
