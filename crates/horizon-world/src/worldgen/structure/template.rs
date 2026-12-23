@@ -7,6 +7,7 @@ use {
 use {
     crate::{
         chunk::BlockState,
+        datafix,
         registry::{BlockRegistry, BlockStateId},
     },
     horizon_core::nbt::{self, Compound, Tag},
@@ -388,9 +389,37 @@ impl StructureTemplate {
         registry: &BlockRegistry,
         transforms: &StateTransforms,
     ) -> Result<Self, nbt::Error> {
+        Self::from_bytes_versioned(bytes, limits, registry, transforms)
+            .map(|(template, _)| template)
+    }
+    /// The template file `id` as the game reads it: [`from_bytes`](Self::from_bytes), a file
+    /// of an older version upgraded first.
+    pub fn from_file(
+        id: &str,
+        bytes: &[u8],
+        limits: nbt::Limits,
+        registry: &BlockRegistry,
+        transforms: &StateTransforms,
+    ) -> Result<Self, nbt::Error> {
+        let (template, version) = Self::from_bytes_versioned(bytes, limits, registry, transforms)?;
+        if version >= datafix::CURRENT {
+            return Ok(template);
+        }
+        let mut tag = nbt::read_named(bytes, limits)?.0.tag;
+        datafix::update_structure(id, &mut tag);
+        Ok(Self::from_nbt(&tag, registry, transforms))
+    }
+    /// [`from_bytes`](Self::from_bytes) and the file's `DataVersion`.
+    fn from_bytes_versioned(
+        bytes: &[u8],
+        limits: nbt::Limits,
+        registry: &BlockRegistry,
+        transforms: &StateTransforms,
+    ) -> Result<(Self, i32), nbt::Error> {
+        let mut version = datafix::TEMPLATE_VERSION;
         let Some(mut cursor) = nbt::Cursor::file(bytes, limits)? else {
             // Not a compound: the tree read sees an empty root compound.
-            return Ok(Self::from_nbt(&Tag::End, registry, transforms));
+            return Ok((Self::from_nbt(&Tag::End, registry, transforms), version));
         };
         let mut size = [0; 3];
         let mut blocks = Vec::new();
@@ -420,8 +449,10 @@ impl StructureTemplate {
             } else if key.is("entities") {
                 entities =
                     list_stream(&mut cursor, id, 1)?.map_or_else(Vec::new, |l| entities_of(&l));
+            } else if key.is("DataVersion") {
+                version = datafix::dynamic::as_int(Some(&cursor.tag(id, 1)?), version);
             } else {
-                // `DataVersion`, `author`, ...: read (and checked), then dropped.
+                // `author`, ...: read (and checked), then dropped.
                 cursor.tag(id, 1)?;
             }
         }
@@ -437,12 +468,13 @@ impl StructureTemplate {
                 palettes_out.push(load_palette(&states, &blocks, registry, transforms));
             }
         }
-        Ok(Self {
+        let template = Self {
             location: "".into(),
             size,
             palettes: palettes_out,
             entities,
-        })
+        };
+        Ok((template, version))
     }
     /// StructureTemplate.transform(Vec3, ...): entity positions.
     pub fn transform_vec(

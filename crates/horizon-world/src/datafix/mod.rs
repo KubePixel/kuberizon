@@ -94,6 +94,14 @@ impl Cx<'_> {
             }
         });
     }
+    /// Every block of a structure template.
+    pub fn structure_blocks(&mut self, mut f: impl FnMut(&mut Tag)) {
+        self.each(Ty::Structure, |s| {
+            if let Some(Tag::List(blocks)) = s.get_mut("blocks") {
+                blocks.iter_mut().for_each(&mut f);
+            }
+        });
+    }
     /// Every item stack whose id passes `filter`.
     pub fn item(&mut self, filter: impl Fn(&str) -> bool, mut f: impl FnMut(&mut Tag)) {
         self.each(Ty::ItemStack, |s| {
@@ -365,6 +373,29 @@ pub fn update_player_to(tag: &mut Tag, to: i32) {
     let version = dynamic::as_int(tag.get("DataVersion"), -1);
     update(Ty::Player, tag, version, to);
     dynamic::set(tag, "DataVersion", Tag::Int(to));
+}
+
+/// The version a template file without a `DataVersion` was saved with (`TemplateSource`).
+pub const TEMPLATE_VERSION: i32 = 500;
+
+/// `TemplateSource.readStructure`: the template file `id` brought to the current version
+/// (`DataFixTypes.STRUCTURE`). A template from before 1.13 needs the prepared tables; without
+/// them it stays as saved, and the log says so.
+pub fn update_structure(id: &str, tag: &mut Tag) {
+    let version = dynamic::as_int(tag.get("DataVersion"), TEMPLATE_VERSION);
+    if version >= CURRENT {
+        return;
+    }
+    if version < FLATTENING && !tables_available() {
+        log::error!(
+            "Horizon: structure template {id} is from DataVersion {version} and cannot be \
+             upgraded: the prepared resources have no data fixers' tables; its blocks are lost"
+        );
+        return;
+    }
+    log::debug!("Horizon: structure template {id} upgraded from DataVersion {version}");
+    update(Ty::Structure, tag, version, CURRENT);
+    dynamic::set(tag, "DataVersion", Tag::Int(CURRENT));
 }
 
 /// `HotbarManager.load`: a creative toolbar file (`hotbar.nbt`, its DataVersion

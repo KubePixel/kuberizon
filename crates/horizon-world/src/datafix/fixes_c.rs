@@ -824,7 +824,7 @@ fn level_dat_to_saved_data_preparation(cx: &mut Cx) {
 // ------------------------------------------------------------------ 4885, 4996, 4997
 
 /// `RemoveBlockEntityTagFix` for beds: item block entity data, falling block
-/// entity data and chunk block entities of beds go.
+/// entity data and the block entities of beds in chunks and templates go.
 fn remove_bed_block_entities(cx: &mut Cx) {
     let is_bed = |v: &Tag| id_is(v, "minecraft:bed");
     cx.each(Ty::ItemStack, |s| {
@@ -842,6 +842,11 @@ fn remove_bed_block_entities(cx: &mut Cx) {
     cx.each(Ty::Chunk, |c| {
         if let Some(Tag::List(bes)) = c.get_mut("block_entities") {
             bes.retain(|be| !is_bed(be));
+        }
+    });
+    cx.structure_blocks(|b| {
+        if b.get("nbt").is_some_and(is_bed) {
+            remove(b, "nbt");
         }
     });
 }

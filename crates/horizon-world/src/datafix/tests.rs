@@ -342,3 +342,52 @@ fn large_data_is_not_refused() {
     assert!(upgraded.get("VillagerData").is_some());
     assert_eq!(dynamic::stream(upgraded.get("Tags")).len(), 200_000);
 }
+
+/// `DataFixTypes.STRUCTURE` on a template of 1.12: its states, block entities and entities.
+/// The expected values are what 26.3's own fixer writes for the same file.
+#[test]
+fn a_template_of_1_12_takes_the_current_format() {
+    if !tables_available() {
+        eprintln!("skipping: no data fixers' tables");
+        return;
+    }
+    let mut tag = snbt(
+        r#"{DataVersion: 1343, size: [4, 1, 1], palette: [
+            {Name: "minecraft:grass", Properties: {snowy: "false"}},
+            {Name: "minecraft:tallgrass", Properties: {type: "fern"}},
+            {Name: "minecraft:chest", Properties: {facing: "west"}},
+            {Name: "minecraft:flower_pot", Properties: {contents: "cactus", legacy_data: "0"}}],
+          blocks: [{pos: [0, 0, 0], state: 0}, {pos: [1, 0, 0], state: 1},
+            {pos: [2, 0, 0], state: 2, nbt: {id: "minecraft:chest", Items: [
+              {Slot: 3b, id: "minecraft:dye", Count: 2b, Damage: 4s}]}},
+            {pos: [3, 0, 0], state: 3, nbt: {id: "minecraft:flower_pot", Item: "minecraft:cactus"}}],
+          entities: [{pos: [1.5d, 0.0d, 0.5d], blockPos: [1, 0, 0],
+            nbt: {id: "minecraft:zombie_pigman"}}]}"#,
+    );
+    update_structure("test:old", &mut tag);
+    let palette: Vec<_> = dynamic::stream(tag.get("palette"))
+        .iter()
+        .map(|state| dynamic::as_str(state.get("id")).unwrap())
+        .collect();
+    assert_eq!(
+        palette,
+        [
+            "minecraft:grass_block",
+            "minecraft:fern",
+            "minecraft:chest",
+            "minecraft:potted_cactus"
+        ]
+    );
+    let blocks = dynamic::stream(tag.get("blocks"));
+    let item = &dynamic::stream(blocks[2].get("nbt").and_then(|nbt| nbt.get("Items")))[0];
+    assert_eq!(
+        item,
+        &snbt(r#"{Slot: 3b, id: "minecraft:lapis_lazuli", count: 2}"#)
+    );
+    assert_eq!(blocks[3].get("nbt"), None);
+    let mob = dynamic::stream(tag.get("entities"))[0].get("nbt").cloned();
+    assert_eq!(
+        dynamic::as_str(mob.unwrap().get("id")).as_deref(),
+        Some("minecraft:zombified_piglin")
+    );
+}

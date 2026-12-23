@@ -495,6 +495,11 @@ fn remove_block_entity_tags(cx: &mut Cx) {
             remove(e, "TileEntityData");
         }
     });
+    cx.structure_blocks(|b| {
+        if dropped_block_entity(b.get("nbt")) {
+            remove(b, "nbt");
+        }
+    });
 }
 
 fn spawn_eggs(cx: &mut Cx) {

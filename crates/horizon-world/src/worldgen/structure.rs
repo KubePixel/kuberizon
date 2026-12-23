@@ -286,7 +286,8 @@ impl TemplateStore {
             flate2::read::GzDecoder::new(bytes.as_slice())
                 .read_to_end(&mut raw)
                 .ok()?;
-            StructureTemplate::from_bytes(
+            StructureTemplate::from_file(
+                id,
                 &raw,
                 Limits::templates(),
                 self.registry,

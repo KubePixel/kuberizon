@@ -21,6 +21,7 @@ fn num(n: impl std::fmt::Display) -> Text {
 }
 
 fn read_template_data(
+    id: &str,
     saved: &std::path::Path,
     prepared: &std::path::Path,
     resource: Option<horizon_assets::resource_source::Resource>,
@@ -34,7 +35,8 @@ fn read_template_data(
         let Ok(raw) = Compression::Gzip.decode(&bytes, 1 << 28) else {
             continue;
         };
-        if let Ok((named, _)) = nbt::read_named(&raw, Limits::templates()) {
+        if let Ok((mut named, _)) = nbt::read_named(&raw, Limits::templates()) {
+            horizon_world::datafix::update_structure(id, &mut named.tag);
             return Some(named.tag);
         }
     }
@@ -82,7 +84,7 @@ impl Game<'_> {
                 .contains(&name)
                 .then(|| Resource::file(self.pack.data_source.clone(), name))
         });
-        read_template_data(&saved, &prepared, resource)
+        read_template_data(id, &saved, &prepared, resource)
     }
     /// `/place structure` for a mod (`level.generate_structure`): `Structure.generate` for the
     /// chunk of `pos`, then `placeInChunk` for every chunk of the start's box. `None` when
@@ -395,7 +397,7 @@ mod source_tests {
         let source = ResourceSource::archive(&jar).unwrap();
         let resource = Resource::file(source, "data/example/structure/probe.nbt".into());
         let marker = |resource| {
-            read_template_data(&saved, &prepared, resource)
+            read_template_data("example:probe", &saved, &prepared, resource)
                 .unwrap()
                 .get("marker")
                 .cloned()
@@ -416,6 +418,7 @@ mod source_tests {
         std::fs::remove_file(&saved).unwrap();
         assert!(
             read_template_data(
+                "example:probe",
                 &saved,
                 &prepared,
                 Some(Resource::bytes(b"invalid gzip".to_vec()))
