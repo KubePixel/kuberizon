@@ -722,6 +722,7 @@ mod save_tests {
                     state("minecraft:air"),
                     state("minecraft:stone"),
                     state("minecraft:torch"),
+                    state("minecraft:short_grass"),
                 ]),
             ),
             (
@@ -730,6 +731,7 @@ mod save_tests {
                     ("minecraft:air", Tag::Int(0)),
                     ("minecraft:stone", Tag::Int(1)),
                     ("minecraft:torch", Tag::Int(2)),
+                    ("minecraft:short_grass", Tag::Int(3)),
                 ]),
             ),
         ]);
@@ -752,13 +754,19 @@ mod save_tests {
             &[],
             DATA_VERSION,
         );
-        let named = horizon_core::nbt::NamedTag {
-            name: "".into(),
-            tag,
+        let file = |tag| {
+            let named = horizon_core::nbt::NamedTag {
+                name: "".into(),
+                tag,
+            };
+            let raw = horizon_core::nbt::write_named(&named, nbt::Limits::templates()).unwrap();
+            crate::compression::Compression::Gzip.encode(&raw).unwrap()
         };
-        let raw =
-            horizon_core::nbt::write_named(&named, horizon_core::nbt::Limits::templates()).unwrap();
-        let file = crate::compression::Compression::Gzip.encode(&raw).unwrap();
+        // 1.20.1's name of the short grass.
+        let (old, _) = horizon_core::nbt::parse_snbt(
+            r#"{DataVersion:3465,size:[1,1,1],palette:[{Name:"minecraft:grass"}],blocks:[{pos:[0,0,0],state:0}],entities:[]}"#,
+        )
+        .unwrap();
         let resources = super::super::StructureResources::new(
             registry,
             transforms,
@@ -766,9 +774,17 @@ mod save_tests {
             Default::default(),
             &Default::default(),
         )
-        .with_pack_templates([("p:room/a".to_owned(), file.into())].into());
+        .with_pack_templates(
+            [
+                ("p:room/a".to_owned(), file(tag).into()),
+                ("p:room/old".to_owned(), file(old).into()),
+            ]
+            .into(),
+        );
         assert_eq!(resources.template("p:room/a").unwrap().size, [3, 1, 2]);
         assert_eq!(resources.template("p:room/b").unwrap().size, [0, 0, 0]);
+        let old = resources.template("p:room/old").unwrap();
+        assert_eq!(old.palettes[0].blocks()[0].state, BlockStateId(3));
     }
 
     #[test]
