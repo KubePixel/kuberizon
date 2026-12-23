@@ -131,17 +131,19 @@ impl StartChecks {
     }
 
     /// GenericJigsawStructure.extraSpawningChecks: whether the structure may
-    /// start in `chunk` at `y` (the sampled start height).
+    /// start in `chunk` at `y` (the sampled start height). `biomes` are the ones
+    /// `GenerationContext.validBiome` accepts; none for `/place structure`, where
+    /// it accepts every biome.
     pub fn pass(
         &self,
         queries: &mut impl CheckQueries,
-        biomes: &BTreeSet<BiomeId>,
+        biomes: Option<&BTreeSet<BiomeId>>,
         chunk: ChunkPos,
         y: i32,
         project_to: Option<HeightmapType>,
     ) -> bool {
         let (x0, z0) = (chunk.x * 16, chunk.z * 16);
-        if let Some(radius) = self.biome_radius {
+        if let (Some(radius), Some(biomes)) = (self.biome_radius, biomes) {
             let mut section_y = y;
             if let Some(kind) = project_to {
                 section_y += queries.first_free_height(x0 + 7, z0 + 7, kind) - 1;
@@ -316,7 +318,7 @@ mod tests {
         };
         let none = StartChecks::decode(None);
         assert_eq!(none, StartChecks::default());
-        assert!(none.pass(&mut fake, &BTreeSet::new(), CHUNK, 0, None));
+        assert!(none.pass(&mut fake, Some(&BTreeSet::new()), CHUNK, 0, None));
         assert!(fake.asked.is_empty());
     }
 
@@ -328,7 +330,7 @@ mod tests {
         let c = checks(json!({"biome_radius": 1}));
         assert!(c.pass(
             &mut fake,
-            &allowed,
+            Some(&allowed),
             CHUNK,
             10,
             Some(HeightmapType::WorldSurfaceWg)
@@ -338,7 +340,9 @@ mod tests {
         assert!(fake.asked.iter().all(|q| q[1] == (10 + 70 - 1) >> 2));
         assert_eq!(fake.asked[0], [4, 19, -8]);
         fake.biomes.insert((12, 0), 2); // chunk (3, 0), the radius' corner
-        assert!(!c.pass(&mut fake, &allowed, CHUNK, 10, None));
+        assert!(!c.pass(&mut fake, Some(&allowed), CHUNK, 10, None));
+        // `/place structure`: its predicate accepts every biome.
+        assert!(c.pass(&mut fake, None, CHUNK, 10, None));
     }
 
     #[test]
@@ -350,20 +354,20 @@ mod tests {
             column: "##~~~..".chars().collect(),
             ..Fake::default()
         };
-        assert!(!top.pass(&mut ocean, &none, CHUNK, 0, None));
-        assert!(lowest.pass(&mut ocean, &none, CHUNK, 0, None));
+        assert!(!top.pass(&mut ocean, Some(&none), CHUNK, 0, None));
+        assert!(lowest.pass(&mut ocean, Some(&none), CHUNK, 0, None));
         let mut land = Fake {
             column: "#~###..".chars().collect(),
             ..Fake::default()
         };
-        assert!(top.pass(&mut land, &none, CHUNK, 0, None));
-        assert!(!lowest.pass(&mut land, &none, CHUNK, 0, None));
+        assert!(top.pass(&mut land, Some(&none), CHUNK, 0, None));
+        assert!(!lowest.pass(&mut land, Some(&none), CHUNK, 0, None));
         // The bottom block itself is never read; an empty column passes.
         let mut empty = Fake {
             column: "~....".chars().collect(),
             ..Fake::default()
         };
-        assert!(top.pass(&mut empty, &none, CHUNK, 0, None));
+        assert!(top.pass(&mut empty, Some(&none), CHUNK, 0, None));
     }
 
     #[test]
@@ -374,19 +378,23 @@ mod tests {
         fake.heights.insert((23, -25), 60);
         fake.heights.insert((55, 7), 75);
         let range = |r: i32| checks(json!({"terrain_radius": 1, "terrain_range": r}));
-        assert!(range(15).pass(&mut fake, &none, CHUNK, 0, None));
-        assert!(!range(14).pass(&mut fake, &none, CHUNK, 0, None));
+        assert!(range(15).pass(&mut fake, Some(&none), CHUNK, 0, None));
+        assert!(!range(14).pass(&mut fake, Some(&none), CHUNK, 0, None));
         // The radius alone, or with only max_y, checks nothing.
-        assert!(
-            checks(json!({"terrain_radius": 1, "max_y": 0})).pass(&mut fake, &none, CHUNK, 0, None)
-        );
+        assert!(checks(json!({"terrain_radius": 1, "max_y": 0})).pass(
+            &mut fake,
+            Some(&none),
+            CHUNK,
+            0,
+            None
+        ));
         let bounds =
             |min: i32, max: i32| checks(json!({"terrain_radius": 1, "min_y": min, "max_y": max}));
-        assert!(bounds(60, 64).pass(&mut fake, &none, CHUNK, 0, None));
-        assert!(!bounds(61, 100).pass(&mut fake, &none, CHUNK, 0, None));
+        assert!(bounds(60, 64).pass(&mut fake, Some(&none), CHUNK, 0, None));
+        assert!(!bounds(61, 100).pass(&mut fake, Some(&none), CHUNK, 0, None));
         // max_y is compared with the lowest height so far: 75 never fails it.
-        assert!(bounds(0, 64).pass(&mut fake, &none, CHUNK, 0, None));
-        assert!(!bounds(0, 59).pass(&mut fake, &none, CHUNK, 0, None));
+        assert!(bounds(0, 64).pass(&mut fake, Some(&none), CHUNK, 0, None));
+        assert!(!bounds(0, 59).pass(&mut fake, Some(&none), CHUNK, 0, None));
     }
 
     /// A column of `n` blocks: `fill` up to `top` (exclusive), air above.
@@ -405,16 +413,16 @@ mod tests {
         };
         // The chunk itself is not read.
         fake.columns.insert((32, -16), column(128, 100, '#'));
-        assert!(city.pass(&mut fake, &none, CHUNK, 33, None));
+        assert!(city.pass(&mut fake, Some(&none), CHUNK, 33, None));
         fake.columns.insert((48, 0), column(128, 53, '#'));
-        assert!(!city.pass(&mut fake, &none, CHUNK, 33, None));
+        assert!(!city.pass(&mut fake, Some(&none), CHUNK, 33, None));
         // Above sea + 45 nothing is read.
         fake.columns.insert((48, 0), {
             let mut c = column(128, 52, '#');
             c[77] = '#';
             c
         });
-        assert!(city.pass(&mut fake, &none, CHUNK, 33, None));
+        assert!(city.pass(&mut fake, Some(&none), CHUNK, 33, None));
     }
 
     #[test]
@@ -426,16 +434,16 @@ mod tests {
             column: column(128, 40, '~'),
             ..Fake::default()
         };
-        assert!(wreck.pass(&mut fake, &none, CHUNK, 28, None));
+        assert!(wreck.pass(&mut fake, Some(&none), CHUNK, 28, None));
         // Netherrack at y 43, between samples (28 + 15, + 20 are 43, 48).
         let mut rock = column(128, 40, '~');
         rock[43] = '#';
         fake.columns.insert((32 - 16, -16 + 16), rock.clone());
-        assert!(!wreck.pass(&mut fake, &none, CHUNK, 28, None));
+        assert!(!wreck.pass(&mut fake, Some(&none), CHUNK, 28, None));
         rock[43] = '.';
         rock[44] = '#';
         fake.columns.insert((16, 0), rock);
-        assert!(wreck.pass(&mut fake, &none, CHUNK, 28, None));
+        assert!(wreck.pass(&mut fake, Some(&none), CHUNK, 28, None));
     }
 
     #[test]
@@ -447,16 +455,16 @@ mod tests {
             ..Fake::default()
         };
         // Every height 64 by default: 63, 62, ... 55 after the 9 samples.
-        assert!(end.pass(&mut fake, &none, CHUNK, 0, None));
+        assert!(end.pass(&mut fake, Some(&none), CHUNK, 0, None));
         // Land at least 45 above the bottom, after the sample's minus one:
         // 46 at the corner passes, 45 fails.
         fake.heights.insert((32, -16), 46);
-        assert!(end.pass(&mut fake, &none, CHUNK, 0, None));
+        assert!(end.pass(&mut fake, Some(&none), CHUNK, 0, None));
         fake.heights.insert((32, -16), 45);
-        assert!(!end.pass(&mut fake, &none, CHUNK, 0, None));
+        assert!(!end.pass(&mut fake, Some(&none), CHUNK, 0, None));
         // Void 70 blocks north fails at once.
         fake.heights.clear();
         fake.heights.insert((32, -86), 0);
-        assert!(!end.pass(&mut fake, &none, CHUNK, 0, None));
+        assert!(!end.pass(&mut fake, Some(&none), CHUNK, 0, None));
     }
 }

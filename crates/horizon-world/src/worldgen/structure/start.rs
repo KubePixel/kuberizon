@@ -1473,11 +1473,10 @@ fn generate(
                 .start_height
                 .sample(&mut random, context.generation())
                 .ok()?;
-            // A carried mod's own start rules keep the structure's biome set:
-            // they read it directly, not through the context's predicate.
+            let biomes = (!any_biome).then_some(&def.biomes);
             if !jigsaw
                 .checks
-                .pass(context, &def.biomes, chunk, height, jigsaw.project_to)
+                .pass(context, biomes, chunk, height, jigsaw.project_to)
             {
                 return None;
             }
