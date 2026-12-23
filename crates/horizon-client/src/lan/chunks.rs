@@ -92,6 +92,8 @@ pub fn block_entity_type(name: &str) -> Option<&'static str> {
         }
         n if n.ends_with("_sign") => "minecraft:sign",
         n if n.ends_with("_banner") => "minecraft:banner",
+        n if n.ends_with("copper_chest") => "minecraft:chest",
+        "piston_head" => return None,
         n if n.ends_with("_head") || n.ends_with("_skull") => "minecraft:skull",
         n if n.ends_with("_shelf") => "minecraft:shelf",
         n if n.ends_with("copper_golem_statue") => "minecraft:copper_golem_statue",
@@ -2110,6 +2112,16 @@ mod tests {
             block_entity_type("minecraft:red_shulker_box"),
             Some("minecraft:shulker_box")
         );
+        assert_eq!(
+            block_entity_type("minecraft:creeper_wall_head"),
+            Some("minecraft:skull")
+        );
+        // BlockEntityType.CHEST's blocks: every copper chest is one.
+        assert_eq!(
+            block_entity_type("minecraft:waxed_oxidized_copper_chest"),
+            Some("minecraft:chest")
+        );
+        assert_eq!(block_entity_type("minecraft:piston_head"), None);
         assert_eq!(block_entity_type("minecraft:stone"), None);
     }
 
