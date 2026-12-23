@@ -618,3 +618,26 @@ fn a_mod_reads_a_stacks_name_with_its_formatting() {
         );
     });
 }
+
+/// `Gui.setOverlayMessage` starts 60 ticks over, the same line sent again included.
+#[test]
+#[ignore = "daily"]
+fn a_mod_reads_the_action_bars_ticks_left() {
+    with_probe(Probe::default(), |game| {
+        let ticks = |game: &Game<'_>| ClientViewClientHost::action_bar_ticks(game);
+        assert_eq!(ticks(game), None);
+        let line = horizon_client::text::Text::literal("Hello");
+        game.titles.set_overlay(line.clone(), false);
+        assert_eq!(ticks(game), Some((60, false)));
+        for _ in 0..59 {
+            game.titles.tick();
+        }
+        assert_eq!(ticks(game), Some((1, false)));
+        game.titles.set_overlay(line, true);
+        assert_eq!(ticks(game), Some((60, true)));
+        for _ in 0..60 {
+            game.titles.tick();
+        }
+        assert_eq!(ticks(game), None);
+    });
+}

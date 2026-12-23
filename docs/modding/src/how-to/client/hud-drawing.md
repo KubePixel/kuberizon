@@ -87,6 +87,9 @@ path. None of these draw stages changes the menu or sends a click.
 it scales and moves the item, takes over the pickup squeeze (`pop`), hides it, and paints under it with `draw`.
 `host.local_inventory_slot(slot)` reads what a slot of this window's player holds.
 
+`host.action_bar_ticks()` gives the ticks the action bar's line has left and whether it cycles through the colours, for
+an animation of its own.
+
 `host.contextual_bar()` tells which bar vanilla draws in `minecraft:contextual_info_bar` now (experience, locator, a
 mount's jump bar or none), for a mod that redraws one of them.
 

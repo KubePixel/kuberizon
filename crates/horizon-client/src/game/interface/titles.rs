@@ -42,6 +42,11 @@ impl Game<'_> {
             .clone()
             .filter(|_| self.titles.overlay_time > 0)
     }
+    /// `ClientHost::action_bar_ticks`.
+    pub(in crate::game) fn action_bar_ticks(&self) -> Option<(i32, bool)> {
+        let t = &self.titles;
+        (t.overlay.is_some() && t.overlay_time > 0).then_some((t.overlay_time, t.overlay_animated))
+    }
     /// `Gui.toolHighlightTimer`: ticks the selected item's name still shows.
     pub(in crate::game) fn selected_item_name_ticks(&self) -> i32 {
         self.tool_highlight.timer.max(0)

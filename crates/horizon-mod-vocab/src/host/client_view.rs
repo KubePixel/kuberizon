@@ -270,6 +270,12 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn action_bar_message(&self) -> Result<Option<Text>, TextFormError>;
     /// Side: client.
+    /// The action bar line's ticks left (`overlayMessageTime`: 60 when it is shown, each time it
+    /// is, and gone at 0; it fades over the last 20) and whether it cycles through the colours
+    /// (`animateOverlayMessageColor`, a jukebox's "Now Playing"). None with no line on screen.
+    #[access(WorldOnly)]
+    fn action_bar_ticks(&self) -> Option<(i32, bool)>;
+    /// Side: client.
     /// The bar vanilla puts above the hotbar now (`Hud.nextContextualInfoState`): with waypoints
     /// to show the locator bar, unless the mount is jumping or the experience changed in the last
     /// 100 ticks; without them the mount's jump bar, else the experience bar, else none.
