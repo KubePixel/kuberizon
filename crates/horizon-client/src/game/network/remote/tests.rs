@@ -1573,8 +1573,9 @@ fn client_menu_reads_follow_packets_and_lifetimes() {
         assert!(!menu.click(game, &[pickup(36)]));
         game.options.execution_role = ExecutionRole::Client;
         let screen = game.screen;
+        // A creative item tab shows only the hotbar of this menu.
         game.screen = Screen::Creative;
-        assert!(!menu.click(game, &[pickup(36)]));
+        assert!(!menu.click(game, &[pickup(9)]));
         game.screen = screen;
         game.remote.as_mut().unwrap().state_id = 17;
         assert!(menu.click(game, &[pickup(36)]));
