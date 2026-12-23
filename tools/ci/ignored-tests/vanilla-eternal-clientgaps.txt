@@ -1,2 +1,3 @@
 # Engine gaps the drawing and client ports found (gap/clientgaps).
 horizon-client game::living_attributes::tests::a_servers_read_of_a_mob_and_a_clients_copy_agree lib daily resources
+horizon-client game::remote::attachment_query_tests::a_drawing_hook_reads_a_frames_synced_attachment lib daily resources

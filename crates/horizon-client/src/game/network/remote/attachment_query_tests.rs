@@ -44,6 +44,61 @@ fn sync(game: &mut Game<'_>, holder: Holder, value: i32) {
         .unwrap(),
     );
 }
+/// What a frame's drawing hook reads of its synced attachment, through a shared host.
+struct DrawRead(std::sync::Arc<std::sync::Mutex<Vec<Option<i32>>>>);
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for DrawRead {
+    fn item_frame_draw(
+        &self,
+        host: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ItemFrameDrawEvent,
+    ) -> mod_api::Flow {
+        use mod_api::AttachmentQueries;
+        let frame = host.entity(event.entity_id).unwrap();
+        let query = host.query(&VALUE).unwrap();
+        let value = query.get(mod_api::AttachmentHolder::Entity(frame)).unwrap();
+        self.0.lock().unwrap().push(value);
+        mod_api::Flow::Continue
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_drawing_hook_reads_a_frames_synced_attachment() {
+    with_client_game(|game| {
+        let (pipe, _server) = horizon_protocol::connection::Pipe::pair();
+        game.connect_local(pipe, "QueryMirror").unwrap();
+        client(game).logged_in = true;
+        let kinds = &game.remote.as_ref().unwrap().builtin;
+        let kinds = kinds.get("minecraft:entity_type").unwrap();
+        let kind = kinds.id("minecraft:item_frame").unwrap();
+        for id in [3, 4] {
+            game.handle_packet(C::AddEntity(play::AddEntity {
+                id,
+                uuid: id as u128,
+                kind,
+                position: [1.5, 64.0, 1.5],
+                velocity: [0.0; 3],
+                pitch: 0,
+                yaw: 0,
+                head_yaw: 0,
+                data: 1,
+            }))
+            .unwrap();
+        }
+        sync(game, Holder::Entity(3), 41);
+        let read = std::sync::Arc::default();
+        let mods = vec![mod_api::ModEntry::new(
+            "frames",
+            Box::new(DrawRead(std::sync::Arc::clone(&read))),
+        )];
+        mod_platform::testing::with_mods(mods.into(), || {
+            game.frame_geometry(glam::DVec3::new(1.5, 64.5, 1.5), &mut Vec::new());
+        });
+        assert_eq!(*read.lock().unwrap(), [Some(41), None]);
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn synced_client_queries_follow_replacement_retirement_and_level_changes() {

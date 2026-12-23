@@ -84,6 +84,13 @@ not defaults. Later sets, removals and unloads appear only in fresh queries. Thi
 is a residency view: an entity queued for removal can appear until the removal sweep. Captured handles do not keep holders loaded, and stale writes fail.
 Interior mutability inside `T` is not deep-frozen by a snapshot.
 
+A hook that gets `&dyn Host` or `&dyn ClientHost` (the drawing hooks: `entity_draw`, `item_frame_draw`,
+`render_living_pre`) reads one holder the same way, without the `&mut` that `get_existing` needs:
+`host.query(&TYPE)?.get(AttachmentHolder::Entity(host.entity(id)?))`, with an entity's, a player's or a
+block entity's handle. On a client it answers from the copy the server synced. For a native mod the query and
+the `get` cost the same however many holders there are; a wasm mod is sent every row of the type, so it asks
+once a frame at most and keeps the query.
+
 On a server, import `AttachmentQueriesMut` for `host.query_mut(&TYPE)` (`T: Clone`).
 Each borrowed row has `holder()`, `value()`, and explicit `set(host, replacement)` /
 `remove(host)` methods. These validate residency against the host's current
