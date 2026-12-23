@@ -1321,6 +1321,17 @@ mod tests {
             .unwrap(),
             BTreeSet::from([BiomeId(0)])
         );
+        // `Identifier.CODEC`'s default namespace.
+        for bare in [
+            serde_json::json!("plains"),
+            serde_json::json!(["plains"]),
+            serde_json::json!("#plains"),
+        ] {
+            assert_eq!(
+                biome_set(&Biomes, &bare).unwrap(),
+                BTreeSet::from([BiomeId(0)])
+            );
+        }
         for value in [
             serde_json::json!(null),
             serde_json::json!(19),

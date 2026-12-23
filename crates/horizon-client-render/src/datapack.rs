@@ -4,6 +4,7 @@
 use crate::resource_source::ResourceSource;
 mod slot_sources;
 use crate::zip::Zip;
+use horizon_world::default_namespace::complete_loot;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -935,13 +936,15 @@ impl DataStore {
                     slot.extend(entries);
                 } else if let Some(id) = resource_id(&f, "predicate", ".json")
                     && let Some(bytes) = pack.read(&f)
-                    && let Ok(v) = serde_json::from_slice(&bytes)
+                    && let Ok(mut v) = serde_json::from_slice(&bytes)
                 {
+                    complete_loot(&mut v);
                     s.predicates.insert(id, v);
                 } else if let Some(id) = resource_id(&f, "item_modifier", ".json")
                     && let Some(bytes) = pack.read(&f)
-                    && let Ok(v) = serde_json::from_slice(&bytes)
+                    && let Ok(mut v) = serde_json::from_slice(&bytes)
                 {
+                    complete_loot(&mut v);
                     s.item_modifiers.insert(id, v);
                 } else if let Some(id) = resource_id(&f, "tags/slot_source", ".json")
                     && let Some(bytes) = pack.read(&f)

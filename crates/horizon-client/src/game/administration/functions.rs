@@ -1710,7 +1710,9 @@ impl Game<'_> {
         let json = if id.starts_with('{') {
             let (tag, _) = horizon_core::nbt::parse_snbt(id)
                 .map_err(|e| err("argument.nbt.invalid", &[&e]))?;
-            horizon_client::scoreboard::tag_to_json(&tag)
+            let mut json = horizon_client::scoreboard::tag_to_json(&tag);
+            horizon_world::default_namespace::complete_loot(&mut json);
+            json
         } else {
             self.fns.store.predicates.get(id).cloned().ok_or_else(|| {
                 let id = if id.contains(':') {

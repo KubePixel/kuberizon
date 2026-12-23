@@ -24,6 +24,11 @@ pub(crate) fn data_files(root: &Path, kind: &str, overlay: &PackOverlay) -> Hash
             files.insert(id.to_owned(), value);
         }
     }
+    if kind == "enchantment" {
+        files
+            .values_mut()
+            .for_each(horizon_world::default_namespace::complete_loot);
+    }
     files.retain(|id, value| overlay.conditions.allows_id(value, kind, id));
     files
 }

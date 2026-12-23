@@ -163,7 +163,9 @@ impl Game<'_> {
                 if raw.starts_with('{') {
                     let (tag, _) = horizon_core::nbt::parse_snbt(&raw)
                         .map_err(|_| err("command.failed", &[]))?;
-                    let json = horizon_client::scoreboard::tag_to_json(&tag).to_string();
+                    let mut json = horizon_client::scoreboard::tag_to_json(&tag);
+                    horizon_world::default_namespace::complete_worldgen(&mut json);
+                    let json = json.to_string();
                     let at = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
                     let (placed, entities) = self
                         .with_level(|b, level, ticks| {

@@ -276,9 +276,17 @@ impl WorldgenOverrides {
             .iter()
             .find_map(|(kind, bundle)| Some((bundle, resource_id(file, kind)?)))
         {
-            let Some(json) = read() else {
+            let Some(mut json) = read() else {
                 return PackFile::Unreadable;
             };
+            // A text that is no JSON stays, for its registry's own error.
+            if let Ok(file) = serde_json::from_str::<Value>(&json) {
+                let mut whole = file.clone();
+                crate::default_namespace::complete_worldgen(&mut whole);
+                if whole != file {
+                    json = whole.to_string();
+                }
+            }
             self.set(bundle, &id, json);
             PackFile::Read
         } else if let Some((bundle, id)) = TAG_KINDS
@@ -624,7 +632,10 @@ mod tests {
             PackFile::Read
         );
         assert_eq!(
-            add("data/minecraft/worldgen/feature/water_delta.json", "7"),
+            add(
+                "data/minecraft/worldgen/feature/water_delta.json",
+                r#"{"type": "delta_feature"}"#
+            ),
             PackFile::Read
         );
         assert_eq!(
@@ -649,12 +660,18 @@ mod tests {
         );
         let get = |bundle: &str| o.entries(bundle).collect::<Vec<_>>();
         assert_eq!(get("noises"), [("minecraft:cave", "1")]);
+        assert_eq!(
+            get("features"),
+            [(
+                "minecraft:water_delta",
+                r#"{"type":"minecraft:delta_feature"}"#
+            )]
+        );
         assert_eq!(get("densities"), [("p:a/b", "2")]);
         assert_eq!(get("settings"), [("minecraft:overworld", "3")]);
         assert_eq!(get("structure_sets"), [("minecraft:mineshafts", "4")]);
         assert_eq!(get(DIMENSIONS), [("minecraft:overworld", "5")]);
         assert_eq!(get("carvers"), [("minecraft:cave", "6")]);
-        assert_eq!(get("features"), [("minecraft:water_delta", "7")]);
         assert_eq!(get("state_providers"), [("p:stony_cliffs", "8")]);
         assert_eq!(get("structures"), []);
         assert_eq!(o.tags("biome_tags").count(), 1);

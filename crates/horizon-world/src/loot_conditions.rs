@@ -21,6 +21,13 @@ pub(super) fn overlay_map_where(
         };
         out.insert(id.to_owned(), v);
     }
+    if matches!(
+        kind,
+        "loot_table" | "item_modifier" | "predicate" | "enchantment"
+    ) {
+        out.values_mut()
+            .for_each(crate::default_namespace::complete_loot);
+    }
     out.retain(|id, value| wanted(value) && overlay.conditions.allows_id(value, kind, id));
 }
 

@@ -23,11 +23,14 @@ pub trait HolderLookup {
 /// The members `value` names in `lookup`'s registry, in holder-set order
 /// without repeats: `or` concatenates its values, `and` keeps its first
 /// value's order, `any` and `not` follow `all`.
+///
+/// A name without a namespace is `minecraft:`'s.
 pub fn resolve<L: HolderLookup + ?Sized>(value: &Value, lookup: &L) -> Result<Vec<L::Id>, String> {
+    let whole = |id: &str| crate::datafix::dynamic::namespaced(id);
     Ok(match value {
         Value::String(name) => unique(match name.strip_prefix('#') {
-            Some(tag) => lookup.tag(tag)?,
-            None => lookup.entry(name)?,
+            Some(tag) => lookup.tag(&whole(tag))?,
+            None => lookup.entry(&whole(name))?,
         }),
         Value::Array(list) => {
             let mut out = Vec::new();
@@ -36,7 +39,7 @@ pub fn resolve<L: HolderLookup + ?Sized>(value: &Value, lookup: &L) -> Result<Ve
                     .as_str()
                     .filter(|id| !id.starts_with('#'))
                     .ok_or_else(|| format!("a {} list holds ids only", lookup.what()))?;
-                out.extend(lookup.entry(id)?);
+                out.extend(lookup.entry(&whole(id))?);
             }
             unique(out)
         }

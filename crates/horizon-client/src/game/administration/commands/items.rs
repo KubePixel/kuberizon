@@ -1305,7 +1305,9 @@ impl Game<'_> {
         if raw.starts_with('{') || raw.starts_with('[') {
             let (tag, _) = horizon_core::nbt::parse_snbt(&raw)
                 .map_err(|e| err("argument.nbt.invalid", &[&e]))?;
-            return Ok((horizon_client::scoreboard::tag_to_json(&tag), Some(tag)));
+            let mut json = horizon_client::scoreboard::tag_to_json(&tag);
+            horizon_world::default_namespace::complete_loot(&mut json);
+            return Ok((json, Some(tag)));
         }
         let id = if raw.contains(':') {
             raw
