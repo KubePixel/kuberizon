@@ -48,6 +48,7 @@ Crates, file map, `Game` layout, and server-thread details: [docs/architecture.m
 cargo check -p <crate>
 python3 tools/pr_ready.py                  # fmt, clippy -D warnings, touched crates' tests; paste block in MR
 python3 tools/pr_ready.py --harnesses      # also run affected harnesses
+python3 tools/ci/branch_checks.py          # before merging an engine branch: generated mod API, table rows, examples, wasm guest
 cargo test -p horizon-client -p horizon-client-lib --lib --bins --tests   # skips examples; run --doc separately
 cargo test -p horizon-client-lib --lib mod_content::tests:: -- --ignored   # run when mod content/assets/blocks/items change
 cargo build --profile fast -p horizon-game # optimized quick-link build for play or lan_e2e
