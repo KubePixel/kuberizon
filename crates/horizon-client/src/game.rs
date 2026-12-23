@@ -5419,13 +5419,7 @@ impl Game<'_> {
             // Hud.nextContextualInfoState: the jump bar, the experience bar or
             // the locator bar above the hotbar.
             let has_experience = !self.creative && !spectator;
-            let contextual = horizon_client::locator_bar::ContextualBar::next(
-                self.waypoints.has_waypoints(),
-                !spectator && self.jumpable_mount(),
-                self.mount_jumping(),
-                has_experience,
-                self.experience_recent(),
-            );
+            let contextual = self.next_contextual_bar();
             use horizon_client::locator_bar::ContextualBar;
             // The mount's hearts.
             let vehicle_hearts = if spectator {

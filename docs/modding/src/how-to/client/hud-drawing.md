@@ -87,6 +87,9 @@ path. None of these draw stages changes the menu or sends a click.
 it scales and moves the item, takes over the pickup squeeze (`pop`), hides it, and paints under it with `draw`.
 `host.local_inventory_slot(slot)` reads what a slot of this window's player holds.
 
+`host.contextual_bar()` tells which bar vanilla draws in `minecraft:contextual_info_bar` now (experience, locator, a
+mount's jump bar or none), for a mod that redraws one of them.
+
 ## Replace the ping bars in the player list
 
 Use the client hooks `tab_list_latency_width` and `tab_list_latency_draw` together. The first runs

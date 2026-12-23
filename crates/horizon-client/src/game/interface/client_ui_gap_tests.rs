@@ -552,3 +552,34 @@ fn a_mod_reads_and_switches_the_creative_page() {
         assert_eq!(ClientViewClientHost::creative_page(game), Some(1));
     });
 }
+
+/// `Hud.nextContextualInfoState`: experience in survival, nothing in creative; a waypoint brings
+/// the locator bar, but for the 100 ticks after the experience changed.
+#[test]
+#[ignore = "daily"]
+fn a_mod_reads_which_bar_is_over_the_hotbar() {
+    use horizon_protocol::packets::play::{TrackedWaypoint, WaypointId, WaypointTarget};
+    use mod_api::ContextualBar as Bar;
+    with_probe(Probe::default(), |game| {
+        let bar = |game: &Game<'_>| ClientViewClientHost::contextual_bar(game);
+        game.creative = false;
+        assert_eq!(bar(game), Bar::Experience);
+        game.creative = true;
+        assert_eq!(bar(game), Bar::Empty);
+        game.waypoints.apply(&TrackedWaypoint {
+            operation: 0,
+            id: WaypointId::Uuid(9),
+            style: "minecraft:default".into(),
+            color: None,
+            target: WaypointTarget::Azimuth(0.0),
+        });
+        assert_eq!(bar(game), Bar::Locator);
+        game.creative = false;
+        assert_eq!(bar(game), Bar::Locator);
+        game.ticks = 200;
+        game.experience_display.2 = game.visual_ticks();
+        assert_eq!(bar(game), Bar::Experience);
+        game.ticks = 300;
+        assert_eq!(bar(game), Bar::Locator);
+    });
+}

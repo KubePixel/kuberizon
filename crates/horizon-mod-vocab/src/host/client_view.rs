@@ -270,6 +270,12 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn action_bar_message(&self) -> Result<Option<Text>, TextFormError>;
     /// Side: client.
+    /// The bar vanilla puts above the hotbar now (`Hud.nextContextualInfoState`): with waypoints
+    /// to show the locator bar, unless the mount is jumping or the experience changed in the last
+    /// 100 ticks; without them the mount's jump bar, else the experience bar, else none.
+    #[access(WorldOnly)]
+    fn contextual_bar(&self) -> ContextualBar;
+    /// Side: client.
     /// Ticks the selected item's name still shows above the hotbar (`Gui.toolHighlightTimer`):
     /// 0 when it is not showing. It counts down from the Notification Display Time option's
     /// ticks (40 at vanilla's default) and restarts when the selected stack changes.

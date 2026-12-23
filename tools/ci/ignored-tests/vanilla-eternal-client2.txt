@@ -7,3 +7,4 @@ horizon-client game::native_player_model_pose_tests::a_mod_draws_a_sneaking_play
 horizon-client game::native_hooks::client_options::tests::a_links_question_blurs_the_world_and_replaces_the_chat lib daily resources
 horizon-client game::native_hooks::item_frame_draw::tests::a_mod_tints_a_frames_leather_and_leaves_its_wood lib daily resources
 horizon-client game::remote::entity_reads_tests::a_client_reads_where_a_rider_would_get_off lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_reads_which_bar_is_over_the_hotbar lib daily resources

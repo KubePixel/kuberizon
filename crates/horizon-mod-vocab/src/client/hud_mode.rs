@@ -13,3 +13,19 @@ pub enum HudMode {
     /// Hide both HUD and hands.
     AllHidden,
 }
+
+/// The bar over the hotbar (`Hud.ContextualInfo`): one of them draws in
+/// `minecraft:contextual_info_bar`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum ContextualBar {
+    /// None: creative or spectator mode with nothing to locate or jump with.
+    Empty,
+    /// The experience bar.
+    Experience,
+    /// The locator bar, with the waypoints of the players a server shows.
+    Locator,
+    /// The jump bar of the mount.
+    JumpableVehicle,
+}

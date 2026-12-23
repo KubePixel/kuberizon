@@ -57,6 +57,27 @@ impl Game<'_> {
         let (_, _, start) = self.experience_display;
         start != 0 && start + 100 > self.visual_ticks()
     }
+    /// `Hud.nextContextualInfoState`.
+    pub(super) fn next_contextual_bar(&self) -> horizon_client::locator_bar::ContextualBar {
+        let spectator = self.spectator();
+        horizon_client::locator_bar::ContextualBar::next(
+            self.waypoints.has_waypoints(),
+            !spectator && self.jumpable_mount(),
+            self.mount_jumping(),
+            !self.creative && !spectator,
+            self.experience_recent(),
+        )
+    }
+    /// `ClientHost::contextual_bar`.
+    pub(in crate::game) fn contextual_bar(&self) -> mod_api::ContextualBar {
+        use horizon_client::locator_bar::ContextualBar;
+        match self.next_contextual_bar() {
+            ContextualBar::Empty => mod_api::ContextualBar::Empty,
+            ContextualBar::Experience => mod_api::ContextualBar::Experience,
+            ContextualBar::Locator => mod_api::ContextualBar::Locator,
+            ContextualBar::JumpableVehicle => mod_api::ContextualBar::JumpableVehicle,
+        }
+    }
     /// The local player's UUID, as servers know it.
     pub(super) fn own_uuid(&self) -> u128 {
         match &self.remote {

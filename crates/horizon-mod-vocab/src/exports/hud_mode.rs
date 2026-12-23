@@ -1,1 +1,1 @@
-pub use crate::client::hud_mode::HudMode;
+pub use crate::client::hud_mode::{ContextualBar, HudMode};
