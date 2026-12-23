@@ -25,7 +25,8 @@ pub trait ScreensClientHost {
     /// Side: client.
     /// What the block's mod wrote for the mod screen that is open
     /// (`menu_extra_data` on the server), empty when it wrote nothing;
-    /// None when no mod screen is open. The same for a menu `PlayerRef::open_mod_menu`
+    /// None when no mod screen is open. Answers in `screen` and `menu_screen` too, which lay
+    /// the screen out before it is open. The same for a menu `PlayerRef::open_mod_menu`
     /// opened with its `extra`. A copy, so native and wasm read it alike. @API:menu_extra_data@.
     #[access(ClientSetup)]
     fn screen_extra_data(&self) -> Option<Vec<u8>>;

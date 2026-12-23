@@ -332,7 +332,9 @@ if let Some(window) = window {
 
 For a blockless content menu, register a `MenuPart` with `Registrar::menu_part` using the menu's id
 and return a `Screen` from `MenuPart::menu_screen`. Provide a finite coordinate pair for every
-container slot declared by the menu type, in slot order. Choose positions that make the slots
+container slot declared by the menu type, in slot order, or `None` for a slot the screen leaves out
+(a mount with no saddle slot): the server still has that slot, so refuse items there yourself. What the
+server sent when it opened the menu answers here through `ClientHost::screen_extra_data`. Choose positions that make the slots
 usable on the screen. Use the screen render and input hooks for custom controls, matching
 `ScreenView::menu` to the same menu id. A block's own menu still uses its block screen, including
 any registered recipe-book layout.

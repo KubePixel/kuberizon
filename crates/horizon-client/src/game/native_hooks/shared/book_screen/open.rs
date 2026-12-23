@@ -43,7 +43,8 @@ impl Game<'_> {
     }
 
     /// The client layout for a content menu that has no matching block
-    /// container. Every declared slot needs a finite coordinate pair.
+    /// container. Every declared slot needs a finite coordinate pair, or none when it is
+    /// not shown (`Slot.isActive` false): the server's menu still has that slot.
     /// The recipe-book layout's server placement is scoped to a block container.
     fn blockless_menu_screen(&self, menu: &str) -> Option<mod_api::Screen> {
         let menu_type = horizon_client::containers::mod_menu_type(menu)?;
@@ -57,7 +58,8 @@ impl Game<'_> {
             || screen
                 .slots
                 .iter()
-                .any(|slot| slot.is_none_or(|pos| pos.into_iter().any(|coord| !coord.is_finite())))
+                .flatten()
+                .any(|pos| pos.iter().any(|coord| !coord.is_finite()))
             || ![screen.width, screen.height]
                 .into_iter()
                 .all(|size| size.is_finite() && size > 0.0)
@@ -66,7 +68,7 @@ impl Game<'_> {
                 .all(f32::is_finite)
         {
             log::warn!(
-                "Horizon: menu_screen for {menu} must have finite geometry and place all {} container slots",
+                "Horizon: menu_screen for {menu} must have finite geometry and list all {} container slots",
                 menu_type.slots
             );
             return None;
@@ -95,6 +97,21 @@ impl Game<'_> {
             self.native_menu_client_open(menu, window, at, &data);
         }
         let block = target.and_then(|pos| self.screen_block_for_menu(pos, menu));
+        // In place before the layout is asked, so it can read what the server sent
+        // (`screen_extra_data`, `screen_pos`).
+        self.mod_screen = Some(OpenNativeScreen {
+            layout_revision: {
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
+            key,
+            window,
+            block: block.clone(),
+            screen: mod_api::Screen::default(),
+            data: Vec::new(),
+            extra,
+            opening: true,
+        });
         let screen = match &block {
             Some(block) => {
                 let mut screen = mod_api::RecipeBookLayout::registered_screen(menu);
@@ -105,19 +122,12 @@ impl Game<'_> {
             }
             None => self.blockless_menu_screen(menu),
         };
+        let opening = self.mod_screen.take();
         if let Some(screen) = screen {
-            self.mod_screen = Some(OpenNativeScreen {
-                layout_revision: {
-                    static NEXT: std::sync::atomic::AtomicU64 =
-                        std::sync::atomic::AtomicU64::new(1);
-                    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-                },
-                key,
-                window,
-                block,
+            self.mod_screen = opening.map(|open| OpenNativeScreen {
                 screen,
-                data: Vec::new(),
-                extra,
+                opening: false,
+                ..open
             });
             self.begin_mod_book_placement();
             self.ensure_mod_book_catalog();

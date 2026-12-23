@@ -29,13 +29,18 @@ impl Game<'_> {
     /// server named it when the block opened its menu type; None when no mod
     /// screen is open. 401.
     pub(in crate::game) fn screen_pos(&self) -> Option<[i32; 3]> {
-        self.shown_native_screen()?.pos()
+        self.opening_or_shown_screen()?.pos()
+    }
+    /// The mod screen whose layout is being asked, else the one that is open.
+    fn opening_or_shown_screen(&self) -> Option<&OpenNativeScreen> {
+        let opening = self.mod_screen.as_ref().filter(|s| s.opening);
+        opening.or_else(|| self.shown_native_screen())
     }
     /// What the block's mod wrote for the mod screen that is open
     /// (`native_menu_extra_data` on the server), empty when it wrote nothing;
-    /// None when no mod screen is open. @API:menu_extra_data@.
+    /// None when no mod screen is open or opening. @API:menu_extra_data@.
     pub(in crate::game) fn screen_extra_data(&self) -> Option<Vec<u8>> {
-        let screen = self.shown_native_screen()?;
+        let screen = self.opening_or_shown_screen()?;
         Some(
             screen
                 .extra

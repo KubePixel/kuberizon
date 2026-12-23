@@ -33,6 +33,8 @@ const MACHINE: &str = "packtest:machine";
 const CHEST_BLOCK: &str = "packtest:chest";
 const CHEST_MENU: &str = "minecraft:generic_9x1";
 const MACHINE_POS: Pos = (1, 64, 1);
+/// What the server sends for a layout without the first slot.
+const HIDE_FIRST: [u8; 1] = [8];
 const CHILD_CASE: &str = "HORIZON_ITEM_MENU_SCREEN_CASE";
 static BLOCK_DRAWS: AtomicUsize = AtomicUsize::new(0);
 static ITEM_DRAWS: AtomicUsize = AtomicUsize::new(0);
@@ -42,14 +44,18 @@ struct Storage;
 impl MenuPart for Storage {
     fn menu_screen(
         &self,
-        _: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut MenuScreenEvent<'_>,
     ) -> Option<mod_api::Screen> {
         assert_eq!(event.menu, MENU);
+        // The server's bytes answer before the screen is open, so a layout can follow them.
+        let extra = host.screen_extra_data().expect("the menu's extra data");
+        assert_eq!(host.screen_pos(), None);
+        let first = (extra != HIDE_FIRST).then_some([29.0, 20.0]);
         Some(mod_api::Screen {
             width: 196.0,
             height: 154.0,
-            slots: vec![Some([29.0, 20.0]), Some([80.0, 30.0])],
+            slots: vec![first, Some([80.0, 30.0])],
             inventory_x: 18.0,
             inventory_y: 72.0,
             ..Default::default()
@@ -206,7 +212,7 @@ fn take_menu_packets(rx: &mpsc::Receiver<Out>) -> Vec<C> {
         .collect()
 }
 
-fn open_item_menu(game: &mut Game<'_>, uuid: u128) -> i32 {
+fn open_item_menu(game: &mut Game<'_>, uuid: u128, extra: &[u8]) -> i32 {
     let host: &mut dyn ServerHost = game;
     let player = host.player(uuid).unwrap();
     let menu = host
@@ -219,7 +225,7 @@ fn open_item_menu(game: &mut Game<'_>, uuid: u128) -> i32 {
             host,
             menu,
             mod_api::Text::literal("Held storage"),
-            vec![7],
+            extra.to_vec(),
             None,
             MenuReplace::InPlace,
         )
@@ -243,6 +249,7 @@ struct MenuPackets {
     block: Vec<C>,
     item: Vec<C>,
     after_move: Vec<C>,
+    item_hidden: Vec<C>,
     chest_block: Vec<C>,
     chest_item: Vec<C>,
 }
@@ -271,7 +278,7 @@ fn server_menu_packets(game: &mut Game<'_>, conn: u32) -> MenuPackets {
     assert_eq!(game.native_hidden_slots(MACHINE_POS, 2), [1]);
     let block = take_menu_packets(&rx);
 
-    let window = open_item_menu(game, uuid);
+    let window = open_item_menu(game, uuid, &[7]);
     let item = take_menu_packets(&rx);
     let state = item
         .iter()
@@ -308,6 +315,8 @@ fn server_menu_packets(game: &mut Game<'_>, conn: u32) -> MenuPackets {
         "the move writes through the held item"
     );
     let after_move = take_menu_packets(&rx);
+    open_item_menu(game, uuid, &HIDE_FIRST);
+    let item_hidden = take_menu_packets(&rx);
     place_machine(game, CHEST_BLOCK, 9);
     assert!(game.lan_open_container(conn, MACHINE_POS));
     let chest_block = take_menu_packets(&rx);
@@ -331,6 +340,7 @@ fn server_menu_packets(game: &mut Game<'_>, conn: u32) -> MenuPackets {
         block,
         item,
         after_move,
+        item_hidden,
         chest_block,
         chest_item,
     }
@@ -358,7 +368,10 @@ fn check_client_menus(game: &mut Game<'_>, packets: MenuPackets) {
     assert_eq!(BLOCK_DRAWS.load(Ordering::Relaxed), 1);
     assert_eq!(ITEM_DRAWS.load(Ordering::Relaxed), 0);
 
-    // The last click was on the matching block. This open has no block.
+    // The last click was on the matching block. This open has no block, and comes while playing:
+    // no mod screen is open yet when the layout reads the bytes.
+    game.screen = Screen::Playing;
+    game.container = None;
     game.remote.as_mut().unwrap().use_target = Some([MACHINE_POS.0, MACHINE_POS.1, MACHINE_POS.2]);
     apply(game, packets.item);
     assert_eq!(game.screen_pos(), None);
@@ -384,6 +397,11 @@ fn check_client_menus(game: &mut Game<'_>, packets: MenuPackets) {
         "the client shows the new stack in the declared slot"
     );
     assert!(slots[1].is_none());
+
+    // `Slot.isActive` false: the screen leaves the slot out.
+    apply(game, packets.item_hidden);
+    assert_eq!(game.native_screen_width(), Some(196.0));
+    assert_eq!(game.native_screen_slots(), Some(vec![301]));
 
     check_chest_screen_origins(game, packets.chest_block, packets.chest_item);
 }

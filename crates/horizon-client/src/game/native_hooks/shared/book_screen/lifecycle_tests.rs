@@ -81,6 +81,7 @@ fn entering_inventory_requests_catalogue_for_preinstalled_bound_screen() {
                 block: Some("bound:block".into()),
                 data: Vec::new(),
                 extra: None,
+                opening: false,
                 screen: mod_api::RecipeBookLayout::registered_screen("bound:menu").unwrap(),
             });
             // Negotiation completed before the user opened the machine. As in
@@ -146,6 +147,7 @@ fn authoritative_custom_book_rebuilds_cached_geometry_without_observe_screen() {
                 block: Some("minecraft:stone".into()),
                 data: Vec::new(),
                 extra: None,
+                opening: false,
                 screen: mod_api::Screen {
                     width: 176.0,
                     height: 166.0,
@@ -382,6 +384,7 @@ fn a_part_answers_a_press_and_a_tooltip_on_its_blocks_screen() {
             block: Some(CONSOLE.into()),
             data: Vec::new(),
             extra: None,
+            opening: false,
             screen: mod_api::Screen {
                 width: 176.0,
                 height: 166.0,

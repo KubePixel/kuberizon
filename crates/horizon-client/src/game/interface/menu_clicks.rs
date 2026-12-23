@@ -232,9 +232,11 @@ impl Game<'_> {
         let kind = self.screen_menu_kind()?;
         let mut menu = self.screen_menu_model(kind);
         (slot < menu.slot_count()).then_some(())?;
-        // A mod screen's hidden slots (`native_screen_slots`) are not in the
-        // menu the server keeps either: nothing can go there.
+        // The slots a mod block's screen hides (`native_screen_slots`) are not in the
+        // menu the server keeps either: nothing can go there. The server never hides a
+        // blockless menu's.
         if let horizon_client::menu::Kind::Mod(_) = kind
+            && self.native_screen_block().is_some()
             && let Some(internal) = i32::try_from(slot)
                 .ok()
                 .and_then(|s| Self::inventory_screen_slot(name, s))

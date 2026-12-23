@@ -566,6 +566,8 @@ pub(super) struct OpenNativeScreen {
     screen: mod_api::Screen,
     data: Vec<i32>,
     extra: Option<horizon_protocol::menu_extra::Message>,
+    /// Its layout is being asked: `screen` is not it yet.
+    opening: bool,
 }
 
 impl OpenNativeScreen {
@@ -5228,6 +5230,7 @@ mod tests {
             screen: mod_api::Screen::default(),
             data: Vec::new(),
             extra: None,
+            opening: false,
         };
         assert!(s.set_data(4, 1, 7));
         assert!(!s.set_data(3, 1, 99));
