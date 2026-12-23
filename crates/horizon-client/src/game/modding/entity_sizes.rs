@@ -24,6 +24,16 @@ impl Game<'_> {
         if previous.is_some_and(|answer| answer.asked(pose, vanilla)) {
             return None;
         }
+        self.ask_entity_size_again(id, pose, vanilla, previous)
+    }
+    /// [`Self::ask_entity_size`], already asked or not.
+    fn ask_entity_size_again(
+        &self,
+        id: u32,
+        pose: Pose,
+        vanilla: [f32; 3],
+        previous: Option<SizeAnswer>,
+    ) -> Option<SizeAnswer> {
         let entity = EntityRef::new(self.native_lifecycle.epoch()?, id);
         // `getOldSize`: the size it had (the last answer's, or vanilla's on the first ask).
         let old = previous.map_or(vanilla, |answer| answer.effective());
@@ -41,6 +51,51 @@ impl Game<'_> {
             vanilla,
             size: (usable && size != vanilla).then_some(size),
         })
+    }
+
+    /// `EntityRef::refresh_dimensions`.
+    pub(super) fn entity_refresh_dimensions(&mut self, entity: EntityRef) -> bool {
+        use super::commands::Target;
+        let again = |game: &Self, body: &horizon_client::motion::PlayerMotion| {
+            let vanilla = body.pose.dimensions(body.scale).to_array();
+            game.ask_entity_size_again(entity.id(), body.pose.into(), vanilla, body.size_answer)
+        };
+        match self.native_entity_target(entity) {
+            Some(Target::Mob(id)) => {
+                let Some(i) = self.mobs.iter().position(|m| m.id == id) else {
+                    return false;
+                };
+                let m = &self.mobs[i];
+                let (pose, vanilla, previous) = (m.pose(), m.vanilla_dims(), m.size_answer);
+                let answer = self.ask_entity_size_again(id, pose, vanilla, previous);
+                self.mobs[i].size_answer = answer;
+                true
+            }
+            Some(Target::Player) => {
+                let Some(answer) = self.player.as_ref().and_then(|body| again(self, body)) else {
+                    return false;
+                };
+                if let Some(body) = self.player.as_mut() {
+                    Self::apply_body_size(body, answer);
+                }
+                true
+            }
+            Some(Target::Guest(conn)) => {
+                let guest = self.command_guest(conn).and_then(|g| g.motion.as_deref());
+                let Some(answer) = guest.and_then(|body| again(self, body)) else {
+                    return false;
+                };
+                if let Some(body) = self
+                    .lan
+                    .as_mut()
+                    .and_then(|host| host.hub.guests.motion_mut(conn))
+                {
+                    Self::apply_body_size(body, answer);
+                }
+                true
+            }
+            _ => false,
+        }
     }
 
     /// The server's mobs whose pose or size changed since they were last asked.

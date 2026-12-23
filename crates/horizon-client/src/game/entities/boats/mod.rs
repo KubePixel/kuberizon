@@ -584,14 +584,29 @@ impl Game<'_> {
             movement,
         );
         let movement = gate.delta();
+        let mut step = 0.0f32;
+        if let Some(boat) = self.entity(b.id) {
+            self.native_boat_step_height(boat, &mut step);
+        }
+        if !(step.is_finite() && step > 0.0) {
+            step = 0.0;
+        }
         if let Ok(moved) = horizon_client::move_gate::entities_resolve(
             &mut gate,
             &mut scene,
             b.bounds(),
             movement,
-            0.0,
+            step,
             b.on_ground,
-        ) {
+        )
+        .and_then(|moved| {
+            b.carried_boxes.boxes().iter().try_fold(moved, |moved, c| {
+                let bounds = c.move_by(b.position);
+                horizon_client::move_gate::entities_resolve(
+                    &mut gate, &mut scene, bounds, moved, 0.0, false,
+                )
+            })
+        }) {
             // A step the collisions cut to under sqrt(1e-7) is dropped; the rest of the
             // move's effects still run.
             if horizon_client::entities::move_applies(movement, moved) {

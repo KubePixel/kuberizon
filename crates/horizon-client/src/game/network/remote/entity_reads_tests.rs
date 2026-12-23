@@ -172,3 +172,108 @@ fn a_client_reads_where_a_rider_would_get_off() {
         }
     });
 }
+
+fn keys(forward: bool, sprint: bool) -> horizon_client::sprint::Keys {
+    horizon_client::sprint::Keys {
+        forward,
+        sprint,
+        ..Default::default()
+    }
+}
+
+fn board(game: &mut Game<'_>, vehicle: i32) {
+    let passengers = vec![ME];
+    game.handle_packet(C::SetPassengers(play::SetPassengers {
+        vehicle,
+        passengers,
+    }))
+    .unwrap();
+    assert_eq!(game.riding, Some(vehicle as u32));
+}
+
+/// Rowing leaves the hands free, and a boat lets its rider sprint; with no boat the hands are busy.
+struct Rower;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for Rower {
+    fn hands_busy(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::HandsBusyEvent) {
+        event.busy = host
+            .local_player()
+            .is_some_and(|me| me.entity().vehicle(host).is_none());
+    }
+    fn vehicle_can_sprint(
+        &self,
+        host: &dyn mod_api::ClientHost,
+        event: &mut mod_api::VehicleCanSprintEvent,
+    ) {
+        assert!(!event.can_sprint, "a boat cannot");
+        event.can_sprint = event.vehicle.kind(host).is_some();
+    }
+}
+
+fn with_rower(test: impl FnOnce()) {
+    let mods = vec![mod_api::ModEntry::new("rower", Box::new(Rower))].into();
+    mod_platform::testing::with_mods(mods, test);
+}
+
+/// `LocalPlayer.rideTick`: `handsBusy` while a boat this player steers is paddled.
+#[test]
+#[ignore = "daily"]
+fn a_mod_frees_the_hands_of_a_rower() {
+    joined(|game| {
+        add(game, 50, "minecraft:oak_boat", 0);
+        assert!(!game.hands_busy());
+        with_rower(|| assert!(game.hands_busy(), "the mod's own answer on foot"));
+        board(game, 50);
+        assert!(!game.hands_busy(), "sitting still");
+        let forward = winit::keyboard::KeyCode::KeyW;
+        game.keys
+            .press(forward, horizon_client::held::Source::Agent);
+        assert!(game.hands_busy(), "rowing");
+        with_rower(|| assert!(!game.hands_busy()));
+    });
+}
+
+/// `LocalPlayer.isSprintingPossible` asks `vehicleCanSprint` for a passenger, not the food.
+#[test]
+#[ignore = "daily"]
+fn a_mod_lets_a_rider_sprint() {
+    joined(|game| {
+        add(game, 50, "minecraft:oak_boat", 0);
+        board(game, 50);
+        let sprints = |game: &mut Game<'_>, keys| {
+            game.remote_ride(keys, 7).unwrap();
+            game.player.as_ref().unwrap().sprinting
+        };
+        assert!(!sprints(game, keys(true, true)));
+        with_rower(|| {
+            assert!(!sprints(game, keys(true, false)), "no sprint key");
+            assert!(sprints(game, keys(true, true)));
+            assert!(sprints(game, keys(true, false)), "it goes on");
+            assert!(
+                !sprints(game, keys(false, false)),
+                "until forward is let go"
+            );
+            assert!(sprints(game, keys(true, true)));
+        });
+        assert!(!sprints(game, keys(true, true)), "without the mod it stops");
+    });
+}
+
+/// `ClientPacketListener.handleMountScreenOpen`: the screen is over the mount the packet names.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_whose_inventory_screen_is_open() {
+    use mod_api::prelude::ScreensClientHost;
+    joined(|game| {
+        add(game, 50, "minecraft:horse", 0);
+        assert_eq!(ScreensClientHost::screen_entity(game), None);
+        assert!(game.open_remote_mount_menu(50, 0));
+        let horse = game.entity(50);
+        assert!(horse.is_some());
+        assert_eq!(ScreensClientHost::screen_entity(game), horse);
+        game.close_container();
+        game.set_screen(crate::game::Screen::Playing);
+        assert_eq!(ScreensClientHost::screen_entity(game), None);
+    });
+}
+

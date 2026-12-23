@@ -1199,6 +1199,20 @@ pub trait PlayersBackendMut {
         player: PlayerRef,
         entity: EntityRef,
     ) -> Result<(), TriggerCriterionError>;
+    /// Side: server.
+    /// Fires vanilla's `minecraft:player_sheared_equipment` trigger
+    /// (`CriteriaTriggers.PLAYER_SHEARED_EQUIPMENT`) for the player, who sheared `stack` off
+    /// `entity`: a mod whose shears take off something vanilla's don't (a chest). "Shear Brilliance"
+    /// asks for wolf armor off a wolf. `Ok(())` means it reached the trigger, whether or not a
+    /// criterion matched. Refuses remote clients (`NotServer`), stale, offline or displaced players
+    /// (`PlayerUnavailable`) and stale entities (`EntityUnavailable`).
+    #[access(WorldOnly)]
+    fn player_trigger_sheared_equipment(
+        &mut self,
+        player: PlayerRef,
+        stack: &ItemStack,
+        entity: EntityRef,
+    ) -> Result<(), TriggerCriterionError>;
     /// Side: server. Fires only `default_block_use`, without a tool.
     /// The engine fires `any_block_use` once when the enclosing block use consumes.
     /// It sees the hand after the use; a replacement stack is visible, unlike vanilla's original object.

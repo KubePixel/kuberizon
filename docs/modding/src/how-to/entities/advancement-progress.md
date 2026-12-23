@@ -67,6 +67,9 @@ golem its own way grants "Withering Heights" and "Hired Help" as the game's own 
 vanilla would name (for a wither, every player within 50 blocks of its box). It refuses a client, a stale player and
 a stale entity with a `TriggerCriterionError`.
 
+`PlayerRef::trigger_sheared_equipment(host, &stack, entity)` does the same for `minecraft:player_sheared_equipment`, for
+a mod whose shears take something off an entity that vanilla's leave on.
+
 ## Skipping the `inventory_changed` check
 
 `inventory_change_trigger` asks the mods before vanilla's `InventoryChangeTrigger.trigger` tests its criteria, once

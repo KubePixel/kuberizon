@@ -518,7 +518,7 @@ impl Game<'_> {
                 let boards = pick_up
                     && count < max
                     && m.extra.mount.is_none()
-                    && m.width() < super::boats::WIDTH as f32
+                    && self.boat_has_enough_space(id, m)
                     && !self
                         .res
                         .mob_data()
@@ -588,6 +588,14 @@ impl Game<'_> {
                 }
             }
         }
+    }
+    /// `AbstractBoat.hasEnoughSpaceFor(mob)` of the boat `id`.
+    fn boat_has_enough_space(&self, id: u32, mob: &Mob) -> bool {
+        let mut fits = mob.width() < super::boats::WIDTH as f32;
+        if let (Some(boat), Some(entity)) = (self.entity(id), self.entity(mob.id)) {
+            self.native_boat_has_space_for(boat, entity, &mut fits);
+        }
+        fits
     }
     /// `AbstractBoat.push(boat)` from boat `i`, which has `count` passengers, against the
     /// boat with id `other`, if it is still there and still touches `area` (a mod's hook

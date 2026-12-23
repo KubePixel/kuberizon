@@ -716,6 +716,14 @@ pub trait EntitiesBackend {
 #[horizon_mod_api_macros::host_area]
 pub trait EntitiesBackendMut {
     /// Side: server.
+    /// Works the entity's size out again (`Entity.refreshDimensions`): `entity_size` is asked now,
+    /// though neither its pose nor its vanilla size changed, for a mod whose answer hangs on
+    /// something else (what the entity rides). Mobs and players; its place stays, so a bigger one may
+    /// touch a block until it moves. False for anything else, a stale handle, or a mob that is
+    /// ticking itself right now.
+    #[access(WorldOnly)]
+    fn entity_refresh_dimensions(&mut self, entity: EntityRef) -> bool;
+    /// Side: server.
     /// The entity's data as `/data get entity` shows it
     /// (`Entity.saveWithoutId`): its compound without `id`. An entity with no
     /// UUID yet gets the one it will be saved with. API 386.

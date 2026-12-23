@@ -648,6 +648,11 @@ impl Game<'_> {
     /// `LocalPlayer.isHandsBusy`: paddling a boat this player controls
     /// (`getControlledVehicle`: its first passenger, on a server's client).
     pub(super) fn hands_busy(&self) -> bool {
+        let mut busy = self.rowing();
+        self.native_hands_busy(&mut busy);
+        busy
+    }
+    fn rowing(&self) -> bool {
         // `IEntityExtension.canRiderInteract`: a mod's vehicle may refuse its rider's clicks.
         !self.rider_may_interact()
             || self

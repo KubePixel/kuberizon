@@ -179,6 +179,14 @@ impl Game<'_> {
     pub(super) fn mount_menu_reset(&mut self) {
         self.mount_menu.open = None;
     }
+    /// `ClientHost::screen_entity`: the mount of the menu on screen.
+    pub(in crate::game) fn screen_entity(&self) -> Option<mod_api::EntityRef> {
+        self.entity(
+            self.mount_menu
+                .opened_mob()
+                .filter(|_| self.mount_active())?,
+        )
+    }
     /// The entity type of the open mount menu's mount (`minecraft:horse`).
     pub(super) fn mount_menu_entity(&self) -> Option<String> {
         let open = self.mount_menu.open.as_ref()?;

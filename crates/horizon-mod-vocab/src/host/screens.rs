@@ -23,6 +23,11 @@ pub trait ScreensClientHost {
     #[access(ClientSetup)]
     fn screen_pos(&self) -> Option<[i32; 3]>;
     /// Side: client.
+    /// The mob whose inventory screen is open (`AbstractMountInventoryScreen.mount`): the horse,
+    /// llama, camel or nautilus, ridden or not. None with any other screen, or once the mob is gone.
+    #[access(ClientSetup)]
+    fn screen_entity(&self) -> Option<EntityRef>;
+    /// Side: client.
     /// What the block's mod wrote for the mod screen that is open
     /// (`menu_extra_data` on the server), empty when it wrote nothing;
     /// None when no mod screen is open. Answers in `screen` and `menu_screen` too, which lay

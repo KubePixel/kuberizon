@@ -89,6 +89,18 @@ before the inventory, saddle, carpet, armour and seat. Camels reach it only for 
 golden dandelion, and every baby mount's golden dandelion is told before its age is locked. Answering a result
 replaces that part: a consuming one uses the click, `Pass` leaves it unused.
 
+## Vehicles
+
+- `hands_busy` (client): `LocalPlayer.isHandsBusy`. Set `busy` to false and a rower keeps the held items in view and uses
+  them.
+- `vehicle_can_sprint` (client): `LocalPlayer.vehicleCanSprint`, for the vehicle the player steers.
+- `boat_step_height`: `AbstractBoat.maxUpStep`, on the side that moves the boat.
+- `boat_has_space_for` (server): `AbstractBoat.hasEnoughSpaceFor`, who boards a boat by walking in.
+- `EntityRef::refresh_dimensions(host)` (server): asks `entity_size` again now, for a size that hangs on what the entity
+  rides.
+- `ClientHost::screen_entity()`: the mob of the open mount inventory screen.
+- What stops a steered mount: see "Collision exclusions" in the native mods chapter.
+
 ## Mob flags
 
 Through `MobRef`: `no_ai`/`set_no_ai` (`Mob.isNoAi` and `setNoAi`: the mob stands, saved as `NoAI`) and

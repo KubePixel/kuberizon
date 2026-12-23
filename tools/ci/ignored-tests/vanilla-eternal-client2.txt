@@ -11,3 +11,10 @@ horizon-client game::client_ui_gap_tests::a_mod_reads_which_bar_is_over_the_hotb
 horizon-client game::client_ui_gap_tests::a_mod_reads_a_stacks_name_with_its_formatting lib daily resources
 horizon-client game::client_ui_gap_tests::a_mod_reads_the_action_bars_ticks_left lib daily resources
 horizon-client game::native_hotbar_item_draw_tests::a_mod_grows_a_hotbar_item_and_not_its_count lib daily resources
+horizon-client game::remote::entity_reads_tests::a_mod_frees_the_hands_of_a_rower lib daily resources
+horizon-client game::remote::entity_reads_tests::a_mod_lets_a_rider_sprint lib daily resources
+horizon-client game::remote::entity_reads_tests::a_client_reads_whose_inventory_screen_is_open lib daily resources
+horizon-client game::ridden_vehicle_hooks_tests::a_mod_lets_a_boat_climb_a_carpet lib daily resources
+horizon-client game::ridden_vehicle_hooks_tests::a_mod_chooses_who_fits_in_a_boat lib daily resources
+horizon-client game::ridden_vehicle_hooks_tests::a_mod_has_a_size_worked_out_again lib daily resources
+horizon-client game::trigger_summoned_entity_tests::a_mods_shears_grant_shear_brilliance lib daily resources

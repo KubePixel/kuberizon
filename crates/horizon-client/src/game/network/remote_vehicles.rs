@@ -544,9 +544,18 @@ impl Game<'_> {
         }
         // LocalPlayer.aiStep runs its sprint decisions in a vehicle too: `canSprint` and
         // this client's authority stand in for food (`isSprintingPossible`).
-        let (can_sprint, local) = self
-            .driven_mount()
-            .map_or((false, false), |m| (equine::can_sprint(m.species()), true));
+        let (mut can_sprint, local) = self.driven_mount().map_or_else(
+            || {
+                (
+                    false,
+                    self.controls_boat(id) && self.boats.iter().any(|b| b.id == id),
+                )
+            },
+            |m| (equine::can_sprint(m.species()), true),
+        );
+        if local && let Some(vehicle) = self.entity(id) {
+            self.native_vehicle_can_sprint(vehicle, &mut can_sprint);
+        }
         if let Some(p) = self.player.as_mut() {
             p.sprint_input_tick_riding(keys, sprint_window, can_sprint, local)?;
         }
