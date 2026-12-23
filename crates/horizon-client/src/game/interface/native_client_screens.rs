@@ -52,17 +52,28 @@ impl Game<'_> {
     /// screen already open, for a spectator, in a portal transition, or with no
     /// world.
     pub(in crate::game) fn open_inventory(&mut self) -> bool {
-        if self.player.is_none()
-            || self.screen != Screen::Playing
-            || self.sign_edit.is_some()
-            || self.spectator()
-            || self.in_portal_transition()
-        {
+        if !self.may_open_inventory() {
             return false;
         }
         let vehicle = self.riding_mount_with_menu() || self.riding_chest_boat();
         let _ = self.key_pressed(KeyCode::KeyE, KeyCode::KeyE);
         vehicle || self.screen != Screen::Playing
+    }
+    /// The player's own inventory, on a mount or chest boat too, where the key opens the
+    /// vehicle's (`HasCustomInventoryScreen`). False as `open_inventory` is.
+    pub(in crate::game) fn open_player_inventory(&mut self) -> bool {
+        if self.remote.is_none() || !self.may_open_inventory() {
+            return false;
+        }
+        self.show_player_inventory();
+        self.screen != Screen::Playing
+    }
+    fn may_open_inventory(&self) -> bool {
+        self.player.is_some()
+            && self.screen == Screen::Playing
+            && self.sign_edit.is_none()
+            && !self.spectator()
+            && !self.in_portal_transition()
     }
     /// `AbstractSignEditScreen`'s sign: its block position and the side the
     /// editor is on. None when no sign editor is open, or outside a world.
@@ -382,6 +393,18 @@ mod client_screen_tests {
             };
             assert_eq!((command.id, command.action), (7, 5));
             assert_eq!(command.data, 0);
+
+            // The rider's own inventory, with no packet, though the key opens the horse's.
+            assert!(game.open_player_inventory());
+            assert_eq!(game.screen, Screen::Inventory);
+            assert!(!game.mount_active(), "the player's, not the horse's");
+            assert_eq!(game.slot_count(), 46);
+            assert!(!game.open_player_inventory(), "a screen is open");
+            game.tick_remote_level().unwrap();
+            assert!(
+                !(sent(&mut reader).iter()).any(|p| matches!(p, S::PlayerCommand(_))),
+                "nothing asks for the horse's menu"
+            );
         });
     }
 

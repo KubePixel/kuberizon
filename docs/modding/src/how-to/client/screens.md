@@ -35,6 +35,9 @@ with its own inventory (a tamed mount or a chest boat), it sends the open-invent
 (`ServerboundPlayerCommandPacket`) at the player's next tick instead, as the key's press is. It returns
 `false` with a screen already open, for a spectator, in a portal transition, or with no world.
 
+`ClientHost::open_player_inventory()` opens the player's own inventory whatever they ride, for a mod
+that gives a rider both screens.
+
 `ClientHost::sign_editor()` returns `Some(SignEditView { pos, front })` while the sign editor is open:
 the sign's block position and whether its front side is being edited. It returns `None` with no sign
 editor open, or outside a world. A close of the sign editor always sends the sign update, however it

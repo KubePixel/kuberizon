@@ -262,31 +262,39 @@ impl Game<'_> {
                 Ok(true)
             }
             KeyCode::KeyE => {
-                if self.in_portal_transition() {
-                    return Ok(true);
+                if !self.in_portal_transition() {
+                    self.show_player_inventory();
                 }
-                // The inventory opens without telling the server.
-                if self.tutorial.open_inventory() {
-                    self.persist_tutorial_step();
-                }
-                self.recipe_ui.reset_screen();
-                if self.creative {
-                    self.set_screen(Screen::Creative);
-                    self.refresh_creative_tabs();
-                    self.creative_screen.reopen();
-                    self.refresh_saved_hotbars();
-                } else {
-                    self.set_screen(Screen::Inventory);
-                }
-                self.craft_size = 2;
-                self.capture(false);
-                // `Minecraft.handleKeybinds` opens the inventory in the same
-                // call that then releases an active use.
-                self.release_use_for_keybind_screen();
                 Ok(true)
             }
             _ => Ok(false),
         }
+    }
+    /// `Minecraft.handleKeybinds`: the player's own inventory (the creative screen in creative),
+    /// which opens without telling the server.
+    pub(in crate::game) fn show_player_inventory(&mut self) {
+        if self.tutorial.open_inventory() {
+            self.persist_tutorial_step();
+        }
+        self.recipe_ui.reset_screen();
+        self.set_screen(match self.creative {
+            true => Screen::Creative,
+            false => Screen::Inventory,
+        });
+        if self.screen == Screen::Playing {
+            // A mod's `screen_opening` kept the world: the pointer stays the world's.
+            return;
+        }
+        if self.creative {
+            self.refresh_creative_tabs();
+            self.creative_screen.reopen();
+            self.refresh_saved_hotbars();
+        }
+        self.craft_size = 2;
+        self.capture(false);
+        // `Minecraft.handleKeybinds` opens the inventory in the same
+        // call that then releases an active use.
+        self.release_use_for_keybind_screen();
     }
     /// `Minecraft.handleKeybinds`: a key that opens a screen runs
     /// `Gui.setScreen`, whose `KeyMapping.releaseAll` clears the use key, and

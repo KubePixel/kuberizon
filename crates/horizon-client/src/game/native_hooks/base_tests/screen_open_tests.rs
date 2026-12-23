@@ -321,6 +321,26 @@ fn cancelling_opening_keeps_the_current_screen() {
     });
 }
 
+/// The inventory key whose screen a mod kept shut leaves the pointer to the world.
+#[test]
+#[ignore = "daily"]
+fn cancelling_the_inventory_keeps_the_pointer() {
+    run(|game, log, answer| {
+        // Without a window, `capture` lets go only of a pointer that another player has.
+        game.keyboard_mouse = false;
+        game.captured = true;
+        *answer.lock().unwrap() = Some(ScreenOpening::Cancel);
+        game.show_player_inventory();
+        assert_eq!(game.screen, Screen::Playing);
+        assert!(game.captured);
+        *answer.lock().unwrap() = None;
+        game.show_player_inventory();
+        assert_eq!(game.screen, Screen::Inventory);
+        assert!(!game.captured);
+        take(log);
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn replacing_opening_opens_the_mods_screen_instead() {

@@ -171,6 +171,13 @@ pub trait ScreensClientHost {
     #[access(WorldOnly)]
     fn open_inventory(&mut self) -> bool;
     /// Side: client.
+    /// Opens the player's own inventory (the creative screen in creative), on a horse or a chest
+    /// boat too, where `open_inventory` and the key open the vehicle's
+    /// (`setScreen(new InventoryScreen(player))`). Sends nothing. False when `open_inventory` is.
+    #[access(WorldOnly)]
+    #[default_on_unavailable]
+    fn open_player_inventory(&mut self) -> bool;
+    /// Side: client.
     /// The sign the sign editor is on, its block position and side; None when
     /// no sign editor is open or outside a world.
     #[access(ClientSetup)]
