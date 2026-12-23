@@ -427,8 +427,16 @@ impl Game<'_> {
                 };
                 self.initialize_entity(holder, &kind);
                 let replace = self.tracks_remote_entity(p.id);
+                // Projectile.recreateFromPacket: the data is the owner's id, looked up in the
+                // level without the projectile (a hook nobody owns names itself).
+                let owner = super::super::remote_projectiles::has_owner(&kind)
+                    .then(|| self.entity(p.data as u32))
+                    .flatten();
                 self.spawn_entity(p.id, &kind, p.position, rotation);
                 if let Some(r) = self.remote.as_mut() {
+                    if let Some(t) = r.entities.get_mut(&p.id) {
+                        t.owner = owner.map(|o| o.id());
+                    }
                     r.cart_lerps.remove(&p.id);
                     r.lerps.remove(&p.id);
                 }

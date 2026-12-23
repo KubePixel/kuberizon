@@ -98,6 +98,19 @@ pub(super) fn cloud_client_tick(
     }
 }
 
+/// Whether an entity of type `kind` is a `Projectile`, whose add packet names its owner.
+pub(super) fn has_owner(kind: &str) -> bool {
+    matches!(
+        kind,
+        "minecraft:trident"
+            | "minecraft:firework_rocket"
+            | "minecraft:splash_potion"
+            | "minecraft:lingering_potion"
+            | "minecraft:experience_bottle"
+            | "minecraft:fishing_bobber"
+    ) || projectile_kind(kind).is_some()
+}
+
 /// The projectile a type id names, as Horizon models it.
 fn projectile_kind(kind: &str) -> Option<ProjectileKind> {
     Some(match kind {

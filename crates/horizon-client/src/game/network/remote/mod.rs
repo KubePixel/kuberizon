@@ -261,6 +261,8 @@ pub(super) struct Tracked {
     on_fire: bool,
     /// `Entity.vehicle`: the entity it rides (`SetPassengers`), whatever either one's type.
     pub(in crate::game) vehicle: Option<u32>,
+    /// `Projectile.owner`: who threw it, if this client had them when it was added.
+    pub(in crate::game) owner: Option<u32>,
     /// A mod's general entity's drawn pose; none for any other type.
     general: Option<general_entities::GeneralPose>,
 }
@@ -646,6 +648,8 @@ pub(super) struct Remote {
     tick_water_fx: Vec<horizon_client::mobs::MobEvent>,
     /// Complete network riding graph, including invisible plugin seat entities.
     pub(super) passenger_vehicles: HashMap<u32, u32>,
+    /// `Entity.passengers`: who the last `SetPassengers` put on each vehicle, in its order.
+    pub(in crate::game) passengers: HashMap<u32, Vec<u32>>,
     /// The riders a Horizon server says are drawn standing (`horizon:rider_poses`).
     pub(in crate::game) standing_riders: std::collections::HashSet<u32>,
     pub(super) lerps: HashMap<i32, Lerp>,
@@ -2395,6 +2399,10 @@ impl Remote {
     /// The kind and last sent position of a tracked server entity.
     pub(super) fn tracked(&self, id: i32) -> Option<(&str, [f64; 3])> {
         self.entities.get(&id).map(|t| (&*t.kind, t.position))
+    }
+    /// `Projectile.recreateFromPacket`: the owner a projectile was added with.
+    pub(in crate::game) fn projectile_owner(&self, id: i32) -> Option<u32> {
+        self.entities.get(&id)?.owner
     }
     /// Whether the server last said the tracked entity burns.
     pub(in crate::game) fn tracked_on_fire(&self, id: i32) -> Option<bool> {

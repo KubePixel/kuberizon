@@ -1113,6 +1113,8 @@ impl Game<'_> {
                 r.on_ground,
             );
             e.velocity = at(r.velocity);
+            // Projectile.getAddEntityPacket: the owner's id.
+            e.data = boosted.unwrap_or_else(|| owner(r.owner));
             // DATA_ID_FIREWORKS_ITEM once set from a stack, DATA_ATTACHED_TO_TARGET,
             // DATA_SHOT_AT_ANGLE.
             if let Some(item) = item {

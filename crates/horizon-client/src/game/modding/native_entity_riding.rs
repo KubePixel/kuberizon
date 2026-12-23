@@ -141,8 +141,20 @@ impl Game<'_> {
             && self.native_root_vehicle_id(mount, Target::Mob(mount)) == Some(root)
     }
 
-    /// The entities riding this one (`Entity.getPassengers`), in `addPassenger`'s order.
+    /// The entities riding this one (`Entity.getPassengers`), in `addPassenger`'s order; a
+    /// client's `addPassenger` keeps the order of the server's list.
     pub(super) fn entity_passengers(&self, entity: EntityRef) -> Option<Vec<EntityRef>> {
+        if !self.is_logical_server() {
+            self.entity(entity.id()).filter(|&known| known == entity)?;
+            let listed = self.remote.as_ref()?.passengers.get(&entity.id());
+            let riders = listed
+                .into_iter()
+                .flatten()
+                .filter_map(|&id| self.entity(id));
+            // One that boarded something else since is still in the old vehicle's list.
+            let aboard = riders.filter(|&rider| self.entity_vehicle(rider) == Some(entity));
+            return Some(aboard.collect());
+        }
         self.native_entity_target(entity)?;
         let seats = self.seated_passengers(entity.id()).into_iter();
         Some(seats.filter_map(|(_, id, _)| self.entity(id)).collect())

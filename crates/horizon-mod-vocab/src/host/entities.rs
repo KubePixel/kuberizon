@@ -434,11 +434,12 @@ pub trait EntitiesBackend {
     /// is stale, or the relationship contains a cycle. Never substitutes a descendant.
     #[access(WorldOnly)]
     fn entity_root_vehicle(&self, entity: EntityRef) -> Option<EntityRef>;
-    /// Side: server.
+    /// Side: both.
     /// The entities riding this one (`Entity.getPassengers`), in `addPassenger`'s order: each
     /// behind those aboard, except that a player goes first when the first is no player.
     /// Only resident handles are returned; retained off-level passengers are omitted.
-    /// Dying passengers stay aboard until removed.
+    /// Dying passengers stay aboard until removed. On a client, those the server last listed for
+    /// it, in the server's order: the first is the one that rows or steers.
     #[access(WorldOnly)]
     fn entity_passengers(&self, entity: EntityRef) -> Option<Vec<EntityRef>>;
     /// Side: server.
@@ -687,6 +688,13 @@ pub trait EntitiesBackend {
     /// `ageInTicks * 3` degrees. None for another kind or a stale handle.
     #[access(WorldOnly)]
     fn entity_end_crystal_time(&self, entity: EntityRef) -> Option<i32>;
+    /// Side: both.
+    /// Who threw or shot a projectile or cast a fishing hook (`Projectile.getOwner`). On a client,
+    /// the entity the server named when it showed the projectile (`ClientboundAddEntityPacket`'s
+    /// data), while the client has both; `ProjectileRef::owner` answers on a server only. None for
+    /// no owner, one that is gone, another kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_projectile_owner(&self, entity: EntityRef) -> Option<EntityRef>;
     /// Side: both.
     /// The blocks the entity has fallen since it last stood (`Entity.fallDistance`): a player's or
     /// a mob's on a server; on a client the local player's own, which it counts itself (above 0

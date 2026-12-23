@@ -375,6 +375,11 @@ impl Game<'_> {
             for &passenger in passengers {
                 r.passenger_vehicles.insert(passenger as u32, vehicle_id);
             }
+            r.passengers.remove(&vehicle_id);
+            if !passengers.is_empty() {
+                let riders = passengers.iter().map(|&id| id as u32).collect();
+                r.passengers.insert(vehicle_id, riders);
+            }
         }
         self.remote_seat_passengers(vehicle_id, passengers);
         // One set for the loops over every mob, display, armor stand and

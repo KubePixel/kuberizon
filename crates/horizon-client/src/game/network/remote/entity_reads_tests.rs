@@ -54,3 +54,80 @@ fn a_client_reads_an_end_crystals_time() {
         assert_eq!(game.entity(51).unwrap().end_crystal_time(game), None);
     });
 }
+
+/// `Projectile.recreateFromPacket`: the owner is the entity the packet's data names, of those the
+/// client has by then; 0 is nobody. `FishingHook` names itself without one.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_who_threw_a_projectile() {
+    joined(|game| {
+        add(game, 50, "minecraft:skeleton", 0);
+        for (id, kind, data, owner) in [
+            (60, "minecraft:arrow", 50, Some(50)),
+            (61, "minecraft:ender_pearl", ME, Some(ME)),
+            (62, "minecraft:splash_potion", ME, Some(ME)),
+            (63, "minecraft:firework_rocket", 50, Some(50)),
+            (64, "minecraft:trident", ME, Some(ME)),
+            (65, "minecraft:snowball", 0, None),
+            (66, "minecraft:arrow", 90, None),
+            (67, "minecraft:fishing_bobber", 67, None),
+            // The data of these is a block state and a facing, not an owner.
+            (68, "minecraft:falling_block", 50, None),
+            (69, "minecraft:item_frame", 50, None),
+        ] {
+            add(game, id, kind, data);
+            let shot = game.entity(id as u32).unwrap();
+            let read = shot.projectile_owner(game).map(|e| e.id() as i32);
+            assert_eq!(read, owner, "{kind}");
+        }
+        // The entity 66's packet named comes later, which vanilla does not look up again.
+        add(game, 90, "minecraft:skeleton", 0);
+        assert_eq!(game.entity(66).unwrap().projectile_owner(game), None);
+        let arrow = game.entity(60).unwrap();
+        let ids = vec![50];
+        game.handle_packet(C::RemoveEntities(play::RemoveEntities { ids }))
+            .unwrap();
+        assert_eq!(arrow.projectile_owner(game), None, "its owner is gone");
+    });
+}
+
+/// `handleSetEntityPassengersPacket` ejects who rode and seats the listed ones in their order.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_an_entitys_passengers_in_the_servers_order() {
+    joined(|game| {
+        add(game, 50, "minecraft:oak_boat", 0);
+        add(game, 51, "minecraft:oak_boat", 0);
+        for id in [60, 61] {
+            add(game, id, "minecraft:pig", 0);
+        }
+        let seat = |game: &mut Game<'_>, vehicle: i32, passengers: &[i32]| {
+            let passengers = passengers.to_vec();
+            game.handle_packet(C::SetPassengers(play::SetPassengers {
+                vehicle,
+                passengers,
+            }))
+            .unwrap();
+        };
+        let aboard = |game: &Game<'_>, vehicle: u32| -> Vec<u32> {
+            let riders = game.entity(vehicle).unwrap().passengers(game).unwrap();
+            riders.into_iter().map(|e| e.id()).collect()
+        };
+        assert_eq!(aboard(game, 50), Vec::<u32>::new());
+        // 99 is not in this client's level.
+        seat(game, 50, &[61, 99, ME, 60]);
+        assert_eq!(aboard(game, 50), [61, ME as u32, 60]);
+        seat(game, 50, &[60, 61]);
+        assert_eq!(aboard(game, 50), [60, 61]);
+        seat(game, 51, &[61]);
+        assert_eq!(aboard(game, 50), [60], "61 boarded the other one");
+        assert_eq!(aboard(game, 51), [61]);
+        let ids = vec![60];
+        game.handle_packet(C::RemoveEntities(play::RemoveEntities { ids }))
+            .unwrap();
+        assert_eq!(aboard(game, 50), Vec::<u32>::new());
+        seat(game, 51, &[]);
+        assert_eq!(aboard(game, 51), Vec::<u32>::new());
+        assert_eq!(game.entity(61).unwrap().vehicle(game), None);
+    });
+}

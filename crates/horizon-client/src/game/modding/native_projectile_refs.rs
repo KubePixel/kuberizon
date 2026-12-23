@@ -94,6 +94,18 @@ impl Game<'_> {
         self.native_owner_entity(target)
     }
 
+    /// `Projectile.getOwner` of any projectile or fishing hook, on a client too.
+    pub(super) fn entity_projectile_owner(&self, entity: EntityRef) -> Option<EntityRef> {
+        if self.is_logical_server() {
+            return match self.fishing_hook(entity) {
+                Some(hook) => self.fishing_hook_player_owner(hook),
+                None => self.projectile_owner(ProjectileRef::new(entity)),
+            };
+        }
+        self.native_client_tracked(entity)?;
+        self.entity(self.remote.as_ref()?.projectile_owner(entity.id() as i32)?)
+    }
+
     /// Resolves hit credit, persistent identity, and a separate non-living
     /// vehicle identity for collision exclusion. None for a stale owner or hook.
     pub(super) fn native_projectile_owner_fields(

@@ -78,6 +78,7 @@ impl Game<'_> {
                     silent: false,
                     on_fire: false,
                     vehicle: None,
+                    owner: None,
                     general: general_entities::GeneralPose::spawned(kind, position, [yaw, pitch]),
                 },
             );

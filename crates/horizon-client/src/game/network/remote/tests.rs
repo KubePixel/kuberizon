@@ -387,6 +387,7 @@ fn update_attributes_answers_the_local_players_living_reads() {
                 silent: false,
                 on_fire: false,
                 vehicle: None,
+                owner: None,
                 general: None,
             },
         );
@@ -4651,6 +4652,7 @@ fn any_tracked_passenger_makes_its_vehicle_a_vehicle() {
         silent: false,
         on_fire: false,
         vehicle: None,
+        owner: None,
         general: None,
     };
     let mut entities = HashMap::from([
@@ -4698,6 +4700,7 @@ fn a_passenger_set_seats_as_the_list_scan_did() {
         silent: false,
         on_fire: false,
         vehicle,
+        owner: None,
         general: None,
     };
     // 1 rides 40 and stays listed, 2 rides 40 and is no longer listed, 3
@@ -4754,6 +4757,7 @@ fn a_sound_entity_is_heard_where_its_entity_is() {
             silent: false,
             on_fire: false,
             vehicle: None,
+            owner: None,
             general: None,
         },
     );
@@ -4800,6 +4804,7 @@ fn a_sound_entity_retains_silence_for_players_and_non_mob_targets() {
             silent: true,
             on_fire: false,
             vehicle: None,
+            owner: None,
             general: None,
         },
     );
@@ -5582,6 +5587,7 @@ fn a_client_reads_every_entitys_fire_a_boats_paddles_and_a_horses_rear() {
                     silent: false,
                     on_fire: false,
                     vehicle: None,
+                    owner: None,
                     general: None,
                 },
             );

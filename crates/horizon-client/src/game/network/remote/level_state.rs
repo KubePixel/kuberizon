@@ -182,6 +182,7 @@ impl Game<'_> {
             if let Some(r) = self.remote.as_mut() {
                 r.entities.clear();
                 r.passenger_vehicles.clear();
+                r.passengers.clear();
                 r.lerps.clear();
                 r.cart_lerps.clear();
                 r.stepped.clear();

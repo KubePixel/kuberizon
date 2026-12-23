@@ -25,6 +25,7 @@ fn a_mod_reads_another_players_skin_sprite() {
                     silent: false,
                     on_fire: false,
                     vehicle: None,
+                    owner: None,
                     general: None,
                 },
             );
