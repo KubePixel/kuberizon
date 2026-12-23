@@ -157,7 +157,8 @@ impl StartChecks {
             }
         }
         if let Some(check) = self.liquid {
-            let (filled, solid) = queries.liquid_column(x0 + 7, z0 + 7);
+            // ChunkPos.getMiddleBlockPosition, unlike the heights' 7.
+            let (filled, solid) = queries.liquid_column(x0 + 8, z0 + 8);
             // From the top down to the block above the bottom, as the mods loop.
             let index = match check {
                 LiquidCheck::Top => (1..filled.len()).rev().find(|&i| filled[i]),
@@ -362,6 +363,12 @@ mod tests {
         };
         assert!(top.pass(&mut land, Some(&none), CHUNK, 0, None));
         assert!(!lowest.pass(&mut land, Some(&none), CHUNK, 0, None));
+        // Only the chunk's middle block counts, 8 and 8: water beside it at 7 does not.
+        land.columns.insert((40, -8), "##~~~..".chars().collect());
+        assert!(!top.pass(&mut land, Some(&none), CHUNK, 0, None));
+        land.columns.insert((40, -8), "#####..".chars().collect());
+        land.columns.insert((39, -9), "##~~~..".chars().collect());
+        assert!(top.pass(&mut land, Some(&none), CHUNK, 0, None));
         // The bottom block itself is never read; an empty column passes.
         let mut empty = Fake {
             column: "~....".chars().collect(),
