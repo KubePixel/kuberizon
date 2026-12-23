@@ -253,7 +253,8 @@ impl Game<'_> {
     }
     /// The open screen as the render hooks see it, once a frame: not while
     /// playing with no screen, nor while the server pack prompt or a book
-    /// hides the open screen (`hud_layers` draws `Playing` then), and None
+    /// hides the open screen (`hud_layers` draws `Playing` then), nor a mod's own
+    /// screen that `ConfirmLinkScreen` replaced (`open_link`), and None
     /// with no mod listening to a render hook, so nothing is built then.
     pub(super) fn screen_render_view(&self, batch: &HudBatch) -> Option<mod_api::ScreenView<'_>> {
         let screen = self.screen;
@@ -261,6 +262,7 @@ impl Game<'_> {
             || self.server_packs.prompt.is_some()
             || self.book.is_some()
             || self.active_editor_overlay().is_some()
+            || (screen == Screen::Mod && self.link_prompt.is_some())
             || !self.screen_render_listened()
         {
             return None;

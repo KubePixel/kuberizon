@@ -268,7 +268,8 @@ and restores it).
 ## Links and config files from a mod's screen
 
 `host.open_link(url)` opens a web page for a button on a mod's own screen, asking first as a chat link does
-(`ConfirmLinkScreen`, unless Prompt on Links is off); only `http` and `https` addresses open.
+(`ConfirmLinkScreen`, unless Prompt on Links is off); only `http` and `https` addresses open. The question takes the
+place of the mod's screen, whose render hooks wait for the answer.
 `host.open_config_file(&path)` opens one of the mod's own text configs in the player's editor, for an "Edit manually"
 button. Both answer whether they did.
 

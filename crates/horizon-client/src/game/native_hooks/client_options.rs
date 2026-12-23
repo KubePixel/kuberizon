@@ -239,6 +239,44 @@ mod tests {
         });
     }
 
+    /// `ConfirmLinkScreen` replaces a mod's own screen: its render hooks run again after the answer.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mods_screen_is_not_drawn_under_its_links_question() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        struct Page(std::sync::Arc<AtomicU32>);
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Page {
+            fn screen_render_post(
+                &self,
+                _: &dyn mod_api::ClientHost,
+                _: &mut mod_api::ScreenRenderPostEvent<'_>,
+            ) {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        let drawn = std::sync::Arc::new(AtomicU32::new(0));
+        let mods = vec![mod_api::ModEntry::new(
+            "page",
+            Box::new(Page(drawn.clone())),
+        )];
+        mod_platform::testing::with_mods(mods.into(), || {
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                let frame = |game: &mut crate::game::Game<'_>| {
+                    game.hud([1280, 720]);
+                    drawn.swap(0, Ordering::Relaxed)
+                };
+                game.native_mod_screen = Some("page".into());
+                game.screen = crate::game::Screen::Mod;
+                assert_eq!(frame(game), 1);
+                assert!(game.open_link("https://example.com/a"));
+                assert_eq!(frame(game), 0);
+                game.answer_link_prompt(false);
+                assert_eq!(frame(game), 1);
+            });
+        });
+    }
+
     #[test]
     fn gui_scale_needs_a_window() {
         assert_eq!(resolved_gui_scale(None, 0, false), None);

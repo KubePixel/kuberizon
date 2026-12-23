@@ -89,8 +89,8 @@ pub trait ClientOptionsClientHost {
     /// Side: client.
     /// Opens a web page in the player's browser, for a button on a mod's own screen
     /// (`Util.getPlatform().openUri`). It asks first, as a link in chat does: vanilla's
-    /// `ConfirmLinkScreen` comes up over the current screen, unless the player turned Prompt on
-    /// Links off. False, doing nothing, for anything but an `http` or `https` address, with Web
+    /// `ConfirmLinkScreen` comes up over the current screen (in place of a mod's own, whose render
+    /// hooks wait until the answer brings it back), unless the player turned Prompt on Links off. False, doing nothing, for anything but an `http` or `https` address, with Web
     /// Links off, or on a server.
     #[access(ClientSetup)]
     fn open_link(&mut self, url: &str) -> bool;
