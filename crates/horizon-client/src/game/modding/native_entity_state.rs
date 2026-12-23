@@ -680,13 +680,17 @@ impl Game<'_> {
     /// Ticks the entity has lived (`Entity.tickCount`): mobs, item entities,
     /// experience orbs and minecarts. Wraps as vanilla's `int` does.
     pub(super) fn entity_tick_count(&self, entity: EntityRef) -> Option<i32> {
-        Some(match self.native_entity_target(entity)? {
+        // `ServerLevel.tickNonPassenger` counts the tick before `EntityTickEvent.Pre`; the
+        // families here count it as they tick.
+        let counted = i32::from(self.creatures.in_tick_pre == Some(entity.id()));
+        let ticks: i32 = match self.native_entity_target(entity)? {
             Target::Mob(id) => self.mobs.iter().find(|m| m.id == id)?.age as i32,
             Target::Item(id) => self.dropped.iter().find(|i| i.id == id)?.ticks as i32,
             Target::Orb(id) => self.orbs.iter().find(|o| o.id == id)?.ticks as i32,
             Target::Cart(id) => self.carts.iter().find(|c| c.id == id)?.tick_count,
             _ => return None,
-        })
+        };
+        Some(ticks.wrapping_add(counted))
     }
     /// Sets the mob's persistent glowing tag (`Entity.setGlowingTag`). Returns false for players and guests.
     pub(super) fn entity_set_glowing(&mut self, entity: EntityRef, glowing: bool) -> bool {

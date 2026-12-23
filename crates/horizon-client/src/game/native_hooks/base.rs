@@ -3986,7 +3986,19 @@ impl Game<'_> {
         kind: &str,
         canceled: &mut bool,
     ) {
+        let outer = self.creatures.in_tick_pre.replace(entity);
         self.fire_entity_tick_pre(dimension, entity, kind, canceled);
+        self.creatures.in_tick_pre = outer;
+        // The tick it does not run is counted all the same.
+        if *canceled {
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == entity) {
+                m.age += 1;
+            } else if let Some(i) = self.dropped.iter_mut().find(|i| i.id == entity) {
+                i.ticks += 1;
+            } else if let Some(i) = self.carts.iter().position(|c| c.id == entity) {
+                self.carts.update(i, |c| c.tick_count += 1);
+            }
+        }
     }
     /// The entity `entity` of type `kind` ticked in the server level `dimension` (NeoForge's
     /// `EntityTickEvent.Post`): for each entity `native_entity_tick_pre` let through, after it

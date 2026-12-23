@@ -222,6 +222,8 @@ pub(super) struct Creatures {
     /// The entities a family tells the mods ticked, kept between ticks
     /// (game/modding/native_ticks.rs).
     pub tick_buffer: Vec<(u32, super::native_ticks::TickKind)>,
+    /// The entity whose `entity_tick_pre` is running, which its `tick_count` has counted.
+    pub in_tick_pre: Option<u32>,
     /// Wind bursts from a guest's turn, waiting for it to end (game/interface/wind.rs).
     pub wind_bursts: Vec<super::wind::Burst>,
     /// The wind charge whose burst is being handled, by entity id: which

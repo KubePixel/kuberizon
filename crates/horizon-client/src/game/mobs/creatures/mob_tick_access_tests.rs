@@ -241,6 +241,58 @@ fn entity_tick_pre_reads_and_moves_the_ticking_mob() {
     });
 }
 
+/// Logs a mob's tick count in each of its `entity_tick_pre`s, and cancels the second.
+struct CountOnPre(Arc<Mutex<Vec<Option<i32>>>>);
+
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for CountOnPre {
+    fn entity_tick_listened(&self, _: &mut dyn ServerHost, event: &mut EntityTickListenedEvent) {
+        event.listened = true;
+    }
+    fn entity_tick_pre(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut EntityTickPreEvent<'_>,
+    ) -> Flow {
+        if event.entity != 71 {
+            return Flow::Continue;
+        }
+        let count = host.entity(71).and_then(|entity| entity.tick_count(host));
+        let mut seen = self.0.lock().unwrap();
+        seen.push(count);
+        match seen.len() {
+            2 => Flow::Cancel,
+            _ => Flow::Continue,
+        }
+    }
+}
+
+/// `ServerLevel.tickNonPassenger` adds one to `tickCount` before `EntityTickEvent.Pre`: a new
+/// mob's first Pre reads 1, and a tick it cancels is counted too.
+#[test]
+#[ignore = "daily"]
+fn entity_tick_pre_reads_the_count_of_the_tick_it_opens() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let mods: mod_api::Mods = vec![ModEntry::new(
+        "mob-tick-pre-count",
+        Box::new(CountOnPre(seen.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        with_two_pigs(|game| {
+            for _ in 0..4 {
+                game.tick_creature_entities().unwrap();
+            }
+            assert_eq!(
+                seen.lock().unwrap().as_slice(),
+                [Some(1), Some(2), Some(3), Some(4)]
+            );
+            let pig = game.entity(71).unwrap();
+            assert_eq!(pig.tick_count(game), Some(4));
+        });
+    });
+}
+
 /// Observations made by the actual scoped despawn hook, not by the spawn
 /// fixture or a replacement host.
 #[derive(Debug, PartialEq)]
