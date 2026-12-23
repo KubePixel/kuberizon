@@ -230,7 +230,7 @@ ticks), or shows a barrel open. Nothing is sent and no sound plays.
 ## Entity hitboxes
 
 `entity_hitbox` is asked for every F3 + B box, with its `entity`: write `color` (`0xAARRGGBB`) to recolour or fade it,
-or set `hidden`.
+set `box_only` to leave out the eye line, the view arrow and a dragon's parts, or set `hidden`.
 
 ## Pausing and stopping sounds by source
 

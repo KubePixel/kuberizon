@@ -1345,14 +1345,13 @@ impl Game<'_> {
             );
         }
         if mod_api::__private::listened(mod_api::HookId::EntityHitbox) {
-            g.restyle_entities(|entity, color| {
-                let mut hidden = false;
+            g.restyle_entities(|entity, style| {
                 self.native_entity_hitbox(mod_api::__private::EntityHitboxCall {
                     entity,
-                    color,
-                    hidden: &mut hidden,
+                    color: &mut style.color,
+                    hidden: &mut style.hidden,
+                    box_only: &mut style.box_only,
                 });
-                !hidden
             });
         }
         g

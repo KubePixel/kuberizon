@@ -22,6 +22,16 @@ pub struct Gizmos {
     entities: Vec<(u32, usize)>,
 }
 
+/// How a mod wants one entity's hitbox drawn.
+pub struct HitboxStyle {
+    /// The box's own colour. Its alpha counts for the eye line, the view arrow and the parts too.
+    pub color: u32,
+    /// Draws none of it.
+    pub hidden: bool,
+    /// Draws the box without the eye line, the view arrow and the parts.
+    pub box_only: bool,
+}
+
 /// `CommonColors`.
 pub const WHITE: u32 = 0xFFFF_FFFF;
 pub const RED: u32 = 0xFFFF_0000;
@@ -95,9 +105,8 @@ impl Gizmos {
     pub fn entity(&mut self, entity: u32) {
         self.entities.push((entity, self.lines.len()));
     }
-    /// Asks `keep` for each entity's hitbox: the colour of its box comes in as white and may be
-    /// changed (its alpha counts for the eye line, the view arrow and the parts too); false drops it.
-    pub fn restyle_entities(&mut self, mut keep: impl FnMut(u32, &mut u32) -> bool) {
+    /// Asks `style` for each entity's hitbox, which arrives as vanilla draws it.
+    pub fn restyle_entities(&mut self, mut style: impl FnMut(u32, &mut HitboxStyle)) {
         let Some(&(_, first)) = self.entities.first() else {
             return;
         };
@@ -105,19 +114,24 @@ impl Gizmos {
         let ends = (self.entities.iter().skip(1)).map(|e| e.1 - first);
         let ends = ends.chain([lines.len()]);
         for (&(entity, from), end) in self.entities.iter().zip(ends) {
-            let mut color = WHITE;
-            if !keep(entity, &mut color) {
-                continue;
-            }
-            self.lines
-                .extend(lines[from - first..end].iter().map(|line| {
-                    let alpha = (line.color >> 24) * (color >> 24) / 0xFF;
-                    let color = match line.color {
-                        WHITE => color,
-                        other => alpha << 24 | other & 0xFF_FFFF,
-                    };
-                    Line { color, ..*line }
-                }));
+            let mut asked = HitboxStyle {
+                color: WHITE,
+                hidden: false,
+                box_only: false,
+            };
+            style(entity, &mut asked);
+            let color = asked.color;
+            let kept = lines[from - first..end]
+                .iter()
+                .filter(|line| !asked.hidden && (line.color == WHITE || !asked.box_only));
+            self.lines.extend(kept.map(|line| {
+                let alpha = (line.color >> 24) * (color >> 24) / 0xFF;
+                let color = match line.color {
+                    WHITE => color,
+                    other => alpha << 24 | other & 0xFF_FFFF,
+                };
+                Line { color, ..*line }
+            }));
         }
         self.entities.clear();
     }

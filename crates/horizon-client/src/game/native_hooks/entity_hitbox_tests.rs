@@ -13,6 +13,7 @@ impl Hooks for Boxes {
         match event.entity {
             71 => event.color = 0x8000_FF00,
             72 => event.hidden = true,
+            74 => (event.color, event.box_only) = (0x4000_FF00, true),
             _ => {}
         }
     }
@@ -26,7 +27,7 @@ fn a_mod_recolours_and_hides_hitboxes_by_entity() {
         mod_platform::testing::with_mods(mods.into(), || {
             with_client_game(|game| {
                 let cow = game.res.mob_types().get("minecraft:cow").unwrap().clone();
-                for (id, x) in [(71, 0.5), (72, 4.5)] {
+                for (id, x) in [(71, 0.5), (72, 4.5), (74, 12.5)] {
                     let at = Vec3::new(x, 64.0, 0.5);
                     game.mobs.push(Mob::new(id, cow.clone(), at, 0.0));
                 }
@@ -62,6 +63,9 @@ fn a_mod_recolours_and_hides_hitboxes_by_entity() {
     assert_eq!(near(&styled, 0.5), expected);
     assert!(!near(&vanilla, 4.5).is_empty());
     assert!(near(&styled, 4.5).is_empty());
+    // The twelve edges of the box, without the cow's twelve of the eye line and the arrow.
+    assert!(near(&vanilla, 12.5).len() > 24);
+    assert_eq!(near(&styled, 12.5), [0x4000_FF00; 12]);
     assert_eq!(
         near(&styled, 8.5),
         near(&vanilla, 8.5),
