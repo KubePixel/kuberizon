@@ -7,7 +7,7 @@ pub trait Hooks {
     /// shows the jump bar while the rider rides it and sends START_RIDING_JUMP with the bar's
     /// charge on release, exactly as for a horse. A server (LAN or dedicated) asks it too
     /// before it accepts such a packet, so the answer must agree on both sides. Asked each
-    /// tick of the ride on the client; answer from the two handles alone. Told nothing for
+    /// tick and frame of the ride on the client; answer from the two handles alone. Told nothing for
     /// the natively jumping mounts, whose rules stay vanilla's. Read-only `Host`.
     #[hook(
         side = "both",

@@ -8,7 +8,7 @@ use horizon_protocol::packets::play::{self, Serverbound as S};
 impl Game<'_> {
     /// Whether `vehicle` is one the game jumps itself (a horse, camel or nautilus): the hooks
     /// leave those to vanilla's rules.
-    fn jumps_natively(&self, vehicle: u32) -> bool {
+    pub(in crate::game) fn jumps_natively(&self, vehicle: u32) -> bool {
         self.mobs
             .iter()
             .any(|m| m.id == vehicle && Self::jumps(m.species()))
@@ -29,6 +29,10 @@ impl Game<'_> {
     /// lets it jump: the bar charges while jump is held, a release tells `vehicle_jump_released`
     /// and sends START_RIDING_JUMP, and the cooldown's end sends STOP_RIDING_JUMP.
     pub(in crate::game) fn tick_vehicle_jump(&mut self, id: u32, keys: Keys) {
+        // `charge_mount_jump` charges those, on the same state.
+        if self.jumps_natively(id) {
+            return;
+        }
         let allowed = self.remote.as_ref().is_some_and(|r| r.first_passenger)
             && self.local_player().is_some_and(|me| self.vehicle_may_jump(id, me));
         if !allowed {

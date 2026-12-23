@@ -3220,9 +3220,16 @@ fn a_mod_makes_a_steered_oak_boat_jump_with_a_predicted_push() {
             };
             assert!(!<dyn mod_api::ClientHost>::set_local_vehicle_velocity(game, [0.0, 1.0, 0.0]));
             game.riding = Some(72);
+            assert!(!game.jumpable_mount());
             charge(game, 6);
             assert!(log.lock().unwrap().is_empty() && game.mount.jump_scale == 0.0);
             game.riding = Some(71);
+            // `Player.jumpableVehicle`: the jump bar is the contextual bar, and draws.
+            assert!(game.jumpable_mount());
+            let mut batch = horizon_client::hud::HudBatch::scratch([640, 480]);
+            let empty = batch.vertices.len();
+            game.draw_jump_bar(&mut batch, 320, 240);
+            assert!(batch.vertices.len() > empty, "the bar of a boat");
             charge(game, 6);
             let heard = log.lock().unwrap().clone();
             assert_eq!(heard.len(), 1, "{heard:?}");
@@ -3244,6 +3251,17 @@ fn a_mod_makes_a_steered_oak_boat_jump_with_a_predicted_push() {
                 game.remote_ride(Keys::default(), 0).unwrap();
             }
             assert_eq!(commands(&sent), 2, "{:?}", sent.lock().unwrap());
+            // A horse, whose jump is vanilla's own, keeps its charge from one tick to the next.
+            let horse = game.res.mob_types().get("minecraft:horse").unwrap().clone();
+            let mut horse = horizon_client::mobs::Mob::new(73, horse, Vec3::new(0.5, 70.0, 0.5), 0.0);
+            horse.extra.set_saddled(true);
+            game.mobs.push(horse);
+            game.riding = Some(73);
+            assert!(game.jumpable_mount());
+            for _ in 0..6 {
+                game.remote_ride(Keys { jump: true, ..Default::default() }, 0).unwrap();
+            }
+            assert_eq!(game.mount.jump_scale, 0.5);
         });
     });
 }
