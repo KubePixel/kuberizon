@@ -5,10 +5,11 @@ use serde_json::Value;
 
 /// Loot, predicate and enchantment fields whose text, or every text of whose list, is an id
 /// or a `#tag`. A text that is no id (SNBT, a sentence) stays.
-const LOOT: [&str; 34] = [
+const LOOT: [&str; 35] = [
     "attribute",
     "block",
     "blocks",
+    "component",
     "condition",
     "damage_type",
     "decoration",
@@ -146,10 +147,12 @@ const WORLDGEN: [&str; 101] = [
     "when_out_of_range",
 ];
 /// Fields whose keys are ids. (A biome's `effects` is a plain record.)
-const LOOT_KEYED: [&str; 8] = [
+const LOOT_KEYED: [&str; 10] = [
+    "components",
     "direct_entity",
     "effects",
     "enchantments",
+    "minecraft:components",
     "minecraft:passenger",
     "minecraft:vehicle",
     "predicates",
@@ -157,8 +160,8 @@ const LOOT_KEYED: [&str; 8] = [
     "toggles",
 ];
 const WORLDGEN_KEYED: [&str; 2] = ["attributes", "spawn_costs"];
-/// Fields that hold no ids, or ids their own reader completes: block properties, NBT, item
-/// components, text, and the particle positions, whose `type` is a plain name.
+/// Fields that hold no ids, or ids their own reader completes: block properties, NBT, the
+/// values of item components, text, and the particle positions, whose `type` is a plain name.
 const OPAQUE: [&str; 16] = [
     "Properties",
     "components",
@@ -182,12 +185,10 @@ const OPAQUE: [&str; 16] = [
 #[derive(Clone, Copy)]
 struct Fields(&'static [&'static str], &'static [&'static str]);
 
-/// `id` with the default namespace, or `None` when it has one or is no id.
+/// `id` with the default namespace, or `None` when it has one or is no id. `#` is a tag's and
+/// `!` a component's that a patch removes.
 fn complete(id: &str) -> Option<String> {
-    let (tag, id) = match id.strip_prefix('#') {
-        Some(id) => ("#", id),
-        None => ("", id),
-    };
+    let (tag, id) = id.split_at(usize::from(id.starts_with(['#', '!'])));
     if id.is_empty() || (id.contains(':') && !id.starts_with(':')) {
         return None;
     }
@@ -229,11 +230,11 @@ fn complete_in(value: &mut Value, fields: Fields) {
                 let key = key.as_str();
                 // A loot `state` maps property names, a worldgen one is a block state.
                 let properties = key == "state" && child.get("id").is_none();
-                if !child.is_string() && (OPAQUE.contains(&key) || properties) {
-                    continue;
-                }
                 if fields.1.contains(&key) || entity && key == "predicate" {
                     complete_keys(child);
+                }
+                if !child.is_string() && (OPAQUE.contains(&key) || properties) {
+                    continue;
                 }
                 if key == named || fields.0.contains(&key) {
                     complete_field(child, fields);
@@ -282,13 +283,14 @@ mod tests {
         let mut table = json!({"type": "chest", "pools": [{"rolls": {"type": "uniform", "min": 1, "max": 2},
             "entries": [
                 {"type": "item", "name": "bow", "condition": ["tool/x", {"type": "match_tool",
-                    "predicate": {"items": "#axes", "predicates": {"enchantments": [{"enchantments": "luck"}]}}}],
+                    "predicate": {"items": "#axes", "components": {"damage": 0}, "predicates": {"enchantments": [{"enchantments": "luck"}]}}}],
                  "modifier": [{"type": "set_name", "name": {"type": "text", "text": "a"}},
                     {"type": "set_name", "name": "plain"},
                     {"type": "set_enchantments", "enchantments": {"sharpness": 1}},
                     {"type": "set_custom_data", "tag": "{id:1}"},
                     {"type": "set_custom_data", "tag": {"id": "mine"}},
-                    {"type": "set_components", "components": {"custom_data": {"type": "mine"}}},
+                    {"type": "set_components", "components": {"custom_data": {"type": "mine"}, "!food": {}, "m:own": 1, "!m:own2": {}}},
+                    {"type": "set_contents", "component": "container", "entries": []},
                     {"type": "m:own", "id": "mine"}]},
                 {"type": "loot_table", "value": "chests/a"},
                 {"type": "loot_table", "value": {"type": "chest", "pools": []}}],
@@ -300,13 +302,14 @@ mod tests {
             json!({"type": "minecraft:chest", "pools": [{"rolls": {"type": "minecraft:uniform", "min": 1, "max": 2},
             "entries": [
                 {"type": "minecraft:item", "name": "minecraft:bow", "condition": ["minecraft:tool/x", {"type": "minecraft:match_tool",
-                    "predicate": {"items": "#minecraft:axes", "predicates": {"minecraft:enchantments": [{"enchantments": "minecraft:luck"}]}}}],
+                    "predicate": {"items": "#minecraft:axes", "components": {"minecraft:damage": 0}, "predicates": {"minecraft:enchantments": [{"enchantments": "minecraft:luck"}]}}}],
                  "modifier": [{"type": "minecraft:set_name", "name": {"type": "text", "text": "a"}},
                     {"type": "minecraft:set_name", "name": "plain"},
                     {"type": "minecraft:set_enchantments", "enchantments": {"minecraft:sharpness": 1}},
                     {"type": "minecraft:set_custom_data", "tag": "{id:1}"},
                     {"type": "minecraft:set_custom_data", "tag": {"id": "mine"}},
-                    {"type": "minecraft:set_components", "components": {"custom_data": {"type": "mine"}}},
+                    {"type": "minecraft:set_components", "components": {"minecraft:custom_data": {"type": "mine"}, "!minecraft:food": {}, "m:own": 1, "!m:own2": {}}},
+                    {"type": "minecraft:set_contents", "component": "minecraft:container", "entries": []},
                     {"type": "m:own", "id": "mine"}]},
                 {"type": "minecraft:loot_table", "value": "minecraft:chests/a"},
                 {"type": "minecraft:loot_table", "value": {"type": "minecraft:chest", "pools": []}}],
