@@ -1036,6 +1036,14 @@ pub fn texture(m: &Mob) -> &'static str {
         "entity/wolf/wolf_chestnut_angry_baby",
         "entity/wolf/wolf_striped_angry_baby",
     ];
+    if let Some(look) = super::variants::look(Species::Wolf, m.extra.variant) {
+        let mood = match (m.extra.tame, angry(m)) {
+            (true, _) => 1,
+            (false, true) => 2,
+            (false, false) => 0,
+        };
+        return look.texture(m.is_baby(), mood);
+    }
     let i = (m.extra.variant as usize).min(8);
     match (m.extra.tame, angry(m), m.is_baby()) {
         (true, _, true) => TAME_BABY[i],
@@ -1733,6 +1741,9 @@ pub fn cat_texture(m: &Mob) -> &'static str {
         "entity/cat/cat_jellie_baby",
         "entity/cat/cat_all_black_baby",
     ];
+    if let Some(look) = super::variants::look(Species::Cat, m.extra.variant) {
+        return look.texture(m.is_baby(), 0);
+    }
     let i = (m.extra.variant as usize).min(10);
     if m.is_baby() { BABY[i] } else { ADULT[i] }
 }

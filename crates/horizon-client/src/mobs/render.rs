@@ -294,6 +294,25 @@ pub fn avatar(m: &Mob) -> bool {
 pub fn layers_shown(m: &Mob) -> bool {
     !(avatar(m) && m.extra.spectator)
 }
+/// The model of a pig, a cow, a chicken or a frog with a variant's `model`.
+fn variant_model(s: Species, model: super::variants::Model, baby: bool) -> &'static str {
+    use {super::variants::Model as M, Species as S};
+    match (s, model, baby) {
+        (S::Frog, ..) => "frog#main",
+        (S::Pig, _, true) => "pig_baby#main",
+        (S::Pig, M::Cold, _) => "cold_pig#main",
+        (S::Pig, ..) => "pig#main",
+        (S::Cow, M::Warm, false) => "warm_cow#main",
+        (S::Cow, M::Warm, true) => "warm_cow_baby#main",
+        (S::Cow, M::Cold, false) => "cold_cow#main",
+        (S::Cow, M::Cold, true) => "cold_cow_baby#main",
+        (S::Cow, _, true) => "cow_baby#main",
+        (S::Cow, ..) => "cow#main",
+        (_, _, true) => "chicken_baby#main",
+        (_, M::Cold, _) => "cold_chicken#main",
+        _ => "chicken#main",
+    }
+}
 /// The model layer key and texture for the mob's body.
 pub fn body<'a>(m: &'a Mob) -> (Cow<'static, str>, Cow<'a, str>) {
     use Species as S;
@@ -317,6 +336,14 @@ pub fn body<'a>(m: &'a Mob) -> (Cow<'static, str>, Cow<'a, str>) {
         return (
             if m.slim { "player_slim#main" } else { "main" }.into(),
             m.skin.as_deref().unwrap_or(&m.kind.texture).into(),
+        );
+    }
+    if matches!(m.species(), S::Pig | S::Cow | S::Chicken | S::Frog)
+        && let Some(look) = super::variants::look(m.species(), m.extra.variant)
+    {
+        return (
+            variant_model(m.species(), look.model, baby).into(),
+            look.texture(baby, 0).into(),
         );
     }
     match m.species() {

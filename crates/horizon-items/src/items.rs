@@ -663,7 +663,7 @@ fn parse_instrument(v: &Value) -> Instrument {
 }
 #[path = "condition_files.rs"]
 mod condition_files;
-pub(crate) use condition_files::data_files;
+pub use condition_files::data_files;
 fn load_instruments(root: &Path, overlay: &PackOverlay) -> HashMap<String, Instrument> {
     data_files(root, "instrument", overlay)
         .into_iter()
@@ -716,7 +716,7 @@ pub enum TagRegistry {
 }
 /// Every tag's contents in `TagLoader.tryBuildTag` order (a `LinkedHashSet`).
 /// `overlay` adds a world's data packs over the game's own tag files.
-pub(crate) fn load_tag_lists(
+pub fn load_tag_lists(
     root: &Path,
     kind: &str,
     overlay: &PackOverlay,

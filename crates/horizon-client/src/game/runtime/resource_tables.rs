@@ -98,9 +98,9 @@ impl Resources {
     pub(super) fn motion(&self) -> &MotionResources {
         &self.core.motion
     }
-    /// The variant registries finalizeSpawn selects from
-    /// (`data/minecraft/<registry>`), shared with world generation.
-    pub fn spawn_registries(&self) -> &horizon_client::mobs::finalize::SpawnRegistries {
+    /// The variant registries finalizeSpawn selects from before a world gives its own
+    /// (`Game::spawn_registries`).
+    pub fn spawn_registries(&self) -> &Arc<horizon_client::mobs::finalize::SpawnRegistries> {
         &self.core.spawn_registries
     }
     pub(super) fn threads(&self) -> usize {

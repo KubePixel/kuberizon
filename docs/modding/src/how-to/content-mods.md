@@ -1081,6 +1081,13 @@ and its `asset_id` names a pattern in `textures/trims/entity/<equipment-layer>/`
 color an item icon, add a `paletted_permutations` source to `assets/minecraft/atlases/items.json`
 and a `minecraft:trim_material` select case for the full material ID in the armor's item definition.
 
+Jukebox songs, goat horn instruments, banner patterns, paintings, trial spawner configs and the variants of pigs,
+cows, chickens, cats, wolves, frogs and zombie nautiluses, with their sound variants, are vanilla's files in the
+mod's or a data pack's namespace too (`data/<namespace>/wolf_variant/<name>.json`). A mob takes an added variant by
+its `spawn_conditions`, as vanilla's, and from `variant` in its NBT; the server sends it to its players. The textures
+it names come from the mod or a resource pack. A world reads these when it opens, not on `/reload`. Sulfur cube
+archetypes are vanilla's only.
+
 A mod adds to structure sets, template pools and processor lists that are not its own (vanilla's villages, another
 mod's houses) with a set, pool or processor list file in its own namespace holding `horizon:add_to`, a key vanilla data
 never has. Its entries are appended to each set, pool or list named, after every mod's own files, by

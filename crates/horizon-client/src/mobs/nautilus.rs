@@ -632,6 +632,9 @@ impl Goal for Charge {
 }
 /// The body texture: the baby's, the adult's, or the zombie's variant.
 pub fn texture(m: &Mob) -> &'static str {
+    if let Some(look) = super::variants::look(m.species(), m.extra.variant) {
+        return look.texture(false, 0);
+    }
     match (zombie(m), m.is_baby(), m.extra.variant) {
         (true, _, 1) => "entity/nautilus/zombie_nautilus_coral",
         (true, _, _) => "entity/nautilus/zombie_nautilus",
@@ -642,6 +645,13 @@ pub fn texture(m: &Mob) -> &'static str {
 /// The body model: `ZombieNautilusRenderer` picks the coral model for the
 /// warm variant.
 pub fn model(m: &Mob) -> &'static str {
+    if let Some(look) = super::variants::look(m.species(), m.extra.variant) {
+        return if look.model == super::variants::Model::Warm {
+            "zombie_nautilus_coral#main"
+        } else {
+            "zombie_nautilus#main"
+        };
+    }
     match (zombie(m), m.is_baby(), m.extra.variant) {
         (true, _, 1) => "zombie_nautilus_coral#main",
         (true, _, _) => "zombie_nautilus#main",

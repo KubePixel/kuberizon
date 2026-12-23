@@ -664,7 +664,7 @@ struct WorldCore {
     collision: Arc<BlockCollisionRegistry<'static>>,
     motion: MotionResources,
     suffocation: horizon_world::suffocation::SuffocationRegistry<'static>,
-    spawn_registries: horizon_client::mobs::finalize::SpawnRegistries,
+    spawn_registries: Arc<horizon_client::mobs::finalize::SpawnRegistries>,
     threads: usize,
 }
 
@@ -1561,6 +1561,8 @@ struct Game<'a> {
     transient_blocks: transient_blocks::TransientBlocks,
     paintings: horizon_client::join_seq::JoinList<horizon_client::entities::Painting>,
     painting_variants: paintings::PaintingVariants,
+    /// The mob variants of the open world: the game's, the mods' and its packs'.
+    spawn_registries: Arc<horizon_client::mobs::finalize::SpawnRegistries>,
     item_frames: horizon_client::join_seq::JoinList<horizon_client::entities::ItemFrame>,
     frame_model: frames::FrameModel,
     glow_frame_model: frames::FrameModel,
@@ -6859,10 +6861,12 @@ impl Game<'_> {
             locator,
             loot,
             painting_variants,
+            spawn_registries,
             owner_migration,
         } = prepared;
         self.server_loot = loot;
         self.painting_variants = painting_variants;
+        self.spawn_registries = spawn_registries;
         let dim = Dim::from_id(&level.dimension);
         self.level_shapes = shapes;
         // Before the registries clients are sent are read.
@@ -11917,6 +11921,7 @@ impl<'a> Game<'a> {
             transient_blocks: Default::default(),
             paintings: Default::default(),
             painting_variants: prepared.painting_variants,
+            spawn_registries: Arc::clone(res.spawn_registries()),
             item_frames: Default::default(),
             frame_model: prepared.frame_model,
             glow_frame_model: prepared.glow_frame_model,

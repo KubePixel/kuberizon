@@ -30,6 +30,7 @@ pub(super) struct PreparedWorld {
     pub locator: Option<Arc<VanillaTerrain>>,
     pub loot: horizon_client::structure_blocks::LootSnapshot,
     pub painting_variants: super::paintings::PaintingVariants,
+    pub spawn_registries: Arc<horizon_client::mobs::finalize::SpawnRegistries>,
     /// The owner's offline UUID and the account's, when an older world moved its
     /// owner at open (`playerdata::migrate_owner`): entities migrate as they load.
     pub owner_migration: Option<(u128, u128)>,
@@ -295,7 +296,7 @@ impl WorldRequest {
             ),
         );
         // Before the first chunk's block entities load: they resolve their configs by id.
-        let painting_variants = install_world_registries(
+        let (painting_variants, spawn_registries) = install_world_registries(
             &save_root,
             &options.resources,
             &pack.data_source,
@@ -388,6 +389,7 @@ impl WorldRequest {
             locator,
             loot,
             painting_variants,
+            spawn_registries,
             owner_migration,
         })
     }
@@ -725,15 +727,19 @@ pub(super) fn packed_biomes(
     }
     Arc::new(base.with_packs(packed.iter().map(|(i, v)| (i.as_str(), v))))
 }
-/// The trial spawner configs (installed) and the painting variants of the game, the mods and
-/// the world's enabled packs, for the world being opened.
+/// The trial spawner configs (installed), the painting variants and the mob variants (their looks
+/// and sounds installed) of the game, the mods and the world's enabled packs, for the world being
+/// opened.
 fn install_world_registries(
     world_root: &std::path::Path,
     resources: &std::path::Path,
     data: &horizon_assets::resource_source::ResourceSource,
     enabled_features: &[String],
     additional: &[Arc<horizon_client::datapack::DataPack>],
-) -> super::paintings::PaintingVariants {
+) -> (
+    super::paintings::PaintingVariants,
+    Arc<horizon_client::mobs::finalize::SpawnRegistries>,
+) {
     let packs = super::pack_finders::data_repository(world_root, resources, additional);
     let enabled = horizon_client::datapack::enabled_ids(world_root, &packs, enabled_features);
     let base = horizon_client::datapack::DataPack::from_source("vanilla".into(), data.clone());
@@ -750,7 +756,10 @@ fn install_world_registries(
         enabled_features,
     );
     horizon_client::mobs::trial_spawner::install_registry(&layers, &conditions);
-    super::paintings::PaintingVariants::load(&layers, &conditions)
+    (
+        super::paintings::PaintingVariants::load(&layers, &conditions),
+        horizon_client::mobs::variants::install_registries(&layers, &conditions),
+    )
 }
 /// The worldgen entries the world's generator reads, for the live feature
 /// registry: the same biome table and packs as `make_streaming`'s, so both share
@@ -1714,11 +1723,18 @@ mod tests {
             "data/minecraft/tags/painting_variant/placeable.json",
             r#"{"values":["test:wide"]}"#,
         );
+        write(
+            "data/test/cat_variant/ash.json",
+            r#"{"asset_id":"test:entity/cat/ash","baby_asset_id":"test:entity/cat/ash_baby","spawn_conditions":[{"priority":0}]}"#,
+        );
         let open =
             |world: &str| install_world_registries(&root.join(world), &resources, &data, &[], &[]);
         let total = |id: &str| registry_config(id).map(|config| config.total_mobs);
         let breeze = "minecraft:trial_chamber/breeze/normal";
-        let paintings = open("with");
+        let (paintings, mobs) = open("with");
+        // By path, then namespace: vanilla's eleven with the pack's among them.
+        assert_eq!(mobs.cat.names[..3], ["all_black", "test:ash", "black"]);
+        assert_eq!((mobs.cat.names.len(), mobs.wolf.names.len()), (12, 9));
         let wide = paintings.get("test:wide").unwrap();
         assert_eq!((&*wide.asset, wide.width, wide.height), ("test:wide", 5, 1));
         assert_eq!(
@@ -1730,7 +1746,8 @@ mod tests {
         assert_eq!(registry_contains("test:refused"), Some(false));
         assert_eq!(total(breeze), Some(5.0));
         assert!(total("minecraft:trial_chamber/breeze/ominous").is_some());
-        let paintings = open("without");
+        let (paintings, mobs) = open("without");
+        assert_eq!(mobs.cat.names.len(), 11);
         assert!(paintings.get("test:wide").is_none());
         // Vanilla 26.3's placeable paintings, in the tag's order.
         assert_eq!(&*paintings.placeable[0], "minecraft:kebab");

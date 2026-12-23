@@ -107,13 +107,29 @@ pub const CORE_PACK: (&str, &str, &str) = ("minecraft", "core", horizon_protocol
 /// from the prepared resources only.
 /// Item stacks carry enchantments and trim holders by the ids in these registries.
 const PACK_REGISTRIES: &[&str] = &[
+    "minecraft:banner_pattern",
+    "minecraft:cat_sound_variant",
+    "minecraft:cat_variant",
+    "minecraft:chicken_sound_variant",
+    "minecraft:chicken_variant",
+    "minecraft:cow_sound_variant",
+    "minecraft:cow_variant",
+    "minecraft:decorated_pot_pattern",
     "minecraft:dialog",
     "minecraft:dimension_type",
     "minecraft:enchantment",
+    "minecraft:frog_variant",
+    "minecraft:instrument",
+    "minecraft:jukebox_song",
     "minecraft:painting_variant",
+    "minecraft:pig_sound_variant",
+    "minecraft:pig_variant",
     "minecraft:timeline",
     "minecraft:trim_material",
     "minecraft:trim_pattern",
+    "minecraft:wolf_sound_variant",
+    "minecraft:wolf_variant",
+    "minecraft:zombie_nautilus_variant",
 ];
 
 /// A registry's entries from the resource root's namespaces other than
@@ -530,7 +546,8 @@ impl SyncData {
                 .into_iter()
                 .map(|(p, v)| (("minecraft".to_owned(), p), v, false))
                 .collect();
-            if *key == "minecraft:enchantment" {
+            // The mods' dimension types come with their own fields (`mod_dimension_types`).
+            if PACK_REGISTRIES.contains(key) && *key != "minecraft:dimension_type" {
                 mod_entries(resources, path, &mut entries);
             }
             let mut damage_entries = None;
@@ -1809,6 +1826,61 @@ mod tests {
                 vorpal, 1
             )])),
         );
+    }
+
+    /// A mod's and a pack's songs, instruments and mob variants get a network id, and their data
+    /// goes to the client, which does not know them.
+    #[test]
+    fn songs_instruments_and_variants_of_mods_and_packs_are_synchronized() {
+        use horizon_world::loot::PackOverlay;
+        let root = std::env::temp_dir().join(format!("horizon-pack-song-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (file, json) in [
+            ("registries.json", "{}"),
+            ("items.json", "{}"),
+            (
+                "data/minecraft/jukebox_song/cat.json",
+                r#"{"comparator_output":2}"#,
+            ),
+            (
+                "data/example/jukebox_song/bell.json",
+                r#"{"comparator_output":3}"#,
+            ),
+            (
+                "data/example/cat_variant/ash.json",
+                r#"{"asset_id":"example:entity/cat/ash"}"#,
+            ),
+        ] {
+            let file = root.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, json).unwrap();
+        }
+        let files = vec![(
+            "instrument/test:horn".to_owned(),
+            vec![br#"{"range":64}"#.to_vec()],
+        )];
+        let loaded = SyncData::load(
+            &root,
+            &PackOverlay::new(&files),
+            &horizon_world::item_defaults::read(&root).unwrap(),
+            &crate::crafting::ResolvedSources::default(),
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let packets = loaded
+            .unwrap()
+            .registry_packets(true, &LevelShapes::VANILLA);
+        let sent = |registry: &str| -> Vec<(String, bool)> {
+            let packet = packets.iter().find(|p| p.registry == registry).unwrap();
+            let entry = |e: &RegistryEntry| (e.id.clone(), e.data.is_some());
+            packet.entries.iter().map(entry).collect()
+        };
+        let named = |id: &str, data| (id.to_owned(), data);
+        assert_eq!(
+            sent("minecraft:jukebox_song"),
+            [named("example:bell", true), named("minecraft:cat", false)]
+        );
+        assert_eq!(sent("minecraft:cat_variant"), [named("example:ash", true)]);
+        assert_eq!(sent("minecraft:instrument"), [named("test:horn", true)]);
     }
 
     #[test]

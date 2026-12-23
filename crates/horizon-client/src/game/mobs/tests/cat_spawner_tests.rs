@@ -26,7 +26,7 @@ fn a_cat_spawner_cat_faces_south_without_a_level_draw() {
         "tabby",
         "white",
     ];
-    let sounds = &game.res.spawn_registries().cat_sound.names;
+    let sounds = &game.spawn_registries.cat_sound.names;
     assert_eq!(sounds, &["classic", "royal"]);
     let sound_count = sounds.len() as i32;
     let mut level = game.world.random.clone();

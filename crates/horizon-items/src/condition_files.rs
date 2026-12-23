@@ -1,7 +1,8 @@
 use super::*;
+/// The entries of a data registry `kind` of `root` (every namespace) and `overlay`.
 /// Select one JSON resource per ID before applying the owning load's conditions.
 /// A skipped winning resource stays absent; it never uncovers a lower version.
-pub(crate) fn data_files(root: &Path, kind: &str, overlay: &PackOverlay) -> HashMap<String, Value> {
+pub fn data_files(root: &Path, kind: &str, overlay: &PackOverlay) -> HashMap<String, Value> {
     let mut files: HashMap<_, _> = horizon_world::damage_source::resource_files(root, kind)
         .unwrap_or_default()
         .into_iter()

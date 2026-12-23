@@ -780,7 +780,9 @@ pub(super) fn load_resources(
             collision,
             motion,
             suffocation,
-            spawn_registries: horizon_client::mobs::finalize::SpawnRegistries::load(&root),
+            spawn_registries: Arc::new(horizon_client::mobs::finalize::SpawnRegistries::load(
+                &root,
+            )),
             threads,
         },
         rest: std::sync::OnceLock::new(),

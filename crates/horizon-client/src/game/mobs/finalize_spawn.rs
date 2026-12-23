@@ -138,7 +138,7 @@ impl Game<'_> {
     pub(super) fn finalize_spawn_data(&self) -> finalize::SpawnData<'_> {
         let game = self;
         finalize::SpawnData {
-            registries: game.res.spawn_registries(),
+            registries: &game.spawn_registries,
             enchantments: &world_stations!(game).enchantments,
             items: world_items!(game),
             camel_husk_size: game

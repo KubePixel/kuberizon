@@ -53,6 +53,11 @@ impl Game<'_> {
                     .collect()
             })
             .unwrap_or_default();
+        // The variants the server adds, by the data it sent (the window's own server thread has
+        // the world's already).
+        if self.integrated.is_none() {
+            horizon_client::mobs::variants::install_remote(&registries);
+        }
         self.server_items = self.server_items(&registries);
         if let Some(r) = self.remote.as_mut() {
             r.enchantments = enchantments;

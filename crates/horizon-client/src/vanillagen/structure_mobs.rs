@@ -49,7 +49,8 @@ pub type HearFinalize<'a> =
 struct Data {
     types: HashMap<String, Arc<MobType>>,
     biome_tags: HashMap<String, HashSet<String>>,
-    registries: SpawnRegistries,
+    /// The open world's variants, else (a tool without one) the root's.
+    registries: Arc<SpawnRegistries>,
     enchantments: Enchantments,
     items: Items,
     camel_husk: (f32, f32),
@@ -66,7 +67,8 @@ fn load(root: &std::path::Path, defaults: &ItemDefaults) -> Option<Data> {
             &horizon_world::loot::PackOverlay::NONE,
         )
         .unwrap_or_default(),
-        registries: SpawnRegistries::load(root),
+        registries: crate::mobs::variants::world_registries()
+            .unwrap_or_else(|| Arc::new(SpawnRegistries::load(root))),
         enchantments: Enchantments::load(root, defaults).ok()?,
         items: Items::tags_only(root, &horizon_world::loot::PackOverlay::NONE, defaults).ok()?,
         camel_husk,

@@ -2,10 +2,14 @@
 //! `banner_patterns` layers carried by banner items, shields and placed
 //! banners, and the loom rules of `LoomMenu` (selectable patterns, the
 //! six-layer limit and the result stack).
-use crate::{block_entity_render::DYES, items::ItemStack, items::Items};
+use crate::{
+    block_entity_render::DYES,
+    items::{ItemStack, Items, data_files, load_tag_lists},
+};
 use horizon_core::nbt::Tag;
+use horizon_world::loot::PackOverlay;
 use serde_json::Value;
-use std::{borrow::Cow, collections::HashMap, fs, path::Path, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, path::Path, sync::Arc};
 
 pub use horizon_items::banner_layer::{BannerLayer, PatternRef, layers_from_nbt, layers_to_nbt};
 
@@ -16,7 +20,7 @@ pub const MAX_LAYERS: usize = 6;
 #[derive(Clone, Debug)]
 pub struct Pattern {
     pub id: Arc<str>,
-    /// `asset_id` path, the texture under `entity/banner` and `entity/shield`.
+    /// `asset_id` without the `minecraft` namespace, the texture under `entity/banner` and `entity/shield`.
     pub asset: String,
     /// Pre-formatted `entity/banner/{asset}` sprite key for zero-alloc per-frame banner rendering.
     banner_texture: String,
@@ -39,109 +43,75 @@ pub struct Banners {
     pattern_tags: HashMap<String, Vec<Arc<str>>>,
 }
 
-fn read_tag(root: &Path, name: &str, depth: u32) -> Vec<Arc<str>> {
-    if depth > 8 {
-        return Vec::new();
+/// `Sheets`' sprite of a pattern asset: `<ns>:entity/<folder>/<path>`, without `minecraft:`.
+fn sprite(folder: &str, asset: &str) -> String {
+    match asset
+        .strip_prefix("minecraft:")
+        .unwrap_or(asset)
+        .split_once(':')
+    {
+        Some((ns, path)) => format!("{ns}:entity/{folder}/{path}"),
+        None => format!(
+            "entity/{folder}/{}",
+            asset.strip_prefix("minecraft:").unwrap_or(asset)
+        ),
     }
-    let path = root.join(format!(
-        "data/minecraft/tags/banner_pattern/{}.json",
-        name.trim_start_matches("minecraft:")
-    ));
-    let Some(v) = fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-    else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for value in v["values"].as_array().into_iter().flatten() {
-        let Some(s) = value.as_str().or_else(|| value["id"].as_str()) else {
-            continue;
-        };
-        match s.strip_prefix('#') {
-            Some(tag) => out.extend(read_tag(root, tag, depth + 1)),
-            None => out.push(Arc::from(s)),
-        }
-    }
-    out
 }
 
 impl Banners {
+    /// The game's and the mods' own patterns.
     pub fn load(root: &Path, defaults: &horizon_world::item_defaults::ItemDefaults) -> Self {
+        Self::load_with(root, &PackOverlay::NONE, defaults)
+    }
+    /// The patterns of `root`, every namespace's, with the data packs of `overlay` over them.
+    pub fn load_with(
+        root: &Path,
+        overlay: &PackOverlay,
+        defaults: &horizon_world::item_defaults::ItemDefaults,
+    ) -> Self {
         let mut banners = Self::default();
-        let mut files: Vec<_> = fs::read_dir(root.join("data/minecraft/banner_pattern"))
+        let mut files: Vec<_> = data_files(root, "banner_pattern", overlay)
             .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "json"))
             .collect();
-        files.sort();
-        for path in files {
-            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            let Some(v) = fs::read(&path)
-                .ok()
-                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            else {
-                continue;
-            };
+        // As the registry loads them (`file_order`).
+        files.sort_by_cached_key(|(id, _)| {
+            let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
+            (format!("{path}.json"), ns.to_owned())
+        });
+        for (id, v) in files {
             let asset = v["asset_id"]
                 .as_str()
-                .unwrap_or(stem)
+                .unwrap_or(&id)
                 .trim_start_matches("minecraft:")
                 .to_owned();
-            let id: Arc<str> = Arc::from(format!("minecraft:{stem}").as_str());
-            let banner_texture = format!("entity/banner/{asset}");
-            let index = banners.patterns.len();
-            banners.by_id.insert(id.clone(), index);
+            let id: Arc<str> = id.into();
+            banners.by_id.insert(id.clone(), banners.patterns.len());
             banners.patterns.push(Pattern {
                 id,
+                banner_texture: sprite("banner", &asset),
                 asset,
-                banner_texture,
                 translation_key: v["translation_key"].as_str().unwrap_or_default().to_owned(),
             });
         }
-        banners.no_item_required = read_tag(root, "no_item_required", 0);
         // Every tag, `pattern_item/globe` included, for a component naming one.
-        let tags = root.join("data/minecraft/tags/banner_pattern");
-        let mut dirs = vec![tags.clone()];
-        while let Some(dir) = dirs.pop() {
-            for path in fs::read_dir(dir)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|e| e.path())
-            {
-                if path.is_dir() {
-                    dirs.push(path);
-                } else if path.extension().is_some_and(|e| e == "json")
-                    && let Some(name) = path
-                        .strip_prefix(&tags)
-                        .ok()
-                        .and_then(|p| p.with_extension("").to_str().map(|s| s.replace('\\', "/")))
-                {
-                    let members = read_tag(root, &name, 0);
-                    banners
-                        .pattern_tags
-                        .insert(format!("minecraft:{name}"), members);
-                }
-            }
-        }
+        banners.pattern_tags = load_tag_lists(root, "banner_pattern", overlay)
+            .unwrap_or_else(|error| {
+                log::error!("Horizon: could not load the banner pattern tags: {error}");
+                HashMap::new()
+            })
+            .into_iter()
+            .map(|(tag, ids)| (tag, ids.into_iter().map(Arc::from).collect()))
+            .collect();
+        banners.no_item_required = banners.provides_one("#minecraft:no_item_required");
         for (item, c) in defaults.entries() {
             let id: Arc<str> = Arc::from(item.as_str());
             if let Some(dye) = c["minecraft:dye"].as_str() {
                 banners.dyes.insert(id.clone(), Arc::from(dye));
             }
             match &c["minecraft:provides_banner_patterns"] {
-                Value::String(tag) if tag.starts_with('#') => {
-                    banners.provided.insert(id, read_tag(root, &tag[1..], 0));
-                }
-                Value::String(single) => {
-                    banners
-                        .provided
-                        .insert(id, vec![Arc::from(single.as_str())]);
+                Value::String(value) => {
+                    let provided = banners.provides_one(value);
+                    banners.provided.insert(id, provided);
                 }
                 _ => {}
             }
@@ -158,10 +128,7 @@ impl Banners {
     pub fn banner_texture_cow(&self, id: &str) -> Cow<'_, str> {
         match self.pattern(id) {
             Some(p) => Cow::Borrowed(&p.banner_texture),
-            None => Cow::Owned(format!(
-                "entity/banner/{}",
-                id.trim_start_matches("minecraft:")
-            )),
+            None => Cow::Owned(sprite("banner", id)),
         }
     }
     /// `Sheets.getBannerSprite` texture name of a pattern.
@@ -170,20 +137,14 @@ impl Banners {
     }
     /// `Sheets.getShieldSprite` texture name of a pattern.
     pub fn shield_texture(&self, id: &str) -> String {
-        match self.pattern(id) {
-            Some(p) => format!("entity/shield/{}", p.asset),
-            None => format!("entity/shield/{}", id.trim_start_matches("minecraft:")),
-        }
+        sprite("shield", self.pattern(id).map_or(id, |p| &p.asset))
     }
     /// `Sheets.getBannerSprite` texture name of a layer: borrows the pre-formatted
     /// sprite key for registered pattern ids; direct inline holders format their `asset_id`.
     pub fn layer_texture_cow(&self, layer: &BannerLayer) -> Cow<'_, str> {
         match &layer.pattern {
             PatternRef::Id(id) => self.banner_texture_cow(id),
-            PatternRef::Inline { asset, .. } => Cow::Owned(format!(
-                "entity/banner/{}",
-                asset.trim_start_matches("minecraft:")
-            )),
+            PatternRef::Inline { asset, .. } => Cow::Owned(sprite("banner", asset)),
         }
     }
     /// `Sheets.getBannerSprite` texture name of a layer: a direct holder names
@@ -360,6 +321,59 @@ mod tests {
         assert_eq!(b.selectable(None).len(), 1);
         let item = ItemStack::new("minecraft:flower_banner_pattern", 1);
         assert_eq!(&*b.selectable(Some(&item))[0], "minecraft:flower");
+    }
+    /// A mod's pattern and a pack's are patterns as the game's are, in tags too, and their
+    /// textures are their own namespace's.
+    #[test]
+    fn patterns_of_mods_and_packs_are_loaded() {
+        let root = std::env::temp_dir().join(format!("horizon-banners-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (file, json) in [
+            ("items.json", "{}"),
+            (
+                "data/minecraft/banner_pattern/creeper.json",
+                r#"{"asset_id":"minecraft:creeper","translation_key":"block.minecraft.banner.creeper"}"#,
+            ),
+            (
+                "data/example/banner_pattern/anchor.json",
+                r#"{"asset_id":"example:sea/anchor","translation_key":"block.example.banner.anchor"}"#,
+            ),
+            (
+                "data/minecraft/tags/banner_pattern/no_item_required.json",
+                r#"{"values":["minecraft:creeper","example:anchor"]}"#,
+            ),
+        ] {
+            let file = root.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, json).unwrap();
+        }
+        let files = vec![(
+            "banner_pattern/test:star".to_owned(),
+            vec![br#"{"asset_id":"test:star","translation_key":"t"}"#.to_vec()],
+        )];
+        let defaults = horizon_world::item_defaults::read(&root).unwrap();
+        let banners = Banners::load_with(&root, &PackOverlay::new(&files), &defaults);
+        let _ = std::fs::remove_dir_all(&root);
+        let ids: Vec<_> = banners.patterns.iter().map(|p| &*p.id).collect();
+        assert_eq!(ids, ["example:anchor", "minecraft:creeper", "test:star"]);
+        let free: Vec<_> = banners
+            .selectable(None)
+            .iter()
+            .map(|id| id.to_string())
+            .collect();
+        assert_eq!(free, ["minecraft:creeper", "example:anchor"]);
+        assert_eq!(
+            banners.banner_texture_cow("example:anchor"),
+            "example:entity/banner/sea/anchor"
+        );
+        assert_eq!(
+            banners.shield_texture("test:star"),
+            "test:entity/shield/star"
+        );
+        assert_eq!(
+            banners.shield_texture("minecraft:creeper"),
+            "entity/shield/creeper"
+        );
     }
     #[test]
     fn prepared_dye_component() {

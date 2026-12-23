@@ -936,7 +936,7 @@ pub fn mob_to_nbt(
         let sound = sound.copied().unwrap_or("classic");
         map.insert(
             "sound_variant".into(),
-            string(&format!("minecraft:{sound}")),
+            string(&crate::mobs::finalize::full_id(sound)),
         );
     }
     match id {
@@ -2246,9 +2246,7 @@ fn mob_from_nbt_at(
         m.extra.egg_time = t as i32;
     }
     if let Some(v) = text(tag.get("sound_variant")) {
-        let v = v.trim_start_matches("minecraft:");
-        let sounds = crate::mobs::finalize::sound_variants(m.species());
-        m.extra.sound_variant = sounds.iter().position(|n| *n == v).map(|i| i as u8);
+        m.extra.sound_variant = crate::mobs::finalize::sound_variant_index(m.species(), &v);
     }
     match m.species() {
         crate::mobs::Species::Fox => {
@@ -4649,11 +4647,9 @@ pub fn apply_item_components(m: &mut Mob, stack: &crate::items::ItemStack) {
         m.extra.color = id as u8;
     }
     if let Some(name) = sound.and_then(|id| text(components.other(id)))
-        && let Some(i) = crate::mobs::finalize::sound_variants(species)
-            .iter()
-            .position(|v| *v == name.trim_start_matches("minecraft:"))
+        && let Some(i) = crate::mobs::finalize::sound_variant_index(species, &name)
     {
-        m.extra.sound_variant = Some(i as u8);
+        m.extra.sound_variant = Some(i);
     }
     // MushroomCow.applyImplicitComponents: `Variant.DEFAULT` is red, as the
     // save's `Type` reads it.

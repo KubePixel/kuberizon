@@ -705,7 +705,8 @@ pub struct DataStore {
 /// `<kind-dir>/<ns>:<path>` for a pack file the content tables read:
 /// `recipe/`, `recipe_filter/`, `loot_table/`, `advancement/`, `trade_set/`,
 /// `villager_trade/`, `dialog/`, `damage_type/`, `dimension_type/`, `data_maps/`, enchantments, songs,
-/// instruments, predicates, item modifiers, paintings, timelines, trim materials and patterns, or
+/// instruments, predicates, item modifiers, paintings, timelines, trim materials and patterns,
+/// banner and pot patterns, mob variants and their sound variants, or
 /// `tags/<sub>/`, where the id keeps the sub path so a nested tag kind stays addressable.
 fn content_id(file: &str) -> Option<String> {
     let rest = file.strip_prefix("data/")?;
@@ -718,6 +719,20 @@ fn content_id(file: &str) -> Option<String> {
         | "painting_variant" | "timeline" | "trim_material" | "trim_pattern" | "loot_modifiers" => {
             kind
         }
+        "banner_pattern"
+        | "cat_sound_variant"
+        | "cat_variant"
+        | "chicken_sound_variant"
+        | "chicken_variant"
+        | "cow_sound_variant"
+        | "cow_variant"
+        | "decorated_pot_pattern"
+        | "frog_variant"
+        | "pig_sound_variant"
+        | "pig_variant"
+        | "wolf_sound_variant"
+        | "wolf_variant"
+        | "zombie_nautilus_variant" => kind,
         // A tag id is `{ns}:{path-under-tags}` (`tags/worldgen/biome/
         // test:sub/mytag`), the whole path after the namespace, so nested
         // registries keep their directory (`TagLoader`'s id shape).
@@ -918,11 +933,20 @@ impl DataStore {
             let builtin = pack.id == "vanilla";
             for f in pack.list_kinds(&[
                 "advancement",
+                "banner_pattern",
+                "cat_sound_variant",
+                "cat_variant",
+                "chicken_sound_variant",
+                "chicken_variant",
+                "cow_sound_variant",
+                "cow_variant",
                 "damage_type",
                 "data_maps",
+                "decorated_pot_pattern",
                 "dialog",
                 "dimension_type",
                 "enchantment",
+                "frog_variant",
                 "function",
                 "instrument",
                 "item_modifier",
@@ -930,6 +954,8 @@ impl DataStore {
                 "loot_modifiers",
                 "loot_table",
                 "painting_variant",
+                "pig_sound_variant",
+                "pig_variant",
                 "predicate",
                 "recipe",
                 "recipe_filter",
@@ -940,6 +966,9 @@ impl DataStore {
                 "trim_material",
                 "trim_pattern",
                 "villager_trade",
+                "wolf_sound_variant",
+                "wolf_variant",
+                "zombie_nautilus_variant",
             ]) {
                 if !seen.insert(f.clone()) {
                     continue;
