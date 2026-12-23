@@ -29,6 +29,7 @@ pub(super) struct PreparedWorld {
     pub rand_sequences: horizon_client::random_sequences::RandomSequences,
     pub locator: Option<Arc<VanillaTerrain>>,
     pub loot: horizon_client::structure_blocks::LootSnapshot,
+    pub painting_variants: super::paintings::PaintingVariants,
     /// The owner's offline UUID and the account's, when an older world moved its
     /// owner at open (`playerdata::migrate_owner`): entities migrate as they load.
     pub owner_migration: Option<(u128, u128)>,
@@ -293,6 +294,14 @@ impl WorldRequest {
                 &pack.additional_data,
             ),
         );
+        // Before the first chunk's block entities load: they resolve their configs by id.
+        let painting_variants = install_world_registries(
+            &save_root,
+            &options.resources,
+            &pack.data_source,
+            &level.enabled_features,
+            &pack.additional_data,
+        );
         let shapes = level_shapes(
             &save_root,
             &options.resources,
@@ -378,6 +387,7 @@ impl WorldRequest {
             rand_sequences,
             locator,
             loot,
+            painting_variants,
             owner_migration,
         })
     }
@@ -714,6 +724,33 @@ pub(super) fn packed_biomes(
         return base.clone();
     }
     Arc::new(base.with_packs(packed.iter().map(|(i, v)| (i.as_str(), v))))
+}
+/// The trial spawner configs (installed) and the painting variants of the game, the mods and
+/// the world's enabled packs, for the world being opened.
+fn install_world_registries(
+    world_root: &std::path::Path,
+    resources: &std::path::Path,
+    data: &horizon_assets::resource_source::ResourceSource,
+    enabled_features: &[String],
+    additional: &[Arc<horizon_client::datapack::DataPack>],
+) -> super::paintings::PaintingVariants {
+    let packs = super::pack_finders::data_repository(world_root, resources, additional);
+    let enabled = horizon_client::datapack::enabled_ids(world_root, &packs, enabled_features);
+    let base = horizon_client::datapack::DataPack::from_source("vanilla".into(), data.clone());
+    let layers: Vec<_> = std::iter::once(&base)
+        .chain(
+            enabled
+                .iter()
+                .filter_map(|id| packs.iter().find(|p| &p.id == id)),
+        )
+        .collect();
+    let mods = horizon_mod_package::enabled::EnabledMods::read(resources).ok();
+    let conditions = horizon_world::conditions::LoadConditions::for_features(
+        mods.iter().flat_map(|mods| mods.server_ids()),
+        enabled_features,
+    );
+    horizon_client::mobs::trial_spawner::install_registry(&layers, &conditions);
+    super::paintings::PaintingVariants::load(&layers, &conditions)
 }
 /// The worldgen entries the world's generator reads, for the live feature
 /// registry: the same biome table and packs as `make_streaming`'s, so both share
@@ -1636,6 +1673,70 @@ mod tests {
         assert_eq!(climate.downfall, 0.4);
         let value: serde_json::Value = serde_json::from_str(PACK_BIOME).unwrap();
         assert_eq!(value["carvers"], serde_json::json!([]));
+    }
+
+    /// `trial_spawner` and `painting_variant` are world registries: the opened world's packs add
+    /// their entries and replace the game's, a refused condition or a decode error leaves one
+    /// out, and the next world has none of them.
+    #[test]
+    fn a_worlds_packs_give_its_trial_spawner_configs_and_paintings() {
+        use horizon_client::mobs::trial_spawner::{registry_config, registry_contains};
+        let resources = PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        let data = horizon_assets::resource_source::ResourceSource::directory(resources.clone());
+        let root = std::env::temp_dir().join(format!("trial-spawners-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let write = |path: &str, text: &str| {
+            let file = root.join("with/datapacks/trials").join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        };
+        write(
+            "pack.mcmeta",
+            r#"{"pack":{"description":"","min_format":[121,0],"max_format":[121,0]}}"#,
+        );
+        write(
+            "data/test/trial_spawner/deep/husks.json",
+            r#"{"total_mobs":9.0}"#,
+        );
+        write(
+            "data/test/trial_spawner/refused.json",
+            r#"{"neoforge:conditions":[{"type":"neoforge:false"}],"total_mobs":9.0}"#,
+        );
+        write(
+            "data/minecraft/trial_spawner/trial_chamber/breeze/normal.json",
+            r#"{"total_mobs":5.0}"#,
+        );
+        write(
+            "data/test/painting_variant/wide.json",
+            r#"{"asset_id":"test:wide","width":5,"height":1}"#,
+        );
+        write(
+            "data/minecraft/tags/painting_variant/placeable.json",
+            r#"{"values":["test:wide"]}"#,
+        );
+        let open =
+            |world: &str| install_world_registries(&root.join(world), &resources, &data, &[], &[]);
+        let total = |id: &str| registry_config(id).map(|config| config.total_mobs);
+        let breeze = "minecraft:trial_chamber/breeze/normal";
+        let paintings = open("with");
+        let wide = paintings.get("test:wide").unwrap();
+        assert_eq!((&*wide.asset, wide.width, wide.height), ("test:wide", 5, 1));
+        assert_eq!(
+            paintings.placeable.last().map(|id| &**id),
+            Some("test:wide")
+        );
+        assert_eq!(paintings.get("minecraft:pointer").unwrap().width, 4);
+        assert_eq!(total("test:deep/husks"), Some(9.0));
+        assert_eq!(registry_contains("test:refused"), Some(false));
+        assert_eq!(total(breeze), Some(5.0));
+        assert!(total("minecraft:trial_chamber/breeze/ominous").is_some());
+        let paintings = open("without");
+        assert!(paintings.get("test:wide").is_none());
+        // Vanilla 26.3's placeable paintings, in the tag's order.
+        assert_eq!(&*paintings.placeable[0], "minecraft:kebab");
+        assert_eq!(total("test:deep/husks"), None);
+        assert_eq!(total(breeze), Some(2.0));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

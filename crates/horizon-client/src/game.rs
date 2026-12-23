@@ -6858,9 +6858,11 @@ impl Game<'_> {
             rand_sequences,
             locator,
             loot,
+            painting_variants,
             owner_migration,
         } = prepared;
         self.server_loot = loot;
+        self.painting_variants = painting_variants;
         let dim = Dim::from_id(&level.dimension);
         self.level_shapes = shapes;
         // Before the registries clients are sent are read.

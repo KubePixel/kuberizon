@@ -486,7 +486,10 @@ pub fn main() -> horizon_client::Result<()> {
     );
     let defaults = horizon_world::item_defaults::read(root)?;
     let items = Items::tags_only(root, &PackOverlay::NONE, &defaults)?;
-    let attributes = GameplayAttributes::load(root);
+    let attributes = GameplayAttributes::load(
+        root,
+        &horizon_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+    );
     let shared = Shared {
         facts: &facts,
         data: &data,

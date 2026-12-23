@@ -14,9 +14,15 @@ use super::{
     spawner::{self, SpawnData, SpawnDataExt, SpawnerLevel, SpawnerSpawn},
 };
 pub use crate::chunk::block_entity::{ConfigSlot, TrialConfig, TrialSpawner};
+use crate::datapack::{DataPack, vanilla_registry_files};
 use horizon_core::nbt::{Compound, JavaString, Tag};
 use horizon_core::{position::BlockPos, random::RandomSource};
-use std::{collections::HashMap, path::Path, sync::OnceLock};
+use horizon_world::conditions::LoadConditions;
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, RwLock},
+};
 
 /// An entity's UUID as its four ints (`UUIDUtil.CODEC`).
 pub type Uuid = [i32; 4];
@@ -167,62 +173,59 @@ impl TrialConfigExt for TrialConfig {
     }
 }
 
-static REGISTRY: OnceLock<HashMap<String, TrialConfig>> = OnceLock::new();
+type Registry = HashMap<String, TrialConfig>;
+static REGISTRY: RwLock<Option<Arc<Registry>>> = RwLock::new(None);
 
-/// `Registries.TRIAL_SPAWNER_CONFIG`: the configs under the resources'
-/// `data/<namespace>/trial_spawner`, read once per process.
-pub fn load_registry(root: &Path) {
-    REGISTRY.get_or_init(|| {
-        let mut out = HashMap::new();
-        let Ok(namespaces) = std::fs::read_dir(root.join("data")) else {
-            return out;
-        };
-        for ns in namespaces.flatten() {
-            let base = ns.path().join("trial_spawner");
-            let mut stack = vec![base.clone()];
-            while let Some(dir) = stack.pop() {
-                for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        stack.push(path);
-                        continue;
-                    }
-                    let (Ok(rel), Some(ns)) = (
-                        path.with_extension("")
-                            .strip_prefix(&base)
-                            .map(Path::to_path_buf),
-                        ns.file_name().to_str().map(str::to_owned),
-                    ) else {
-                        continue;
-                    };
-                    let config = std::fs::read(&path)
-                        .ok()
-                        .and_then(|b| serde_json::from_slice(&b).ok())
-                        .and_then(|v| TrialConfig::decode(&crate::scoreboard::json_to_tag(&v)));
-                    match config {
-                        Some(c) => {
-                            let id = rel.to_string_lossy().replace('\\', "/");
-                            out.insert(format!("{ns}:{id}"), c);
-                        }
-                        None => log::warn!("Horizon: bad trial spawner config {}", path.display()),
-                    }
-                }
+fn registry() -> Option<Arc<Registry>> {
+    REGISTRY.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn read_registry(packs: &[&DataPack], conditions: &LoadConditions) -> Registry {
+    vanilla_registry_files(packs, "trial_spawner", conditions)
+        .into_iter()
+        .filter_map(|(id, json)| {
+            let config = TrialConfig::decode(&crate::scoreboard::json_to_tag(&json));
+            if config.is_none() {
+                log::warn!("Horizon: bad trial spawner config {id}");
             }
-        }
-        out
-    });
+            Some((id, config?))
+        })
+        .collect()
+}
+
+/// `Registries.TRIAL_SPAWNER_CONFIG` with the game's own configs, for a game that has opened
+/// no world yet: an opened world's registry stays.
+pub fn load_registry(root: &Path) {
+    let mut registry = REGISTRY.write().unwrap_or_else(|e| e.into_inner());
+    if registry.is_none() {
+        let game = DataPack::from_source(
+            "vanilla".into(),
+            horizon_assets::resource_source::ResourceSource::directory(root.to_owned()),
+        );
+        *registry = Some(Arc::new(read_registry(
+            &[&game],
+            &LoadConditions::vanilla(),
+        )));
+    }
+}
+/// `Registries.TRIAL_SPAWNER_CONFIG` of the world being opened, a world registry: the configs
+/// of `packs`, lowest priority first (the game's and the mods', then the world's enabled ones),
+/// in place of the previous world's.
+pub fn install_registry(packs: &[&DataPack], conditions: &LoadConditions) {
+    let read = Arc::new(read_registry(packs, conditions));
+    *REGISTRY.write().unwrap_or_else(|e| e.into_inner()) = Some(read);
 }
 /// A config of the registry by id.
 pub fn registry_config(id: &str) -> Option<TrialConfig> {
-    REGISTRY.get()?.get(id).cloned()
+    registry()?.get(id).cloned()
 }
 /// The accepted, decoded trial-spawner registry identities, without cloning configurations.
 pub fn registry_contains(id: &str) -> Option<bool> {
-    Some(REGISTRY.get()?.contains_key(id))
+    Some(registry()?.contains_key(id))
 }
-/// The identities of the same immutable registry gameplay reads.
-pub fn registry_ids() -> Option<Vec<&'static str>> {
-    Some(REGISTRY.get()?.keys().map(String::as_str).collect())
+/// The identities of the registry gameplay reads.
+pub fn registry_ids() -> Option<Vec<String>> {
+    Some(registry()?.keys().cloned().collect())
 }
 
 fn float(t: &Tag) -> Option<f32> {

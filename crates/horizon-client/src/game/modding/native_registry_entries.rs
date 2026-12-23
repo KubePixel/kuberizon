@@ -237,7 +237,8 @@ impl Game<'_> {
             );
         }
         if registry == "minecraft:trial_spawner" {
-            return identifiers(horizon_client::mobs::trial_spawner::registry_ids()?);
+            let ids = horizon_client::mobs::trial_spawner::registry_ids()?;
+            return identifiers(ids.iter().map(String::as_str));
         }
         if let Some(entries) = self.res.behaviours().live_features().and_then(|features| {
             features

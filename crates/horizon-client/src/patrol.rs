@@ -7,6 +7,7 @@ use crate::mobs::{
     Species,
     spawn_rules::{self, Reason, SpawnLevel},
 };
+use horizon_assets::resource_source::ResourceSource;
 use horizon_core::random::RandomSource;
 
 /// What the patrol spawner reads from the level.
@@ -193,27 +194,20 @@ impl BoolTrack {
 pub const CAN_PILLAGER_PATROL_SPAWN: &str = "minecraft:gameplay/can_pillager_patrol_spawn";
 pub const CAN_START_RAID: &str = "minecraft:gameplay/can_start_raid";
 impl GameplayAttributes {
-    /// Reads the dimension types, biomes and timelines under `root/data`.
-    pub fn load(root: &std::path::Path) -> Self {
+    /// Reads the dimension types, biomes and timelines of every namespace in `source`, the
+    /// game's data with the mods', and the timeline tags of the prepared `root`.
+    pub fn load(root: &std::path::Path, source: &ResourceSource) -> Self {
         use serde_json::Value;
         let data = root.join("data/minecraft");
-        let read = |p: std::path::PathBuf| -> Option<Value> {
-            serde_json::from_slice(&std::fs::read(p).ok()?).ok()
-        };
         let list = |dir: &str| -> Vec<(String, Value)> {
-            let mut out = Vec::new();
-            if let Ok(entries) = std::fs::read_dir(data.join(dir)) {
-                for e in entries.flatten() {
-                    let path = e.path();
-                    if let (Some(stem), Some(v)) = (
-                        path.file_stem().and_then(|s| s.to_str()).map(str::to_owned),
-                        read(path.clone()),
-                    ) {
-                        out.push((format!("minecraft:{stem}"), v));
-                    }
-                }
-            }
-            out
+            let read = |file: String| {
+                let (ns, path) = file.strip_prefix("data/")?.split_once('/')?;
+                let path = path.strip_prefix(dir)?.strip_prefix('/')?;
+                let id = format!("{ns}:{}", path.strip_suffix(".json")?);
+                Some((id, serde_json::from_slice(&source.read(&file).ok()?).ok()?))
+            };
+            let files = source.list_under("data", &[dir]);
+            files.into_iter().filter_map(read).collect()
         };
         let keys = [CAN_PILLAGER_PATROL_SPAWN, CAN_START_RAID];
         let mut out = Self::default();
@@ -362,7 +356,23 @@ mod tag_cycle_tests {
                 serde_json::json!({"timelines":format!("#minecraft:{tag}")}),
             );
         }
-        let attributes = GameplayAttributes::load(root.path());
+        // A mod's timeline is one of a tag's as the game's are.
+        write(
+            "tags/timeline/c",
+            serde_json::json!({"values":["test:own"]}),
+        );
+        write(
+            "../test/timeline/own",
+            serde_json::json!({"tracks":{(CAN_START_RAID):{"keyframes":[{"ticks":0,"value":false}]}}}),
+        );
+        write(
+            "dimension_type/three",
+            serde_json::json!({"timelines":"#minecraft:c"}),
+        );
+        let source = ResourceSource::directory(root.path().to_owned());
+        let attributes = GameplayAttributes::load(root.path(), &source);
+        assert!(!attributes.value(CAN_START_RAID, "minecraft:three", "minecraft:plains", 0));
+        assert!(attributes.value(CAN_START_RAID, "minecraft:one", "minecraft:plains", 0));
         for dimension in ["minecraft:one", "minecraft:two"] {
             assert!(!attributes.value(CAN_PILLAGER_PATROL_SPAWN, dimension, "minecraft:plains", 0));
         }

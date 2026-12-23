@@ -705,7 +705,7 @@ pub struct DataStore {
 /// `<kind-dir>/<ns>:<path>` for a pack file the content tables read:
 /// `recipe/`, `recipe_filter/`, `loot_table/`, `advancement/`, `trade_set/`,
 /// `villager_trade/`, `dialog/`, `damage_type/`, `dimension_type/`, `data_maps/`, enchantments, songs,
-/// instruments, predicates, item modifiers, trim materials and patterns, or
+/// instruments, predicates, item modifiers, paintings, timelines, trim materials and patterns, or
 /// `tags/<sub>/`, where the id keeps the sub path so a nested tag kind stays addressable.
 fn content_id(file: &str) -> Option<String> {
     let rest = file.strip_prefix("data/")?;
@@ -715,7 +715,9 @@ fn content_id(file: &str) -> Option<String> {
         "recipe" | "recipe_filter" | "loot_table" | "advancement" | "trade_set"
         | "villager_trade" | "dialog" | "damage_type" | "dimension_type" | "data_maps"
         | "enchantment" | "jukebox_song" | "instrument" | "predicate" | "item_modifier"
-        | "trim_material" | "trim_pattern" | "loot_modifiers" => kind,
+        | "painting_variant" | "timeline" | "trim_material" | "trim_pattern" | "loot_modifiers" => {
+            kind
+        }
         // A tag id is `{ns}:{path-under-tags}` (`tags/worldgen/biome/
         // test:sub/mytag`), the whole path after the namespace, so nested
         // registries keep their directory (`TagLoader`'s id shape).
@@ -733,6 +735,61 @@ pub fn hides_content(filter: &PackFilter, key: &str) -> bool {
     key.split_once('/')
         .and_then(|(kind, id)| Some((kind, id.split_once(':')?)))
         .is_some_and(|(kind, (ns, path))| filter.hides(ns, &format!("{kind}/{path}.json")))
+}
+/// The entries of vanilla's registry `kind` (`data/<ns>/<kind>/`) in `packs`, lowest priority first,
+/// that `conditions` let in: a higher pack's file for an id wins, and its `filter` hides the
+/// files below it.
+pub fn vanilla_registry_files(
+    packs: &[&DataPack],
+    kind: &str,
+    conditions: &horizon_world::conditions::LoadConditions,
+) -> BTreeMap<String, serde_json::Value> {
+    let mut files: BTreeMap<String, (&DataPack, String)> = BTreeMap::new();
+    for pack in packs {
+        if let Some(filter) = pack.filter() {
+            files.retain(|id, _| !hides_content(&filter, &format!("{kind}/{id}")));
+        }
+        for file in pack.list_folder(kind) {
+            if let Some(id) = resource_id(&file, kind, ".json") {
+                files.insert(id, (*pack, file));
+            }
+        }
+    }
+    let read = |(id, (pack, file)): (String, (&DataPack, String))| {
+        let json = pack
+            .read(&file)
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+        if json.is_none() {
+            log::warn!("Horizon: {file} in {} is not read", pack.id);
+        }
+        Some((id, json.filter(|v| conditions.allows_file(v, &file))?))
+    };
+    files.into_iter().filter_map(read).collect()
+}
+/// The members of the tag `id` of vanilla's registry `kind` over `packs`, lowest priority first.
+pub fn vanilla_registry_tag(packs: &[&DataPack], kind: &str, id: &str) -> Vec<String> {
+    fn members(packs: &[&DataPack], kind: &str, id: &str, open: &mut Vec<String>) -> Vec<String> {
+        let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
+        if open.iter().any(|tag| tag == id) {
+            return Vec::new();
+        }
+        let file = format!("tags/{kind}/{path}.json");
+        let mut layers = horizon_world::tag_layers::TagLayers::default();
+        for pack in packs {
+            if pack.filter().is_some_and(|filter| filter.hides(ns, &file)) {
+                layers = Default::default();
+            }
+            let json = pack.read(&format!("data/{ns}/{file}"));
+            if let Some(json) = json.and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
+                layers.push(&json);
+            }
+        }
+        open.push(id.to_owned());
+        let found = layers.build(|child| members(packs, kind, child, open));
+        open.pop();
+        found
+    }
+    members(packs, kind, id, &mut Vec::new())
 }
 /// `ns:path` for a file `data/<ns>/<kind>/<path>.<ext>`.
 fn resource_id(file: &str, kind: &str, ext: &str) -> Option<String> {
@@ -872,11 +929,13 @@ impl DataStore {
                 "jukebox_song",
                 "loot_modifiers",
                 "loot_table",
+                "painting_variant",
                 "predicate",
                 "recipe",
                 "recipe_filter",
                 "slot_source",
                 "tags",
+                "timeline",
                 "trade_set",
                 "trim_material",
                 "trim_pattern",

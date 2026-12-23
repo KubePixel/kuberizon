@@ -88,7 +88,17 @@ impl GameCpuResources {
             creative_screen,
         ) = std::thread::scope(|scope| {
             let painting_variants = named_scope(scope, "game_cpu.paintings", move || {
-                paintings::PaintingVariants::load(root)
+                // A world's packs give it its own (`finish_open_world`); these are the ones a
+                // client plays a server with.
+                let game = horizon_client::datapack::DataPack::from_source(
+                    "vanilla".into(),
+                    resources.data().clone(),
+                );
+                let mods = horizon_mod_package::enabled::EnabledMods::read(root).ok();
+                let conditions = horizon_world::conditions::LoadConditions::new(
+                    mods.iter().flat_map(|mods| mods.server_ids()),
+                );
+                paintings::PaintingVariants::load(&[&game], &conditions)
             });
             let frames = named_scope(scope, "game_cpu.frames", move || {
                 frames::bake_frames(resources.source())

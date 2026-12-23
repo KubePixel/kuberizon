@@ -4,6 +4,7 @@
 //! `PaintingRenderer` quads.
 use super::{Game, Hit, entity_culling::default_range};
 use horizon_client::{
+    datapack::{DataPack, vanilla_registry_files, vanilla_registry_tag},
     entities::{ItemFrame, Painting},
     items::ItemStack,
     mesher::Vertex,
@@ -13,6 +14,7 @@ use horizon_core::{
     geometry::{Aabb, Vec3},
     random::RandomSource,
 };
+use horizon_world::conditions::LoadConditions;
 use std::sync::Arc;
 
 /// A `painting_variant` and whether `#placeable` lists it (in tag order).
@@ -33,40 +35,38 @@ pub(super) struct PaintingVariants {
     pub placeable: Vec<Arc<str>>,
 }
 impl PaintingVariants {
-    pub fn load(root: &std::path::Path) -> Self {
-        let data = root.join("data/minecraft");
-        let mut all = Vec::new();
-        if let Ok(folder) = horizon_world::json_folder::read(&data.join("painting_variant")) {
-            for file in &folder.files {
-                let name = file.name.as_str();
-                let Ok(v) =
-                    serde_json::from_slice::<serde_json::Value>(file.bytes().unwrap_or_default())
-                else {
-                    continue;
-                };
-                all.push(Variant {
-                    id: Arc::from(format!("minecraft:{name}")),
-                    asset: v["asset_id"]
-                        .as_str()
-                        .unwrap_or(name)
-                        .trim_start_matches("minecraft:")
-                        .to_owned(),
-                    width: v["width"].as_i64().unwrap_or(1) as i32,
-                    height: v["height"].as_i64().unwrap_or(1) as i32,
+    /// The variants of `packs`, lowest priority first: the game's with the mods', then a
+    /// world's enabled ones.
+    ///
+    /// shortcut: `/reload` keeps the world's `#placeable`, read it again when a pack toggled
+    /// in a running world has to change what a painting picks.
+    pub fn load(packs: &[&DataPack], conditions: &LoadConditions) -> Self {
+        let kind = "painting_variant";
+        let mut all: Vec<_> = vanilla_registry_files(packs, kind, conditions)
+            .into_iter()
+            .filter_map(|(id, v)| {
+                let asset = v["asset_id"].as_str()?;
+                let side =
+                    |key: &str| Some(v[key].as_i64().filter(|n| (1..=16).contains(n))? as i32);
+                Some(Variant {
+                    asset: asset.strip_prefix("minecraft:").unwrap_or(asset).to_owned(),
+                    width: side("width")?,
+                    height: side("height")?,
                     title: v.get("title").cloned(),
                     author: v.get("author").cloned(),
-                });
-            }
-        }
-        let placeable =
-            horizon_core::prepared_files::read(&data.join("tags/painting_variant/placeable.json"))
-                .ok()
-                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-                .and_then(|v| v["values"].as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|v| v.as_str().map(Arc::from))
-                .collect();
+                    id: id.into(),
+                })
+            })
+            .collect();
+        // The registry's order: by file name, then namespace.
+        all.sort_by_cached_key(|v| {
+            let (ns, path) = v.id.split_once(':').unwrap_or_default();
+            (format!("{path}.json"), ns.to_owned())
+        });
+        let placeable = vanilla_registry_tag(packs, kind, "minecraft:placeable")
+            .into_iter()
+            .map(Arc::from)
+            .collect();
         Self { all, placeable }
     }
     pub fn get(&self, id: &str) -> Option<&Variant> {
@@ -490,8 +490,13 @@ impl Game<'_> {
                 continue;
             };
             key.clear();
+            let (ns, asset) = v.asset.split_once(':').unwrap_or(("", &v.asset));
+            if !ns.is_empty() {
+                key.push_str(ns);
+                key.push(':');
+            }
             key.push_str("painting/");
-            key.push_str(&v.asset);
+            key.push_str(asset);
             let Some(front) = sprites.get(key.as_str()).copied() else {
                 continue;
             };

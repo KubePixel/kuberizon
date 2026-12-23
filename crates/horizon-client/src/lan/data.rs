@@ -110,6 +110,8 @@ const PACK_REGISTRIES: &[&str] = &[
     "minecraft:dialog",
     "minecraft:dimension_type",
     "minecraft:enchantment",
+    "minecraft:painting_variant",
+    "minecraft:timeline",
     "minecraft:trim_material",
     "minecraft:trim_pattern",
 ];

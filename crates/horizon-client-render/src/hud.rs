@@ -743,11 +743,15 @@ fn atlas_sprites(root: &ResourceSource, packed: &[PackedImage]) -> (Vec<PackedIm
         // The other atlases' renamed files (GUI sprites, particles...) are
         // looked up by their texture paths here.
         let item_models = atlas == "minecraft:blocks" || atlas == "minecraft:items";
+        // A mod's paintings too, but no folder walk packs them.
+        let paintings = atlas == "minecraft:paintings";
         for (id, origin) in atlas_sources::list(&sources, &textures, &mut unasked) {
-            if !item_models && matches!(origin, SpriteOrigin::File(_)) {
-                continue;
-            }
-            let name = id.strip_prefix("minecraft:").unwrap_or(&id).to_owned();
+            let id = match &origin {
+                SpriteOrigin::File(texture) if paintings => texture,
+                SpriteOrigin::File(_) if !item_models => continue,
+                _ => &id,
+            };
+            let name = id.strip_prefix("minecraft:").unwrap_or(id).to_owned();
             if have.contains(name.as_str()) {
                 continue;
             }
@@ -6118,6 +6122,31 @@ mod tests {
         let atlas = HudAtlas::build(&ResourceSource::directory(root.clone())).unwrap();
         let rect = atlas.sprites["example:entity/villager/profession/nested/engineer"];
         assert_eq!(texel_at(&atlas, rect, 0, 0), [12, 34, 56, 255]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The `paintings` atlas has a mod's paintings; vanilla's keep one name, the folder walk's.
+    #[test]
+    fn a_mods_paintings_are_packed_by_their_texture_paths() {
+        let root = std::env::temp_dir().join(format!("horizon-paintings-{}", std::process::id()));
+        for ns in ["example", "minecraft"] {
+            let file = root.join(format!("assets/{ns}/textures/painting/wide.png"));
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            write_strip(&file, 80, 16, &[[12, 34, 56, 255]], None);
+        }
+        let atlases = root.join("assets/minecraft/atlases");
+        fs::create_dir_all(&atlases).unwrap();
+        fs::write(
+            atlases.join("paintings.json"),
+            r#"{"sources":[{"type":"minecraft:directory","prefix":"","source":"painting"}]}"#,
+        )
+        .unwrap();
+        let atlas = HudAtlas::build(&ResourceSource::directory(root.clone())).unwrap();
+        let rect = atlas.sprites["example:painting/wide"];
+        assert_eq!(rect.texels((atlas.width, atlas.height)), (80, 16));
+        assert_eq!(texel_at(&atlas, rect, 0, 0), [12, 34, 56, 255]);
+        assert!(atlas.sprites.contains_key("painting/wide"));
+        assert!(!atlas.sprites.contains_key("wide"));
         fs::remove_dir_all(root).unwrap();
     }
 

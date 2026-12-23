@@ -372,6 +372,7 @@ impl Game<'_> {
         if self.raiding.attributes.is_none() {
             self.raiding.attributes = Some(std::sync::Arc::new(GameplayAttributes::load(
                 &self.options.resources,
+                &self.pack.data_source,
             )));
         }
         self.raiding.attributes.clone().unwrap_or_default()
