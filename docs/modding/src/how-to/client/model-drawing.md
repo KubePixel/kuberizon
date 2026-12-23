@@ -287,6 +287,9 @@ core.render_type = ModelRenderType::Eyes;
 event.models.push(core);
 ```
 
+A mod that draws its own geometry over the crystal turns it with the crystal's own clock:
+`host.entity(id)?.end_crystal_time(host)` plus the partial tick is `EndCrystalRenderState.ageInTicks`.
+
 ## A player's or humanoid's parts
 
 `render_living_post` and `render_player_post` get a humanoid's parts as vanilla posed them this frame (`parts`,

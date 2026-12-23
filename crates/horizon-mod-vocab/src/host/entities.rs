@@ -681,6 +681,13 @@ pub trait EntitiesBackend {
     #[access(WorldOnly)]
     fn entity_stand_anim(&self, entity: EntityRef, partial: f32) -> Option<f32>;
     /// Side: both.
+    /// How long an end crystal has been turning and bobbing (`EndCrystal.time`): it starts anywhere
+    /// under 100000 and grows by one a tick, on each side by itself. A client draws the crystal at
+    /// this plus the partial tick (`EndCrystalRenderState.ageInTicks`): its glass and core turn
+    /// `ageInTicks * 3` degrees. None for another kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_end_crystal_time(&self, entity: EntityRef) -> Option<i32>;
+    /// Side: both.
     /// The blocks the entity has fallen since it last stood (`Entity.fallDistance`): a player's or
     /// a mob's on a server; on a client the local player's own, which it counts itself (above 0
     /// while an attack would crit). None for another player or a mob on a client, whose fall its

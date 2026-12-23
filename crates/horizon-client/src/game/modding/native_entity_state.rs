@@ -212,6 +212,13 @@ impl Game<'_> {
         let (old, new) = (mob.anim.vo[equine::STAND], mob.anim.v[equine::STAND]);
         Some(old + partial * (new - old))
     }
+    /// `EndCrystal.time`, which each side counts for itself.
+    pub(super) fn entity_end_crystal_time(&self, entity: EntityRef) -> Option<i32> {
+        let Target::Crystal(id) = self.native_entity_read_target(entity)? else {
+            return None;
+        };
+        self.crystals.iter().find(|c| c.id == id).map(|c| c.time)
+    }
     /// `Entity.fallDistance` of a player or a mob; on a client, the local player's.
     pub(super) fn entity_fall_distance(&self, entity: EntityRef) -> Option<f64> {
         match self.native_own_state_body(entity)? {
