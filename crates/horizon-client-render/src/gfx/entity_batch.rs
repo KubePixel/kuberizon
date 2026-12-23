@@ -166,8 +166,25 @@ pub(in crate::gfx) fn material(layer: u32, oit: bool) -> usize {
     }
 }
 
+/// Runs of the hand's quads by the pipeline that draws them: the entity one's, then the still
+/// fluid's (`BlockEntityDrawContext::fluid_box` in a first-person `held_item_draw`).
+/// shortcut: a hand's fluid quads draw in the order given, sort them as the world's once two
+/// translucent boxes in one hand overlap.
+fn hand_runs(hand: &[Vertex], runs: &mut [Vec<std::ops::Range<u32>>; 2]) {
+    runs.iter_mut().for_each(Vec::clear);
+    for (quad, vertices) in (0u32..).zip(hand.as_chunks::<4>().0) {
+        let runs = &mut runs[usize::from(vertices[0].layer & 0xffff == FLUID_OVERLAY)];
+        match runs.last_mut() {
+            Some(run) if run.end == quad => run.end += 1,
+            _ => runs.push(quad..quad + 1),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct EntityBatch {
+    /// The hand's quads (`hand_runs`): the entity material's, then its still-fluid boxes.
+    pub(super) hand_runs: [Vec<std::ops::Range<u32>>; 2],
     // Runs of consecutive quads of one material (first quad, quad count): a
     // model's quads share one, so whole runs are copied at once. Cleared each
     // frame, keeping their storage.
@@ -348,6 +365,7 @@ impl EntityBatch {
             }
         }
         self.combined.extend_from_slice(hand);
+        hand_runs(hand, &mut self.hand_runs);
         self.combined.extend_from_slice(see_through);
         let oit_first: usize = counts[..9].iter().sum();
         let end = self.combined.len() / 4;
@@ -695,6 +713,26 @@ mod tests {
             bytemuck::cast_slice::<_, u8>(&batch.combined),
             bytemuck::cast_slice::<_, u8>(&expected)
         );
+    }
+
+    /// A mod's fluid box in a hand draws with the fluid pipeline, what is around it as before.
+    #[test]
+    fn a_hands_fluid_quads_split_from_its_items() {
+        let quad = |layer: u32| {
+            [Vertex {
+                layer,
+                ..geometry(1, false)[0]
+            }; 4]
+        };
+        let mut runs = Default::default();
+        hand_runs(&[quad(0), quad(32)].concat(), &mut runs);
+        assert_eq!(runs, [vec![0..2], vec![]]);
+        let fluid = FLUID_OVERLAY | 3 << 16;
+        let hand = [quad(0), quad(fluid), quad(fluid), quad(32), quad(fluid)].concat();
+        hand_runs(&hand, &mut runs);
+        assert_eq!(runs, [vec![0..1, 3..4], vec![1..3, 4..5]]);
+        hand_runs(&[], &mut runs);
+        assert_eq!(runs, [vec![], vec![]]);
     }
 
     #[test]

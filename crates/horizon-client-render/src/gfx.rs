@@ -1877,7 +1877,7 @@ pub struct Renderer {
     /// The debug crosshair and the first-person hand in `overlay_format`, where it isn't the
     /// frame's.
     overlay_crosshair: Option<wgpu::RenderPipeline>,
-    overlay_hand: Option<wgpu::RenderPipeline>,
+    overlay_hand: Option<[wgpu::RenderPipeline; 2]>,
     debug_line_buffer: wgpu::Buffer,
     debug_line_capacity: u64,
     /// The terrain resources with the debug crosshair's projection
@@ -1980,6 +1980,8 @@ pub struct Renderer {
     entity_skin: Option<entity_skin::EntitySkin>,
     group: wgpu::BindGroup,
     fluid_group: wgpu::BindGroup,
+    /// `fluid_group` with the hand's projection (`hand_globals`).
+    hand_fluid_group: wgpu::BindGroup,
     fluid_sampler: wgpu::Sampler,
     terrain_model_group: wgpu::BindGroup,
     terrain_model_sampler: wgpu::Sampler,
@@ -3796,6 +3798,17 @@ impl Renderer {
             &lightmap_sampler,
             &emission_stats.view,
         );
+        let hand_fluid_group = terrain_group(
+            &device,
+            "First-person hand fluid resources",
+            &bindings,
+            &hand_globals,
+            &sprite_views,
+            &fluid_sampler,
+            &lightmap_view,
+            &lightmap_sampler,
+            &emission_stats.view,
+        );
         let terrain_model_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Native cutout model (unmipped)"),
             lod_max_clamp: 0.0,
@@ -4356,7 +4369,7 @@ impl Renderer {
         );
         // The hand as `entity_pipeline` draws it, in the overlays' format.
         let overlay_hand = (overlay_format != frame_format || linear_light).then(|| {
-            entity_pipeline_factory(
+            let entity = entity_pipeline_factory(
                 &kept,
                 &entity_layout,
                 &cloud_layout,
@@ -4375,7 +4388,15 @@ impl Renderer {
                 vertex: "vs_entity",
                 fragment: "fs_entity",
                 write_mask: wgpu::ColorWrites::ALL,
-            })
+            });
+            let fluid = fluid::pipeline(
+                &device,
+                Some(&layout),
+                &shader,
+                (overlay_format, false),
+                &sprite_constants,
+            );
+            [entity, fluid]
         });
         let static_entity_pipeline =
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -5253,6 +5274,7 @@ impl Renderer {
             entity_skin,
             group,
             fluid_group,
+            hand_fluid_group,
             fluid_sampler,
             terrain_model_group,
             terrain_model_sampler,
@@ -5430,13 +5452,31 @@ impl Renderer {
             capture_result: None,
         })
     }
-    /// The first-person hand's quads, which follow `first` quads of the entity buffer.
-    fn draw_hand(&self, pass: &mut wgpu::RenderPass<'_>, quads: u32, first: u32) {
-        pass.set_pipeline(&self.entity_pipeline);
-        pass.set_bind_group(0, &self.hand_group, &[]);
+    /// The first-person hand's quads, from vertex `first` of the entity buffer: its items with
+    /// `entity`, then the still-fluid boxes a mod drew with `fluid`.
+    fn draw_hand(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        entity: &wgpu::RenderPipeline,
+        fluid: &wgpu::RenderPipeline,
+        first: i32,
+    ) {
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
-        pass.draw_indexed(0..quads * 6, (first * 4) as i32, 0..1);
+        let [items, boxes] = &self.entity_batch.hand_runs;
+        for (runs, pipeline, group) in [
+            (items, entity, &self.hand_group),
+            (boxes, fluid, &self.hand_fluid_group),
+        ] {
+            if runs.is_empty() {
+                continue;
+            }
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, group, &[]);
+            for run in runs {
+                pass.draw_indexed(run.start * 6..run.end * 6, first, 0..1);
+            }
+        }
     }
     /// The shared atlas's LabPBR maps (`HudAtlas::material_maps`), uploaded for the shader packs
     /// loaded from now on; a map too large for this GPU is left out.
@@ -8227,6 +8267,17 @@ impl Renderer {
             "Still fluid resources",
             &self.terrain_layout,
             &self.globals,
+            &self.sprite_views,
+            &self.fluid_sampler,
+            &self.lightmap_view,
+            &self.lightmap_sampler,
+            &self.emission_stats.view,
+        );
+        self.hand_fluid_group = terrain_group(
+            &self.device,
+            "First-person hand fluid resources",
+            &self.terrain_layout,
+            &self.hand_globals,
             &self.sprite_views,
             &self.fluid_sampler,
             &self.lightmap_view,
@@ -13218,7 +13269,12 @@ impl Renderer {
                 pass.set_pipeline(&self.depth_reset);
                 pass.set_bind_group(0, &self.group, &[]);
                 pass.draw(0..3, 0..1);
-                self.draw_hand(&mut pass, hand_quads, world_quads + additive_quads);
+                self.draw_hand(
+                    &mut pass,
+                    &self.entity_pipeline,
+                    &self.fluid_pipeline,
+                    ((world_quads + additive_quads) * 4) as i32,
+                );
             }
         }
         if let Some((color, depth)) = &scaled
@@ -13997,11 +14053,11 @@ impl Renderer {
                 )),
                 ..Default::default()
             });
-            pass.set_pipeline(self.overlay_hand.as_ref().unwrap_or(&self.entity_pipeline));
-            pass.set_bind_group(0, &self.hand_group, &[]);
-            pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
-            pass.draw_indexed(0..overlay.hand_quads * 6, overlay.first_hand_vertex, 0..1);
+            let (entity, fluid) = match &self.overlay_hand {
+                Some([entity, fluid]) => (entity, fluid),
+                None => (&self.entity_pipeline, &self.fluid_pipeline),
+            };
+            self.draw_hand(&mut pass, entity, fluid, overlay.first_hand_vertex);
         }
         // A native mod's turn after the hand, on the real frame only.
         if overlay.real && world && native_render::hand_drawn_hooked() {
