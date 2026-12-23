@@ -495,7 +495,8 @@ pub trait BlockEntityDrawContext {
     /// from its front), textured with the `uv` rectangle (u0, v0, u1, v1 in
     /// texels of 16 per side) of `sprite` (`mymod:entity/screen`,
     /// `mymod:block/casing`, `block/stone`) times the 0xRRGGBB `tint`
-    /// (0xFFFFFF for none). False for an unknown sprite.
+    /// (0xFFFFFF for none). False for an unknown sprite: a `block/` texture is one until a model
+    /// names it (`models/block/*.json` of a block, or one listed in `standalone_models`).
     fn quad(&mut self, sprite: &str, corners: [[f32; 3]; 4], uv: [f32; 4], tint: u32) -> bool {
         unimplemented!("BlockEntityDrawContext::draw_quad")
     }
@@ -667,8 +668,8 @@ pub trait BlockEntityDrawContext {
     /// bare path is `minecraft:`) tinted `argb` (`0xAARRGGBB`; `options.argb`, when set,
     /// replaces it). A port passes the still sprite and tint its fluid's client extension names,
     /// for a tank of a fluid the host draws no look for. The box fills `bounds`, so the caller
-    /// has already scaled it by the amount. Block light is the draw's own. An unknown sprite is
-    /// `MissingSprite`; a bad box or ratio is `InvalidBox`; a refusal draws nothing.
+    /// has already scaled it by the amount. Block light is the draw's own. An unknown sprite, or
+    /// a `block/` texture that no model names (see [`quad`](Self::quad)), is `MissingSprite`; a bad box or ratio is `InvalidBox`; a refusal draws nothing.
     fn fluid_box_sprite(
         &mut self,
         sprite: &str,
