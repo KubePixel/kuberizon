@@ -583,3 +583,38 @@ fn a_mod_reads_which_bar_is_over_the_hotbar() {
         assert_eq!(bar(game), Bar::Locator);
     });
 }
+
+/// `ItemStack.getStyledHoverName`: the rarity's colour under the name's own, and italic for a
+/// custom name.
+#[test]
+#[ignore = "daily"]
+fn a_mod_reads_a_stacks_name_with_its_formatting() {
+    use crate::game::api_values::TryIntoApi;
+    use mod_api::prelude::ItemsClientHost;
+    with_probe(Probe::default(), |game| {
+        let read = |snbt: &str| {
+            let stack = horizon_client::item_data::parse_stack(snbt);
+            let stack = stack.unwrap().unwrap().try_into_api().unwrap();
+            let plain = ItemsClientHost::hover_name(game, &stack);
+            (
+                plain,
+                ItemsClientHost::hover_name_text(game, &stack).unwrap(),
+            )
+        };
+        let colour = |text: &mod_api::Text| text.style.color.clone();
+        let literal = |text: &str| mod_api::text::TextContent::Literal(text.into());
+        let (plain, star) = read(r#"{id:"minecraft:nether_star",count:1}"#);
+        assert_eq!(star.content, literal(&plain));
+        assert_eq!(colour(&star).as_deref(), Some("aqua"));
+        assert_ne!(star.style.italic, Some(true));
+        let (plain, named) = read(
+            r#"{id:"minecraft:stick",count:1,components:{"minecraft:custom_name":{text:"Wand",color:"red",bold:1b}}}"#,
+        );
+        assert_eq!((plain.as_str(), &named.content), ("Wand", &literal("Wand")));
+        assert_eq!(colour(&named).as_deref(), Some("red"));
+        assert_eq!(
+            (named.style.italic, named.style.bold),
+            (Some(true), Some(true))
+        );
+    });
+}

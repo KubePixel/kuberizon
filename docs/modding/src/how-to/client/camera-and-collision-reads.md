@@ -227,7 +227,8 @@ These read the local player as the client sees it. They take no mod-controlled n
   is open.
 - `ClientHost::hover_name(&stack)` is `ItemStack.getHoverName()` as plain text: the custom name, else
   a written book's non-blank title, else the item's name in the client's language, without rarity
-  colour or italics. An invalid stack reads an empty string.
+  colour or italics. An invalid stack reads an empty string. `hover_name_text(&stack)` is the name as the tooltip
+  draws it (`getStyledHoverName()`): rarity colour, italics and a custom name's own formatting.
 - Reach is `targeting()` (below), which comes from the interaction-range attributes with the server's
   and equipment's modifiers. Menu slot numbers are `Slot.index`, the position in the menu's slot list
   that `menu_slot` and `menu_slot_count` take; `menu_slot_backing` gives the index in the backing container.

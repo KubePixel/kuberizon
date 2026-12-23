@@ -227,6 +227,12 @@ pub trait ItemsClientHost {
     #[access(ClientSetup)]
     fn hover_name(&self, stack: &ItemStack) -> String;
     /// Side: client.
+    /// `ItemStack.getStyledHoverName()`, the first line of the tooltip and the name over the
+    /// hotbar: [`Self::hover_name`] in its rarity's colour, italic with a custom name, whose own
+    /// colours and formatting stay.
+    #[access(ClientSetup)]
+    fn hover_name_text(&self, stack: &ItemStack) -> Result<Text, TextFormError>;
+    /// Side: client.
     /// Registered enchantments, in registry order.
     #[access(ClientSetup)]
     fn enchantments(&self) -> Vec<EnchantmentInfo>;

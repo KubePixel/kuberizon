@@ -74,10 +74,20 @@ impl Game<'_> {
     /// The selected stack as `Hud.tick` compares it for the name highlight.
     fn held_name(&self) -> Option<HeldName> {
         let stack = self.inventory.get(self.selected)?.as_ref()?;
+        Some(self.held_stack_name(stack))
+    }
+    /// `ClientHost::hover_name_text`: `ItemStack.getStyledHoverName`.
+    pub(in crate::game) fn hover_name_text(
+        &self,
+        stack: &horizon_client::items::ItemStack,
+    ) -> Text {
+        self.held_stack_name(stack).styled()
+    }
+    fn held_stack_name(&self, stack: &horizon_client::items::ItemStack) -> HeldName {
         let custom = stack.data().is_some_and(|data| data.custom_name.is_some());
         let default_rarity = self.item_rarity(&stack.item);
         let rarity = item_tooltip::rarity(stack, &default_rarity);
-        Some(HeldName {
+        HeldName {
             item: stack.item.to_string(),
             hover_name: item_tooltip::styled_name(stack, || {
                 item_tooltip::name_line(stack, &|key| self.pack.names.display_get(key))
@@ -89,7 +99,7 @@ impl Game<'_> {
                 _ => text::WHITE,
             },
             custom_name: custom,
-        })
+        }
     }
     /// The title, action bar and selected-item parts of `Hud.tick`.
     pub(super) fn tick_hud(&mut self) {

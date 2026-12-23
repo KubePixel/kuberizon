@@ -8,3 +8,4 @@ horizon-client game::native_hooks::client_options::tests::a_links_question_blurs
 horizon-client game::native_hooks::item_frame_draw::tests::a_mod_tints_a_frames_leather_and_leaves_its_wood lib daily resources
 horizon-client game::remote::entity_reads_tests::a_client_reads_where_a_rider_would_get_off lib daily resources
 horizon-client game::client_ui_gap_tests::a_mod_reads_which_bar_is_over_the_hotbar lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_reads_a_stacks_name_with_its_formatting lib daily resources
