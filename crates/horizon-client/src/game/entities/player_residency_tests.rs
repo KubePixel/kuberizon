@@ -378,6 +378,32 @@ fn actual_dragon_admits_exactly_eight_checked_parts_with_independent_uuids() {
             .filter(|(_, at, _)| at.owner.kind == Kind::DragonPart)
             .collect();
         assert_eq!(parts.len(), 8);
+        // Level.getEntities with a box: the dragon and then its parts. A selector without a box
+        // (`getEntities` over the whole level) finds the dragon alone.
+        let dragon = game.dragon.as_mut().unwrap();
+        for part in &mut dragon.parts {
+            part.0 = dragon.position;
+        }
+        dragon.parts[0].0.x += 6.5;
+        let mut found = |text: &str| {
+            use horizon_client::command::{Reader, selector};
+            let selector =
+                selector::parse(&mut Reader::new(text), &game.ui.registries, true).unwrap();
+            game.select(&selector)
+        };
+        let dragon = Target::Dragon(parent);
+        let part = |i: u32| Target::DragonPart(parent + i);
+        let near: Vec<_> = std::iter::once(dragon).chain((2..=8).map(part)).collect();
+        assert_eq!(
+            found("@e[x=0,y=0,z=0,distance=..5,type=ender_dragon]"),
+            near
+        );
+        assert_eq!(found("@e[x=0,y=0,z=0,distance=6..7]"), [part(1)]);
+        assert_eq!(found("@e[x=0,y=0,z=0,distance=..5,limit=2]").len(), 2);
+        assert_eq!(found("@e[type=ender_dragon]"), [dragon]);
+        assert_eq!(found("@e[x=0,y=0,z=0,distance=0..]"), [dragon]);
+        // The dragon's box is sixteen wide.
+        assert_eq!(found("@e[x=-8,y=1,z=-8,dx=0,dy=0,dz=0]"), [dragon]);
         for offset in 0..8u8 {
             let id = parent + 1 + u32::from(offset);
             let EntityLookup::Found {

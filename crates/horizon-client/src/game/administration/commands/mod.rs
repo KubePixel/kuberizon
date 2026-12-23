@@ -707,6 +707,7 @@ impl Game<'_> {
                 } else {
                     candidates.extend(self.level_candidates());
                 }
+                self.add_dragon_parts(s, origin, &mut candidates);
             }
             out.extend(self.native_selector_kept(s, candidates, origin));
             if let Some(back) = back {

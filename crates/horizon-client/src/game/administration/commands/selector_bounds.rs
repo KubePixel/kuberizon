@@ -1,6 +1,6 @@
 //! The physical bounds already kept for selector targets. This is not a
 //! rendered box or a new source of entity dimensions.
-use super::{Game, Target};
+use super::{Game, Selector, Target};
 use crate::game::entity::Entity;
 use horizon_core::geometry::{Aabb, Vec3};
 
@@ -19,6 +19,33 @@ pub(super) fn selector_box(origin: [f64; 3], delta: [f64; 3]) -> Aabb {
 }
 
 impl Game<'_> {
+    /// `Level.getEntities(type, box, …)`: a selector with a box (`dx`, `dy`, `dz` or a largest
+    /// distance, `EntitySelectorParser.getSelector`) also tries the eight parts of a dragon that
+    /// touches that box, right after the dragon.
+    pub(super) fn add_dragon_parts(
+        &self,
+        s: &Selector,
+        origin: [f64; 3],
+        candidates: &mut Vec<Target>,
+    ) {
+        let search = if s.delta.iter().any(Option::is_some) {
+            selector_box(origin, s.delta.map(|d| d.unwrap_or(0.0)))
+        } else if let Some((_, Some(max))) = s.distance {
+            extents((origin.map(|v| v - max), origin.map(|v| v + max + 1.0)))
+        } else {
+            return;
+        };
+        let Some(dragon) = self.dragon.as_ref() else {
+            return;
+        };
+        if let Some(at) = (candidates.iter()).position(|&t| t == Target::Dragon(dragon.id))
+            && dragon.whole_box().intersects(search)
+        {
+            let parts = (dragon.id + 1..=dragon.id + 8).map(Target::DragonPart);
+            candidates.splice(at + 1..at + 1, parts);
+        }
+    }
+
     /// `Entity.getBoundingBox`: use each simulated kind's existing physical
     /// box. None means no authoritative box is modeled here yet; the selector
     /// retains its existing point fallback for those kinds.
@@ -76,11 +103,10 @@ impl Game<'_> {
                 .iter()
                 .find(|e| e.id == id)
                 .map(|e| e.bounds()),
-            Target::Other(_)
-            | Target::Fangs(_)
-            | Target::Dragon(_)
-            | Target::Spawner(_)
-            | Target::Cloud(_) => None,
+            Target::Dragon(id) => (self.dragon.as_ref())
+                .filter(|d| d.id == id)
+                .map(|d| d.whole_box()),
+            Target::Other(_) | Target::Fangs(_) | Target::Spawner(_) | Target::Cloud(_) => None,
             // LeashFenceKnotEntity.recalculateBoundingBox, at the knot's centre.
             Target::Knot(id) => self.natural_knot(id).map(|fence| {
                 let knot = horizon_client::mobs::leash::knot_state(fence);
