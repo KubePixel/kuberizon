@@ -2,10 +2,9 @@
 //! (docs/modding/src/how-to/native-mods.md, "Entity and level handles", #7387): the equipment
 //! of mobs, players and armor stands, throwing a stack, and whether a mob
 //! is tamed. Reads return `None`, writes false, for a stale handle or on a
-//! client; the exception is the reads marked side `both` (`living`, `equipment`,
-//! `hand_item`, `health`, `max_health`, `attribute_value`, `attribute_base`,
-//! `attributes` and `attribute_modifiers`), which on a client answer for the
-//! local player from the client's own copy; and `effect`/`effects`.
+//! client; the exception is the reads marked side `both`, which on a client
+//! answer from its own copy: the local player's, and of every other living entity
+//! what the server synced (`native_living_view_target`).
 use super::Game;
 use super::commands::{Target, items::Owner};
 use super::living_attributes::AttributeWrite;
@@ -128,16 +127,14 @@ impl Game<'_> {
     /// player, an armor stand or the dragon), or None for another kind or a
     /// stale handle.
     ///
-    /// On a client, only the local player is one: the client keeps the others'
-    /// equipment, effects and health only as far as it draws them. API 382.
+    /// On a client, any living entity the server shows it. API 382.
     pub(super) fn living(&self, entity: EntityRef) -> Option<LivingRef> {
         let living = LivingRef::new(entity);
         self.native_living_view_target(living).map(|_| living)
     }
-    /// `native_living_read_target`, and on a client another player it shows too
-    /// (`AbstractClientPlayer`): the mob copy its server's synced data keeps (shared flags,
-    /// effects sent to it, swings, the item in use). Only the reads that answer from that copy
-    /// take it.
+    /// `native_living_read_target`, and on a client every other living entity it shows: the
+    /// copy its server's packets keep (synced data, attributes, equipment, effects sent to it,
+    /// swings). Only the reads that answer from that copy take it.
     pub(super) fn native_living_view_target(&self, living: LivingRef) -> Option<Target> {
         if let Some(target) = self.native_living_read_target(living) {
             return Some(target);
@@ -146,14 +143,7 @@ impl Game<'_> {
             return None;
         }
         match self.native_client_entity_target(living.entity())? {
-            Target::Mob(id)
-                if self
-                    .mobs
-                    .iter()
-                    .any(|m| m.id == id && !m.removed && &*m.kind.id == "minecraft:player") =>
-            {
-                Some(Target::Mob(id))
-            }
+            t @ (Target::Mob(_) | Target::Stand(_) | Target::Dragon(_)) => Some(t),
             _ => None,
         }
     }
@@ -171,11 +161,10 @@ impl Game<'_> {
     }
     /// The effective value of an attribute on a living entity
     /// (`AttributeMap.getValue`). None for an unknown or absent attribute, an
-    /// unavailable entity, a stale handle, or on a client for any entity but
-    /// the local player, whose copy of the synced instances it reads. A mob,
+    /// unavailable entity or a stale handle. A mob,
     /// an armor stand and the dragon answer from their live attribute map: the
     /// type's defaults, the saved `attributes`, and the modifiers of what they
-    /// wear or hold.
+    /// wear or hold; on a client, from the instances its server synced.
     pub(super) fn living_attribute_value(&self, living: LivingRef, id: &str) -> Option<f64> {
         self.native_living_attribute(
             living,
@@ -193,9 +182,7 @@ impl Game<'_> {
     /// The ids of the attributes the entity's type has
     /// (`AttributeMap`'s holder's attribute set), in registry order: the same
     /// set the value and base reads answer for. None for a stale handle or an
-    /// unavailable entity; on a client, for any entity but the local player
-    /// (the client keeps no attribute map of another entity's, only the few
-    /// fields it draws).
+    /// unavailable entity.
     pub(super) fn living_attributes(&self, living: LivingRef) -> Option<Vec<Identifier>> {
         let catalog = &self.motion.attributes;
         let entity = self.native_living_attribute_entity(living)?;
@@ -213,15 +200,14 @@ impl Game<'_> {
     /// (`AttributeInstance.getModifiers`), in the order they were added: a
     /// mod's transient and permanent ones, the saved list's, and what the
     /// worn and held items grant. An attribute no modifier is on answers an
-    /// empty list; None for an attribute the entity type does not have, a
-    /// stale handle, or on a client for any entity but the local player,
-    /// whose copy of the synced instances it reads.
+    /// empty list; None for an attribute the entity type does not have or a
+    /// stale handle. On a client, the modifiers its server synced.
     pub(super) fn living_attribute_modifiers(
         &self,
         living: LivingRef,
         id: &str,
     ) -> Option<Vec<AttributeModifier>> {
-        self.native_target_attribute_modifiers(self.native_living_read_target(living)?, id)
+        self.native_target_attribute_modifiers(self.native_living_view_target(living)?, id)
     }
 
     /// Adds an attribute modifier (`AttributeInstance.addTransientModifier`
@@ -350,14 +336,13 @@ impl Game<'_> {
         name: &str,
         kind: horizon_world::attribute_map::ValueKind,
     ) -> Option<f64> {
-        self.native_target_attribute(self.native_living_read_target(living)?, name, kind)
+        self.native_target_attribute(self.native_living_view_target(living)?, name, kind)
     }
 
     /// The entity's type key, for the catalog's attribute defaults: the same
-    /// set the value and base reads answer for. On a client only the local
-    /// player resolves (`native_living_read_target`).
+    /// set the value and base reads answer for.
     fn native_living_attribute_entity(&self, living: LivingRef) -> Option<&str> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player | Target::Guest(_) => Some("minecraft:player"),
             Target::Mob(id) => self
                 .mobs
@@ -383,6 +368,12 @@ impl Game<'_> {
             Target::Guest(conn) => self.command_guest(conn)?.motion.as_deref()?,
             Target::Mob(id) => {
                 let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                if let Some((map, key)) = self.mob_unmapped_attribute(m, name) {
+                    let handle = map.lookup(Some(&key))?;
+                    return Some(attribute_modifiers(
+                        map.instance(&handle).ok()?.modifiers().to_vec(),
+                    ));
+                }
                 return m
                     .extra
                     .live
@@ -444,6 +435,9 @@ impl Game<'_> {
             Target::Guest(conn) => self.command_guest(conn)?.motion.as_deref()?,
             Target::Mob(id) => {
                 let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                if let Some((map, key)) = self.mob_unmapped_attribute(m, name) {
+                    return map.value(Some(key), kind).ok();
+                }
                 return m.extra.live.read(catalog, &m.kind.id, name, kind, || {
                     horizon_client::entity_nbt::attribute_entries(m)
                         .into_iter()
@@ -581,7 +575,7 @@ impl Game<'_> {
     /// resolves: the hub is out for their action, and other players'
     /// handles read `None` until it is back.
     pub(super) fn living_health(&self, living: LivingRef) -> Option<f32> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player => Some(self.player.as_ref()?.health.health()),
             Target::Guest(conn) => Some(self.command_guest(conn)?.health),
             Target::Mob(id) => self
@@ -610,7 +604,7 @@ impl Game<'_> {
     /// armor stand the fixed 20 the game seeds it with, the dragon its
     /// 200) until live attribute maps cover them.
     pub(super) fn living_max_health(&self, living: LivingRef) -> Option<f32> {
-        let target = self.native_living_read_target(living)?;
+        let target = self.native_living_view_target(living)?;
         match target {
             Target::Player | Target::Guest(_) => self
                 .native_target_attribute(
@@ -838,7 +832,7 @@ impl Game<'_> {
         living: LivingRef,
         slot: EquipmentSlot,
     ) -> Option<ItemStack> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player => player_slot(
                 &self.inventory,
                 self.selected,

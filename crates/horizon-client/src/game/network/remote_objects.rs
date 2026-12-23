@@ -330,7 +330,8 @@ impl Game<'_> {
         id: i32,
         slots: &[(u8, Option<horizon_protocol::item::Stack>)],
     ) {
-        if !self.armor_stands.iter().any(|a| a.id == id as u32) {
+        let dragon = self.dragon.as_ref().is_some_and(|d| d.id == id as u32);
+        if !dragon && !self.armor_stands.iter().any(|a| a.id == id as u32) {
             return;
         }
         let items: Vec<_> = slots
@@ -340,6 +341,10 @@ impl Game<'_> {
         if let Some(a) = self.armor_stands.iter_mut().find(|a| a.id == id as u32) {
             for (slot, item) in items {
                 a.equipment.set(slot, item);
+            }
+        } else if let Some(d) = self.dragon.as_mut() {
+            for (slot, item) in items {
+                d.equipment.set(slot, item);
             }
         }
     }

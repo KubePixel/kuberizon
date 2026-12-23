@@ -10,9 +10,10 @@ use mod_api::LivingRef;
 impl Game<'_> {
     /// The entity's absorption amount (`LivingEntity.getAbsorptionAmount`).
     /// During a player's turn only that player resolves, as for health. None
-    /// for a stale handle, an armor stand or the dragon (they carry none).
+    /// for a stale handle, an armor stand or the dragon (they carry none), and on a
+    /// client for a mob: only `Player.DATA_PLAYER_ABSORPTION_ID` is synced.
     pub(super) fn living_absorption(&self, living: LivingRef) -> Option<f32> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player => Some(self.player.as_ref()?.health.absorption()),
             Target::Guest(conn) => {
                 let guest = self.command_guest(conn)?;
@@ -29,6 +30,7 @@ impl Game<'_> {
                 .mobs
                 .iter()
                 .find(|m| m.id == id && !m.removed)
+                .filter(|m| self.is_logical_server() || &*m.kind.id == "minecraft:player")
                 .map(|m| m.absorption),
             _ => None,
         }

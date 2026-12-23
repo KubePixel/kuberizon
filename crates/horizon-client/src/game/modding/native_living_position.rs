@@ -47,7 +47,7 @@ impl Game<'_> {
         living: LivingRef,
         pose: Pose,
     ) -> Option<[f64; 3]> {
-        let target = self.native_living_read_target(living)?;
+        let target = self.native_living_view_target(living)?;
         // LivingEntity.getDimensions is final: sleeping wins over every
         // species' default dimensions, but never makes a stale handle valid.
         if pose == Pose::Sleeping {

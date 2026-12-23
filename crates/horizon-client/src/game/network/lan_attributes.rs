@@ -264,6 +264,49 @@ impl Game<'_> {
         }
     }
 
+    /// The attribute `name` of a mob as its server syncs it (`mob_attributes`), when something
+    /// its live map doesn't hold is on it: an effect's modifier, a baby's or a dash's speed, or
+    /// a horse's rolled jump strength. None when the map alone answers.
+    pub(in crate::game) fn mob_unmapped_attribute(
+        &self,
+        m: &Mob,
+        name: &str,
+    ) -> Option<(
+        horizon_client::living_attributes::Live,
+        horizon_world::attributes::live::Key,
+    )> {
+        // A client's copy holds what the server synced, all of it.
+        if !self.is_logical_server() {
+            return None;
+        }
+        let catalog = &self.motion.attributes;
+        let name = &*catalog.attribute(catalog.id(name)?).name;
+        let unmapped = match name {
+            "minecraft:movement_speed" => {
+                m.extra.sprinting || finalize::transient(m, Attr::MovementSpeed).is_some()
+            }
+            "minecraft:jump_strength" => m.extra.vector[0] > 0.0,
+            _ => false,
+        } || m.extra.effects.iter().any(|e| {
+            effects::effect_modifier(e.id.trim_start_matches("minecraft:"))
+                .is_some_and(|(attribute, ..)| attribute == name)
+        });
+        if !unmapped {
+            return None;
+        }
+        let wanted = self.synced_attribute(m.kind.id.as_str(), name)?;
+        let mut synced = Vec::new();
+        self.mob_attributes(m, &mut SpeedByType::default(), &mut synced);
+        synced.retain(|s| s.attribute == wanted);
+        if synced.is_empty() {
+            return None;
+        }
+        let mut map = horizon_client::living_attributes::new_live(catalog, &m.kind.id).ok()?;
+        horizon_client::lan::attributes::apply(&mut map, &synced);
+        let key = map.key(name)?;
+        Some((map, key))
+    }
+
     /// An armor stand's synced instances: movement speed (its first
     /// `aiStep`), and the live map's — its equipment's per-stack modifiers
     /// and what `/attribute` changed — built by the read if this is its

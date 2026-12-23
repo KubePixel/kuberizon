@@ -733,6 +733,68 @@ mod tests {
         });
     }
 
+    /// A server's own read and a joined client's give the same attributes: what an effect, a
+    /// dash and a horse's roll put on (`LivingEntity.getAttributeValue`), which no live map
+    /// holds, and what the gear grants. A client's copy is the packet alone.
+    #[test]
+    #[ignore = "daily"]
+    fn a_servers_read_of_a_mob_and_a_clients_copy_agree() {
+        use mod_api::{ActiveEffect, EquipmentSlot};
+        with_game(|game| {
+            spawn(game);
+            let kind = game.res.mob_types().get("minecraft:horse").unwrap().clone();
+            let mut horse = Mob::new(40, kind, Vec3::ZERO, 0.0);
+            horse.extra.vector[0] = 0.85;
+            game.mobs.push(horse);
+            let zombie = living(game, 12);
+            let speed = mod_platform::__private::part_tests::effect_key("minecraft:speed");
+            let given = ActiveEffect::new(speed, 200, 1, false, true, true);
+            assert!(game.living_add_effect(zombie, &given));
+            assert!(game.living_set_equipment(
+                zombie,
+                EquipmentSlot::Chest,
+                stack("minecraft:diamond_chestplate")
+            ));
+            for (index, id) in [(0, 12), (1, 40)] {
+                let mob = game.mobs[index].clone();
+                let mut synced = Vec::new();
+                let speeds = &mut crate::game::lan_attributes::SpeedByType::default();
+                game.mob_attributes(&mob, speeds, &mut synced);
+                let mut copy = horizon_client::living_attributes::LivingAttributes::default();
+                let catalog = game.motion.attributes.clone();
+                copy.keep_synced(&catalog, &synced);
+                for name in ["movement_speed", "armor", "max_health", "jump_strength"] {
+                    let name = format!("minecraft:{name}");
+                    let client = |kind| copy.read(&catalog, &mob.kind.id, &name, kind, Vec::new);
+                    let expected = (
+                        client(horizon_world::attribute_map::ValueKind::Computed),
+                        client(horizon_world::attribute_map::ValueKind::Base),
+                    );
+                    assert_eq!(read(game, id, &name), expected, "{id} {name}");
+                }
+            }
+            // Zombie.createAttributes' 0.23F under Speed II (0.2F a level, on the total), and its
+            // natural 2 armor under the chestplate's 8.
+            let speed = f64::from(0.23_f32);
+            let quick = speed * (1.0 + f64::from(0.2_f32) * 2.0);
+            assert_eq!(
+                read(game, 12, "minecraft:movement_speed"),
+                (Some(quick), Some(speed))
+            );
+            assert_eq!(read(game, 12, "minecraft:armor"), (Some(10.0), Some(2.0)));
+            // AbstractHorse.randomizeAttributes' jump strength is the instance's base.
+            assert_eq!(
+                read(game, 40, "minecraft:jump_strength"),
+                (Some(0.85), Some(0.85))
+            );
+            let modifiers = living(game, 12)
+                .attribute_modifiers(game, "minecraft:movement_speed")
+                .unwrap();
+            assert_eq!(modifiers.len(), 1);
+            assert_eq!(modifiers[0].id.to_string(), "minecraft:effect.speed");
+        });
+    }
+
     #[test]
     #[ignore = "daily"]
     fn a_base_write_preserves_covered_for_damage_and_attribute_sync() {

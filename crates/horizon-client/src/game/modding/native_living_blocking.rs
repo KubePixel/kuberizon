@@ -12,7 +12,7 @@ impl Game<'_> {
     pub(super) fn living_is_blocking(&self, living: LivingRef) -> Option<bool> {
         // How long the item in use has been used: a player's and a guest's use counts up from 0,
         // a mob's counter from 1.
-        let ticks = match self.native_living_read_target(living)? {
+        let ticks = match self.native_living_view_target(living)? {
             Target::Player => self.using.map(|(_, ticks)| ticks),
             Target::Guest(conn) => self.lan.as_ref()?.play.get(&conn)?.using().map(|(_, t)| t),
             Target::Mob(id) => {

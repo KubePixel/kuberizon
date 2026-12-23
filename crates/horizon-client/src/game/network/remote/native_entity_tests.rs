@@ -166,17 +166,12 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
         stand.name(&game as &dyn mod_api::ClientHost).as_deref(),
         Some("Greeter")
     );
-    // The client keeps the stand's equipment for rendering, but only its own
-    // player is exposed as a LivingRef.
-    assert_eq!(game.living(stand), None);
-    let head = &game
-        .armor_stands
-        .iter()
-        .find(|a| a.id == 20)
-        .unwrap()
-        .equipment[EquipmentSlot::Head as usize];
+    // LivingEntity.getItemBySlot on a client: what handleSetEquipment told.
+    let living = game.living(stand).expect("a stand is a living entity");
     assert_eq!(
-        head.as_ref().map(|s| &*s.item),
+        game.living_equipment(living, EquipmentSlot::Head)
+            .map(|s| s.item.to_string())
+            .as_deref(),
         Some("minecraft:diamond_helmet")
     );
     // A client knows no saved data or tags, and changes nothing itself.
@@ -280,8 +275,125 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
         Some((true, 0, mod_api::Hand::Off)),
         "the off hand's swing has begun"
     );
-    // A mob is no living entity on a client: its copy keeps too little.
-    assert_eq!(game.living(zombie), None);
+    // LivingEntity.isBlocking of another player: the client counts the use itself, and a
+    // shield blocks after its 5 ticks (`block_delay_seconds` 0.25).
+    game.handle_packet(C::SetEquipment(play::SetEquipment {
+        id: 24,
+        slots: vec![(1, Some(Stack::new(item("minecraft:shield"), 1)))],
+    }))
+    .unwrap();
+    game.handle_packet(C::SetEntityData(play::SetEntityData {
+        id: 24,
+        // DATA_LIVING_ENTITY_FLAGS: using, in the off hand. DATA_PLAYER_ABSORPTION_ID.
+        values: vec![(8, 0, Value::Byte(0x03)), (17, 3, Value::Float(4.0))],
+    }))
+    .unwrap();
+    assert_eq!(game.living_absorption(living), Some(4.0));
+    for (counted, blocks) in [(5, false), (6, true)] {
+        let copy = game.mobs.iter_mut().find(|m| m.id == 24).unwrap();
+        copy.extra.using_item = counted;
+        assert_eq!(game.living_is_blocking(living), Some(blocks), "{counted}");
+    }
+    assert_eq!(game.living_is_sleeping(living), Some(false));
+    assert_eq!(game.living_is_gliding(living), Some(false));
+
+    // A mob: its health (DATA_HEALTH_ID), what it wears and holds, and its attributes. An
+    // attribute nothing synced has the type's default (Monster's 3 attack damage).
+    let mob = game.living(zombie).expect("a mob is a living entity");
+    game.handle_packet(C::SetEntityData(play::SetEntityData {
+        id: 23,
+        values: vec![(9, 3, Value::Float(12.5))],
+    }))
+    .unwrap();
+    game.handle_packet(C::SetEquipment(play::SetEquipment {
+        id: 23,
+        slots: vec![
+            (0, Some(Stack::new(item("minecraft:iron_sword"), 1))),
+            (4, Some(Stack::new(item("minecraft:diamond_chestplate"), 1))),
+        ],
+    }))
+    .unwrap();
+    let registry_id = |name: &str| {
+        let catalog = &game.motion.attributes;
+        catalog.id(name).unwrap().registry_id()
+    };
+    let synced = |name: &str, base: f64, modifiers: &[(&str, f64, i32)]| play::AttributeSnapshot {
+        attribute: registry_id(name),
+        base,
+        modifiers: modifiers
+            .iter()
+            .map(|(id, amount, operation)| play::AttributeModifier {
+                id: (*id).into(),
+                amount: *amount,
+                operation: *operation,
+            })
+            .collect(),
+    };
+    let first = vec![
+        synced("minecraft:max_health", 20.0, &[("test:tough", 0.5, 2)]),
+        synced(
+            "minecraft:armor",
+            2.0,
+            &[("minecraft:armor.chestplate", 8.0, 0)],
+        ),
+    ];
+    // A later packet names only what changed.
+    let second = vec![synced("minecraft:max_health", 24.0, &[])];
+    game.handle_packet(C::UpdateAttributes(play::UpdateAttributes {
+        id: 23,
+        values: first,
+    }))
+    .unwrap();
+    assert_eq!(game.living_health(mob), Some(12.5));
+    assert_eq!(game.living_alive(mob), Some(true));
+    assert_eq!(game.living_max_health(mob), Some(30.0));
+    let value = |game: &Game<'_>, name: &str| {
+        (
+            game.living_attribute_value(mob, name),
+            game.living_attribute_base(mob, name),
+        )
+    };
+    assert_eq!(
+        value(&game, "minecraft:max_health"),
+        (Some(30.0), Some(20.0))
+    );
+    assert_eq!(value(&game, "minecraft:armor"), (Some(10.0), Some(2.0)));
+    assert_eq!(
+        value(&game, "minecraft:attack_damage"),
+        (Some(3.0), Some(3.0))
+    );
+    let worn = game
+        .living_attribute_modifiers(mob, "minecraft:armor")
+        .unwrap();
+    assert_eq!(worn.len(), 1);
+    assert_eq!(
+        (worn[0].id.to_string().as_str(), worn[0].amount),
+        ("minecraft:armor.chestplate", 8.0)
+    );
+    game.handle_packet(C::UpdateAttributes(play::UpdateAttributes {
+        id: 23,
+        values: second,
+    }))
+    .unwrap();
+    assert_eq!(
+        value(&game, "minecraft:max_health"),
+        (Some(24.0), Some(24.0))
+    );
+    assert_eq!(value(&game, "minecraft:armor"), (Some(10.0), Some(2.0)));
+    let held = |game: &Game<'_>, slot| game.living_equipment(mob, slot).map(|s| s.item.to_string());
+    assert_eq!(
+        held(&game, EquipmentSlot::MainHand).as_deref(),
+        Some("minecraft:iron_sword")
+    );
+    assert_eq!(
+        held(&game, EquipmentSlot::Chest).as_deref(),
+        Some("minecraft:diamond_chestplate")
+    );
+    assert_eq!(held(&game, EquipmentSlot::Saddle), None);
+    assert_eq!(game.living_absorption(mob), None, "not synced");
+    // Only its own player: the client writes nothing of another entity's.
+    assert!(!game.living_set_health(mob, 1.0));
+    assert!(!game.living_set_client_attribute_base(mob, "minecraft:armor", 0.0));
     // A mob's pose is its species' synced one; a zombie has none and stands.
     assert_eq!(game.entity_pose(zombie), Some("standing"));
     assert_eq!(game.entity_is_shift_key_down(zombie), Some(false));

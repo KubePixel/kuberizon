@@ -267,11 +267,13 @@ On a client, `set_client_attribute_base(host, attribute, base)` on the local pla
 reads (`LocalPlayer.getAttribute(..).setBaseValue`): a client-only speed mod sets `minecraft:movement_speed` there and
 the player walks at it on any server, until the server's next sync of that attribute overwrites it, as in Java.
 
-Another player a client shows (`AbstractClientPlayer`) is a living entity there too: `host.living(entity)` gives its
-handle, and the reads its server synced answer for it: `is_sprinting` (the shared flags), `effects`, `effect` and
-`potion_affected` (the effects sent with it), `swing_state` (its swings), `item_use_remaining` and `used_item_hand` (the item
-it uses), `is_climbing` and `can_freeze`. The rest (health, attributes) answer None, and a mob is no living entity on a
-client. `EntityRef::velocity` is the motion its server last sent (`Entity.lerpMotion`). `EntityRef::is_on_fire` answers
+Every mob, armor stand and other player a client shows is a living entity there too: `host.living(entity)` gives its
+handle, and the reads answer what its server synced, in single player and on a server alike: `health`, `max_health`,
+`equipment` and `hand_item` (a horse's saddle, a zombie's armour), the attributes (`attribute_value`, `attribute_base`,
+`attribute_modifiers`), `effects`, `effect` and `potion_affected` (the effects sent with it), `swing_state` (its swings),
+`item_use_remaining`, `used_item_hand` and `is_blocking` (the item it uses), `is_climbing` and `can_freeze`. What vanilla
+doesn't send differs: an attribute that isn't synced (attack damage) reads the type's default on a server's client, and
+only a player's `absorption` is known there. `EntityRef::velocity` is the motion its server last sent (`Entity.lerpMotion`). `EntityRef::is_on_fire` answers
 for every entity the server shows, players, mobs, boats and displays alike, from the shared flag it draws flames by.
 
 What a rider's pose follows is read from the vehicle: `rowing_time(host, side, partial)` is the turn of a boat's paddle

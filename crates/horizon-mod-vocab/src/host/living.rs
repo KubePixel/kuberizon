@@ -9,11 +9,13 @@ pub trait LivingHost {
     /// player, an armor stand or the dragon), or None for another kind or a
     /// stale handle.
     ///
-    /// On a client, the local player and the other players it shows
-    /// (`AbstractClientPlayer`); not mobs. Of another player the client keeps only what its
-    /// server synced, so only some reads answer for it: `effects`, `effect` and
-    /// `potion_affected` (the effects sent to it), `swing_state`, `item_use_remaining`,
-    /// `used_item_hand`, `is_climbing` and `can_freeze`; the rest answer None. API 382.
+    /// On a client, any living entity the server shows it, in single player and on a server
+    /// alike. Of the ones besides its own player a client keeps what the server synced, and
+    /// these reads answer from it: `health`, `max_health`, `alive`, `equipment`, `hand_item`,
+    /// the attribute reads, `effects`, `effect` and `potion_affected` (the effects sent to it),
+    /// `swing_state`, `item_use_remaining`, `used_item_hand`, `is_blocking`, `is_gliding`,
+    /// `is_sleeping`, `is_climbing`, `baby`, `can_freeze`, `dimensions_for_pose`, and another
+    /// player's `absorption`; the rest answer None there. API 382.
     #[access(WorldOnly)]
     fn living(&self, entity: EntityRef) -> Option<LivingRef>;
 }
@@ -119,7 +121,8 @@ pub trait LivingBackend {
     /// The entity's absorption amount (`LivingEntity.getAbsorptionAmount`; Paper's
     /// `Damageable#getAbsorptionAmount`), the extra hearts that take a hit before
     /// health does. Resolves as `living_health` does: during a player's turn only
-    /// that player. None for an armor stand and the dragon, which carry none.
+    /// that player. None for an armor stand and the dragon, which carry none, and on a
+    /// client joined to a server for a mob, whose amount is not synced.
     #[access(WorldOnly)]
     fn living_absorption(&self, living: LivingRef) -> Option<f32>;
     /// Side: both.
@@ -163,11 +166,13 @@ pub trait LivingBackend {
     /// Side: both.
     /// The effective value of an attribute on a living entity
     /// (`AttributeMap.getValue`). None for an unknown or absent attribute, an
-    /// unavailable entity, a stale handle, or on a client for any entity but
-    /// the local player, whose copy of the synced instances it reads. A mob,
-    /// an armor stand and the dragon answer from their live attribute map: the
-    /// type's defaults, the saved `attributes`, and the modifiers of what they
-    /// wear or hold.
+    /// unavailable entity or a stale handle. A mob, an armor stand and the
+    /// dragon answer from their live attribute map: the type's defaults, the
+    /// saved `attributes`, and the modifiers of what they wear or hold. On a
+    /// client, any living entity answers from the instances its server synced
+    /// (`ClientboundUpdateAttributesPacket`); an attribute that is not synced
+    /// (`minecraft:attack_damage`, `minecraft:follow_range`) reads the type's
+    /// default there, as vanilla's client has it.
     #[access(WorldOnly)]
     fn living_attribute_value(&self, living: LivingRef, id: &str) -> Option<f64>;
     /// Side: both.
@@ -179,9 +184,7 @@ pub trait LivingBackend {
     /// The ids of the attributes the entity's type has
     /// (`AttributeMap`'s holder's attribute set), in registry order: the same
     /// set the value and base reads answer for. None for a stale handle or an
-    /// unavailable entity; on a client, for any entity but the local player
-    /// (the client keeps no attribute map of another entity's, only the few
-    /// fields it draws).
+    /// unavailable entity.
     #[access(WorldOnly)]
     fn living_attributes(&self, living: LivingRef) -> Option<Vec<Identifier>>;
     /// Side: both.
@@ -189,9 +192,8 @@ pub trait LivingBackend {
     /// (`AttributeInstance.getModifiers`), in the order they were added: a
     /// mod's transient and permanent ones, the saved list's, and what the
     /// worn and held items grant. An attribute no modifier is on answers an
-    /// empty list; None for an attribute the entity type does not have, a
-    /// stale handle, or on a client for any entity but the local player,
-    /// whose copy of the synced instances it reads.
+    /// empty list; None for an attribute the entity type does not have or a
+    /// stale handle. On a client, the modifiers its server synced.
     #[access(WorldOnly)]
     fn living_attribute_modifiers(
         &self,
@@ -205,7 +207,8 @@ pub trait LivingBackend {
     /// refuses them for interaction. None means empty, unsupported or stale.
     /// The stack in equipment slot `slot` (`LivingEntity.getItemBySlot`):
     /// None when it is empty, the entity has no such slot (a player has no
-    /// body or saddle slot), or the handle is stale. API 382.
+    /// body or saddle slot), or the handle is stale. On a client, what
+    /// `ClientboundSetEquipmentPacket` told of any living entity. API 382.
     #[access(WorldOnly)]
     fn living_equipment(&self, living: LivingRef, slot: EquipmentSlot) -> Option<ItemStack>;
     /// Side: both.
@@ -256,8 +259,9 @@ pub trait LivingBackend {
     /// `LivingEntity.isBlocking`: whether a player or a mob holds up an item that blocks attacks
     /// (a shield, or any item with `minecraft:blocks_attacks`): it is using that item, from either
     /// hand, and has used it for the component's `block_delay_seconds` (5 ticks for a shield).
-    /// False while it uses nothing or another item. On a client, the local player's only. None
-    /// for armor stands and the dragon, and for a stale handle.
+    /// False while it uses nothing or another item. On a client it counts the use itself, as
+    /// vanilla's does, for its own player and for the others it shows. None for armor stands and
+    /// the dragon, and for a stale handle.
     #[access(WorldOnly)]
     fn living_is_blocking(&self, living: LivingRef) -> Option<bool>;
     /// Side: both.

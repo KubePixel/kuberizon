@@ -430,13 +430,11 @@ fn update_attributes_answers_the_local_players_living_reads() {
         let listed = living.attributes(game).unwrap();
         assert!(listed.contains(&mod_api::Identifier::parse(health).unwrap()));
 
-        // The mob's attributes are the server's business: no client state,
-        // no read.
+        // A mob the server synced nothing of has its type's defaults too.
         let mob = mod_api::LivingRef::new(game.entity(60).unwrap());
-        assert_eq!(mob.attribute_value(game, health), None);
-        assert_eq!(mob.attribute_base(game, health), None);
-        assert_eq!(mob.attribute_modifiers(game, health), None);
-        assert_eq!(mob.attributes(game), None);
+        assert_eq!(mob.attribute_value(game, health), Some(20.0));
+        assert_eq!(mob.attribute_base(game, health), Some(20.0));
+        assert_eq!(mob.attribute_modifiers(game, health), Some(Vec::new()));
     });
 }
 
@@ -2405,7 +2403,7 @@ fn client_handle_reads_answer_from_the_clients_copy() {
         assert_eq!(other.position(game), Some([10.0, 64.0, 12.0]));
         assert!(other.velocity(game).is_some());
         assert!(other.rotation(game).is_some());
-        assert!(game.living(other).is_none(), "only the local player");
+        assert!(game.living(other).is_some(), "every living entity it shows");
         assert!(game.entity(99).is_none());
         let untracked = EntityRef::new(me.epoch(), 99);
         assert_eq!(untracked.position(game), None);

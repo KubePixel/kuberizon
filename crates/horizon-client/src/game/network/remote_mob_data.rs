@@ -457,6 +457,8 @@ fn avatar_poses(m: &mut Mob, values: &[(u8, i32, Value)]) {
             (0, Value::Byte(flags)) => m.extra.fall_flying = flags & -128 != 0,
             (6, Value::Id(pose)) => m.extra.synced_pose = (*pose).clamp(0, 17) as u8,
             (8, Value::Byte(flags)) => m.extra.auto_spin_attack = flags & 4 != 0,
+            // Player.DATA_PLAYER_ABSORPTION_ID.
+            (17, Value::Float(amount)) if player => m.absorption = *amount,
             // Player.DATA_SHOULDER_PARROT_LEFT and _RIGHT (a mannequin's 19
             // is its description).
             (19, Value::Id(v)) if player => {

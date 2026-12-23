@@ -73,7 +73,7 @@ impl Game<'_> {
     /// answer from their fall-flying flag, a mob from its own. None for an
     /// armor stand or the dragon: the game keeps no glide for them.
     pub(super) fn living_is_gliding(&self, living: LivingRef) -> Option<bool> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player => Some(self.player.as_ref()?.fall_flying),
             Target::Guest(conn) => Some(self.command_guest(conn)?.fall_flying),
             Target::Mob(id) => Some(
@@ -121,15 +121,18 @@ impl Game<'_> {
     /// its bed. Other mobs never sleep. None for an armor stand or the
     /// dragon.
     pub(super) fn living_is_sleeping(&self, living: LivingRef) -> Option<bool> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Player => Some(self.sleeping.is_some()),
             Target::Guest(conn) => Some(self.command_guest(conn)?.sleeping),
             Target::Mob(id) => Some(
                 self.mobs
                     .iter()
                     .find(|m| m.id == id && !m.removed)
-                    .map(villager::sleeping)
-                    .unwrap_or(false),
+                    .is_some_and(|m| {
+                        // Another player on a client, by the pose its server synced.
+                        villager::sleeping(m)
+                            || m.extra.avatar_pose == horizon_client::pose::Pose::Sleeping
+                    }),
             ),
             _ => None,
         }
@@ -382,7 +385,7 @@ impl Game<'_> {
     /// from its age, negative until it grows up. A player, an armor stand
     /// and the dragon are never babies.
     pub(super) fn living_baby(&self, living: LivingRef) -> Option<bool> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_view_target(living)? {
             Target::Mob(id) => Some(
                 self.mobs
                     .iter()

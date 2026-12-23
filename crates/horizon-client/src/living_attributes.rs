@@ -287,6 +287,56 @@ impl LivingAttributes {
         self.invalidate();
     }
 
+    /// `ClientPacketListener.handleUpdateAttributes`: each instance the server synced takes its
+    /// base and exactly its modifiers, over what an earlier packet left. Kept as the loaded
+    /// entries are, so an entity nobody asks costs no map; an id the catalog doesn't know is
+    /// skipped.
+    pub fn keep_synced(
+        &mut self,
+        catalog: &Catalog,
+        values: &[horizon_protocol::packets::play::AttributeSnapshot],
+    ) {
+        let mut saved = self.saved.take().map(Vec::from).unwrap_or_default();
+        for value in values {
+            let Some((_, attribute)) = catalog
+                .attributes()
+                .find(|(id, _)| id.registry_id() == value.attribute)
+            else {
+                continue;
+            };
+            let modifiers = value
+                .modifiers
+                .iter()
+                .map(|m| {
+                    let operation = match m.operation {
+                        1 => "add_multiplied_base",
+                        2 => "add_multiplied_total",
+                        _ => "add_value",
+                    };
+                    Tag::compound([
+                        ("id", string(&m.id)),
+                        ("amount", Tag::Double(m.amount.to_bits())),
+                        ("operation", string(operation)),
+                    ])
+                })
+                .collect();
+            let entry = Tag::compound([
+                ("id", string(&attribute.name)),
+                ("base", Tag::Double(value.base.to_bits())),
+                ("modifiers", Tag::List(modifiers)),
+            ]);
+            match saved
+                .iter_mut()
+                .find(|t| text(t.get("id")).as_deref() == Some(&*attribute.name))
+            {
+                Some(old) => *old = entry,
+                None => saved.push(entry),
+            }
+        }
+        self.saved = (!saved.is_empty()).then(|| saved.into_boxed_slice());
+        self.invalidate();
+    }
+
     /// Forgets the loaded attributes the entity type has no instance of, as
     /// `AttributeMap.apply` skips them and `pack` never writes them.
     pub fn retain_supplier(&mut self, catalog: &Catalog, entity: &str) {

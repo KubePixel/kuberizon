@@ -98,10 +98,16 @@ impl Game<'_> {
             .and_then(|value| self.remote_attribute("minecraft:movement_speed", values, value));
         let jump = self.remote_attribute_value("minecraft:jump_strength", values);
         let nameplate = self.remote_nameplate_values(values);
+        let catalog = self.motion.attributes.clone();
+        if let Some(d) = self.dragon.as_mut().filter(|d| d.id == id as u32) {
+            d.live.keep_synced(&catalog, values);
+            return;
+        }
         let Some(m) = self.mob_index.get_mut(&mut self.mobs, id as u32) else {
             // An armor stand is living too: `minecraft:scale` sizes its box and model.
             self.armor_stand_attributes(id as u32, scale);
             if let Some(a) = self.armor_stands.iter_mut().find(|a| a.id == id as u32) {
+                a.live.keep_synced(&catalog, values);
                 if let Some(value) = nameplate.name_tag {
                     a.nameplate.name_tag = Some(value);
                 }
@@ -141,6 +147,7 @@ impl Game<'_> {
         if let Some(value) = nameplate.below_name {
             m.set_below_name_distance(value);
         }
+        m.extra.live.keep_synced(&catalog, values);
     }
 }
 
