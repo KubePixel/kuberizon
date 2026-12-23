@@ -266,6 +266,24 @@ impl Game<'_> {
         }
         self.world.day_time = r.clock_time(r.default_clock);
     }
+    /// `ClientHost::set_client_day_time`: the client's copy of its dimension's clock.
+    pub(in crate::game) fn set_client_day_time(&mut self, ticks: i64) -> bool {
+        let Some(clock) = self
+            .remote
+            .as_mut()
+            .filter(|r| r.has_level())
+            .and_then(|r| {
+                let id = r.default_clock?;
+                r.clocks.get_mut(&id)
+            })
+        else {
+            return false;
+        };
+        clock.total_ticks = ticks;
+        clock.partial_tick = 0.0;
+        self.world.day_time = ticks;
+        true
+    }
     pub(super) fn remote_status_body(&self) -> Option<serde_json::Value> {
         let r = self.remote.as_ref()?;
         Some(serde_json::json!({

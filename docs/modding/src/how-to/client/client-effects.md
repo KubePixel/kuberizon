@@ -218,6 +218,10 @@ keeps the level's value, and the others are clamped to 0..=1. The hook may run m
 give the same answer each time. Only a client of a world (single player's included) asks it, never the game
 that ticks the world. NeoForge has no counterpart; Java mods change `ClientLevel` with a mixin.
 
+To move the client's clock itself, `host.set_client_day_time(ticks)` sets the time of day of this client's copy of the
+level: a clock in the hand and everything that reads the time follow, not the sky alone. It runs on from there until
+the server's next time packet replaces it, so set it each frame to hold it, as a night that rolls by smoothly does.
+
 ## Chest lids
 
 `host.set_lid_open(pos, open)` opens or closes the lid of a chest as this player sees it (it swings over the next

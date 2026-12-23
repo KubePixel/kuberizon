@@ -2493,6 +2493,12 @@ fn client_day_time_reads_overworld_clock_across_packets_and_levels() {
         let end = game.level("minecraft:the_end").unwrap();
         let wrong_level = LevelRef::new(end.epoch(), mod_api::DimensionKey::OVERWORLD);
         assert_eq!(wrong_level.day_time(game), None);
+        // A mod's own time stays on this client, runs on, and gives way to the server's.
+        assert!(game.set_client_day_time(18_000));
+        assert_eq!(game.world.day_time, 18_000);
+        game.world.game_time += 5;
+        game.remote_clock_tick();
+        assert_eq!(game.world.day_time, 18_005);
         game.handle_packet(C::SetTime(play::SetTime {
             game_time: 100,
             clocks: vec![state(0, 30_000, 0.0, 1.0), state(1, 100, 0.0, 1.0)],

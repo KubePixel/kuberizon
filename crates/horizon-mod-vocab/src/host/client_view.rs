@@ -91,6 +91,17 @@ pub trait ClientViewClientHost {
     #[access(ClientSetup)]
     fn clock(&self) -> Option<Clock>;
     /// Side: client.
+    /// Sets the time of day of this client's copy of the level, in ticks (the clock its dimension
+    /// goes by): a clock in the hand, the sky and everything here that reads the time follow, as a
+    /// night that rolls by smoothly while the player sleeps. It runs on from there at the clock's
+    /// own rate, and the server's next word on the time replaces it (its next time packet; keep
+    /// setting it each frame or tick to hold it). The server and its world keep theirs, and nothing
+    /// is sent. `sky_environment` changes the sky alone. False, changing nothing, on a server,
+    /// outside a world and in a dimension without a clock.
+    #[access(WorldOnly)]
+    #[default_on_unavailable]
+    fn set_client_day_time(&mut self, ticks: i64) -> bool;
+    /// Side: client.
     /// The first block along the view within `distance` (at most 1024), past the loaded chunks over the distant terrain.
     #[access(ClientSetup)]
     fn raycast(&self, distance: f32) -> Option<Hit>;
