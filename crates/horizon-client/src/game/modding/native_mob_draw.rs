@@ -123,6 +123,27 @@ pub(super) fn mob_render<'a>(m: &'a Mob, id: u32, partial: f32) -> MobRender<'a>
     }
 }
 
+/// The player `m` as `AvatarRenderer.extractRenderState` would give it in `pose`: what the model
+/// and its layers read of a pose. `local` is this window's own, whose model already stands
+/// `AvatarRenderer.getRenderOffset` lower while it crouches.
+fn posed_as(m: &Mob, local: bool, pose: horizon_client::pose::Pose) -> Mob {
+    let mut posed = m.clone();
+    let crouching = pose == horizon_client::pose::Pose::Crouching;
+    if local {
+        let drop = |crouching: bool| if crouching { 0.125 } else { 0.0 };
+        let up = drop(m.extra.crouching) - drop(crouching);
+        posed.position.y += up;
+        posed.previous.y += up;
+    }
+    posed.extra.crouching = crouching;
+    posed.extra.avatar_pose = pose;
+    if pose != horizon_client::pose::Pose::Sleeping {
+        // The bed it lies in (`villager::sleep_pose`).
+        posed.extra.ints[1] = 0;
+    }
+    posed
+}
+
 /// The frame of `m` at `partial` an entity renderer or layer reads, told as entity `id`:
 /// `LivingEntityRenderer.extractRenderState`'s `LivingEntityRenderState`.
 pub(super) fn entity_render_state(m: &Mob, id: u32, partial: f32) -> EntityRenderState {
@@ -266,7 +287,8 @@ impl Game<'_> {
     /// turned with the body, whose geometry is kept. None when one canceled: the entity draws
     /// nothing more this frame and its post hooks aren't asked, but for a player whose living pre
     /// alone canceled, whose `render_player_post` is asked here. Else the parts of the vanilla
-    /// model the hooks hid. `hooks` is the frame's [`Game::mob_render_listened`].
+    /// model the hooks hid, and the player to draw in its place when they gave it another pose.
+    /// `hooks` is the frame's [`Game::mob_render_listened`].
     #[allow(clippy::too_many_arguments)]
     pub(super) fn mod_render_pre(
         &self,
@@ -278,19 +300,31 @@ impl Game<'_> {
         light: u32,
         mut hidden: HiddenParts,
         out: &mut Vec<Vertex>,
-    ) -> Option<HiddenParts> {
+    ) -> Option<(HiddenParts, Option<Box<Mob>>)> {
         if !hooks.any_pre() {
-            return Some(hidden);
+            return Some((hidden, None));
         }
         let local = who.as_ref().is_some_and(|who| who.local);
         let mut canceled = false;
+        let mut posed = None;
         if hooks.player_pre
             && let Some(who) = &who
         {
+            let own = mod_api::Pose::from(mob.extra.avatar_pose);
+            let mut pose = own;
             self.mod_entity_draw(mob, local, partial, camera, light, out, |render, draw| {
-                self.native_render_player_pre(render, who, draw, &mut hidden, &mut canceled);
+                self.native_render_player_pre(
+                    render,
+                    who,
+                    draw,
+                    &mut hidden,
+                    &mut canceled,
+                    &mut pose,
+                );
             });
+            posed = (pose != own).then(|| Box::new(posed_as(mob, local, pose.into())));
         }
+        let mob = posed.as_deref().unwrap_or(mob);
         if !canceled && hooks.living_pre {
             self.mod_entity_draw(mob, local, partial, camera, light, out, |render, draw| {
                 self.native_render_living_pre(render, draw, &mut hidden, &mut canceled);
@@ -305,7 +339,7 @@ impl Game<'_> {
             }
         }
         if !canceled {
-            return Some(hidden);
+            return Some((hidden, posed));
         }
         let id = render_id(mob.id, local, self.own_entity_id());
         FRAME.with_borrow_mut(|frame| frame.canceled.insert(id));

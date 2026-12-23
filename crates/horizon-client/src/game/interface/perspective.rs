@@ -907,10 +907,11 @@ impl Game<'_> {
             first_person.map_or_else(Default::default, |body| body.hidden),
             out,
         );
-        let Some(mut hidden) = pre else {
+        let Some((mut hidden, posed)) = pre else {
             drawn.apply(out);
             return;
         };
+        let m = posed.as_deref().unwrap_or(m);
         // Its models posed as the mods' `player_model_pose` wrote.
         let _pose = self.mod_player_model_pose(m, Some(who), alpha as f32, &mut hidden);
         // Its custom model animated as the mods' `cem_animation_start` / `_end` answered.

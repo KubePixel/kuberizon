@@ -2111,6 +2111,7 @@ fn wire_loopback_render_living_pre_hidden_parts_write_back() {
             draw: &mut draw,
             hidden: &mut hidden,
             cancelled: false,
+            pose: &mut mod_api::Pose::Standing,
         };
         module.render_player_pre(&Client, &mut event);
         assert_eq!(event.cancelled, cancelled);

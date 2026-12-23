@@ -329,6 +329,9 @@ same way: the held items in the hand's space after `translateToHand`, the cape a
 `body_yaw` comes in as the body's yaw this frame, in degrees; set it and the whole model turns there while the head keeps
 looking where it did, as a write of `yBodyRot` before `setupAnim` turns it (a rotation lock, turning to face a ladder).
 
+The pose vanilla animates the model in is decided before: set `pose` in `render_player_pre` to `Pose::Standing` and a
+sneaking player climbs a ladder upright, with `player_model_pose` starting from the standing parts.
+
 An animation seen from first person (Player Animation Library's `THIRD_PERSON_MODEL` mode) uses the same model: opt it
 in with `render_first_person_body` (`body.show`, `body.hidden` for the head, body and legs a configuration hides), and
 `player_model_pose` poses its arms as in third person. `render_worn_equipment` hides one hand's item or the armour

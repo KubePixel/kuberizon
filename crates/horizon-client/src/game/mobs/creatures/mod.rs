@@ -8544,11 +8544,12 @@ impl Game<'_> {
                 Default::default(),
                 out,
             );
-            let Some(mut hidden) = pre else {
+            let Some((mut hidden, posed)) = pre else {
                 drawn.apply(out);
                 self.finish_mod_drawn(culling, out, entity_start, posed_start);
                 continue;
             };
+            let mob = posed.as_deref().unwrap_or(mob);
             // A player's models posed as the mods' `player_model_pose` wrote, until the next entity.
             let _pose = self.mod_player_model_pose(mob, who, alpha as f32, &mut hidden);
             // Its custom models animated as the mods' `cem_animation_start` / `_end` answered.

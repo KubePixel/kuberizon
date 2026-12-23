@@ -14,8 +14,15 @@ pub trait Hooks {
     /// layers keep every part. The name `cape` leaves the player's cape out this frame (vanilla's
     /// `AvatarRenderState.showCape`, `PlayerCapeModel`'s part), as a mod's armour over the back
     /// does.
+    /// `pose` arrives as the player's (`LivingEntityRenderState.pose`); set it to draw the player in
+    /// another one this frame, before vanilla animates the model (`PlayerModel.setupAnim`): a
+    /// sneaking player set to `Pose::Standing` is drawn upright, as `isCrouching` false draws it.
+    /// The model, its layers and what `player_model_pose` gets follow it; the player's box, eyes
+    /// and name tag do not. Swimming, gliding and the spin attack are drawn from states of their
+    /// own, which `pose` leaves alone, and `Sleeping` needs a bed.
     #[hook(
         side = "client",
+        version = 2,
         contract = "cancel",
         out = "canceled",
         neoforge = "RenderPlayerEvent.Pre",

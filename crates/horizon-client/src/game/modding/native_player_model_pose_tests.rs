@@ -154,3 +154,79 @@ fn a_mod_poses_the_first_person_body_it_opted_in() {
     );
     assert!(!drawn.get(HumanoidPart::Head).unwrap().visible);
 }
+
+/// Draws every player in one pose.
+struct DrawnAs(
+    mod_api::Pose,
+    Arc<Mutex<Seen>>,
+    Arc<Mutex<Vec<mod_api::Pose>>>,
+);
+
+#[mod_api::__subscriptions]
+impl Hooks for DrawnAs {
+    fn render_player_pre(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::RenderPlayerPreEvent<'_>,
+    ) -> mod_api::Flow {
+        self.2.lock().unwrap().push(*event.pose);
+        *event.pose = self.0;
+        mod_api::Flow::Continue
+    }
+    fn player_model_pose(&self, _: &dyn mod_api::ClientHost, event: &mut PlayerModelPoseEvent<'_>) {
+        self.1.lock().unwrap().vanilla = Some(*event.parts);
+    }
+}
+
+/// `HumanoidModel.setupAnim`: `isCrouching` leans the body 0.5 forward and moves it to y 3.2 and
+/// the legs to z 4; `render_player_pre` decides it before the model is animated.
+#[test]
+#[ignore = "daily"]
+fn a_mod_draws_a_sneaking_player_upright_and_a_standing_one_crouched() {
+    use mod_api::Pose;
+    let drawn_as = |to: Pose, sneaks: bool| {
+        let (seen, was): (Arc<Mutex<Seen>>, Arc<Mutex<Vec<Pose>>>) = Default::default();
+        let mods = vec![mod_api::ModEntry::new(
+            "drawn_as",
+            Box::new(DrawnAs(to, seen.clone(), was.clone())),
+        )]
+        .into();
+        mod_platform::testing::with_mods(mods, || {
+            super::native_entity_refs::tests::with_client_game(|game| {
+                game.mobs.clear();
+                own_player_frame(game);
+                let model = game.player_model.as_mut().unwrap();
+                model.extra.crouching = sneaks;
+                model.extra.avatar_pose = match sneaks {
+                    true => horizon_client::pose::Pose::Crouching,
+                    false => horizon_client::pose::Pose::Standing,
+                };
+                was.lock().unwrap().clear();
+                let mut out = Vec::new();
+                let camera = glam::DVec3::new(0.5, 64.0, -4.5);
+                game.player_model_geometry(camera, 1.0, None, &mut out);
+                assert_eq!(
+                    game.player_model.as_ref().unwrap().extra.crouching,
+                    sneaks,
+                    "only the drawing changes"
+                );
+            });
+        });
+        let parts = seen.lock().unwrap().vanilla.unwrap();
+        let body = parts.get(HumanoidPart::Body).unwrap().pose;
+        let leg = parts.get(HumanoidPart::RightLeg).unwrap().pose;
+        let was = was.lock().unwrap().clone();
+        (was, body.x_rot, body.y, leg.z)
+    };
+    let upright = (0.0, 0.0, 0.0);
+    let crouched = (0.5, 3.2, 4.0);
+    for (to, sneaks, came, (lean, y, leg)) in [
+        (Pose::Standing, true, Pose::Crouching, upright),
+        (Pose::Crouching, true, Pose::Crouching, crouched),
+        (Pose::Crouching, false, Pose::Standing, crouched),
+    ] {
+        let seen = drawn_as(to, sneaks);
+        assert_eq!(seen.0, [came]);
+        assert_eq!((seen.1, seen.2, seen.3), (lean, y, leg), "{to:?} {sneaks}");
+    }
+}
