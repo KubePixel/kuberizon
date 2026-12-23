@@ -5621,8 +5621,16 @@ impl Game<'_> {
                 &mut glyph_scratch,
             );
         }
+        // PackConfirmScreen, ConfirmLinkScreen and the other questions take the open
+        // screen's place (it comes back once they are answered): the screen under
+        // them isn't drawn.
+        let screen = if self.modal_screen_id().is_some() || self.book.is_some() {
+            Screen::Playing
+        } else {
+            self.screen
+        };
         // The chat screen draws the focused chat itself; F1 hides the rest.
-        if self.screen == Screen::Chat {
+        if screen == Screen::Chat {
             // The mod layers under the chat stay under the focused chat.
             self.draw_mod_gui_layers(Some("minecraft:chat"), batch);
         } else if show_hud {
@@ -5639,13 +5647,6 @@ impl Game<'_> {
         // Screen.extractBlurredBackground blurs the world and HUD, while the
         // screen's background, widgets, toasts and debug overlay stay sharp.
         batch.blur_at = batch.vertices.len() as u32;
-        // PackConfirmScreen takes the open screen's place (it comes back once
-        // the prompt is answered): the screen under the prompt isn't drawn.
-        let screen = if self.server_packs.prompt.is_some() || self.book.is_some() {
-            Screen::Playing
-        } else {
-            self.screen
-        };
         let drawn = !dialog && self.draw_screen_with_pre_hook(batch);
         match screen {
             _ if !drawn => {}
@@ -5715,7 +5716,7 @@ impl Game<'_> {
         }
         self.draw_saving_indicator(batch);
         self.draw_every_toast(batch, !show_hud);
-        if !dialog && self.server_packs.prompt.is_none() {
+        if self.modal_screen_id().is_none() {
             self.draw_editor_overlays(batch);
         }
         self.draw_studio_bars(batch);

@@ -277,6 +277,34 @@ mod tests {
         });
     }
 
+    /// `ConfirmLinkScreen` is a screen like another: `Screen.extractBackground` blurs the world and
+    /// the HUD, its chat included, under it, and it replaces the chat screen the link was in.
+    #[test]
+    #[ignore = "daily"]
+    fn a_links_question_blurs_the_world_and_replaces_the_chat() {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let at = horizon_core::geometry::Vec3::ZERO;
+            game.player = Some(horizon_client::motion::PlayerMotion::new(game.motion, at).unwrap());
+            game.settings.menu_blur = 5;
+            assert_eq!(game.menu_blur(), None);
+            // What is drawn sharp, over the blur, of the open screen.
+            let sharp = |game: &mut crate::game::Game<'_>| {
+                let batch = game.hud_layers([1280, 720]);
+                batch.vertices.len() - batch.blur_at as usize
+            };
+            let bare = sharp(game);
+            game.open_chat_method("");
+            assert!(sharp(game) > bare, "the chat screen draws over the HUD");
+            assert_eq!(game.menu_blur(), None);
+            assert!(game.open_link("https://example.com/a"));
+            assert_eq!(game.menu_blur(), Some(5.0));
+            assert_eq!(sharp(game), bare);
+            game.answer_link_prompt(false);
+            assert_eq!(game.menu_blur(), None);
+            assert!(sharp(game) > bare, "the chat screen is back");
+        });
+    }
+
     #[test]
     fn gui_scale_needs_a_window() {
         assert_eq!(resolved_gui_scale(None, 0, false), None);

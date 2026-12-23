@@ -1815,7 +1815,8 @@ impl Game<'_> {
     }
     /// Chat lines over the HUD (focused while the chat screen is open).
     pub(super) fn draw_chat(&mut self, batch: &mut HudBatch) {
-        let focused = self.screen == Screen::Chat;
+        // `ChatComponent.isChatFocused`: a question over the chat screen has replaced it.
+        let focused = self.screen == Screen::Chat && self.modal_screen_id().is_none();
         let options = self.pvp_chat();
         self.ui.chat.set_qol(&self.gui.atlas, options.qol());
         // A search ends with its option; a chat closed some other way ends it in keep_chat_draft.

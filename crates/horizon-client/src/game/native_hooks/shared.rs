@@ -39,7 +39,9 @@ fn observed_overlay_id(overlays: &[(bool, &'static str)]) -> Option<&'static str
 }
 
 impl Game<'_> {
-    fn modal_screen_id(&self) -> Option<&'static str> {
+    /// The question or dialog that takes the open screen's place (vanilla's `setScreen`): what is
+    /// under it is neither drawn nor told to the render hooks until it is answered.
+    pub(in crate::game) fn modal_screen_id(&self) -> Option<&'static str> {
         observed_overlay_id(&[
             (self.command_prompt.is_some(), "command_prompt"),
             (self.link_prompt.is_some(), "link_prompt"),

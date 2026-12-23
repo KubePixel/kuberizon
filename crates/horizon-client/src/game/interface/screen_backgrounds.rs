@@ -148,7 +148,7 @@ impl Game<'_> {
             || (self.title.is_none()
                 && self.player.is_some()
                 && (self.screen.blurs_background(self.pause_menu)
-                    || self.dialog_open()
+                    || self.modal_screen_id().is_some()
                     || (self.screen == Screen::Win && self.win_screen_pauses())))
             || self.screen_blur_requested.get();
         let radius = self.settings.menu_blur as f32;
@@ -252,17 +252,16 @@ impl Game<'_> {
         }
     }
     /// The open screen as the render hooks see it, once a frame: not while
-    /// playing with no screen, nor while the server pack prompt or a book
-    /// hides the open screen (`hud_layers` draws `Playing` then), nor a mod's own
-    /// screen that `ConfirmLinkScreen` replaced (`open_link`), and None
+    /// playing with no screen, nor while a question (`open_link`'s
+    /// `ConfirmLinkScreen`), a dialog or a book has replaced the open screen
+    /// (`hud_layers` draws `Playing` then), and None
     /// with no mod listening to a render hook, so nothing is built then.
     pub(super) fn screen_render_view(&self, batch: &HudBatch) -> Option<mod_api::ScreenView<'_>> {
         let screen = self.screen;
         if screen == Screen::Playing
-            || self.server_packs.prompt.is_some()
+            || self.modal_screen_id().is_some()
             || self.book.is_some()
             || self.active_editor_overlay().is_some()
-            || (screen == Screen::Mod && self.link_prompt.is_some())
             || !self.screen_render_listened()
         {
             return None;
