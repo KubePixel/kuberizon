@@ -85,30 +85,48 @@ fn a_servers_rider_poses_stand_a_remote_rider() {
     // `client_riding_changed`: once for getting on, not for the same list again, and once for
     // getting off, each with where the rider was.
     let told = std::sync::Arc::<std::sync::Mutex<Vec<_>>>::default();
-    let mods = vec![mod_api::ModEntry::new(
-        "riding",
-        Box::new(Riding(told.clone())),
-    )];
-    mod_platform::testing::with_mods(mods.into(), || {
+    let riding = || {
+        vec![mod_api::ModEntry::new(
+            "riding",
+            Box::new(Riding(told.clone())),
+        )]
+    };
+    mod_platform::testing::with_mods(riding().into(), || {
         for passengers in [&[43][..], &[43], &[], &[43]] {
             game.remote_set_passengers(41, passengers);
         }
     });
     let at = [2.0, 64.0, 2.0];
     let (on, off) = ((43, Some(41), None, at), (43, None, Some(41), at));
-    assert_eq!(*told.lock().unwrap(), [on, off, on]);
+    assert_eq!(std::mem::take(&mut *told.lock().unwrap()), [on, off, on]);
     assert!(
         game.mobs[0].extra.sits(),
         "vanilla draws every passenger sitting"
     );
-    let told = |ids: &[i32]| {
+    let poses = |ids: &[i32]| {
         C::CustomPayload(CustomPayload {
             channel: horizon_protocol::rider_poses::CHANNEL.into(),
             data: horizon_protocol::rider_poses::encode(ids),
         })
     };
-    game.handle_packet(told(&[43])).unwrap();
+    game.handle_packet(poses(&[43])).unwrap();
     assert!(!game.mobs[0].extra.sits(), "the server stood it up");
-    game.handle_packet(told(&[])).unwrap();
+    game.handle_packet(poses(&[])).unwrap();
     assert!(game.mobs[0].extra.sits());
+    // The mount itself removed, with no empty passengers list first: Entity.setRemoved lets its
+    // riders off, this client's own player too, which the server tells it nothing else about.
+    let me = game.remote.as_ref().unwrap().entity_id;
+    let start = horizon_core::geometry::Vec3::new(7.0, 64.0, 7.0);
+    game.player = Some(horizon_client::motion::PlayerMotion::new(game.motion, start).unwrap());
+    game.remote_set_passengers(41, &[43, me]);
+    let feet = game.player.as_ref().unwrap().position;
+    let feet = [feet.x, feet.y, feet.z];
+    mod_platform::testing::with_mods(riding().into(), || {
+        game.handle_packet(C::RemoveEntities(play::RemoveEntities { ids: vec![41] }))
+            .unwrap();
+    });
+    let mut off = [(43, None, Some(41), at), (me as u32, None, Some(41), feet)];
+    off.sort_unstable_by_key(|change| change.0);
+    assert_eq!(*told.lock().unwrap(), off);
+    assert!(!game.mobs[0].extra.sits());
 }

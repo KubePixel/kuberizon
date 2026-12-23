@@ -6,7 +6,8 @@ pub trait Hooks {
     /// or got off with `vehicle` none. `was` is the vehicle it left, if any, and `position` where its
     /// feet were just before, not yet moved to the seat. Told once per rider, the local player too,
     /// after the seats are set and before the next frame. Not told for a player's own guess at boarding
-    /// until the server confirms it. Client-side.
+    /// until the server confirms it. A vehicle the client removes (killed, out of range) lets its
+    /// riders off too, before it is gone. Client-side.
     #[hook(
         side = "client",
         contract = "listen",
