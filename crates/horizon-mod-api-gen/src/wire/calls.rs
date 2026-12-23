@@ -405,7 +405,10 @@ fn import_body(types: &Types<'_>, m: &Method, id: usize, name: &str, prefix: &st
     let normal = uncached_import_body(types, m, id, name, prefix);
     let cache = match m.name.as_str() {
         "entity_kind" => Some("cached_equip_kind(p0)"),
-        "entity_position" => Some("cached_equip_position(p0)"),
+        // Not the particle reader's read of the same name, by network id.
+        "entity_position" if m.owner != "ParticleLevelReader" => {
+            Some("cached_equip_position(p0)")
+        }
         "living_health" => Some("cached_equip_health(p0)"),
         "living_max_health" => Some("cached_equip_max_health(p0)"),
         "living_alive" => Some("cached_equip_alive(p0)"),
