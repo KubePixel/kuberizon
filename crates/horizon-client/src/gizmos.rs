@@ -18,6 +18,8 @@ pub struct Line {
 pub struct Gizmos {
     pub lines: Vec<Line>,
     pub on_top: Vec<Line>,
+    /// Where each entity's lines start in `lines`, as `entity` was told.
+    entities: Vec<(u32, usize)>,
 }
 
 /// `CommonColors`.
@@ -88,6 +90,36 @@ impl Gizmos {
                 width: 2.0,
             });
         }
+    }
+    /// The lines from here to the next entity's are `entity`'s hitbox.
+    pub fn entity(&mut self, entity: u32) {
+        self.entities.push((entity, self.lines.len()));
+    }
+    /// Asks `keep` for each entity's hitbox: the colour of its box comes in as white and may be
+    /// changed (its alpha counts for the eye line, the view arrow and the parts too); false drops it.
+    pub fn restyle_entities(&mut self, mut keep: impl FnMut(u32, &mut u32) -> bool) {
+        let Some(&(_, first)) = self.entities.first() else {
+            return;
+        };
+        let lines = self.lines.split_off(first);
+        let ends = (self.entities.iter().skip(1)).map(|e| e.1 - first);
+        let ends = ends.chain([lines.len()]);
+        for (&(entity, from), end) in self.entities.iter().zip(ends) {
+            let mut color = WHITE;
+            if !keep(entity, &mut color) {
+                continue;
+            }
+            self.lines
+                .extend(lines[from - first..end].iter().map(|line| {
+                    let alpha = (line.color >> 24) * (color >> 24) / 0xFF;
+                    let color = match line.color {
+                        WHITE => color,
+                        other => alpha << 24 | other & 0xFF_FFFF,
+                    };
+                    Line { color, ..*line }
+                }));
+        }
+        self.entities.clear();
     }
     /// The on-top lines turned by `turn` about `camera`: `turn` takes a camera-relative point
     /// to where it is drawn (the debug crosshair rolled with a mod's camera roll, whose pass

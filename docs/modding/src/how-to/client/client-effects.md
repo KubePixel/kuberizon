@@ -227,6 +227,11 @@ the server's next time packet replaces it, so set it each frame to hold it, as a
 `host.set_lid_open(pos, open)` opens or closes the lid of a chest as this player sees it (it swings over the next
 ticks), or shows a barrel open. Nothing is sent and no sound plays.
 
+## Entity hitboxes
+
+`entity_hitbox` is asked for every F3 + B box, with its `entity`: write `color` (`0xAARRGGBB`) to recolour or fade it,
+or set `hidden`.
+
 ## Pausing and stopping sounds by source
 
 `ClientHost::sound_source_pause(source, paused)` pauses every sound of one `SoundSource` (`true`) or resumes them (`false`), for example to pause the game's music while a mod's own player runs:
