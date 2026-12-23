@@ -1,11 +1,10 @@
 //! Vanilla's patch features of 1.21.11. 26.3 split each into a feature of one plant and the
 //! placement modifiers that try it, so a pack's placed feature on `minecraft:patch_grass`
 //! names `minecraft:grass` and carries the tries itself, as vanilla's own placed features do.
-//! Some kept their name, and place one plant where they placed a patch.
-//!
-//! shortcut: kelp, seagrass, sea pickle, glowstone, basalt pillar, desert well and vine
-//! features lost their search or ground test to the placement too, each in its own way; add
-//! them when a pack's placed feature names one.
+//! Some kept their name, and place one plant where they placed a patch. Kelp, seagrass, sea
+//! pickles, glowstone, basalt pillars, desert wells and the nether's vines kept theirs too, and
+//! lost their search and ground test to the placement ([`search`]). `minecraft:vines` still
+//! does its own.
 use serde_json::{Value, json};
 
 /// Where one try of a patch may place its plant.
@@ -136,12 +135,169 @@ pub(super) fn spread(n: i64) -> Value {
     json!({"type": "minecraft:trapezoid", "min": -n, "max": n, "plateau": 0})
 }
 
+fn only(predicate: Value) -> Value {
+    json!({"type": "minecraft:block_predicate_filter", "predicate": predicate})
+}
+
+/// Vanilla's 1.21.11 features of the types [`search`] knows, with their type.
+const SEARCHING: [(&str, &str); 11] = [
+    ("basalt_pillar", "basalt_pillar"),
+    ("desert_well", "desert_well"),
+    ("glowstone_extra", "glowstone_blob"),
+    ("kelp", "kelp"),
+    ("sea_pickle", "sea_pickle"),
+    ("seagrass_mid", "seagrass"),
+    ("seagrass_short", "seagrass"),
+    ("seagrass_slightly_less_short", "seagrass"),
+    ("seagrass_tall", "seagrass"),
+    ("twisting_vines", "twisting_vines"),
+    ("weeping_vines", "weeping_vines"),
+];
+
+/// What a 1.21.11 feature of type `kind` did before it placed anything, as the modifiers
+/// vanilla's own 26.3 placements do it with: its tries, its search and its ground test.
+pub(super) fn search(kind: &str, config: &Value) -> Option<Vec<Value>> {
+    let int = |key: &str, default: i64| config.get(key).and_then(Value::as_i64).unwrap_or(default);
+    let air = || json!({"type": "minecraft:matching_block_tag", "tag": "minecraft:air"});
+    let not = |predicate: Value| json!({"type": "minecraft:not", "predicate": predicate});
+    let water = || json!({"type": "minecraft:matching_blocks", "blocks": "minecraft:water"});
+    let beside = |blocks: &[&str], y: i32| json!({"type": "minecraft:matching_blocks", "blocks": blocks, "offset": [0, y, 0]});
+    let all = |list: Value| only(json!({"type": "minecraft:all_of", "predicates": list}));
+    let count = |n: Value| json!({"type": "minecraft:count", "count": n});
+    let offset =
+        |xz: Value, y: Value| json!({"type": "minecraft:offset", "x": xz.clone(), "y": y, "z": xz});
+    let floor = json!({"type": "minecraft:heightmap", "heightmap": "OCEAN_FLOOR"});
+    // Down to the first block that is not air, 32 blocks at most (26.3's limit).
+    let ground = json!({"type": "minecraft:environment_scan", "direction_of_search": "down",
+        "max_steps": 32, "target_condition": not(air())});
+    Some(match kind {
+        "kelp" => vec![
+            floor,
+            all(json!([water(),
+                {"type": "minecraft:matching_blocks", "blocks": "minecraft:water", "offset": [0, 1, 0]},
+                {"type": "minecraft:has_sturdy_face", "direction": "up", "offset": [0, -1, 0]},
+                not(json!({"type": "minecraft:matching_block_tag", "offset": [0, -1, 0],
+                    "tag": "minecraft:cannot_support_kelp"}))])),
+        ],
+        "seagrass" => vec![offset(spread(7), spread(0)), floor, only(water())],
+        "sea_pickle" => vec![
+            count(config.get("count").cloned().unwrap_or(json!(20))),
+            offset(spread(7), spread(0)),
+            floor,
+            only(water()),
+        ],
+        "glowstone_blob" => vec![all(json!([
+            air(),
+            beside(
+                &[
+                    "minecraft:netherrack",
+                    "minecraft:basalt",
+                    "minecraft:blackstone"
+                ],
+                1
+            )
+        ]))],
+        "basalt_pillar" => vec![all(json!([
+            air(),
+            not(
+                json!({"type": "minecraft:matching_block_tag", "offset": [0, 1, 0], "tag": "minecraft:air"})
+            )
+        ]))],
+        "desert_well" => vec![
+            offset(json!(0), json!(1)),
+            ground,
+            all(
+                json!([{"type": "minecraft:matching_blocks", "blocks": "minecraft:sand"},
+                {"type": "minecraft:volume_match", "match": not(air()), "max": [2, -1, 2], "min": [-2, -2, -2]}]),
+            ),
+        ],
+        "weeping_vines" => vec![all(json!([
+            air(),
+            beside(&["minecraft:netherrack", "minecraft:nether_wart_block"], 1)
+        ]))],
+        "twisting_vines" => {
+            let on = all(json!([
+                air(),
+                beside(
+                    &[
+                        "minecraft:netherrack",
+                        "minecraft:warped_nylium",
+                        "minecraft:warped_wart_block"
+                    ],
+                    -1
+                )
+            ]));
+            let (w, h) = (int("spread_width", 8), int("spread_height", 4));
+            let around = |n: i64| json!({"type": "minecraft:uniform", "min_inclusive": -n, "max_inclusive": n});
+            vec![
+                on.clone(),
+                count(json!(w * w)),
+                offset(around(w), around(h)),
+                offset(json!(0), json!(-1)),
+                ground,
+                offset(json!(0), json!(1)),
+                on,
+            ]
+        }
+        _ => return None,
+    })
+}
+
+/// A pack's own 1.21.11 feature of a type [`search`] knows, in 26.3's form: what vanilla's
+/// feature of the type places, tried as the type tried it.
+pub(super) fn searching(kind: &str, config: &Value) -> Option<Value> {
+    let state = |id: &str| json!({"id": id});
+    let placed = match kind {
+        "seagrass" => {
+            let tall = (config["probability"].as_f64().unwrap_or(0.0) * 1000.0).round() as i64;
+            json!({"type": "minecraft:weighted_random_selector", "features": [
+                {"weight": tall, "data": {"feature": {"type": "minecraft:simple_block", "to_place":
+                    {"id": "minecraft:tall_seagrass", "properties": {"half": "lower"}}},
+                    "placement": [only(json!({"type": "minecraft:matching_blocks",
+                        "blocks": "minecraft:water", "offset": [0, 1, 0]}))]}},
+                {"weight": 1000 - tall, "data": {"feature": {"type": "minecraft:simple_block",
+                    "to_place": state("minecraft:seagrass")}, "placement": []}}]})
+        }
+        "twisting_vines" => {
+            let max = config["max_height"].as_i64().unwrap_or(8);
+            let height = |min: i64, max: i64| json!({"type": "minecraft:uniform", "min_inclusive": min, "max_inclusive": max});
+            json!({"type": "minecraft:block_column", "direction": "up", "prioritize_tip": true,
+                "allowed_placement": {"type": "minecraft:matching_block_tag", "tag": "minecraft:air"},
+                "layers": [
+                    {"height": {"type": "minecraft:weighted_list", "distribution": [
+                        {"data": height(0, max - 1), "weight": 10},
+                        {"data": height(1, 2 * max - 1), "weight": 2}, {"data": 0, "weight": 3}]},
+                        "provider": state("minecraft:twisting_vines_plant")},
+                    {"height": 1, "provider": {"type": "minecraft:randomized_int", "property": "age",
+                        "source": {"id": "minecraft:twisting_vines", "properties": {"age": "0"}},
+                        "values": height(17, 25)}}]})
+        }
+        _ => {
+            let (name, _) = SEARCHING.iter().find(|(_, k)| *k == kind)?;
+            json!(format!("minecraft:{name}"))
+        }
+    };
+    Some(json!({"type": "minecraft:simple_random_selector",
+        "features": [{"feature": placed, "placement": search(kind, config)?}]}))
+}
+
+/// Whether a pack's own feature of type `kind` would name vanilla's of the same id
+/// ([`searching`]), which `own` (the vanilla features the pack replaces) says is the pack's.
+pub(super) fn names_itself(kind: &str, own: &std::collections::BTreeSet<String>) -> bool {
+    !["seagrass", "twisting_vines"].contains(&kind)
+        && SEARCHING
+            .iter()
+            .any(|(name, k)| *k == kind && own.contains(*name))
+}
+
 /// The 26.3 feature of vanilla's 1.21.11 patch `id`, and the modifiers its placement ends in.
 pub(super) fn split(id: &str) -> Option<(String, Vec<Value>)> {
     let name = id.strip_prefix("minecraft:").unwrap_or(id);
+    if let Some((name, kind)) = SEARCHING.iter().find(|(own, _)| *own == name) {
+        return Some((format!("minecraft:{name}"), search(kind, &Value::Null)?));
+    }
     let (_, feature, tries, xz, y, on) = PATCHES.iter().find(|p| p.0 == name)?;
     let (xz, y) = (spread(i64::from(*xz)), spread(i64::from(*y)));
-    let only = |predicate: Value| json!({"type": "minecraft:block_predicate_filter", "predicate": predicate});
     let mut modifiers = vec![
         json!({"type": "minecraft:count", "count": tries}),
         json!({"type": "minecraft:offset", "x": xz.clone(), "y": y, "z": xz}),

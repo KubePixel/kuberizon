@@ -1428,6 +1428,7 @@ pub fn carry(
         |name: &str| renamed_in_1_21(name).filter(|new| old && !present.contains(new.as_str()));
     // 26.1 renamed tags, and reads some words of an older file otherwise.
     let before_26 = from.is_none_or(|v| v < Mc(26, 1, 0));
+    let now = from.is_some_and(|v| v >= Mc(26, 3, 0));
     let mut gone_tags = BTreeSet::new();
     let mut blockstates: BTreeMap<String, Value> = BTreeMap::new();
     let mut item_models = BTreeSet::new();
@@ -1629,7 +1630,7 @@ pub fn carry(
                         &mut types.rule_tests_carried,
                     );
                     let mut changed =
-                        crate::worldgen::upgrade(kind, &mut v, types, &set_tags) || carried;
+                        crate::worldgen::upgrade_of(kind, &mut v, types, &set_tags, now) || carried;
                     if kind == "biome" {
                         changed |= crate::worldgen::drop_carvers(&mut v, &java_carvers);
                     }
@@ -1667,7 +1668,7 @@ pub fn carry(
                         &mut types.processors_carried,
                     );
                     crate::processors::rule_tests(kind, &mut added, &mut types.rule_tests_carried);
-                    crate::worldgen::upgrade(kind, &mut added, types, &set_tags);
+                    crate::worldgen::upgrade_of(kind, &mut added, types, &set_tags, now);
                     let to = format!(
                         "data/{id}/worldgen/{kind}/{}/{path}",
                         crate::worldgen::ADDED

@@ -7,21 +7,6 @@ use super::{
 };
 use serde_json::{Map, Value, json};
 
-/// Feature types 26.3 dropped for compositions of other features; a pack
-/// using them needs vanilla's composition, which the upgrade does not
-/// write.
-const REPLACED_FEATURES: [&str; 9] = [
-    "basalt_pillar",
-    "coral_mushroom",
-    "desert_well",
-    "glowstone_blob",
-    "kelp",
-    "sea_pickle",
-    "seagrass",
-    "twisting_vines",
-    "weeping_vines",
-];
-
 /// 1.21.1's patch features (`RandomPatchConfiguration`): `flower` and
 /// `no_bonemeal_flower` place exactly like `random_patch`.
 const PATCHES: [&str; 3] = ["random_patch", "flower", "no_bonemeal_flower"];
@@ -157,24 +142,31 @@ pub(crate) fn feature(v: &Value, report: &mut Report) -> Value {
     let Value::Object(o) = v else {
         return v.clone();
     };
-    let Some(t) = kind(v) else {
+    // Every feature had a `config`; one without is in 26.3's form.
+    let (Some(t), Some(config)) = (kind(v), o.get("config")) else {
         return v.clone();
     };
     if PATCHES.contains(&t) {
-        return patch(o.get("config").unwrap_or(&Value::Null), report);
+        return patch(config, report);
     }
     if t == "nether_forest_vegetation" {
-        return nether_forest_vegetation(o.get("config").unwrap_or(&Value::Null), report);
+        return nether_forest_vegetation(config, report);
     }
     if t == "basalt_columns" {
-        return basalt_columns(o.get("config").unwrap_or(&Value::Null));
+        return basalt_columns(config);
     }
-    if REPLACED_FEATURES.contains(&t) {
+    if !vanilla_patches::names_itself(t, &report.own_patches)
+        && let Some(new) = vanilla_patches::searching(t, config)
+    {
+        return new;
+    }
+    // Vanilla's composition is written for neither.
+    if t == "coral_mushroom" || vanilla_patches::search(t, config).is_some() {
         report.unknown(format!("feature {t} (written as data in 26.3)"));
     }
     let mut n = Map::new();
     n.insert("type".into(), o["type"].clone());
-    if let Some(Value::Object(config)) = o.get("config") {
+    if let Value::Object(config) = config {
         for (k, x) in config {
             n.insert(k.clone(), x.clone());
         }
@@ -267,14 +259,16 @@ pub(crate) fn placed(v: &Value, report: &mut Report) -> Value {
         for m in ms.iter_mut() {
             placement(m);
         }
-        // A 26.3 file already has the patch's own offset.
+        // A 26.3 file already has the patch's own offset, or the feature's ground test.
         let split = ms.iter().any(|m| kind(m) == Some("offset"));
+        let now = ms.clone();
         if let Some(id) = v["feature"].as_str()
             && !split
             && !report
                 .own_patches
                 .contains(id.strip_prefix("minecraft:").unwrap_or(id))
             && let Some((feature, tries)) = vanilla_patches::split(id)
+            && tries.last().is_none_or(|test| !now.contains(test))
         {
             v["feature"] = Value::String(feature);
             if let Some(Value::Array(ms)) = v.get_mut("placement") {

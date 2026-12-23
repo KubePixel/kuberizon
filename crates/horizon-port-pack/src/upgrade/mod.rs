@@ -521,6 +521,100 @@ mod tests {
         assert_eq!(placed, bush);
     }
 
+    /// A feature with no `config` is in 26.3's form, inline in a placed one too.
+    #[test]
+    fn features_in_26_3_form_stay() {
+        let flower = json!({"feature": {"type": "minecraft:simple_block", "to_place": {"id": "minecraft:poppy"}},
+            "placement": [{"type": "minecraft:in_square"}]});
+        let (placed, report) = up("data/x/worldgen/placed_feature/p.json", flower.clone());
+        assert_eq!(placed, flower);
+        let feature = json!({"type": "minecraft:simple_random_selector", "features": [flower]});
+        let (new, _) = up("data/x/worldgen/configured_feature/f.json", feature.clone());
+        assert_eq!(new, feature);
+        assert!(report.unknown.is_empty(), "{:?}", report.unknown);
+    }
+
+    /// 1.21.11's features that searched for their place, against vanilla 26.3's own files.
+    #[test]
+    fn features_that_searched_get_vanillas_search() {
+        let glowstone = json!({"feature": "minecraft:glowstone_extra", "placement": [{"type": "minecraft:in_square"}]});
+        let (glowstone, _) = up("data/x/worldgen/placed_feature/p.json", glowstone);
+        let search = json!({"type": "minecraft:block_predicate_filter", "predicate": {"type": "minecraft:all_of", "predicates": [
+            {"type": "minecraft:matching_block_tag", "tag": "minecraft:air"},
+            {"type": "minecraft:matching_blocks", "offset": [0, 1, 0],
+                "blocks": ["minecraft:netherrack", "minecraft:basalt", "minecraft:blackstone"]}]}});
+        assert_eq!(
+            glowstone["placement"],
+            json!([{"type": "minecraft:in_square"}, search])
+        );
+        // Once: a placement that has it already is 26.3's.
+        let (again, _) = up("data/x/worldgen/placed_feature/p.json", glowstone.clone());
+        assert_eq!(again, glowstone);
+        // A pack's own feature of the type.
+        let own = json!({"type": "minecraft:glowstone_blob", "config": {}});
+        let (own, report) = up("data/x/worldgen/configured_feature/f.json", own);
+        assert_eq!(
+            own,
+            json!({"type": "minecraft:simple_random_selector", "features": [
+                {"feature": "minecraft:glowstone_extra", "placement": [search]}]})
+        );
+        assert!(report.unknown.is_empty(), "{:?}", report.unknown);
+        // In place of vanilla's, it would name itself.
+        let own = json!({"type": "minecraft:glowstone_blob", "config": {}});
+        let path = "data/minecraft/worldgen/configured_feature/glowstone_extra.json";
+        assert_eq!(up(path, own).1.unknown.len(), 1);
+
+        let Some(root) = std::env::var_os("HORIZON_RESOURCES") else {
+            eprintln!("skipping the rest: no HORIZON_RESOURCES");
+            return;
+        };
+        let bundle = |name: &str| -> BTreeMap<String, Value> {
+            let text = fs::read(Path::new(&root).join("worldgen").join(name)).unwrap();
+            let files: BTreeMap<String, String> = serde_json::from_slice(&text).unwrap();
+            let read = |(id, text): (String, String)| (id, serde_json::from_str(&text).unwrap());
+            files.into_iter().map(read).collect()
+        };
+        let (features, placed) = (bundle("features.json"), bundle("placed_features.json"));
+        for (id, vanilla) in [
+            ("basalt_pillar", "basalt_pillar"),
+            ("glowstone_extra", "glowstone"),
+            ("kelp", "kelp_cold"),
+            ("sea_pickle", "sea_pickle"),
+            ("seagrass_mid", "seagrass_swamp"),
+            ("seagrass_short", "seagrass_normal"),
+            ("seagrass_slightly_less_short", "seagrass_river"),
+            ("seagrass_tall", "seagrass_deep"),
+            ("twisting_vines", "twisting_vines"),
+            ("weeping_vines", "weeping_vines"),
+        ] {
+            let old = json!({"feature": format!("minecraft:{id}"), "placement": []});
+            let (new, _) = up("data/x/worldgen/placed_feature/p.json", old);
+            let theirs = &placed[&format!("minecraft:{vanilla}")];
+            assert_eq!(new["feature"], theirs["feature"], "{id}");
+            // Vanilla's also has where it starts from, and its biome test.
+            let mut left = theirs["placement"].as_array().unwrap().iter();
+            for test in new["placement"].as_array().unwrap() {
+                assert!(left.any(|m| m == test), "{id}: {test}");
+            }
+        }
+        let own = |old: Value| {
+            up("data/x/worldgen/configured_feature/f.json", old).0["features"][0]["feature"].clone()
+        };
+        let vines = json!({"type": "minecraft:twisting_vines", "config": {"max_height": 8, "spread_height": 4, "spread_width": 8}});
+        assert_eq!(own(vines), features["minecraft:twisting_vines"]);
+        let grass = own(json!({"type": "minecraft:seagrass", "config": {"probability": 0.3}}));
+        for (i, theirs) in features["minecraft:seagrass_short"]["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(grass["features"][i]["data"], theirs["data"]);
+            let weight = |v: &Value| v["weight"].as_i64().unwrap();
+            assert_eq!(weight(&grass["features"][i]), 10 * weight(theirs));
+        }
+    }
+
     /// `#minecraft:dirt` lost grass in 26.1; a pack made for 1.21.11 (format 94) meant it.
     #[test]
     fn an_older_packs_tags_take_their_26_3_names() {

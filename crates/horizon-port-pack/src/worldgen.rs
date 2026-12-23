@@ -278,9 +278,21 @@ pub fn upgrade(
     report: &mut Upgrade,
     set_tags: &BTreeMap<String, Vec<String>>,
 ) -> bool {
+    upgrade_of(kind, v, report, set_tags, false)
+}
+
+/// [`upgrade`], for a file of a mod made for 26.3 when `now`: only its library types are
+/// rewritten, not vanilla's formats.
+pub(crate) fn upgrade_of(
+    kind: &str,
+    v: &mut Value,
+    report: &mut Upgrade,
+    set_tags: &BTreeMap<String, Vec<String>>,
+    now: bool,
+) -> bool {
     let states = block_states(v);
     report.block_states += usize::from(states);
-    let features = features(kind, v, report);
+    let features = !now && features(kind, v, report);
     let renamed = crate::carry::renamed_ids(v);
     let dropped = crate::processors::each_list(kind, v, &mut |list| {
         drop_java_processors(list, &mut report.processors_dropped)
