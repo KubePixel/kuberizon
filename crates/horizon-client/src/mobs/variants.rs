@@ -208,17 +208,22 @@ fn install(table: Table) {
 
 /// The variant registries of the world being opened: the entries of `packs`, lowest priority
 /// first (the game's and the mods', then the world's enabled ones), in place of the last world's.
+/// `changes` are the mods' files alone.
 pub fn install_registries(
     packs: &[&DataPack],
+    changes: &horizon_assets::resource_source::ResourceSource,
     conditions: &LoadConditions,
 ) -> Arc<SpawnRegistries> {
     install(build(|kind| {
         let all = vanilla_registry_files(packs, kind, conditions);
         let own = vanilla_registry_files(&packs[..packs.len().min(1)], kind, conditions);
         let ids = all.keys().cloned().collect();
-        let changed = all
-            .into_iter()
-            .filter(|(id, json)| !id.starts_with("minecraft:") || own.get(id) != Some(json));
+        let changed = all.into_iter().filter(|(id, json)| {
+            let game = id.strip_prefix("minecraft:").is_some_and(|path| {
+                !changes.contains(&format!("data/minecraft/{kind}/{path}.json"))
+            });
+            !game || own.get(id) != Some(json)
+        });
         (changed.collect(), ids)
     }));
     let registries = Arc::new(SpawnRegistries::from_packs(packs, conditions));

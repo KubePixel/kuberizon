@@ -299,7 +299,7 @@ impl WorldRequest {
         let (painting_variants, spawn_registries) = install_world_registries(
             &save_root,
             &options.resources,
-            &pack.data_source,
+            (&pack.data_source, &pack.data_changes),
             &level.enabled_features,
             &pack.additional_data,
         );
@@ -729,11 +729,14 @@ pub(super) fn packed_biomes(
 }
 /// The trial spawner configs (installed), the painting variants and the mob variants (their looks
 /// and sounds installed) of the game, the mods and the world's enabled packs, for the world being
-/// opened.
+/// opened. `changes` are the mods' own files among `data`'s (`ResourceRoot::data_changes`).
 fn install_world_registries(
     world_root: &std::path::Path,
     resources: &std::path::Path,
-    data: &horizon_assets::resource_source::ResourceSource,
+    (data, changes): (
+        &horizon_assets::resource_source::ResourceSource,
+        &horizon_assets::resource_source::ResourceSource,
+    ),
     enabled_features: &[String],
     additional: &[Arc<horizon_client::datapack::DataPack>],
 ) -> (
@@ -758,7 +761,7 @@ fn install_world_registries(
     horizon_client::mobs::trial_spawner::install_registry(&layers, &conditions);
     (
         super::paintings::PaintingVariants::load(&layers, &conditions),
-        horizon_client::mobs::variants::install_registries(&layers, &conditions),
+        horizon_client::mobs::variants::install_registries(&layers, changes, &conditions),
     )
 }
 /// The worldgen entries the world's generator reads, for the live feature
@@ -1727,8 +1730,51 @@ mod tests {
             "data/test/cat_variant/ash.json",
             r#"{"asset_id":"test:entity/cat/ash","baby_asset_id":"test:entity/cat/ash_baby","spawn_conditions":[{"priority":0}]}"#,
         );
-        let open =
-            |world: &str| install_world_registries(&root.join(world), &resources, &data, &[], &[]);
+        // A mod's file for one of the game's variants, which is in the mods' data too.
+        let texture = |id: &str| {
+            let text = format!(r#"{{"asset_id":"{id}","baby_asset_id":"{id}_baby"}}"#);
+            horizon_assets::resource_source::Resource::bytes(text.into_bytes())
+        };
+        let changes = horizon_assets::resource_source::ResourceSource::indexed(
+            [(
+                "data/minecraft/cat_variant/red.json".to_owned(),
+                texture("test:entity/cat/rust"),
+            )]
+            .into(),
+        );
+        let files = data.list("data/minecraft/cat_variant/").into_iter();
+        let files = files.map(|name| {
+            let file = horizon_assets::resource_source::Resource::file(data.clone(), name.clone());
+            (name, file)
+        });
+        let mut files: std::collections::BTreeMap<_, _> = files.collect();
+        files.insert(
+            "data/minecraft/cat_variant/red.json".to_owned(),
+            texture("test:entity/cat/rust"),
+        );
+        let modded = horizon_assets::resource_source::ResourceSource::indexed(files);
+        let red = || {
+            use horizon_client::mobs::{Species, variants};
+            let looks = (0..11).filter_map(|i| variants::look(Species::Cat, i));
+            looks.map(|look| (look.id, look.texture(false, 0))).collect::<Vec<_>>()
+        };
+        install_world_registries(
+            &root.join("without"),
+            &resources,
+            (&modded, &changes),
+            &[],
+            &[],
+        );
+        assert_eq!(red(), [("red", "test:entity/cat/rust")]);
+        let open = |world: &str| {
+            install_world_registries(
+                &root.join(world),
+                &resources,
+                (&data, &Default::default()),
+                &[],
+                &[],
+            )
+        };
         let total = |id: &str| registry_config(id).map(|config| config.total_mobs);
         let breeze = "minecraft:trial_chamber/breeze/normal";
         let (paintings, mobs) = open("with");
