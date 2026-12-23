@@ -12,8 +12,9 @@ use horizon_core::{
     position::BlockPos,
     random::RandomSource,
 };
-/// A baked frame model: (corners in block units, unit UVs, sprite) per quad.
-pub(super) type FrameModel = Vec<([[f32; 3]; 4], [[f32; 2]; 4], String)>;
+/// A baked frame model: (corners in block units, unit UVs, sprite, whether that is the model's
+/// `#wood` texture) per quad.
+pub(super) type FrameModel = Vec<([[f32; 3]; 4], [[f32; 2]; 4], String, bool)>;
 
 /// Item-frame variants prepared together for one resource generation.
 pub(super) fn bake_frames(
@@ -68,9 +69,11 @@ pub(super) fn bake_frame(
     } else {
         1.0
     };
+    let wood = resolved.textures.get("wood");
     quads
         .into_iter()
         .map(|q| {
+            let is_wood = wood.is_some_and(|wood| wood.sprite == q.material.sprite);
             (
                 q.positions.map(|p| p.map(|v| v / unit)),
                 q.uv,
@@ -78,6 +81,7 @@ pub(super) fn bake_frame(
                     .sprite
                     .trim_start_matches("minecraft:")
                     .to_owned(),
+                is_wood,
             )
         })
         .collect()
@@ -134,6 +138,7 @@ struct PreparedFrameQuad {
     corners: [glam::DVec3; 4],
     uv: [[f32; 2]; 4],
     normal: [i8; 4],
+    wood: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,7 +215,7 @@ fn prepare_frame_quads(
     sprites: &std::collections::HashMap<String, horizon_client::hud::Rect>,
 ) -> Vec<PreparedFrameQuad> {
     let mut out = Vec::with_capacity(model.len());
-    for (corners, uv, sprite) in model {
+    for (corners, uv, sprite, wood) in model {
         let Some(r) = sprites.get(sprite) else {
             continue;
         };
@@ -235,6 +240,7 @@ fn prepare_frame_quads(
             corners: rotated,
             uv: mapped_uv,
             normal,
+            wood: *wood,
         });
     }
     out
@@ -1092,17 +1098,18 @@ impl Game<'_> {
                     continue;
                 }
             }
-            let (mut tint, mut hide_frame) = (0xFF_FFFF, false);
+            let (mut tint, mut hide_frame, mut tint_wood) = (0xFF_FFFF, false, true);
             if ask_frame && !f.invisible {
                 let filled = map.is_some();
-                self.native_item_frame_draw(
-                    f.id,
-                    f.pos,
-                    f.glow,
-                    filled,
-                    &mut tint,
-                    &mut hide_frame,
-                );
+                self.native_item_frame_draw(mod_api::__private::ItemFrameDrawCall {
+                    entity_id: f.id,
+                    pos: f.pos,
+                    glow: f.glow,
+                    map: filled,
+                    tint: &mut tint,
+                    canceled: &mut hide_frame,
+                    tint_wood: &mut tint_wood,
+                });
             }
             if !f.invisible && !hide_frame {
                 let [_, r, g, b] = tint.to_be_bytes();
@@ -1123,6 +1130,11 @@ impl Game<'_> {
                 let quads = frame_cache.quads(variant, facing_idx, model, sprites);
                 out.reserve(quads.len() * 4);
                 for q in quads {
+                    let color = if q.wood && !tint_wood {
+                        u32::MAX
+                    } else {
+                        color
+                    };
                     for (corner, uv) in q.corners.into_iter().zip(q.uv) {
                         out.push(Vertex {
                             normal: q.normal,
@@ -1343,6 +1355,7 @@ mod source_tests {
                 ],
                 [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
                 "block/oak_planks".into(),
+                false,
             ),
             (
                 [
@@ -1353,6 +1366,7 @@ mod source_tests {
                 ],
                 [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
                 "block/missing_in_atlas".into(),
+                false,
             ),
         ];
         let mut sprites = std::collections::HashMap::new();
@@ -1399,7 +1413,7 @@ mod source_tests {
                 * glam::DMat4::from_rotation_x(x_rot.to_radians())
                 * glam::DMat4::from_rotation_y(y_rot.to_radians());
             let mut expected = Vec::new();
-            for (corners, uv, sprite) in &model {
+            for (corners, uv, sprite, _) in &model {
                 let Some(r) = sprites.get(sprite) else {
                     continue;
                 };
@@ -1470,6 +1484,7 @@ mod source_tests {
             ],
             [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
             "block/frame".into(),
+            false,
         )];
         let mut sprites_v1 = std::collections::HashMap::new();
         sprites_v1.insert(

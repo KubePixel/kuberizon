@@ -1,17 +1,13 @@
 use super::*;
 
 impl Game<'_> {
-    /// The model of the item frame `entity_id` is about to be drawn, multiplied by `tint`.
+    /// The model of the item frame `entity_id` is about to be drawn, multiplied by `tint`, its
+    /// wood too while `tint_wood`.
     pub(in crate::game) fn native_item_frame_draw(
         &self,
-        entity_id: u32,
-        pos: [i32; 3],
-        glow: bool,
-        map: bool,
-        tint: &mut u32,
-        canceled: &mut bool,
+        call: mod_api::__private::ItemFrameDrawCall<'_>,
     ) {
-        self.fire_item_frame_draw(entity_id, pos, glow, map, tint, canceled);
+        self.fire_item_frame_draw(call);
     }
 }
 
@@ -70,6 +66,45 @@ mod tests {
                 horizon_core::random::LegacyRandom::new(0),
             ),
         }
+    }
+
+    /// Colours the leather alone.
+    struct Dyed;
+    #[mod_api::__subscriptions]
+    impl Hooks for Dyed {
+        fn item_frame_draw(&self, _: &dyn ClientHost, event: &mut ItemFrameDrawEvent) -> Flow {
+            event.tint = 0x80_40_20;
+            event.tint_wood = false;
+            Flow::Continue
+        }
+    }
+
+    /// `block/template_item_frame`: the leather is `#back`, two faces, and the border four bars
+    /// of `#wood`, two of six faces and two of four; `block/template_item_frame_map` alike.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_tints_a_frames_leather_and_leaves_its_wood() {
+        with_client_game(|game| {
+            for glow in [false, true] {
+                game.item_frames = Default::default();
+                game.item_frames.push(ItemFrame {
+                    glow,
+                    ..frame(3, false)
+                });
+                let mut out = Vec::new();
+                let mods = vec![mod_api::ModEntry::new("dyed", Box::new(Dyed))].into();
+                mod_platform::testing::with_mods(mods, || {
+                    game.frame_geometry(glam::DVec3::new(1.5, 64.5, 1.5), &mut out)
+                });
+                let count = |color: [u8; 4]| {
+                    let drawn = out.iter().filter(|v| v.color.to_le_bytes() == color);
+                    drawn.count() / 4
+                };
+                assert_eq!(count([0x80, 0x40, 0x20, 0xFF]), 2, "glow {glow}");
+                assert_eq!(count([0xFF; 4]), 20, "glow {glow}");
+                assert_eq!(out.len(), 22 * 4);
+            }
+        });
     }
 
     #[test]
