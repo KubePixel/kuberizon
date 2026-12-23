@@ -44,6 +44,7 @@ pub mod generator;
 mod generator_blocks;
 pub(crate) mod generator_decoration;
 mod generator_structures;
+#[cfg(test)]
 pub(crate) use generator_structures::tag_json;
 pub mod height_provider;
 pub mod iceberg;
@@ -56,9 +57,9 @@ pub mod material_surface;
 pub mod mod_biome_sources;
 pub mod mod_density_functions;
 pub mod mod_features;
+pub mod mod_generators;
 pub mod mod_material;
 pub mod mod_tree_parts;
-pub mod mod_generators;
 pub mod ore_feature;
 pub mod overrides;
 pub mod placement;

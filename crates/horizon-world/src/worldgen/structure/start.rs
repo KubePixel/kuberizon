@@ -2161,7 +2161,12 @@ mod tests {
         let names: Vec<&str> = registry.structures.iter().map(|s| &*s.name).collect();
         assert_eq!(
             names,
-            ["z:a_tower", "m:b_hut", "minecraft:igloo", "minecraft:village_plains"]
+            [
+                "z:a_tower",
+                "m:b_hut",
+                "minecraft:igloo",
+                "minecraft:village_plains"
+            ]
         );
         let sets: Vec<&str> = registry.sets.iter().map(|s| &*s.name).collect();
         assert_eq!(sets, ["z:towers", "minecraft:villages"]);

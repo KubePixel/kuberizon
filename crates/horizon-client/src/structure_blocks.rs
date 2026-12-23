@@ -18,15 +18,10 @@ use {
 const PENDING_MAP: &str = "horizon:exploration_map";
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 
-/// A generated chest's item, with its exploration map search kept in
-/// `minecraft:custom_data` (which vanilla loads as is).
-fn loot_item(s: &horizon_world::loot::LootStack) -> ItemStack {
-    let mut item = ItemStack {
-        item: Arc::from(s.item.as_str()),
-        count: s.count.max(0) as u32,
-        damage: s.damage.max(0) as u32,
-        extra: None,
-    };
+/// A rolled stack as an item. A map still to search for keeps the search in
+/// its custom data.
+pub fn loot_item_with_components(s: &horizon_world::loot::LootStack) -> ItemStack {
+    let mut item = crate::items::stack_of(s);
     if let Some(map) = &s.exploration {
         let search = Tag::compound([
             ("destination", Tag::String(map.destination.as_str().into())),
@@ -41,39 +36,6 @@ fn loot_item(s: &horizon_world::loot::LootStack) -> ItemStack {
         item.data_mut()
             .other
             .push((CUSTOM_DATA.into(), Tag::compound([(PENDING_MAP, search)])));
-    }
-    item
-}
-
-/// A rolled stack as an item with its enchantments (stored ones on a
-/// book), potion and ominous bottle level.
-pub fn loot_item_with_components(s: &horizon_world::loot::LootStack) -> ItemStack {
-    let mut item = loot_item(s);
-    for (id, level) in &s.enchantments {
-        let level = (*level).max(0) as u32;
-        if &*item.item == "minecraft:enchanted_book" {
-            crate::item_data::set_level(&mut item.data_mut().stored_enchantments, id, level);
-        } else {
-            item.enchant(id, level);
-        }
-    }
-    if let Some(potion) = &s.potion {
-        item = item.with_potion(potion);
-    }
-    if let Some(level) = s.ominous_amplifier.filter(|l| *l > 0) {
-        item.data_mut().ominous_amplifier = Some(level.clamp(0, 4) as u8);
-    }
-    // set_stew_effect's `suspicious_stew_effects`.
-    for (effect, duration) in &s.stew_effects {
-        item.data_mut()
-            .stew_effects
-            .push((Arc::from(effect.as_str()), *duration));
-    }
-    for (id, text) in &s.names {
-        item.data_mut().set_loot_name(id, text);
-    }
-    for (id, value) in &s.components {
-        item.data_mut().set_loot_component(id, value);
     }
     item
 }
@@ -537,7 +499,7 @@ mod tests {
             names: Vec::new(),
             components: Vec::new(),
         };
-        let mut item = loot_item(&stack);
+        let mut item = loot_item_with_components(&stack);
         assert!(has_pending_map(&item));
         // The rest of custom_data stays.
         if let Some(Tag::Compound(c)) = item
@@ -567,12 +529,12 @@ mod tests {
         assert_eq!(custom[0].1.get("note"), Some(&Tag::Int(7)));
         // Only the search: the component goes away with it.
         stack.item = "minecraft:abandoned_camp_map".into();
-        let mut item = loot_item(&stack);
+        let mut item = loot_item_with_components(&stack);
         take_pending_map(&mut item).unwrap();
         assert!(item.data().unwrap().other.is_empty());
         // A plain item has nothing pending.
         stack.exploration = None;
-        assert!(!has_pending_map(&loot_item(&stack)));
+        assert!(!has_pending_map(&loot_item_with_components(&stack)));
     }
 
     /// The End cities' tower tops save their banners' patterns in the

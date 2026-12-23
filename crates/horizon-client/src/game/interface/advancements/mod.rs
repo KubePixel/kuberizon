@@ -1494,7 +1494,9 @@ impl Game<'_> {
             .recipe_book
             .add_recipes(&world_stations!(self).recipe_index, &rewards);
         for table in &a.rewards.loot {
-            let items = world_items!(self).loot_table(table, false, None, &mut self.world.random);
+            let feet = self.player.as_ref().map(|p| p.position);
+            let feet = feet.map_or([0.0; 3], |p| [p.x, p.y, p.z]);
+            let items = self.loot_at(table, feet);
             for s in items {
                 // Inventory.add returns false when anything is left, and
                 // AdvancementRewards then drops that remainder with no

@@ -194,17 +194,20 @@ impl Game<'_> {
         let mut random = self.world.random.clone();
         let mut sequences = std::mem::take(&mut self.rand_sequences);
         let prototypes = self.items().component_defaults.clone();
-        fill_with_random(
-            &pending,
-            &mut slots,
-            &loot,
-            &mut random,
-            &mut sequences,
-            self.level.seed,
-            &prototypes,
-            context,
-            |items| self.container_fill_hook(&table, target, origin, player, items),
-        );
+        let place = self.loot_place_at(origin, None);
+        horizon_world::loot::with_native_loot_place(place, || {
+            fill_with_random(
+                &pending,
+                &mut slots,
+                &loot,
+                &mut random,
+                &mut sequences,
+                self.level.seed,
+                &prototypes,
+                context,
+                |items| self.container_fill_hook(&table, target, origin, player, items),
+            );
+        });
         self.world.random = random;
         self.rand_sequences = sequences;
         match target {
@@ -432,28 +435,41 @@ impl super::GameLevel<'_> {
         let loot = loot.clone();
         let mut random = self.world.random.clone();
         let mut sequences = std::mem::take(self.rand_sequences);
-        fill_with_random(
-            &pending,
-            &mut slots,
-            &loot,
-            &mut random,
-            &mut sequences,
-            self.seed,
-            &self.items.component_defaults,
-            horizon_world::loot::ContainerLootContext {
-                biome: biome.as_deref(),
-                ..Default::default()
-            },
-            |items| {
-                self.container_fill_hook(
-                    &pending.table_id(),
-                    target,
-                    [key.0 as f64 + 0.5, key.1 as f64 + 0.5, key.2 as f64 + 0.5],
-                    player,
-                    items,
-                )
-            },
-        );
+        let origin = [key.0, key.1, key.2].map(|v| f64::from(v) + 0.5);
+        // shortcut: no block, light, structures, scores or attributes here,
+        // read them when a table of a container a machine opens asks.
+        let place = horizon_world::loot::LootPlace {
+            origin: Some(origin),
+            level: Some(horizon_world::loot::LootLevel {
+                dimension: self
+                    .api_level
+                    .map_or_else(String::new, |l| l.dimension_id().to_owned()),
+                game_time: self.world.game_time,
+                day_time: self.world.day_time,
+                raining: self.raining,
+                thundering: self.thundering,
+            }),
+            biome: biome.clone(),
+            ..Default::default()
+        };
+        horizon_world::loot::with_native_loot_place(place, || {
+            fill_with_random(
+                &pending,
+                &mut slots,
+                &loot,
+                &mut random,
+                &mut sequences,
+                self.seed,
+                &self.items.component_defaults,
+                horizon_world::loot::ContainerLootContext {
+                    biome: biome.as_deref(),
+                    ..Default::default()
+                },
+                |items| {
+                    self.container_fill_hook(&pending.table_id(), target, origin, player, items)
+                },
+            );
+        });
         self.world.random = random;
         *self.rand_sequences = sequences;
         if let Some(entity) = self.world.block_entities.get_mut(&key) {

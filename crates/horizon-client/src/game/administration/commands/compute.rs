@@ -1,10 +1,12 @@
 //! `/compute` (ComputeCommand): context number providers
 //! (`context_int_provider`, `context_float_provider`) evaluated in a loot
 //! context of the source, optionally with a block or a target entity.
+use super::execute::Source;
 use super::{Arg, Context, Game, R, Target, err};
 use horizon_client::{command::CommandError, text::Text};
 use horizon_core::java_number::float_to_string;
 use horizon_core::random::RandomSource;
+use horizon_world::loot::numbers::{self, Arithmetic, NumberContext};
 use serde_json::Value;
 
 /// The loot context parameters of `LootContextSources`.
@@ -16,8 +18,48 @@ pub(in crate::game) struct ComputeContext {
     pub target: Option<Target>,
 }
 
-/// An ArithmeticException's message.
-type Arith = String;
+/// The game as the loot context of a [`ComputeContext`].
+struct Compute<'a, 'g> {
+    game: &'a mut Game<'g>,
+    c: &'a ComputeContext,
+}
+impl NumberContext for Compute<'_, '_> {
+    fn next_float(&mut self) -> f32 {
+        self.game.world.random.next_float()
+    }
+    fn next_int(&mut self, bound: i32) -> i32 {
+        self.game.world.random.next_int_bound(bound).unwrap_or(0)
+    }
+    fn definition(&self, registry: &str, id: &str) -> Option<Value> {
+        self.game.provider_file(registry, id)
+    }
+    fn holds(&mut self, condition: &Value) -> bool {
+        self.game.compute_condition(condition, self.c)
+    }
+    fn score(&mut self, target: &Value, objective: &str) -> Option<i32> {
+        let holder = match target["name"].as_str().filter(|_| target.is_object()) {
+            Some(name) => name.to_owned(),
+            None => {
+                let entity = match target.as_str().or_else(|| target["target"].as_str())? {
+                    "this" => self.game.this_source().entity,
+                    "target_entity" => self.c.target,
+                    _ => None,
+                };
+                self.game.holder_name(entity?)?
+            }
+        };
+        let score = self.game.score.board.score(&holder, objective)?;
+        Some(score.value)
+    }
+    fn stored(&mut self, storage: &str, path: &str) -> Option<(i32, f32)> {
+        let storage = self.game.score.storage.get(storage);
+        (horizon_client::items::LOOT_PATHS.number)(&storage, path)
+    }
+    fn environment_attribute(&mut self, attribute: &str) -> Option<Value> {
+        let origin = self.game.this_source().pos;
+        self.game.loot_attribute(attribute, origin)
+    }
+}
 
 impl Game<'_> {
     /// A provider argument: its registry id (None when inline) and value.
@@ -51,6 +93,12 @@ impl Game<'_> {
     /// A registered provider's definition.
     fn provider_file(&self, registry: &str, id: &str) -> Option<Value> {
         let id = horizon_client::command::args::normalized(id);
+        // The world's packs add number providers to the game's own.
+        if let Some(loot) = self.server_loot.get()
+            && let Some(provider) = loot.definition(registry, &id)
+        {
+            return Some(provider.clone());
+        }
         match registry {
             "minecraft:predicate" => self.fns.store.predicates.get(id.as_ref()),
             _ => self.context_registry(registry)?.get(id.as_ref()),
@@ -150,144 +198,8 @@ impl Game<'_> {
         v: &Value,
         c: &ComputeContext,
         depth: u32,
-    ) -> Result<i32, Arith> {
-        if depth > 64 {
-            return Ok(0);
-        }
-        let d = depth + 1;
-        match v {
-            Value::Number(n) => Ok(n
-                .as_i64()
-                .map_or_else(|| n.as_f64().unwrap_or(0.0) as i32, |i| i as i32)),
-            Value::Bool(b) => Ok(i32::from(*b)),
-            Value::String(id) => match self.provider_file("minecraft:context_int_provider", id) {
-                Some(def) => self.provider_int(&def, c, d),
-                None => Ok(0),
-            },
-            Value::Object(o) => {
-                let ty = o
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .trim_start_matches("minecraft:")
-                    .to_owned();
-                let inputs = |g: &mut Self| -> Result<Vec<i32>, Arith> {
-                    let list: Vec<Value> = match o.get("inputs") {
-                        Some(Value::Array(a)) => a.clone(),
-                        Some(other) => vec![other.clone()],
-                        None => Vec::new(),
-                    };
-                    list.iter().map(|x| g.provider_int(x, c, d)).collect()
-                };
-                let field = |g: &mut Self, k: &str| -> Result<i32, Arith> {
-                    match o.get(k) {
-                        Some(x) => g.provider_int(x, c, d),
-                        None => Ok(0),
-                    }
-                };
-                let overflow = || "integer overflow".to_owned();
-                let long_to_int = |v: i64| -> Result<i32, Arith> {
-                    i32::try_from(v)
-                        .map_err(|_| format!("Value {v} can't be safely converted to int"))
-                };
-                Ok(match ty.as_str() {
-                    "constant" => field(self, "value")?,
-                    "add" => long_to_int(inputs(self)?.iter().map(|&x| i64::from(x)).sum())?,
-                    "mul" => long_to_int(
-                        inputs(self)?
-                            .iter()
-                            .fold(1i64, |a, &x| a.wrapping_mul(i64::from(x))),
-                    )?,
-                    "avg" => {
-                        let xs = inputs(self)?;
-                        if xs.is_empty() {
-                            return Err("/ by zero".into());
-                        }
-                        let sum: i64 = xs.iter().map(|&x| i64::from(x)).sum();
-                        long_to_int(sum / xs.len() as i64)?
-                    }
-                    "max" => inputs(self)?.into_iter().fold(i32::MIN, i32::max),
-                    "min" => inputs(self)?.into_iter().fold(i32::MAX, i32::min),
-                    "sub" => {
-                        let (a, b) = (field(self, "left")?, field(self, "right")?);
-                        a.checked_sub(b).ok_or_else(overflow)?
-                    }
-                    "div" | "mod" | "floor_div" | "floor_mod" => {
-                        let (a, b) = (field(self, "left")?, field(self, "right")?);
-                        if b == 0 {
-                            return Err("/ by zero".into());
-                        }
-                        match ty.as_str() {
-                            "div" => a.wrapping_div(b),
-                            "mod" => a.wrapping_rem(b),
-                            "floor_mod" => {
-                                a.rem_euclid(b) + if b < 0 && a.rem_euclid(b) != 0 { b } else { 0 }
-                            }
-                            _ => {
-                                if a == i32::MIN && b == -1 {
-                                    return Err(overflow());
-                                }
-                                a.div_euclid(b) - if b < 0 && a.rem_euclid(b) != 0 { 1 } else { 0 }
-                            }
-                        }
-                    }
-                    "pow" => {
-                        let (base, exp) = (field(self, "base")?, field(self, "exponent")?);
-                        if base == 0 && exp == 0 {
-                            return Err("Result of 0 to the power of 0 is undefined".into());
-                        }
-                        if exp < 0 {
-                            return Err("Negative exponent".into());
-                        }
-                        base.checked_pow(exp as u32).ok_or_else(overflow)?
-                    }
-                    // Math.absExact's message.
-                    "abs" => field(self, "input")?.checked_abs().ok_or_else(|| {
-                        "Overflow to represent absolute value of Integer.MIN_VALUE".to_owned()
-                    })?,
-                    "negate" => field(self, "input")?.checked_neg().ok_or_else(overflow)?,
-                    "from_float" => {
-                        let f = match o.get("input") {
-                            Some(x) => self.provider_float(x, c, d)?,
-                            None => 0.0,
-                        };
-                        if !f.is_finite() {
-                            return Err(format!(
-                                "Value {} can't be safely converted to int",
-                                float_to_string(f)
-                            ));
-                        }
-                        long_to_int(f as i64)?
-                    }
-                    "uniform" => {
-                        let (lo, hi) = (field(self, "min")?, field(self, "max")?);
-                        if lo >= hi {
-                            lo
-                        } else {
-                            self.world.random.next_int_bound(hi - lo + 1).unwrap_or(0) + lo
-                        }
-                    }
-                    "binomial" => {
-                        let n = field(self, "n")?;
-                        let p = match o.get("p") {
-                            Some(x) => self.provider_float(x, c, d)?,
-                            None => 0.0,
-                        };
-                        (0..n.max(0))
-                            .filter(|_| self.world.random.next_float() < p)
-                            .count() as i32
-                    }
-                    "conditional" | "number_dispatcher" | "weighted_list" => {
-                        match self.provider_select(o, c)? {
-                            Some(x) => self.provider_int(&x, c, d)?,
-                            None => 0,
-                        }
-                    }
-                    _ => 0,
-                })
-            }
-            _ => Ok(0),
-        }
+    ) -> Result<i32, Arithmetic> {
+        numbers::int_unsafe(&mut Compute { game: self, c }, v, depth)
     }
     /// `ContextFloatProvider.getFloatUnsafe`.
     pub(in crate::game) fn provider_float(
@@ -295,166 +207,12 @@ impl Game<'_> {
         v: &Value,
         c: &ComputeContext,
         depth: u32,
-    ) -> Result<f32, Arith> {
-        if depth > 64 {
-            return Ok(0.0);
-        }
-        let d = depth + 1;
-        match v {
-            Value::Number(n) => Ok(n.as_f64().unwrap_or(0.0) as f32),
-            Value::String(id) => match self.provider_file("minecraft:context_float_provider", id) {
-                Some(def) => self.provider_float(&def, c, d),
-                None => Ok(0.0),
-            },
-            Value::Object(o) => {
-                let ty = o
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .trim_start_matches("minecraft:")
-                    .to_owned();
-                let inputs = |g: &mut Self| -> Result<Vec<f32>, Arith> {
-                    let list: Vec<Value> = match o.get("inputs") {
-                        Some(Value::Array(a)) => a.clone(),
-                        Some(other) => vec![other.clone()],
-                        None => Vec::new(),
-                    };
-                    list.iter().map(|x| g.provider_float(x, c, d)).collect()
-                };
-                let field = |g: &mut Self, k: &str| -> Result<f32, Arith> {
-                    match o.get(k) {
-                        Some(x) => g.provider_float(x, c, d),
-                        None => Ok(0.0),
-                    }
-                };
-                Ok(match ty.as_str() {
-                    "constant" => field(self, "value")?,
-                    "add" => inputs(self)?.iter().fold(0.0f32, |a, &x| a + x),
-                    "mul" => inputs(self)?.iter().fold(1.0f32, |a, &x| a * x),
-                    "avg" => {
-                        let xs = inputs(self)?;
-                        xs.iter().fold(0.0f32, |a, &x| a + x) / xs.len() as f32
-                    }
-                    "length" => inputs(self)?.iter().fold(0.0f32, |a, &x| a + x * x).sqrt(),
-                    "max" => inputs(self)?.into_iter().fold(-f32::MAX, f32::max),
-                    "min" => inputs(self)?.into_iter().fold(f32::MAX, f32::min),
-                    "sub" => field(self, "left")? - field(self, "right")?,
-                    "div" => field(self, "left")? / field(self, "right")?,
-                    "mod" => {
-                        let right = field(self, "right")?;
-                        if right == 0.0 {
-                            f32::NAN
-                        } else {
-                            field(self, "left")? % right
-                        }
-                    }
-                    "pow" => {
-                        let (base, exp) = (field(self, "base")?, field(self, "exponent")?);
-                        if base == 0.0 && exp == 0.0 {
-                            f32::NAN
-                        } else {
-                            f64::from(base).powf(f64::from(exp)) as f32
-                        }
-                    }
-                    "abs" => field(self, "input")?.abs(),
-                    "negate" => -field(self, "input")?,
-                    "floor" => field(self, "input")?.floor(),
-                    // Mth.ceil returns an int.
-                    "ceil" => field(self, "input")?.ceil() as i32 as f32,
-                    "round" => horizon_core::jmath::round_f32(field(self, "input")?) as f32,
-                    "truncate" => field(self, "input")?.trunc(),
-                    "sqrt" => field(self, "input")?.sqrt(),
-                    "sin" => horizon_core::geometry::trig::sin(f64::from(field(self, "input")?)),
-                    "cos" => horizon_core::geometry::trig::cos(f64::from(field(self, "input")?)),
-                    "from_int" => match o.get("input") {
-                        Some(x) => self.provider_int(x, c, d)? as f32,
-                        None => 0.0,
-                    },
-                    "uniform" => {
-                        let (lo, hi) = (field(self, "min")?, field(self, "max")?);
-                        if lo >= hi {
-                            lo
-                        } else {
-                            self.world.random.next_float() * (hi - lo) + lo
-                        }
-                    }
-                    "conditional" | "number_dispatcher" | "weighted_list" => {
-                        match self.provider_select(o, c)? {
-                            Some(x) => self.provider_float(&x, c, d)?,
-                            None => 0.0,
-                        }
-                    }
-                    _ => 0.0,
-                })
-            }
-            _ => Ok(0.0),
-        }
+    ) -> Result<f32, Arithmetic> {
+        numbers::float_unsafe(&mut Compute { game: self, c }, v, depth)
     }
-    /// The branch a conditional, dispatcher or weighted list provider picks.
-    fn provider_select(
-        &mut self,
-        o: &serde_json::Map<String, Value>,
-        c: &ComputeContext,
-    ) -> Result<Option<Value>, Arith> {
-        match o
-            .get("type")
-            .and_then(Value::as_str)
-            .map(|t| t.trim_start_matches("minecraft:"))
-        {
-            Some("conditional") => {
-                let holds = o
-                    .get("condition")
-                    .is_some_and(|x| self.compute_condition(x, c));
-                Ok(if holds {
-                    o.get("on_true").cloned()
-                } else {
-                    Some(o.get("on_false").cloned().unwrap_or(Value::from(0)))
-                })
-            }
-            Some("number_dispatcher") => {
-                for case in o
-                    .get("cases")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
-                    if case
-                        .get("condition")
-                        .is_some_and(|x| self.compute_condition(x, c))
-                    {
-                        return Ok(case.get("value").cloned());
-                    }
-                }
-                Ok(Some(o.get("default").cloned().unwrap_or(Value::from(0))))
-            }
-            _ => {
-                // WeightedList.getRandomOrThrow.
-                let list: Vec<(Value, i32)> = o
-                    .get("distribution")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .map(|e| {
-                        (
-                            e.get("data").cloned().unwrap_or(Value::Null),
-                            e.get("weight").and_then(Value::as_i64).unwrap_or(1) as i32,
-                        )
-                    })
-                    .collect();
-                let total: i32 = list.iter().map(|(_, w)| *w).sum();
-                if total <= 0 {
-                    return Ok(None);
-                }
-                let mut pick = self.world.random.next_int_bound(total).unwrap_or(0);
-                for (v, w) in list {
-                    pick -= w;
-                    if pick < 0 {
-                        return Ok(Some(v));
-                    }
-                }
-                Ok(None)
-            }
-        }
+    /// The command's source, whose entity is `this`.
+    fn this_source(&self) -> Source {
+        self.command_source.unwrap_or_else(|| self.player_source())
     }
     /// A loot condition in the compute context: references, the logical
     /// combinators and `match_block` on the context's block state.
@@ -527,7 +285,7 @@ impl Game<'_> {
                         self.world.random.next_float() < chance
                     }
                     _ => {
-                        let source = self.command_source.unwrap_or_else(|| self.player_source());
+                        let source = self.this_source();
                         let view = source.entity.map(|t| self.entity_view_asked(t, cond));
                         self.conditions_hold(cond, view.as_ref(), source.pos)
                     }

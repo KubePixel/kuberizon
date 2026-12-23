@@ -352,6 +352,8 @@ fn queried_ability_tags_use_prepared_item_sets() {
         attacker: None,
         location: None,
         keep_empty: false,
+        dynamic: &[],
+        visited: Default::default(),
     };
     assert!(context.condition(&guard, &mut LegacyRandom::new(9)));
     for invalid in [

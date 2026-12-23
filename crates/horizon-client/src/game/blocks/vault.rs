@@ -122,15 +122,18 @@ impl Game<'_> {
                 let Some(loot) = &loot else {
                     return Vec::new();
                 };
-                let drops = match loot.random_sequence(table).filter(|_| sequence) {
-                    Some(s) => loot.roll_split(table, sequences.get(s, seed)),
-                    None => loot.roll_split(table, random),
-                };
+                let origin = [key.0, key.1, key.2].map(|c| c as f64 + 0.5);
+                let place = players.game.loot_place_at(origin, None);
+                let drops = horizon_world::loot::with_native_loot_place(place, || {
+                    match loot.random_sequence(table).filter(|_| sequence) {
+                        Some(s) => loot.roll_split(table, sequences.get(s, seed)),
+                        None => loot.roll_split(table, random),
+                    }
+                });
                 let mut drops = drops
                     .iter()
                     .map(horizon_client::structure_blocks::loot_item_with_components)
                     .collect();
-                let origin = [key.0, key.1, key.2].map(|c| c as f64 + 0.5);
                 players.game.modify_roll(loot, table, origin, &mut drops);
                 drops
             };
@@ -169,7 +172,11 @@ impl Game<'_> {
     }
     /// `VaultBlock.useItemOn` with `held` in the hand that acts: true when the
     /// vault took the click (an active vault, with anything in the hand).
-    pub(in crate::game) fn use_vault(&mut self, pos: [i32; 3], held: Option<&ItemStack>) -> Result<bool> {
+    pub(in crate::game) fn use_vault(
+        &mut self,
+        pos: [i32; 3],
+        held: Option<&ItemStack>,
+    ) -> Result<bool> {
         let Some(stack) = held.cloned() else {
             return Ok(false);
         };

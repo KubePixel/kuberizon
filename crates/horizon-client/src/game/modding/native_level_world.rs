@@ -156,6 +156,19 @@ impl Game<'_> {
         if !self.is_logical_server() {
             return None;
         }
+        match self.level_environment_value(level, attribute, pos)? {
+            horizon_world::environment_attributes::Value::Float(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// [`level_environment_float`](Self::level_environment_float) for an attribute of any type.
+    pub(super) fn level_environment_value(
+        &self,
+        level: LevelRef,
+        attribute: &str,
+        pos: [f64; 3],
+    ) -> Option<horizon_world::environment_attributes::Value> {
         let world = self.native_level_read_world(level)?;
         let (environment, weather, _) =
             self.level_environment_in(world, Dim::from_id(level.dimension_id()));
@@ -169,10 +182,7 @@ impl Game<'_> {
         let id = attribute.strip_prefix("minecraft:").unwrap_or(attribute);
         // Each timeline reads the clock it names, 0 for one the world has not met.
         let clock = |name: &str| self.command_clock_time(name);
-        match environment.value_at(id, &clock, weather, map(false), map(true))? {
-            horizon_world::environment_attributes::Value::Float(value) => Some(value),
-            _ => None,
-        }
+        environment.value_at(id, &clock, weather, map(false), map(true))
     }
 
     /// `Level.getSkyDarken` for an active or parked level, without switching dimensions.

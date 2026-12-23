@@ -92,12 +92,14 @@ impl TrialSpawnerLevel for GameLevel<'_, '_> {
         let Some(loot) = self.game.server_loot.get() else {
             return Vec::new();
         };
-        let mut drops = loot
-            .roll_split(table, &mut LegacyRandom::new(seed))
-            .iter()
-            .map(horizon_client::structure_blocks::loot_item_with_components)
-            .collect();
         let origin = pos.map(|c| c as f64 + 0.5);
+        let place = self.game.loot_place_at(origin, None);
+        let mut drops = horizon_world::loot::with_native_loot_place(place, || {
+            loot.roll_split(table, &mut LegacyRandom::new(seed))
+        })
+        .iter()
+        .map(horizon_client::structure_blocks::loot_item_with_components)
+        .collect();
         self.game.modify_roll(&loot, table, origin, &mut drops);
         drops
     }
@@ -224,15 +226,18 @@ impl Game<'_> {
                 let Some(loot) = &loot else {
                     return false;
                 };
-                let rolled = match loot.random_sequence(table) {
-                    Some(s) => loot.roll_split(table, sequences.get(s, seed)),
-                    None => loot.roll_split(table, random),
-                };
+                let origin = pos.map(|c| c as f64 + 0.5);
+                let place = level.game.loot_place_at(origin, None);
+                let rolled = horizon_world::loot::with_native_loot_place(place, || {
+                    match loot.random_sequence(table) {
+                        Some(s) => loot.roll_split(table, sequences.get(s, seed)),
+                        None => loot.roll_split(table, random),
+                    }
+                });
                 let mut drops: Vec<ItemStack> = rolled
                     .iter()
                     .map(horizon_client::structure_blocks::loot_item_with_components)
                     .collect();
-                let origin = pos.map(|c| c as f64 + 0.5);
                 level.game.modify_roll(loot, table, origin, &mut drops);
                 for stack in drops.iter().cloned() {
                     // The power, which only scales the direction's x and z (0 going up).

@@ -440,7 +440,8 @@ pub fn finish_admiring<L: PiglinLevel + ?Sized>(l: &mut L, mob: u32) {
     if !barter {
         return;
     }
-    let items = l.piglin_barter_items();
+    let at = l.parts().mobs[i].position;
+    let items = l.piglin_barter_items([at.x, at.y, at.z]);
     l.piglin_throw_items(i, items);
 }
 /// `PiglinAi.throwItems`: barters and a baby's unwanted main-hand item

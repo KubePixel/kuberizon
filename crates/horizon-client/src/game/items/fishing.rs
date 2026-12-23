@@ -721,44 +721,31 @@ impl Game<'_> {
                 .as_ref()
                 .and_then(|m| m.loot_table.as_deref())
                 .unwrap_or(FISHING_TABLE);
-            let items = fishing_loot(
-                &loot,
-                table,
-                &mut self.rand_sequences,
-                &mut self.world.random,
-                self.level.seed,
-                luck,
-                biome.as_deref(),
-                hook.open_water,
-            );
-            let mut caught: Vec<ItemStack> = items
-                .into_iter()
-                .map(|stack| {
-                    let mut item = ItemStack {
-                        item: Arc::from(stack.item.as_str()),
-                        count: stack.count.max(1) as u32,
-                        damage: stack.damage.max(0) as u32,
-                        extra: None,
-                    };
-                    for (id, level) in &stack.enchantments {
-                        if &*item.item == "minecraft:enchanted_book" {
-                            horizon_client::item_data::set_level(
-                                &mut item.data_mut().stored_enchantments,
-                                id,
-                                (*level).max(0) as u32,
-                            );
-                        } else {
-                            item.enchant(id, (*level).max(0) as u32);
-                        }
-                    }
-                    if let Some(potion) = &stack.potion {
-                        item = item.with_potion(potion);
-                    }
-                    item
-                })
-                .collect();
+            let at = hook.position;
+            let place = self.loot_place_at([at.x, at.y, at.z], None);
+            let items = horizon_world::loot::with_native_loot_place(place, || {
+                fishing_loot(
+                    &loot,
+                    table,
+                    &mut self.rand_sequences,
+                    &mut self.world.random,
+                    self.level.seed,
+                    luck,
+                    biome.as_deref(),
+                    hook.open_water,
+                )
+            });
+            let mut caught: Vec<ItemStack> =
+                items.iter().map(super::creatures::from_loot).collect();
             let (at, acting) = (hook.position, self.native_acting_id());
-            self.apply_table_modifiers(table, [at.x, at.y, at.z], None, Some(acting), None, &mut caught);
+            self.apply_table_modifiers(
+                table,
+                [at.x, at.y, at.z],
+                None,
+                Some(acting),
+                None,
+                &mut caught,
+            );
             // ItemFishedEvent may change the catch, rod damage, or cancel rewards.
             let mut rod_damage = if hook.on_ground { 2 } else { 1 };
             if let Some(player) = self.lan_acting_uuid
@@ -1465,7 +1452,11 @@ impl Game<'_> {
         hidden: &[u32],
         out: &mut Vec<Vertex>,
     ) {
-        let own = self.hook.as_ref().map(|h| h.id).zip(self.hook_position(alpha));
+        let own = self
+            .hook
+            .as_ref()
+            .map(|h| h.id)
+            .zip(self.hook_position(alpha));
         let hooks: Vec<(u32, glam::DVec3)> = own
             .into_iter()
             .chain(
@@ -1547,21 +1538,25 @@ impl Game<'_> {
             .map(|(id, hook, hand)| (id, false, hook, hand));
         let width = horizon_client::gfx::outline_width(size[0]);
         let listened = mod_api::__private::listened(mod_api::HookId::FishingLine);
-        fishing_lines(own.into_iter().chain(others), width, |id, local, ends, hide| {
-            let mut cancel = false;
-            if listened {
-                self.native_fishing_line(mod_api::__private::FishingLineCall {
-                    hook_entity: id,
-                    owner_is_local: local,
-                    hook_end: ends[0],
-                    hand_end: ends[1],
-                    partial_tick: alpha as f32,
-                    hide_bobber: hide,
-                    cancel: &mut cancel,
-                });
-            }
-            cancel
-        })
+        fishing_lines(
+            own.into_iter().chain(others),
+            width,
+            |id, local, ends, hide| {
+                let mut cancel = false;
+                if listened {
+                    self.native_fishing_line(mod_api::__private::FishingLineCall {
+                        hook_entity: id,
+                        owner_is_local: local,
+                        hook_end: ends[0],
+                        hand_end: ends[1],
+                        partial_tick: alpha as f32,
+                        hide_bobber: hide,
+                        cancel: &mut cancel,
+                    });
+                }
+                cancel
+            },
+        )
     }
     /// `FishingHookRenderer.getPlayerHandPos`: on the near plane in first
     /// person, beside the body otherwise.
@@ -2454,7 +2449,11 @@ mod tests {
         assert_eq!(lines[0].start, [10.0, 60.25, 10.0]);
         assert_eq!(lines[7].end, [11.0, 60.90625, 10.0]);
         assert_eq!(lines[15].end, [12.0, 62.0, 10.0]);
-        assert!(lines.iter().all(|l| l.color == 0xFF00_0000 && l.width == 2.5));
+        assert!(
+            lines
+                .iter()
+                .all(|l| l.color == 0xFF00_0000 && l.width == 2.5)
+        );
         let (lines, hidden) = super::fishing_lines(hooks(), 1.0, |_, _, _, _| false);
         assert_eq!((lines.len(), hidden.len()), (32, 0));
     }

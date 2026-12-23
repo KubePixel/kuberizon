@@ -705,7 +705,8 @@ pub struct DataStore {
 /// `<kind-dir>/<ns>:<path>` for a pack file the content tables read:
 /// `recipe/`, `recipe_filter/`, `loot_table/`, `advancement/`, `trade_set/`,
 /// `villager_trade/`, `dialog/`, `damage_type/`, `dimension_type/`, `data_maps/`, enchantments, songs,
-/// instruments, predicates, item modifiers, paintings, timelines, trim materials and patterns,
+/// instruments, predicates, item modifiers, number providers, slot sources, paintings, timelines,
+/// trim materials and patterns,
 /// banner and pot patterns, mob variants and their sound variants, or
 /// `tags/<sub>/`, where the id keeps the sub path so a nested tag kind stays addressable.
 fn content_id(file: &str) -> Option<String> {
@@ -713,12 +714,29 @@ fn content_id(file: &str) -> Option<String> {
     let (ns, rest) = rest.split_once('/')?;
     let (kind, rest) = rest.split_once('/')?;
     let kind = match kind {
-        "recipe" | "recipe_filter" | "loot_table" | "advancement" | "trade_set"
-        | "villager_trade" | "dialog" | "damage_type" | "dimension_type" | "data_maps"
-        | "enchantment" | "jukebox_song" | "instrument" | "predicate" | "item_modifier"
-        | "painting_variant" | "timeline" | "trim_material" | "trim_pattern" | "loot_modifiers" => {
-            kind
-        }
+        "recipe"
+        | "recipe_filter"
+        | "loot_table"
+        | "advancement"
+        | "trade_set"
+        | "villager_trade"
+        | "dialog"
+        | "damage_type"
+        | "dimension_type"
+        | "data_maps"
+        | "enchantment"
+        | "jukebox_song"
+        | "instrument"
+        | "predicate"
+        | "item_modifier"
+        | "painting_variant"
+        | "timeline"
+        | "trim_material"
+        | "trim_pattern"
+        | "loot_modifiers"
+        | "context_int_provider"
+        | "context_float_provider"
+        | "slot_source" => kind,
         "banner_pattern"
         | "cat_sound_variant"
         | "cat_variant"
@@ -938,6 +956,8 @@ impl DataStore {
                 "cat_variant",
                 "chicken_sound_variant",
                 "chicken_variant",
+                "context_float_provider",
+                "context_int_provider",
                 "cow_sound_variant",
                 "cow_variant",
                 "damage_type",
@@ -2929,6 +2949,9 @@ mod tests {
             "instrument",
             "predicate",
             "item_modifier",
+            "context_int_provider",
+            "context_float_provider",
+            "slot_source",
         ];
         let mut packs = Vec::new();
         for name in ["low", "high"] {

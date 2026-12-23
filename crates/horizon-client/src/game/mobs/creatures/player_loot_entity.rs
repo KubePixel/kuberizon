@@ -24,6 +24,8 @@ impl Game<'_> {
                     e.equipment.push((slot.into(), to_loot(stack)));
                 }
             }
+            e.score_name = g.acting_player_name().to_owned();
+            e.profile = g.avatar_profile(crate::game::commands::Target::Player);
             e
         };
         if let Some(conn) = guest.filter(|_| self.lan_acting.is_none())

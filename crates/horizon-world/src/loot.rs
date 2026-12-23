@@ -9,6 +9,10 @@
 //! need an entity, tool or damage source fail when the context has none, as
 //! they do for containers.
 mod fill;
+pub mod functions;
+use functions::Roll as _;
+pub mod numbers;
+pub mod pool;
 pub mod query;
 #[path = "loot_query.rs"]
 mod query_context;
@@ -27,7 +31,10 @@ use std::{
 };
 use {
     crate::{lazy_json::LazyJson, native_load_context::LoadContext},
-    horizon_core::{identifier::{parse_or_keep, registry_order}, nbt::Tag},
+    horizon_core::{
+        identifier::{parse_or_keep, registry_order},
+        nbt::Tag,
+    },
 };
 
 /// Raw files a world's data packs add over the game's own data, by
@@ -233,6 +240,9 @@ pub struct LootPlace {
     /// each with whether a piece of it covers the position too. None when the
     /// place had no level to ask, so a `structures` predicate fails there.
     pub structures: Option<Vec<LootStructure>>,
+    /// The environment attributes at [`Self::origin`] some loaded data asks
+    /// for (`environment_attribute_check` and number providers), by id.
+    pub attributes: Vec<(String, Value)>,
 }
 
 /// One structure whose start box reaches a loot roll's origin, as
@@ -350,7 +360,7 @@ impl ExplorationMap {
     }
 }
 impl LootStack {
-    fn new(item: &str) -> Self {
+    pub fn new(item: &str) -> Self {
         Self {
             item: item.to_owned(),
             count: 1,
@@ -408,6 +418,7 @@ impl Enchantment {
 mod holder_sets;
 
 /// Loot tables, items, enchantments and the tags they reference.
+#[derive(Default)]
 pub struct LootData {
     holder_sets: holder_sets::Binding,
     tables: Arc<LootTables>,
@@ -420,6 +431,12 @@ pub struct LootData {
     tags: HashMap<(String, String), crate::tag_layers::TagLayers>,
     /// Smelting recipes in registry order: (ingredient, result, result count).
     smelting: Vec<(Value, String, i32)>,
+    int_providers: HashMap<String, Value>,
+    float_providers: HashMap<String, Value>,
+    slot_sources: HashMap<String, Value>,
+    /// The item prototypes a function that adds to a component starts from.
+    prototypes: HashMap<String, Value>,
+    asked: std::sync::OnceLock<world::Asked>,
 }
 
 /// An entity a loot context names (`this`, `attacker`, `direct_attacker`,
@@ -453,6 +470,12 @@ pub struct LootEntity {
     /// Worn and held items by `EquipmentSlot` name (mainhand, offhand,
     /// feet, legs, chest, head, body, saddle).
     pub equipment: Vec<(String, LootStack)>,
+    /// `Entity.getCustomName`, a text component (a player has none).
+    pub custom_name: Option<Value>,
+    /// A player's profile, as the `minecraft:profile` component saves it.
+    pub profile: Option<Tag>,
+    /// `ScoreHolder.getScoreboardName`: a player's name, else the UUID.
+    pub score_name: String,
 }
 impl LootEntity {
     pub fn new(kind: &str) -> Self {
@@ -754,39 +777,6 @@ fn list_operation_capped<T: Clone>(
     }
 }
 
-/// `CompoundTag.merge`: a nested compound on both sides merges key by key,
-/// any other value replaces the one the target had.
-/// A compound as `TagParser.LENIENT_CODEC` reads it: a JSON object, or the
-/// SNBT text of a compound. `None` for anything else.
-fn compound_json(v: &Value) -> Option<Value> {
-    match v {
-        Value::Object(_) => Some(v.clone()),
-        Value::String(text) => match horizon_core::nbt::parse_snbt(text) {
-            Ok((tag @ horizon_core::nbt::Tag::Compound(_), _)) => {
-                Some(crate::worldgen::tag_json(&tag))
-            }
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-fn merge_json(into: &mut Value, from: &Value) {
-    let (Value::Object(target), Value::Object(source)) = (into, from) else {
-        return;
-    };
-    for (key, value) in source {
-        if matches!(value, Value::Object(_))
-            && matches!(target.get(key), Some(Value::Object(_)))
-            && let Some(existing) = target.get_mut(key)
-        {
-            merge_json(existing, value);
-        } else {
-            target.insert(key.clone(), value.clone());
-        }
-    }
-}
-
 /// A JSON number read by an int codec (`Number.intValue`): `3.0`, which
 /// 1.21.1 mods write for rolls and counts, is 3.
 fn int_value(v: &Value) -> Option<i64> {
@@ -800,6 +790,7 @@ fn int_value(v: &Value) -> Option<i64> {
 mod loot_conditions;
 use loot_conditions::{overlay_map, overlay_map_where};
 mod predicates;
+pub mod world;
 pub use predicates::load_predicates;
 
 /// Loot tables by id. Each is kept as its JSON text and read into a [`Value`]
@@ -948,6 +939,23 @@ impl LootData {
         load_kind(&all, "item_modifier", &mut modifiers, overlay)?;
         overlay_map(overlay, "item_modifier", &mut modifiers);
         let predicates = load_predicates(root, overlay)?;
+        let load_registry = |kind: &str| -> io::Result<HashMap<String, Value>> {
+            let mut entries = HashMap::new();
+            load_kind(&all, kind, &mut entries, overlay)?;
+            overlay_map(overlay, kind, &mut entries);
+            Ok(entries)
+        };
+        let int_providers = load_registry("context_int_provider")?;
+        let float_providers = load_registry("context_float_provider")?;
+        let slot_sources = load_registry("slot_source")?;
+        let prototypes = (defaults.entries().iter())
+            .filter_map(|(name, components)| {
+                let kept: serde_json::Map<_, _> = (functions::ADDED_TO.iter())
+                    .filter_map(|id| Some(((*id).to_owned(), components.get(id)?.clone())))
+                    .collect();
+                (!kept.is_empty()).then(|| (name.clone(), Value::Object(kept)))
+            })
+            .collect();
         let items = defaults
             .entries()
             .iter()
@@ -1008,6 +1016,9 @@ impl LootData {
             "worldgen/biome",
             // What `location_check`'s `structures` names.
             "worldgen/structure",
+            // What `set_random_potion` and a nested table may name.
+            "potion",
+            "loot_table",
         ] {
             let mut raw = HashMap::new();
             load_kind(&all, &format!("tags/{registry}"), &mut raw, overlay)?;
@@ -1056,10 +1067,38 @@ impl LootData {
             enchantments,
             tags,
             smelting,
+            int_providers,
+            float_providers,
+            slot_sources,
+            prototypes,
+            asked: Default::default(),
         };
         binding.snapshot(&mut loaded)?;
         loaded.holder_sets = binding;
         Ok(loaded)
+    }
+    /// What of the server this data reads, for [`world::set_loot_world`].
+    pub fn asked(&self) -> &world::Asked {
+        self.asked.get_or_init(|| {
+            let mut asked = world::Asked::default();
+            // Most tables name none of these kinds: their text is not read.
+            let kinds = ["score", "storage", "environment_attribute", "time_check"];
+            let names = |table: &&LazyJson| kinds.iter().any(|kind| table.json().contains(kind));
+            for table in self.tables.0.values().filter(names) {
+                asked.add(&table.read());
+            }
+            let maps = [
+                &self.modifiers,
+                &self.predicates,
+                &self.int_providers,
+                &self.float_providers,
+                &self.slot_sources,
+            ];
+            maps.into_iter()
+                .flat_map(HashMap::values)
+                .for_each(|value| asked.add(value));
+            asked
+        })
     }
     /// The table snapshot used by this loot data.
     pub fn tables(&self) -> &Arc<LootTables> {
@@ -1167,7 +1206,12 @@ impl LootData {
     /// Tag members in tag order (nested tags expanded in place, duplicates
     /// dropped).
     fn tag(&self, registry: &str, name: &str) -> Vec<String> {
-        loot_tags::members(&self.tags, registry, name)
+        let mut members = loot_tags::members(&self.tags, registry, name);
+        // TagEntry.build: an entry whose item does not exist adds nothing.
+        if registry == "item" && !self.items.is_empty() {
+            members.retain(|item| self.items.contains_key(item));
+        }
+        members
     }
     /// The tag names of `registry` the tag files declare, sorted.
     fn tag_names_of(&self, registry: &str) -> Vec<String> {
@@ -1180,8 +1224,34 @@ impl LootData {
         names.sort_unstable();
         names
     }
+    /// The entry `id` names in a number provider or slot source registry.
+    pub fn definition(&self, registry: &str, id: &str) -> Option<&Value> {
+        let entries = match registry {
+            numbers::INT_PROVIDER => &self.int_providers,
+            numbers::FLOAT_PROVIDER => &self.float_providers,
+            functions::SLOT_SOURCE => &self.slot_sources,
+            _ => return None,
+        };
+        entries.get(&parse_or_keep(id))
+    }
+    /// The item modifier `id` names.
+    pub fn modifier(&self, id: &str) -> Option<&Value> {
+        self.modifiers.get(id)
+    }
+    /// The smelting recipe `item` goes into: its result and count.
+    pub fn smelted(&self, item: &str) -> Option<(String, i32)> {
+        let mut recipes = self.smelting.iter();
+        recipes
+            .find(|(ingredient, _, _)| self.item_in(item, ingredient))
+            .map(|(_, result, count)| (result.clone(), *count))
+    }
+    /// The tables of `tables` a `loot_table` entry's `value` names.
+    pub fn nested_tables<'v>(&self, tables: &'v LootTables, value: &'v Value) -> Vec<&'v Value> {
+        let tagged = |tag: &str| self.tag("loot_table", tag);
+        pool::tables(value, |id| tables.get(id), tagged)
+    }
     /// A published HolderSet: "#tag", "id" or resolved IDs. Objects bind at load.
-    fn holder_set(&self, registry: &str, v: &Value) -> Vec<String> {
+    pub fn holder_set(&self, registry: &str, v: &Value) -> Vec<String> {
         match v {
             Value::String(s) => match s.strip_prefix('#') {
                 Some(tag) => self.tag(registry, tag),
@@ -1250,7 +1320,7 @@ impl LootData {
             enchanted_level,
         };
         let mut items = Vec::new();
-        c.table_raw(table, json, &mut |c, stack| c.data.split(stack, &mut items));
+        c.table_raw(json, &mut |c, stack| c.data.split(stack, &mut items));
         c.query.finish(Some(table));
         *random = c.random;
         items
@@ -1289,18 +1359,21 @@ impl LootData {
     }
     /// LootTable.createStackSplitter (every item is enabled).
     fn split(&self, stack: LootStack, items: &mut Vec<LootStack>) {
-        let max = self.stack_max(&stack);
-        if stack.count < max {
-            items.push(stack);
-        } else {
-            let mut count = stack.count;
-            while count > 0 {
-                let mut copy = stack.clone();
-                copy.count = max.min(count);
-                count -= copy.count;
-                items.push(copy);
-            }
-        }
+        split_by(self.stack_max(&stack), stack, items);
+    }
+}
+/// `LootTable.createStackSplitter` for a stack size.
+fn split_by(max: i32, stack: LootStack, items: &mut Vec<LootStack>) {
+    if stack.count < max {
+        items.push(stack);
+        return;
+    }
+    let mut count = stack.count;
+    while count > 0 {
+        let mut copy = stack.clone();
+        copy.count = max.max(1).min(count);
+        count -= copy.count;
+        items.push(copy);
     }
 }
 
@@ -1351,7 +1424,7 @@ fn weighted_enchantment(
 
 // Preserve vanilla's int draw. Oversized pack totals use one unsigned long
 // modulo the total, a bounded, slightly biased fallback.
-fn weight_draw(random: &mut impl RandomSource, total: i64) -> i64 {
+pub fn weight_draw(random: &mut impl RandomSource, total: i64) -> i64 {
     if total <= i64::from(i32::MAX) {
         i64::from(random.next_int_bound(total as i32).unwrap_or(0))
     } else {
@@ -1454,7 +1527,8 @@ struct Context<'a, R> {
     data: &'a LootData,
     random: R,
     biome: Option<&'a str>,
-    visited: Vec<String>,
+    /// The tables being rolled (`LootContext.visitedElements`).
+    visited: Vec<*const Value>,
     /// LootContext.getLuck.
     luck: f32,
     /// A fishing hook's `is_open_water` for `entity_properties` (None: no entity).
@@ -1787,47 +1861,6 @@ impl<R: RandomSource> Context<'_, R> {
             self.data.holder_set(registry, value)
         })
     }
-    /// A number provider. An unknown type gives 0, as in items.rs `number`
-    /// (a data pack's typo yields nothing rather than a full roll).
-    fn int(&mut self, v: &Value) -> i32 {
-        match v {
-            Value::Number(_) => int_value(v).unwrap_or(0) as i32,
-            Value::Object(_) => match v["type"].as_str().unwrap_or("") {
-                "minecraft:constant" => self.int(&v["value"]),
-                "minecraft:uniform" => {
-                    let min = self.int(&v["min"]);
-                    let max = self.int(&v["max"]);
-                    next_int(&mut self.random, min, max)
-                }
-                "minecraft:binomial" => {
-                    let n = self.int(&v["n"]);
-                    let p = self.float(&v["p"]);
-                    (0..n).filter(|_| self.random.next_float() < p).count() as i32
-                }
-                _ => 0,
-            },
-            _ => 0,
-        }
-    }
-    fn float(&mut self, v: &Value) -> f32 {
-        match v {
-            Value::Number(n) => n.as_f64().unwrap_or(0.) as f32,
-            Value::Object(_) => match v["type"].as_str().unwrap_or("") {
-                "minecraft:constant" => self.float(&v["value"]),
-                "minecraft:uniform" => {
-                    let min = self.float(&v["min"]);
-                    let max = self.float(&v["max"]);
-                    if min >= max {
-                        min
-                    } else {
-                        self.random.next_float() * (max - min) + min
-                    }
-                }
-                _ => 0.,
-            },
-            _ => 0.,
-        }
-    }
     fn condition(&mut self, c: &Value) -> bool {
         if let Some(holds) =
             query::condition(c, &self.query, self.query.tool.as_ref(), |item, ability| {
@@ -1845,17 +1878,6 @@ impl<R: RandomSource> Context<'_, R> {
                 None => false,
             },
             Value::Object(_) => match c["type"].as_str().unwrap_or("") {
-                "minecraft:inverted" => !self.condition(&c["term"]),
-                "minecraft:all_of" => c["terms"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .all(|t| self.condition(t)),
-                "minecraft:any_of" => c["terms"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|t| self.condition(t)),
                 "minecraft:entity_properties" if self.entity.is_some() => {
                     let target = self.target(c["entity"].as_str().unwrap_or("this"));
                     c["predicate"].is_null() || self.entity_matches(&c["predicate"], target)
@@ -1910,10 +1932,6 @@ impl<R: RandomSource> Context<'_, R> {
                             direct == want
                         })
                 }
-                "minecraft:random_chance" => {
-                    let chance = self.float(&c["chance"]);
-                    self.random.next_float() < chance
-                }
                 "minecraft:location_check" => self.location_matches(c),
                 // A mod's own kind: the hook answers; a bare type name is
                 // minecraft's own and an unknown one fails.
@@ -1923,8 +1941,8 @@ impl<R: RandomSource> Context<'_, R> {
                     native_invoke_loot_condition(k, c, &self.native_ctx(), &mut holds, tags);
                     holds
                 }
-                // An unknown type fails, as in items.rs `condition`.
-                _ => false,
+                // The conditions both engines share; an unknown type fails.
+                k => functions::condition(self, k, c).unwrap_or(false),
             },
             _ => false,
         }
@@ -1951,30 +1969,6 @@ impl<R: RandomSource> Context<'_, R> {
     fn run(&mut self, f: &Value, mut stack: LootStack) -> LootStack {
         let data = self.data;
         match f["type"].as_str().unwrap_or("") {
-            "minecraft:sequence" => {
-                for function in f["functions"].as_array().into_iter().flatten() {
-                    stack = self.modify(function, stack);
-                }
-            }
-            "minecraft:set_count" => {
-                let base = if f["add"].as_bool() == Some(true) {
-                    stack.get_count()
-                } else {
-                    0
-                };
-                stack.count = base + self.int(&f["count"]);
-            }
-            "minecraft:limit_count" => {
-                let limit = &f["limit"];
-                let mut count = stack.get_count();
-                if let Some(min) = int_value(&limit["min"]) {
-                    count = count.max(min as i32);
-                }
-                if let Some(max) = int_value(&limit["max"]) {
-                    count = count.min(max as i32);
-                }
-                stack.count = count;
-            }
             "minecraft:set_damage" => {
                 let max = data.facts(&stack.item).max_damage;
                 if max > 0 {
@@ -1985,8 +1979,7 @@ impl<R: RandomSource> Context<'_, R> {
                     };
                     let pct = 1. - (self.float(&f["damage"]) + base).clamp(0., 1.);
                     let wear = (pct * max as f32).floor() as i32;
-                    stack.damage =
-                        crate::native_load_hooks::loot_set_damage(&stack, wear, max);
+                    stack.damage = crate::native_load_hooks::loot_set_damage(&stack, wear, max);
                 }
             }
             "minecraft:enchant_randomly" => {
@@ -2037,91 +2030,6 @@ impl<R: RandomSource> Context<'_, R> {
                     enchant(&mut stack, &data.enchantments[i].name, level);
                 }
             }
-            "minecraft:set_enchantments" => {
-                if let Some(map) = f["enchantments"].as_object() {
-                    set_enchantments(&mut stack, map, |value| self.int(value));
-                }
-            }
-            "minecraft:set_potion" => stack.potion = f["id"].as_str().map(str::to_owned),
-            "minecraft:set_stew_effect" => {
-                let effects = f["effects"].as_array().cloned().unwrap_or_default();
-                if stack.item == "minecraft:suspicious_stew" && !effects.is_empty() {
-                    let pick = self
-                        .random
-                        .next_int_bound(effects.len() as i32)
-                        .unwrap_or(0) as usize;
-                    let effect = effects[pick]["type"].as_str().unwrap_or("");
-                    let mut duration = self.int(&effects[pick]["duration"]);
-                    // Seconds, unless the effect is instantaneous.
-                    if !is_instantaneous(effect) {
-                        duration *= 20;
-                    }
-                    // SuspiciousStewEffects.withEffectAdded
-                    stack.stew_effects.push((effect.to_owned(), duration));
-                }
-            }
-            "minecraft:set_ominous_bottle_amplifier" => {
-                stack.ominous_amplifier = Some(self.int(&f["amplifier"]));
-            }
-            // SetInstrumentFunction: `options.getRandomElement(random)` becomes the item's
-            // `instrument` component (a goat horn's tune).
-            "minecraft:set_instrument" => {
-                let options = data.holder_set("instrument", &f["options"]);
-                if !options.is_empty() {
-                    let pick = self
-                        .random
-                        .next_int_bound(options.len() as i32)
-                        .unwrap_or(0) as usize;
-                    stack.components.push((
-                        "minecraft:instrument".to_owned(),
-                        Some(Tag::String(options[pick].as_str().into())),
-                    ));
-                }
-            }
-            // ToggleTooltips: each named component keeps or loses its tooltip
-            // line; the `minecraft:tooltip_display` component carries the
-            // hidden ids (and a `hide_tooltip` an earlier function set). The
-            // item layer reads the component for its tooltip
-            // (`item_tooltip::TooltipDisplay`), so the ids are kept as given.
-            "minecraft:toggle_tooltips" => {
-                let id = "minecraft:tooltip_display";
-                let mut display = stack
-                    .components
-                    .iter()
-                    .rev()
-                    .find(|(k, _)| k == id)
-                    .and_then(|(_, v)| match v {
-                        Some(Tag::Compound(map)) => Some(map.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
-                let mut hidden = match display.remove(&"hidden_components".into()) {
-                    Some(Tag::List(values)) => values,
-                    _ => Vec::new(),
-                };
-                for (component, shown) in f["toggles"].as_object().into_iter().flatten() {
-                    hidden.retain(
-                        |h| !matches!(h, Tag::String(value) if value == &component.as_str().into()),
-                    );
-                    if shown.as_bool() == Some(false) {
-                        hidden.push(Tag::String(component.as_str().into()));
-                    }
-                }
-                if !hidden.is_empty() {
-                    display.insert("hidden_components".into(), Tag::List(hidden));
-                }
-                stack.components.retain(|(k, _)| k != id);
-                if !display.is_empty() {
-                    stack
-                        .components
-                        .push((id.to_owned(), Some(Tag::Compound(display))));
-                }
-            }
-            "minecraft:set_item" => {
-                if let Some(item) = f["item"].as_str() {
-                    stack.item = item.to_owned();
-                }
-            }
             // ExplorationMapFunction needs an origin; with one, the map is
             // taken as found here and the game runs the structure search
             // (it drops the map when nothing is found, as the filtered
@@ -2131,34 +2039,6 @@ impl<R: RandomSource> Context<'_, R> {
                 if stack.map {
                     stack.exploration = Some(Box::new(ExplorationMap::from_json(f)));
                 }
-            }
-            "minecraft:filtered" => {
-                let pass = self.item_matches(&f["item_filter"], &stack);
-                let branch = if pass { &f["on_pass"] } else { &f["on_fail"] };
-                stack = self.modify(branch, stack);
-            }
-            "minecraft:discard" => stack.count = 0,
-            // SetCustomDataFunction: the function's compound merges into the
-            // `minecraft:custom_data` component the stack already has, a
-            // nested compound key by key and any other value replaced. The
-            // item layer keeps the component in `other`, where the spawn egg,
-            // bucket and block entity code read it.
-            "minecraft:set_custom_data" => {
-                let id = "minecraft:custom_data";
-                // `TagParser.LENIENT_CODEC`: the tag, and the component, may
-                // be a compound or its SNBT text ("tag": "{a:1b}").
-                let Some(tag) = compound_json(&f["tag"]) else {
-                    return stack;
-                };
-                let mut data = stack
-                    .components
-                    .iter()
-                    .find(|(k, _)| k == id)
-                    .and_then(|(_, v)| v.as_ref().map(crate::worldgen::tag_json))
-                    .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
-                merge_json(&mut data, &tag);
-                stack.components.retain(|(k, _)| k != id);
-                stack.components.push((id.to_owned(), json_tag(&data)));
             }
             "minecraft:enchanted_count_increase" => {
                 let level = self.attacker_level(f["enchantment"].as_str().unwrap_or(""));
@@ -2175,301 +2055,14 @@ impl<R: RandomSource> Context<'_, R> {
                     }
                 }
             }
-            "minecraft:furnace_smelt" => {
-                if !stack.is_empty()
-                    && let Some((_, result, count)) = data
-                        .smelting
-                        .iter()
-                        .find(|(ingredient, _, _)| data.item_in(&stack.item, ingredient))
-                {
-                    let input = if f["use_input_count"].as_bool().unwrap_or(true) {
-                        stack.count
-                    } else {
-                        1
-                    };
-                    let mut smelted = LootStack::new(result);
-                    smelted.count = (input * count).min(data.facts(result).max_stack);
-                    stack = smelted;
-                }
-            }
-            // SetLoreFunction: the lines, each a text component, go through
-            // the function's `ListOperation` over the `minecraft:lore`
-            // component the stack already has. The item layer reads that
-            // component back for the tooltip (`item_tooltip::lore_texts`), so
-            // the lines are kept as written; the `resolutionContext` selectors
-            // are not modelled.
-            "minecraft:set_lore" => {
-                let id = "minecraft:lore";
-                let old = stack
-                    .components
-                    .iter()
-                    .find(|(k, _)| k == id)
-                    .and_then(|(_, v)| match v {
-                        Some(Tag::List(values)) => Some(values.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
-                let mut spec = f.clone();
-                spec["values"] = f["lore"].clone();
-                let lines = list_operation(&spec, old, |v| {
-                    horizon_core::json_nbt::json_to_tag(v).unwrap_or(Tag::String("".into()))
-                });
-                stack.components.retain(|(k, _)| k != id);
-                stack
-                    .components
-                    .push((id.to_owned(), Some(Tag::List(lines))));
-            }
-            // SetNameFunction: the component the target names (custom_name by
-            // default). The entity-resolved selectors and scores are not
-            // modelled; no table uses `entity`.
-            "minecraft:set_name" if !f["name"].is_null() => {
-                let target = f["target"].as_str().unwrap_or("custom_name");
-                let id = format!("minecraft:{target}");
-                stack.names.retain(|(k, _)| *k != id);
-                stack.names.push((id, f["name"].clone()));
-            }
-            // SetCustomModelDataFunction: the model data's four lists, each
-            // by a `ListOperation` over the component the stack already has.
-            // Floats and colours come from number providers (drawn with the
-            // loot random), flags and strings as they are written.
-            "minecraft:set_custom_model_data" => {
-                let id = "minecraft:custom_model_data";
-                let content = stack.components.iter().rev().find(|(k, _)| k == id);
-                let mut content = content
-                    .and_then(|(_, v)| match v {
-                        Some(Tag::Compound(map)) => Some(map.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
-                let old = |key: &str| -> Vec<Tag> {
-                    match content.get(&key.into()) {
-                        Some(Tag::List(values)) => values
-                            .iter()
-                            .map(|value| {
-                                let number = match value {
-                                    Tag::Byte(v) => Some(f64::from(*v)),
-                                    Tag::Short(v) => Some(f64::from(*v)),
-                                    Tag::Int(v) => Some(f64::from(*v)),
-                                    Tag::Long(v) => Some(*v as f64),
-                                    Tag::Float(v) => Some(f64::from(f32::from_bits(*v))),
-                                    Tag::Double(v) => Some(f64::from_bits(*v)),
-                                    _ => None,
-                                };
-                                match (key, number) {
-                                    ("floats", Some(v)) => Tag::Float((v as f32).to_bits()),
-                                    ("colors", Some(v)) => Tag::Int(v as i32),
-                                    _ => value.clone(),
-                                }
-                            })
-                            .collect(),
-                        _ => Vec::new(),
-                    }
-                };
-                let mut replaced: Vec<(&str, Vec<Tag>)> = Vec::new();
-                if f["floats"].is_object() {
-                    let list = list_operation(&f["floats"], old("floats"), |v| {
-                        Tag::Float(self.float(v).to_bits())
-                    });
-                    replaced.push(("floats", list));
-                }
-                if f["flags"].is_object() {
-                    let list = list_operation(&f["flags"], old("flags"), |v| {
-                        Tag::Byte(i8::from(v.as_bool().unwrap_or(false)))
-                    });
-                    replaced.push(("flags", list));
-                }
-                if f["strings"].is_object() {
-                    let list = list_operation(&f["strings"], old("strings"), |v| {
-                        Tag::String(v.as_str().unwrap_or_default().into())
-                    });
-                    replaced.push(("strings", list));
-                }
-                if f["colors"].is_object() {
-                    let list =
-                        list_operation(&f["colors"], old("colors"), |v| Tag::Int(self.int(v)));
-                    replaced.push(("colors", list));
-                }
-                for (key, list) in replaced {
-                    content.insert(key.into(), Tag::List(list));
-                }
-                stack.components.retain(|(k, _)| k != id);
-                stack
-                    .components
-                    .push((id.to_owned(), Some(Tag::Compound(content))));
-            }
-            // SetBannerPatternFunction: the layers a banner or shield gets,
-            // replacing the component's own list or added to its end
-            // (`BannerPatternLayers.Builder.addAll` twice). A layer is a
-            // pattern id and a dye name, so the list is kept as it came.
-            "minecraft:set_banner_pattern" => {
-                let id = "minecraft:banner_patterns";
-                let Ok(Tag::List(layers)) = horizon_core::json_nbt::json_to_tag(&f["patterns"])
-                else {
-                    return stack;
-                };
-                let layers = if f["append"].as_bool() == Some(true) {
-                    stack
-                        .components
-                        .iter()
-                        .rev()
-                        .find(|(k, _)| k == id)
-                        .and_then(|(_, v)| match v {
-                            Some(Tag::List(values)) => Some(values.clone()),
-                            _ => None,
-                        })
-                        .unwrap_or_default()
-                        .into_iter()
-                        .chain(layers)
-                        .collect()
-                } else {
-                    layers
-                };
-                stack.components.retain(|(k, _)| k != id);
-                stack
-                    .components
-                    .push((id.to_owned(), Some(Tag::List(layers))));
-            }
-            // SetBookCoverFunction: the written book's title, author and
-            // generation, kept over the component the stack already carries (an
-            // earlier function's) with its pages and resolved flag. The title is
-            // a `Filterable` (raw text, filtered when a server filtered it), so
-            // it is kept as it came; a non-book item takes the component too, as
-            // any component may sit on any stack.
-            "minecraft:set_book_cover" => {
-                let id = "minecraft:written_book_content";
-                let mut content = stack
-                    .components
-                    .iter()
-                    .rev()
-                    .find(|(k, _)| k == id)
-                    .and_then(|(_, v)| match v {
-                        Some(Tag::Compound(map)) => Some(map.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
-                {
-                    let map = &mut content;
-                    for field in ["title", "author"] {
-                        if let Some(value) = f.get(field)
-                            && let Ok(tag) = horizon_core::json_nbt::json_to_tag(value)
-                        {
-                            map.insert(field.into(), tag);
-                        }
-                    }
-                    // `WrittenBookContent`'s generation is 0 to 3; the codec
-                    // refuses the rest, so a table that asks for more is clamped
-                    // as the item's own parse does.
-                    if let Some(generation) = f["generation"].as_i64() {
-                        map.insert("generation".into(), Tag::Int(generation.clamp(0, 3) as i32));
-                    }
-                }
-                stack.components.retain(|(k, _)| k != id);
-                stack
-                    .components
-                    .push((id.to_owned(), Some(Tag::Compound(content))));
-            }
-            // SetWrittenBookPagesFunction: the pages go through the function's
-            // `ListOperation` over the written book content the stack already
-            // has, keeping its title, author and generation. The item layer
-            // reads the content into the book's fields
-            // (`item_data::written_book_from_tag`).
-            "minecraft:set_written_book_pages" => {
-                let id = "minecraft:written_book_content";
-                let mut content = stack
-                    .components
-                    .iter()
-                    .rev()
-                    .find(|(k, _)| k == id)
-                    .and_then(|(_, v)| match v {
-                        Some(Tag::Compound(map)) => Some(map.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
-                let old = match content.remove(&"pages".into()) {
-                    Some(Tag::List(values)) => values,
-                    _ => Vec::new(),
-                };
-                let mut spec = f.clone();
-                spec["values"] = f["pages"].clone();
-                let pages = list_operation(&spec, old, |v| {
-                    horizon_core::json_nbt::json_to_tag(v).unwrap_or(Tag::String("".into()))
-                });
-                content.insert("pages".into(), Tag::List(pages));
-                stack.components.retain(|(k, _)| k != id);
-                stack
-                    .components
-                    .push((id.to_owned(), Some(Tag::Compound(content))));
-            }
-            // SetWritableBookPagesFunction: the pages go through the
-            // function's `ListOperation` over the writable book content the
-            // stack already has (`WritableBookContent.EMPTY` when it has
-            // none), keeping the stack's other components. The item layer
-            // reads the content into the book's editable pages
-            // (`item_data::decode_components` -> `writable_pages`).
-            "minecraft:set_writable_book_pages" => {
-                let id = "minecraft:writable_book_content";
-                let mut content = stack
-                    .components
-                    .iter()
-                    .rev()
-                    .find(|(k, _)| k == id)
-                    .and_then(|(_, v)| match v {
-                        Some(Tag::Compound(map)) => Some(map.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
-                let old = match content.remove(&"pages".into()) {
-                    Some(Tag::List(values)) => values,
-                    _ => Vec::new(),
-                };
-                let mut spec = f.clone();
-                spec["values"] = f["pages"].clone();
-                // `WritableBookContent.MAX_PAGES`: the page codec limits the
-                // replacement list, and append or insert past 100 is ignored.
-                let pages = list_operation_capped(&spec, old, 100, |v| {
-                    horizon_core::json_nbt::json_to_tag(v).unwrap_or(Tag::String("".into()))
-                });
-                content.insert("pages".into(), Tag::List(pages));
-                stack.components.retain(|(k, _)| k != id);
-                stack
-                    .components
-                    .push((id.to_owned(), Some(Tag::Compound(content))));
-            }
-            // SetComponentsFunction: the patch's components, applied when the
-            // stack becomes an item (trim on worn armour, see `mobs::finalize`).
-            "minecraft:set_components" => {
-                for (id, value) in f["components"].as_object().into_iter().flatten() {
-                    let tag = if value.is_null() {
-                        None
-                    } else {
-                        // CustomData uses TagParser's lenient codec: an SNBT
-                        // string is a compound, not a literal string tag.
-                        let decoded = if id == "minecraft:custom_data" && value.is_string() {
-                            nbt_predicate_tag(value)
-                        } else {
-                            horizon_core::json_nbt::json_to_tag(value).ok()
-                        };
-                        let Some(tag) = decoded else {
-                            continue;
-                        };
-                        Some(tag)
-                    };
-                    stack.components.push((id.clone(), tag));
-                }
-            }
             // A mod's own kind: the hook changes the stack.
             k if k.contains(':') && !k.starts_with("minecraft:") => {
                 let tags = self.data;
                 native_invoke_loot_function(k, f, &self.native_ctx(), &mut stack, tags);
             }
-            // Lore and other data without random draws.
-            _ => {}
+            _ => return functions::run(self, f, stack).unwrap_or_else(|stack| stack),
         }
         stack
-    }
-    /// ItemPredicate subset used by filtered modifiers and equipment.
-    fn item_matches(&self, p: &Value, stack: &LootStack) -> bool {
-        self.data.item_matches(p, stack)
     }
     /// EnchantmentHelper.selectEnchantment.
     fn select_enchantments(
@@ -2533,24 +2126,20 @@ impl<R: RandomSource> Context<'_, R> {
                 .holder_set("enchantment", &eb.exclusive)
                 .contains(&ea.name)
     }
-    /// LootTable.getRandomItemsRaw.
-    fn table_raw(&mut self, name: &str, table: &Value, sink: &mut Sink<'_, R>) {
-        if self.visited.iter().any(|v| v == name) {
+    /// LootTable.getRandomItemsRaw. A table inside itself gives nothing; the
+    /// tables are told apart by themselves, as an inline one has no name.
+    fn table_raw(&mut self, table: &Value, sink: &mut Sink<'_, R>) {
+        let this = std::ptr::from_ref(table);
+        if self.visited.contains(&this) {
             return;
         }
-        self.visited.push(name.to_owned());
+        self.visited.push(this);
         let table_modifier = &table["modifier"];
         for pool in table["pools"].as_array().into_iter().flatten() {
             if !pool["condition"].is_null() && !self.condition(&pool["condition"]) {
                 continue;
             }
-            let bonus = if pool["bonus_rolls"].is_null() {
-                0.0
-            } else {
-                self.float(&pool["bonus_rolls"])
-            };
-            let rolls = self.int(&pool["rolls"]) + (bonus * self.luck).floor() as i32;
-            for _ in 0..rolls {
+            for _ in 0..pool::rolls(self, pool) {
                 self.add_random_item(pool, &mut |c, stack| {
                     let stack = c.modify(&pool["modifier"], stack);
                     let stack = c.modify(table_modifier, stack);
@@ -2562,93 +2151,17 @@ impl<R: RandomSource> Context<'_, R> {
     }
     /// LootPool.addRandomItem.
     fn add_random_item(&mut self, pool: &Value, sink: &mut Sink<'_, R>) {
-        let mut valid: Vec<Choice<'_>> = Vec::new();
-        for entry in pool["entries"].as_array().into_iter().flatten() {
-            self.expand(entry, &mut valid);
-        }
-        // EntryBase.getWeight: max(floor(weight + quality * luck), 0).
-        let luck = self.luck;
-        let weight = |c: &Choice<'_>| {
-            let e = c.entry;
-            let w = int_value(&e["weight"]).unwrap_or(1) as f32
-                + int_value(&e["quality"]).unwrap_or(0) as f32 * luck;
-            w.floor().max(0.0) as i32
-        };
-        let total: i64 = valid.iter().map(|e| i64::from(weight(e))).sum();
-        if total == 0 || valid.is_empty() {
-            return;
-        }
-        let chosen = if valid.len() == 1 {
-            valid.swap_remove(0)
-        } else {
-            let mut index = weight_draw(&mut self.random, total);
-            let Some(at) = valid.iter().position(|e| {
-                index -= i64::from(weight(e));
-                index < 0
-            }) else {
-                return;
-            };
-            valid.swap_remove(at)
-        };
-        self.create(&chosen, sink);
-    }
-    /// LootPoolEntryContainer.expand: the singleton entries that can run.
-    fn expand<'v>(&mut self, entry: &'v Value, out: &mut Vec<Choice<'v>>) -> bool {
-        if !entry["condition"].is_null() && !self.condition(&entry["condition"]) {
-            return false;
-        }
-        let children = || entry["children"].as_array().into_iter().flatten();
-        match entry["type"].as_str().unwrap_or("") {
-            "minecraft:alternatives" => children().any(|c| self.expand(c, out)),
-            "minecraft:group" => {
-                for c in children() {
-                    self.expand(c, out);
-                }
-                true
-            }
-            "minecraft:sequence" => {
-                for c in children() {
-                    if !self.expand(c, out) {
-                        return false;
-                    }
-                }
-                true
-            }
-            "minecraft:item" | "minecraft:empty" | "minecraft:loot_table" => {
-                if int_value(&entry["weight"]).unwrap_or(1) > 0 {
-                    out.push(Choice { entry, item: None });
-                }
-                true
-            }
-            // TagEntry: one choice per item when expanded, else one for all.
-            "minecraft:tag" => {
-                if entry["expand"].as_bool().unwrap_or(false) {
-                    let items = self.data.holder_set("item", &entry["items"]);
-                    for item in items {
-                        if int_value(&entry["weight"]).unwrap_or(1) > 0 {
-                            out.push(Choice {
-                                entry,
-                                item: Some(item),
-                            });
-                        }
-                    }
-                    true
-                } else {
-                    if int_value(&entry["weight"]).unwrap_or(1) > 0 {
-                        out.push(Choice { entry, item: None });
-                    }
-                    true
-                }
-            }
-            _ => false,
+        if let Some(chosen) = pool::choose(self, pool) {
+            self.create(&chosen, sink);
         }
     }
-    /// LootPoolEntry.createItemStack with the entry's modifier.
-    fn create(&mut self, choice: &Choice<'_>, sink: &mut Sink<'_, R>) {
+    /// LootPoolEntry.createItemStack with the entry's modifier, then those of
+    /// the containers around it, from the inside out.
+    fn create(&mut self, choice: &pool::Choice<'_>, sink: &mut Sink<'_, R>) {
         let entry = choice.entry;
-        let modifier = &entry["modifier"];
+        let data = self.data;
         let mut out = |c: &mut Context<'_, R>, stack: LootStack| {
-            let stack = c.modify(modifier, stack);
+            let stack = (choice.modifiers()).fold(stack, |stack, m| c.modify(m, stack));
             sink(c, stack);
         };
         match entry["type"].as_str().unwrap_or("") {
@@ -2656,47 +2169,117 @@ impl<R: RandomSource> Context<'_, R> {
                 let stack = LootStack::new(entry["name"].as_str().unwrap_or("minecraft:air"));
                 out(self, stack);
             }
-            "minecraft:tag" => match &choice.item {
-                Some(item) => out(self, LootStack::new(item)),
-                None => {
-                    for item in self.data.holder_set("item", &entry["items"]) {
+            "minecraft:tag" | "minecraft:loot_table" => match &choice.one {
+                Some(pool::One::Item(item)) => out(self, LootStack::new(item)),
+                Some(pool::One::Table(table)) => self.table_raw(table, &mut out),
+                None if entry["type"] == "minecraft:tag" => {
+                    for item in data.holder_set("item", &entry["items"]) {
                         out(self, LootStack::new(&item));
                     }
                 }
-            },
-            "minecraft:loot_table" => match &entry["value"] {
-                Value::String(name) => {
-                    if let Some(table) = self.data.tables.get(name) {
-                        self.table_raw(name, table, &mut out);
+                None => {
+                    for table in pool::Tables::tables(self, &entry["value"]) {
+                        self.table_raw(table, &mut out);
                     }
                 }
-                inline @ Value::Object(_) => self.table_raw("<inline>", inline, &mut out),
-                _ => {}
             },
+            // SlotLoot: copies of what the slots hold.
+            "minecraft:slots" => {
+                for stack in functions::slots(self, &entry["slot_source"], 0) {
+                    if !stack.is_empty() {
+                        out(self, stack);
+                    }
+                }
+            }
+            // `dynamic` needs a block entity's drops, which only the blocks'
+            // engine rolls with (`horizon_items`).
             _ => {}
         }
     }
 }
-/// A pool entry that can be chosen (an expanded tag entry names its item).
-struct Choice<'v> {
-    entry: &'v Value,
-    item: Option<String>,
-}
-/// `SetEnchantmentsFunction.run`: set each enchantment in `map` to its level
-/// and keep the others (a book transmutes to an enchanted book first).
-fn set_enchantments(
-    stack: &mut LootStack,
-    map: &serde_json::Map<String, serde_json::Value>,
-    mut level: impl FnMut(&serde_json::Value) -> i32,
-) {
-    if stack.item == "minecraft:book" {
-        stack.item = "minecraft:enchanted_book".into();
+impl<R: RandomSource> numbers::NumberContext for Context<'_, R> {
+    fn next_float(&mut self) -> f32 {
+        self.random.next_float()
     }
-    for (name, value) in map {
-        enchant(stack, name, level(value).max(0));
+    fn next_int(&mut self, bound: i32) -> i32 {
+        self.random.next_int_bound(bound).unwrap_or(0)
+    }
+    fn definition(&self, registry: &str, id: &str) -> Option<Value> {
+        self.data.definition(registry, id).cloned()
+    }
+    fn holds(&mut self, condition: &Value) -> bool {
+        self.condition(condition)
+    }
+    fn score(&mut self, target: &Value, objective: &str) -> Option<i32> {
+        functions::score(self, target, objective)
+    }
+    fn stored(&mut self, storage: &str, path: &str) -> Option<(i32, f32)> {
+        world::stored(storage, path)
+    }
+    fn environment_attribute(&mut self, attribute: &str) -> Option<Value> {
+        functions::environment_attribute(attribute)
     }
 }
-
+impl<'t, 'a: 't, R: RandomSource> pool::Tables<'t> for Context<'a, R> {
+    fn tables(&self, value: &'t Value) -> Vec<&'t Value> {
+        self.data.nested_tables(&self.data.tables, value)
+    }
+}
+impl<R: RandomSource> functions::Roll for Context<'_, R> {
+    fn holder_set(&self, registry: &str, set: &Value) -> Vec<String> {
+        self.data.holder_set(registry, set)
+    }
+    fn item_matches(&self, predicate: &Value, stack: &LootStack) -> bool {
+        self.data.item_matches(predicate, stack)
+    }
+    fn prototype(&self, item: &str, component: &str) -> Option<Tag> {
+        let own = self.data.prototypes.get(item)?.get(component)?;
+        horizon_core::json_nbt::json_to_tag(own).ok()
+    }
+    fn luck(&self) -> f32 {
+        self.luck
+    }
+    fn next_weight(&mut self, total: i64) -> i64 {
+        weight_draw(&mut self.random, total)
+    }
+    fn max_stack(&self, item: &str) -> i32 {
+        self.data.max_stack(item)
+    }
+    fn smelted(&self, item: &str) -> Option<(String, i32)> {
+        self.data.smelted(item)
+    }
+    fn modify(&mut self, modifier: &Value, stack: LootStack) -> LootStack {
+        Context::modify(self, modifier, stack)
+    }
+    fn entry_stacks(&mut self, entry: &Value) -> Vec<LootStack> {
+        let (mut choices, mut stacks) = (Vec::new(), Vec::new());
+        pool::expand(self, entry, &mut choices);
+        for choice in &choices {
+            self.create(choice, &mut |_, stack| stacks.push(stack));
+        }
+        stacks
+    }
+    fn tool(&self) -> Option<LootStack> {
+        self.query.tool.clone()
+    }
+    fn tool_level(&mut self, enchantment: &str) -> i32 {
+        let level = (self.query.tool.as_ref()).map_or(0, |tool| item_level(tool, enchantment));
+        level.min(MAX_LOOT_LEVEL)
+    }
+    // No roll of this engine has a block or an explosion.
+    fn block(&self) -> Option<&crate::chunk::BlockProperties> {
+        None
+    }
+    fn match_block(&self, _predicate: &Value) -> bool {
+        false
+    }
+    fn explosion_radius(&self) -> Option<f32> {
+        None
+    }
+    fn entity(&self, target: &str) -> Option<LootEntity> {
+        self.target(target).cloned()
+    }
+}
 fn enchant(stack: &mut LootStack, name: &str, level: i32) {
     match stack.enchantments.iter_mut().find(|(n, _)| n == name) {
         Some(slot) => slot.1 = level,
@@ -2798,26 +2381,6 @@ mod namespace_tests {
                 .contains_key(&("item".into(), "demo:absent".into()))
         );
         fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn set_enchantments_replaces_the_levels() {
-        let mut stack = LootStack::new("minecraft:book");
-        stack.enchantments.push(("minecraft:sharpness".into(), 1));
-        stack.enchantments.push(("minecraft:mending".into(), 1));
-        let map = serde_json::json!({"minecraft:sharpness": 2, "minecraft:unbreaking": 3});
-        set_enchantments(&mut stack, map.as_object().unwrap(), |value| {
-            value.as_i64().unwrap_or(0) as i32
-        });
-        assert_eq!(&*stack.item, "minecraft:enchanted_book");
-        assert_eq!(
-            stack.enchantments,
-            [
-                ("minecraft:sharpness".to_owned(), 2),
-                ("minecraft:mending".to_owned(), 1),
-                ("minecraft:unbreaking".to_owned(), 3),
-            ]
-        );
     }
 
     /// The same root and packs share one map while it is held; other packs
@@ -4639,52 +4202,60 @@ impl LootData {
         })
     }
     fn item_matches(&self, p: &Value, stack: &LootStack) -> bool {
-        if !p["items"].is_null() && !self.item_in(&stack.item, &p["items"]) {
-            return false;
-        }
-        if !int_bounds(&p["count"], stack.count) {
-            return false;
-        }
-        if p["predicates"].get("minecraft:map_id").is_some() && !stack.map {
-            return false;
-        }
-        if let Some(pattern) = p["predicates"].get("minecraft:custom_data") {
-            let data = stack
-                .components
-                .iter()
-                .rev()
-                .find(|(id, _)| id == "minecraft:custom_data")
-                .and_then(|(_, value)| value.clone());
-            let data = match &data {
-                Some(Tag::Compound(c)) => Some(c),
-                _ => None,
-            };
-            if !custom_data_matches(pattern, data) {
-                return false;
-            }
-        }
-        // EnchantmentsPredicate: every entry must hold.
-        if let Some(list) = p["predicates"]["minecraft:enchantments"].as_array() {
-            let data = self;
-            let ok = list.iter().all(|e| {
-                let levels = &e["levels"];
-                match &e["enchantments"] {
-                    Value::Null => stack
-                        .enchantments
-                        .iter()
-                        .any(|(_, l)| int_bounds(levels, *l)),
-                    set => data.holder_set("enchantment", set).iter().any(|name| {
-                        let level = item_level(stack, name);
-                        level != 0 && int_bounds(levels, level)
-                    }),
-                }
-            });
-            if !ok {
-                return false;
-            }
-        }
-        true
+        item_matches(p, stack, |registry, set| self.holder_set(registry, set))
     }
+}
+
+/// `ItemPredicate.test` for the predicates a loot stack can answer.
+pub fn item_matches(
+    p: &Value,
+    stack: &LootStack,
+    holder_set: impl Fn(&str, &Value) -> Vec<String>,
+) -> bool {
+    if !p["items"].is_null() && !holder_set("item", &p["items"]).contains(&stack.item) {
+        return false;
+    }
+    if !int_bounds(&p["count"], stack.count) {
+        return false;
+    }
+    if p["predicates"].get("minecraft:map_id").is_some() && !stack.map {
+        return false;
+    }
+    if let Some(pattern) = p["predicates"].get("minecraft:custom_data") {
+        let data = stack
+            .components
+            .iter()
+            .rev()
+            .find(|(id, _)| id == "minecraft:custom_data")
+            .and_then(|(_, value)| value.clone());
+        let data = match &data {
+            Some(Tag::Compound(c)) => Some(c),
+            _ => None,
+        };
+        if !custom_data_matches(pattern, data) {
+            return false;
+        }
+    }
+    // EnchantmentsPredicate: every entry must hold.
+    if let Some(list) = p["predicates"]["minecraft:enchantments"].as_array() {
+        let ok = list.iter().all(|e| {
+            let levels = &e["levels"];
+            match &e["enchantments"] {
+                Value::Null => stack
+                    .enchantments
+                    .iter()
+                    .any(|(_, l)| int_bounds(levels, *l)),
+                set => holder_set("enchantment", set).iter().any(|name| {
+                    let level = item_level(stack, name);
+                    level != 0 && int_bounds(levels, level)
+                }),
+            }
+        });
+        if !ok {
+            return false;
+        }
+    }
+    true
 }
 
 #[cfg(test)]

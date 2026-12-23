@@ -71,7 +71,7 @@ impl LootData {
             enchanted_level: None,
         };
         let mut items = Vec::new();
-        c.table_raw(table, json, &mut |c, stack| c.data.split(stack, &mut items));
+        c.table_raw(json, &mut |c, stack| c.data.split(stack, &mut items));
         c.query.finish(Some(table));
         *random = c.random;
         Some(items)

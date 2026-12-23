@@ -46,15 +46,22 @@ impl Game<'_> {
             ..EntityLootParams::default()
         };
         let seed = self.level.seed;
-        let mut stacks = match loot.random_sequence(&name) {
-            Some(sequence) => {
-                let random = self.rand_sequences.get(sequence, seed);
-                loot.roll_entity(&name, random, &params)
+        let place = self.loot_place_at([m.position.x, m.position.y, m.position.z], None);
+        let mut stacks = horizon_world::loot::with_native_loot_place(place, || {
+            match loot.random_sequence(&name) {
+                Some(sequence) => {
+                    let random = self.rand_sequences.get(sequence, seed);
+                    loot.roll_entity(&name, random, &params)
+                }
+                None => loot.roll_entity(&name, &mut self.world.random, &params),
             }
-            None => loot.roll_entity(&name, &mut self.world.random, &params),
-        };
+        });
         if self.has_loot_modifiers() {
-            let kind = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind.id.clone());
+            let kind = self
+                .mobs
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| m.kind.id.clone());
             let at = self.mobs.iter().find(|m| m.id == id).map(|m| m.position);
             if let (Some(kind), Some(at)) = (kind, at) {
                 let mut items: Vec<_> = stacks.iter().map(super::creatures::from_loot).collect();

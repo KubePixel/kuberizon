@@ -502,6 +502,7 @@ impl Game<'_> {
         if e.captain.is_some() && !e.has_raid {
             e.has_raid = self.raid_at_mob(m);
         }
+        e.score_name = self.loot_score_name(m.id);
         e
     }
     /// `/raid start`: a raid in the local village at the given omen level.
@@ -793,7 +794,13 @@ impl Game<'_> {
     }
     /// `Raid.spawnGroup`: a wave of raiders at `pos`, the leader wearing the
     /// banner, ravagers carrying their riders.
-    pub(in crate::game) fn spawn_wave(&mut self, raid_id: i32, pos: [i32; 3], wave: i32, spawns: &[Spawn]) {
+    pub(in crate::game) fn spawn_wave(
+        &mut self,
+        raid_id: i32,
+        pos: [i32; 3],
+        wave: i32,
+        spawns: &[Spawn],
+    ) {
         let odds = self
             .raiding
             .raids
@@ -1315,10 +1322,7 @@ impl Game<'_> {
     }
     /// `BehaviorUtils.throwItem`: a hero's gift tossed toward the player.
     pub(super) fn throw_gift(&mut self, table: &str, from: [f64; 3], to: [f64; 3]) {
-        let drops = self
-            .res
-            .items()
-            .loot_table(table, false, None, &mut self.world.random);
+        let drops = self.loot_at(table, from);
         let d = Vec3::new(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
         for stack in drops {
             self.spawn_item(stack, from, [d.x * 0.3, d.y * 0.3, d.z * 0.3], 10);

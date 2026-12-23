@@ -1173,6 +1173,18 @@ pub fn validate_component_value(value: &Tag) -> Result<(), String> {
     Ok(())
 }
 
+/// `CompoundTag.merge`: compounds merge recursively, anything else replaces.
+pub fn merge_compound(target: &mut Compound, source: &Compound) {
+    for (k, v) in source {
+        match (target.get_mut(k), v) {
+            (Some(Tag::Compound(t)), Tag::Compound(s)) => merge_compound(t, s),
+            _ => {
+                target.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
 /// `NbtUtils.compareNbt(expected, actual, true)`.
 pub fn compare_nbt(expected: &Tag, actual: Option<&Tag>) -> bool {
     let Some(actual) = actual else { return false };

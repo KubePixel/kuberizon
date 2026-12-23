@@ -846,11 +846,9 @@ impl Game<'_> {
                 }
             }
         };
-        if !mod_api::__private::mods().is_empty()
-            && let Some(loot) = &loot
-        {
+        if let Some(loot) = &loot {
             let mut items = self.items().clone();
-            items.set_loot_tables(loot.tables().clone());
+            items.set_loot_data(loot.clone());
             self.server_items = Some(Arc::new(items));
         }
         self.server_loot.set(loot);
@@ -1007,7 +1005,11 @@ impl Game<'_> {
             if facts.get(state).fluid != horizon_client::blocks::Fluid::Modded {
                 continue;
             }
-            let path = behaviours.fluid(state).kind().mod_props().and_then(|p| p.path);
+            let path = behaviours
+                .fluid(state)
+                .kind()
+                .mod_props()
+                .and_then(|p| p.path);
             if let Some(path) = path {
                 use horizon_client::mobs::path::PathType as P;
                 use horizon_world::fluid::ModFluidPath as M;

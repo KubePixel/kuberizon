@@ -322,6 +322,26 @@ impl Game<'_> {
     /// `LootCommand.dropChestLoot`: resolve a named table from the world's
     /// reloadable loot registry. `dropBlockLoot` keeps the mined block's components.
     pub(super) fn cmd_loot(&mut self, id: &str, ctx: &Context) -> R<i32> {
+        // LootContextParams.ORIGIN, and a mined block's entity.
+        let block = |g: &Self| g.block_pos_arg(ctx, "pos");
+        let centre = |pos: [i32; 3]| pos.map(|v| f64::from(v) + 0.5);
+        let place = match id {
+            "loot.loot" => self.loot_place_at(self.source_position(), None),
+            "loot.fish" => self.loot_place_at(centre(block(self)?), None),
+            "loot.kill" => {
+                let target = self.entities(ctx, "target", false)?.first().copied();
+                let at = target.and_then(|target| self.target_position(target));
+                self.loot_place_at(at.unwrap_or_else(|| self.source_position()), None)
+            }
+            _ => {
+                let pos = block(self)?;
+                let entity = self.block_entity_nbt(pos);
+                self.loot_place_at(centre(pos), entity)
+            }
+        };
+        horizon_world::loot::with_native_loot_place(place, || self.roll_loot_command(id, ctx))
+    }
+    fn roll_loot_command(&mut self, id: &str, ctx: &Context) -> R<i32> {
         let keep_empty = ctx.literals.iter().any(|literal| literal == "replace");
         // The drops.
         // What the global loot modifiers are told: the table rolled, where, and by whom.
@@ -338,6 +358,12 @@ impl Game<'_> {
                         .map_err(|e| err("argument.nbt.invalid", &[&e]))?;
                     let mut json = horizon_client::scoreboard::tag_to_json(&tag);
                     horizon_world::default_namespace::complete_loot(&mut json);
+                    // shortcut: the environment attributes only an inline
+                    // table names are not read, add them to the place then.
+                    let mut asked = (self.server_loot.get())
+                        .map_or_else(Default::default, |loot| loot.asked().clone());
+                    asked.add(&json);
+                    self.publish_loot_world(&asked);
                     // LootCommand's omitted fishing tool is EMPTY, not mainhand.
                     let held = if id == "loot.fish"
                         && (ctx.get("tool").is_some() || ctx.has("mainhand") || ctx.has("offhand"))

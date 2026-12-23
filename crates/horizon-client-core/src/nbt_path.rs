@@ -60,6 +60,7 @@ fn elements(tag: &Tag) -> Option<Vec<Tag>> {
         _ => return None,
     })
 }
+pub use horizon_core::nbt::merge_compound;
 /// `DoubleTag.intValue` / `FloatTag.intValue` floor before the i32 conversion;
 /// integral tags use their intValue narrowing. Byte arrays then keep the low byte.
 pub fn int_value(t: &Tag) -> Option<i32> {

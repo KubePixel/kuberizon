@@ -2113,10 +2113,15 @@ impl Game<'_> {
                 };
                 let seed = self.level.seed;
                 // LootContext.Builder.create: the level's random with no sequence.
-                let rolled = match loot.random_sequence(table) {
-                    Some(id) => loot.roll_entity(table, self.rand_sequences.get(id, seed), &params),
-                    None => loot.roll_entity(table, &mut self.world.random, &params),
-                };
+                let place = self.loot_place_at(at, None);
+                let rolled = horizon_world::loot::with_native_loot_place(place, || {
+                    match loot.random_sequence(table) {
+                        Some(id) => {
+                            loot.roll_entity(table, self.rand_sequences.get(id, seed), &params)
+                        }
+                        None => loot.roll_entity(table, &mut self.world.random, &params),
+                    }
+                });
                 rolled
                     .iter()
                     .filter(|s| !s.is_empty())
@@ -2129,7 +2134,11 @@ impl Game<'_> {
                 .loot_table(table, false, None, &mut self.world.random),
         };
         let mut stacks = stacks;
-        let kind = self.mobs.iter().find(|m| m.id == mob).map(|m| m.kind.id.clone());
+        let kind = self
+            .mobs
+            .iter()
+            .find(|m| m.id == mob)
+            .map(|m| m.kind.id.clone());
         if let Some(kind) = kind {
             self.apply_table_modifiers(table, at, Some((mob, &kind)), None, None, &mut stacks);
         }
@@ -3201,10 +3210,7 @@ impl Game<'_> {
                     self.spawn_item(horn, at, motion, 0);
                 }
                 MobEvent::DropGift { table, at } => {
-                    let stacks =
-                        self.res
-                            .items()
-                            .loot_table(table, false, None, &mut self.world.random);
+                    let stacks = self.loot_at(table, at);
                     for stack in stacks {
                         // The ItemEntity constructor's motion, from the
                         // entity's own random (not the level's).
@@ -6061,13 +6067,13 @@ impl Game<'_> {
                         let part_amount = self.projectile_part_amount(p, id, t.damage);
                         let hurt = part_amount.is_some_and(|amount| {
                             self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
-                            m.damage_projectile(
-                                crate::game::entity::damage_level_of!(self, scoped),
-                                amount,
-                                source,
-                                aim,
-                                push,
-                            )
+                                m.damage_projectile(
+                                    crate::game::entity::damage_level_of!(self, scoped),
+                                    amount,
+                                    source,
+                                    aim,
+                                    push,
+                                )
                             })
                         });
                         if hurt {
@@ -6298,23 +6304,25 @@ impl Game<'_> {
                     }
                     Who::Mob(id) => {
                         let part_amount = self.projectile_part_amount(p, id, 5.0);
-                        let hurt = part_amount.is_some_and(|amount| self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
-                            let remaining = m.fire_ticks;
-                            if !m.kind.flags.fire_immune {
-                                m.ignite_for_ticks(100);
-                            }
-                            let hurt = m.damage_projectile(
-                                crate::game::entity::damage_level_of!(self, scoped),
-                                amount,
-                                source,
-                                aim,
-                                [p.velocity.x, p.velocity.z],
-                            );
-                            if !hurt {
-                                m.fire_ticks = remaining;
-                            }
-                            hurt
-                        }));
+                        let hurt = part_amount.is_some_and(|amount| {
+                            self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
+                                let remaining = m.fire_ticks;
+                                if !m.kind.flags.fire_immune {
+                                    m.ignite_for_ticks(100);
+                                }
+                                let hurt = m.damage_projectile(
+                                    crate::game::entity::damage_level_of!(self, scoped),
+                                    amount,
+                                    source,
+                                    aim,
+                                    [p.velocity.x, p.velocity.z],
+                                );
+                                if !hurt {
+                                    m.fire_ticks = remaining;
+                                }
+                                hurt
+                            })
+                        });
                         if hurt {
                             self.player_hurt_mob(p, id);
                             self.shot_post_attack(
@@ -7083,12 +7091,7 @@ impl Game<'_> {
                 m.extra.sheared = true;
                 let color = horizon_client::mobs::render::DYE_NAMES[m.extra.color as usize & 15];
                 drops_table = format!("minecraft:shearing/sheep/{color}");
-                let stacks = world_items!(self).loot_table(
-                    &drops_table,
-                    false,
-                    None,
-                    &mut self.world.random,
-                );
+                let stacks = self.loot_at(&drops_table, feet);
                 drops.extend(stacks.into_iter().map(|s| (s.item.to_string(), s.count)));
                 wool = true;
                 let ctx = self.who_context(Some(horizon_client::mobs::Who::Player), None);
@@ -8001,7 +8004,10 @@ impl Game<'_> {
     /// (`getType`, its `entity_data` id) and `EntityType.canSpawn` lets it
     /// spawn here (no Peaceful for a monster). False is the use's FAIL.
     pub(super) fn spawn_egg_allowed(&self, stack: &ItemStack) -> bool {
-        let Some(kind) = horizon_client::block_entity_item::spawn_egg_type_declared(stack, self.spawn_egg_declared_type(&stack.item).as_deref()) else {
+        let Some(kind) = horizon_client::block_entity_item::spawn_egg_type_declared(
+            stack,
+            self.spawn_egg_declared_type(&stack.item).as_deref(),
+        ) else {
             return false;
         };
         self.ui.difficulty != 0
@@ -8032,8 +8038,7 @@ impl Game<'_> {
             stack,
             self.spawn_egg_declared_type(&stack.item).as_deref(),
         )
-        .filter(|_| self.spawn_egg_allowed(stack))
-        else {
+        .filter(|_| self.spawn_egg_allowed(stack)) else {
             self.use_failed = true;
             return Ok(true);
         };
@@ -9245,27 +9250,8 @@ pub(super) fn to_loot(stack: &ItemStack) -> horizon_world::loot::LootStack {
 }
 /// A generated loot stack as a Horizon item stack.
 pub(super) fn from_loot(stack: &horizon_world::loot::LootStack) -> ItemStack {
-    let mut item = ItemStack {
-        item: Arc::from(stack.item.as_str()),
-        count: stack.count.max(1) as u32,
-        damage: stack.damage.max(0) as u32,
-        extra: None,
-    };
-    for (id, level) in &stack.enchantments {
-        item.enchant(id, (*level).max(0) as u32);
-    }
-    if let Some(potion) = &stack.potion {
-        item = item.with_potion(potion);
-    }
-    if let Some(amplifier) = stack.ominous_amplifier.filter(|a| *a > 0) {
-        item.data_mut().ominous_amplifier = Some(amplifier as u8);
-    }
-    for (id, text) in &stack.names {
-        item.data_mut().set_loot_name(id, text);
-    }
-    for (id, value) in &stack.components {
-        item.data_mut().set_loot_component(id, value);
-    }
+    let mut item = horizon_client::items::stack_of(stack);
+    item.count = item.count.max(1);
     item
 }
 /// The instance a mob effect gives the player; `None` for a creative or

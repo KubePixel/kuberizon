@@ -25,6 +25,7 @@ impl Items {
             fluid_tag_order: load_tag_lists(root, "fluid", overlay)?,
             entity_type_tags: Arc::new(entity_type_tags),
             loot: Default::default(),
+            loot_data: Default::default(),
             predicates: Default::default(),
             songs: HashMap::new(),
             instruments: HashMap::new(),

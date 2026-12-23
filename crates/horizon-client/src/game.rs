@@ -2767,6 +2767,11 @@ impl Game<'_> {
         block_entity: Option<horizon_core::nbt::Tag>,
         at_state: Option<BlockStateId>,
     ) -> horizon_world::loot::LootPlace {
+        let loot = self.server_loot.get();
+        let attributes = loot.map_or_else(Vec::new, |loot| {
+            self.publish_loot_world(loot.asked());
+            self.loot_attributes(loot.asked(), origin)
+        });
         let (rain, thunder) = self.world.weather.levels(1.0);
         // Level.canHaveWeather: sky light, no ceiling and not the End.
         let weather =
@@ -2842,6 +2847,7 @@ impl Game<'_> {
                     .map(|(name, piece)| horizon_world::loot::LootStructure { name, piece })
                     .collect()
             }),
+            attributes,
         }
     }
     /// `Block.getDrops` for a block a player breaks: the block's loot table

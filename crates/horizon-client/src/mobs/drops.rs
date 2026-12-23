@@ -57,6 +57,8 @@ pub struct Death<'a> {
     /// dying raider's `hasRaid` reads at the roll, since `Raider.die` takes
     /// it out of its own raid before `super.die` drops the loot.
     pub raid_at: bool,
+    /// `getScoreboardName` of the dying mob.
+    pub score_name: String,
 }
 
 /// What a death's loot rolls with: the world's random sequences, the level's
@@ -469,6 +471,8 @@ pub fn loot_entity(m: &Mob, vehicle: Option<LootEntity>) -> LootEntity {
         .iter()
         .filter_map(|slot| slot_item(m, slot).map(|i| (slot.to_string(), i)))
         .collect();
+    let name = m.custom_name_tag();
+    e.custom_name = name.map(|name| crate::scoreboard::tag_to_json(&name));
     e
 }
 /// What a mob clears on itself in `LivingEntity.die`, before any loot is
@@ -528,6 +532,7 @@ pub fn roll_death(m: &mut Mob, d: &Death, rolls: &mut dyn DeathRolls) -> Rolled 
     let mut table_rolled = false;
     death_state(m);
     let mut this = loot_entity(m, d.vehicle.clone());
+    this.score_name.clone_from(&d.score_name);
     if this.captain.is_some() {
         this.has_raid = d.raid_at;
     }
@@ -893,6 +898,7 @@ mod death_loot_table_tests {
             mob_drops: true,
             world_seed: 0,
             raid_at: false,
+            score_name: String::new(),
         };
         let items = |seed: i64, own: bool| {
             let kind = crate::mobs::sensor_scan_tests::kind();
@@ -942,6 +948,7 @@ mod death_loot_table_tests {
             mob_drops: true,
             world_seed: 0,
             raid_at: false,
+            score_name: String::new(),
         };
         let kind = crate::mobs::sensor_scan_tests::kind();
         let mut m = Mob::new(1, kind, horizon_core::geometry::Vec3::ZERO, 0.0);
@@ -986,6 +993,7 @@ mod death_loot_table_tests {
                 mob_drops: true,
                 world_seed: 0,
                 raid_at,
+                score_name: String::new(),
             };
             let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
             kind.id = "minecraft:pillager".into();
@@ -1086,6 +1094,7 @@ mod death_loot_table_tests {
             mob_drops: true,
             world_seed: 0,
             raid_at: false,
+            score_name: String::new(),
         };
         let run = |mut level_random: LegacyRandom, draws: bool| {
             let mut sequences = RandomSequences::default();
@@ -1130,6 +1139,7 @@ mod death_loot_table_tests {
             mob_drops: true,
             world_seed: 0,
             raid_at: false,
+            score_name: String::new(),
         };
         let run = |chosen: Option<f32>| {
             let kind = crate::mobs::sensor_scan_tests::kind();
@@ -1271,6 +1281,7 @@ mod slot_tests {
             mob_drops: true,
             world_seed: 0,
             raid_at: false,
+            score_name: String::new(),
         };
         let zombie = |helmet: bool| {
             let mut m = mob("minecraft:zombie", Species::Zombie);

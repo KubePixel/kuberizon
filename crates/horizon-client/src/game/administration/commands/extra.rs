@@ -852,7 +852,7 @@ impl Game<'_> {
     /// (`ResolvableProfile.createResolved(getGameProfile())`: id, name and the
     /// skin's signed properties); a mannequin's is the `DATA_PROFILE` it was
     /// given, as it saves it (`{}` for `DEFAULT_PROFILE`).
-    pub(super) fn avatar_profile(&self, t: Target) -> Option<Tag> {
+    pub(in crate::game) fn avatar_profile(&self, t: Target) -> Option<Tag> {
         // A guest's `getGameProfile`: the properties its player list entry publishes, which
         // for the integrated server's owner (who logs in with none) are the signed-in
         // account's, with a mod's overrides by name.

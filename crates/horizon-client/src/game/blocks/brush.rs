@@ -201,13 +201,16 @@ impl Game<'_> {
         );
         self.trigger_loot_table(&table);
         let loot = self.server_loot.get();
-        decorated_pot::unpack_loot(
-            &mut tag,
-            loot.as_deref(),
-            &mut self.world.random,
-            &mut self.rand_sequences,
-            self.level.seed,
-        );
+        let place = self.loot_place_at(pos.map(|c| f64::from(c) + 0.5), None);
+        horizon_world::loot::with_native_loot_place(place, || {
+            decorated_pot::unpack_loot(
+                &mut tag,
+                loot.as_deref(),
+                &mut self.world.random,
+                &mut self.rand_sequences,
+                self.level.seed,
+            );
+        });
         // The roll comes back as the saved tag's item: taken in against this world's prototypes.
         let mut item = tag.get("item").and_then(save::item_from_nbt);
         if let Some(stack) = item.as_mut() {

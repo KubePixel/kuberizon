@@ -114,13 +114,16 @@ impl Game<'_> {
             ])
         });
         let loot = self.server_loot.get();
-        unpack_loot(
-            &mut tag,
-            loot.as_deref(),
-            &mut self.world.random,
-            &mut self.rand_sequences,
-            self.level.seed,
-        );
+        let place = self.loot_place_at(pos.map(|c| f64::from(c) + 0.5), None);
+        horizon_world::loot::with_native_loot_place(place, || {
+            unpack_loot(
+                &mut tag,
+                loot.as_deref(),
+                &mut self.world.random,
+                &mut self.rand_sequences,
+                self.level.seed,
+            );
+        });
         Some(tag)
     }
     /// The pot's item or empty-hand method, on the captured block state.

@@ -232,6 +232,8 @@ impl Items {
                 .place
                 .map(|_| &location as &dyn Fn(&Value) -> Option<bool>),
             keep_empty: false,
+            dynamic: &[],
+            visited: Default::default(),
         }
         .condition(condition, random)
     }
