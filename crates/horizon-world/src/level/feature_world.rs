@@ -36,12 +36,10 @@ impl<L: LevelAccess + ?Sized> LevelFeatureWorld<'_, '_, L> {
     fn sea(&self) -> i32 {
         self.sim.level.sea_level()
     }
+    /// The world's own tags, its data packs' among them: the behaviour library's are the resource
+    /// root's alone.
     fn in_tag(&self, state: BlockStateId, tag: &str) -> bool {
-        let name = tag.trim_start_matches('#');
-        self.sim
-            .b
-            .tag(name)
-            .is_some_and(|set| set.contains(self.sim.b.block(state)))
+        (self.features).in_block_tag(state, tag.trim_start_matches('#'))
     }
 }
 

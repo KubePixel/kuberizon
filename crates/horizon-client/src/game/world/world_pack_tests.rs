@@ -5,7 +5,32 @@ use super::native_entity_refs::tests::with_game;
 use horizon_client::chunk::Chunk;
 use std::sync::Arc;
 
-const FILES: [(&str, &str); 9] = [
+const FILES: [(&str, &str); 14] = [
+    (
+        "data/test/tags/block/open.json",
+        r#"{"values":["minecraft:air"]}"#,
+    ),
+    (
+        "data/test/worldgen/feature/column.json",
+        r#"{"type":"minecraft:block_column","direction":"down","prioritize_tip":true,
+            "allowed_placement":{"type":"minecraft:matching_block_tag","tag":"test:open","offset":[0,1,0]},
+            "layers":[{"height":10,"provider":{"id":"minecraft:gold_block"}}]}"#,
+    ),
+    (
+        "data/test/worldgen/placed_feature/column.json",
+        r#"{"feature":"test:column","placement":[]}"#,
+    ),
+    (
+        "data/test/worldgen/template_pool/column.json",
+        r#"{"fallback":"minecraft:empty","elements":[{"weight":1,"element":{
+            "element_type":"minecraft:feature_pool_element","feature":"test:column","projection":"rigid"}}]}"#,
+    ),
+    (
+        "data/test/worldgen/structure/column.json",
+        r#"{"type":"minecraft:jigsaw","biomes":[],"step":"surface_structures","spawn_overrides":{},
+            "start_pool":"test:column","size":1,"start_height":{"absolute":150},
+            "max_distance_from_center":80,"use_expansion_hack":false}"#,
+    ),
     (
         "pack.mcmeta",
         r#"{"pack":{"description":"","min_format":[121,0],"max_format":[121,0]}}"#,
@@ -94,6 +119,11 @@ fn a_world_packs_features_paintings_and_timelines_are_the_worlds() {
         // height (`StructurePoolElement.getGroundLevelDelta`).
         run("place structure test:gold 0 0 0");
         run("execute if block 0 149 0 minecraft:gold_block");
+        // A feature that tests its pack's own block tag.
+        run("place feature test:column 5 100 5");
+        run("execute if block 5 91 5 minecraft:gold_block");
+        run("place structure test:column 16 0 16");
+        run("execute if block 16 140 16 minecraft:gold_block");
 
         assert_eq!(game.painting_variants.get("test:wide").unwrap().width, 5);
         let sync = super::lan::sync::sync_data(

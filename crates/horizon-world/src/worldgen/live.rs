@@ -93,6 +93,10 @@ impl LiveFeatures {
     pub(crate) fn block_registry(&self) -> &'static crate::registry::BlockRegistry {
         self.bindings.registry()
     }
+    /// Whether the block of `state` is in the world's block tag `tag` (no `#`).
+    pub(crate) fn in_block_tag(&self, state: crate::registry::BlockStateId, tag: &str) -> bool {
+        (self.bindings.tags.get(tag)).is_some_and(|states| states.contains(&state))
+    }
     /// None when the bundle carries no feature resources.
     pub fn new(data: &Arc<GeneratorData>) -> Result<Option<Self>, GeneratorError> {
         let Some(resources) = &data.feature_resources else {
