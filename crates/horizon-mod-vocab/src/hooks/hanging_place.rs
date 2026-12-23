@@ -10,9 +10,10 @@ pub trait Hooks {
     /// `HangingEntityItem.useOn` and `LeadItem.useOn` create it, once it is
     /// known to fit and before anything is placed or used up. Set `cancel`
     /// and nothing is placed: the item stays in the player's hand. The
-    /// player's state is swapped in, so `PlayerRef::tell` answers them. Only for
-    /// guests of a server; `/summon`, a dispenser and the game's own player
-    /// are not heard, nor is a lead tied to a mob or a boat. `dimension` is its level's id,
+    /// player's state is swapped in, so `PlayerRef::tell` answers them. Every
+    /// player of a server is heard, a single player too (their world runs on a
+    /// server thread they join); `/summon` and a dispenser are not, nor is a
+    /// lead tied to a mob or a boat. `dimension` is its level's id,
     /// `stack` the item it is placed with and `entity` the network id a frame or a painting has
     /// once it hangs (none for a knot), so what the stack carries can be kept for it; no such
     /// entity exists yet here.

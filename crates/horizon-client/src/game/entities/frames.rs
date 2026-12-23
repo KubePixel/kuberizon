@@ -681,6 +681,7 @@ impl Game<'_> {
     fn hit_frame(&mut self, mut i: usize, by_player: bool, creative: bool, whole: bool) {
         let with_frame = whole || self.item_frames[i].item.is_none();
         let entity_id = self.item_frames[i].id;
+        let mut frame_drop = None;
         if with_frame {
             let (kind, pos) = (self.item_frames[i].kind(), self.item_frames[i].pos);
             if self.hanging_break_cancelled(kind, pos, by_player, entity_id) {
@@ -690,10 +691,14 @@ impl Game<'_> {
             let Some(now) = self.item_frames.iter().position(|f| f.id == entity_id) else {
                 return;
             };
-            i = now;
-            if !whole && self.item_frames[i].item.is_some() {
+            if !whole && self.item_frames[now].item.is_some() {
                 return;
             }
+            frame_drop = self.frame_drop_stack(now, by_player, creative);
+            let Some(now) = self.item_frames.iter().position(|f| f.id == entity_id) else {
+                return;
+            };
+            i = now;
         }
         let old_item = self.item_frames[i]
             .item
@@ -718,7 +723,7 @@ impl Game<'_> {
         if f.item.is_some() {
             self.frame_output_changed(f.pos);
         }
-        self.drop_frame_items(&mut f, with_frame, by_player, creative);
+        self.drop_frame_items(&mut f, frame_drop, by_player, creative);
         if !with_frame && let Some(now) = self.item_frames.iter().position(|g| g.id == entity_id) {
             self.item_frames[now].random = f.random.clone();
         }
@@ -767,11 +772,33 @@ impl Game<'_> {
         let at = BlockPos::new(pos[0], pos[1], pos[2]);
         self.with_level(|b, level, ticks| b.update_neighbour_for_output_signal(level, ticks, at));
     }
-    /// `ItemFrame.dropItem`: the frame (when breaking) and the held item.
+    /// `ItemFrame.getFrameItemStackWithData` of the frame at `i`, which is about to break, as the
+    /// mods leave it (`item_frame_drop`). Asked before the frame leaves the level: vanilla reads
+    /// the entity it just killed, and what a mod keeps on it is still there. None when the frame
+    /// drops nothing of itself.
+    fn frame_drop_stack(&mut self, i: usize, by_player: bool, creative: bool) -> Option<ItemStack> {
+        if !self
+            .ui
+            .rules
+            .bool_at(horizon_client::gamerules::vanilla::ENTITY_DROPS)
+            || (by_player && creative)
+        {
+            return None;
+        }
+        // Glow frames share it.
+        let f = &self.item_frames[i];
+        let mut stack = f.item_stack_with_data();
+        if mod_api::__private::listened(mod_api::HookId::ItemFrameDrop) {
+            let (id, pos) = (f.id, f.pos);
+            self.native_item_frame_drop(self.dim.id(), id, pos, &mut stack);
+        }
+        (stack.count > 0).then_some(stack)
+    }
+    /// `ItemFrame.dropItem`: the frame (when breaking, `frame_drop_stack`) and the held item.
     fn drop_frame_items(
         &mut self,
         f: &mut ItemFrame,
-        with_frame: bool,
+        frame: Option<ItemStack>,
         by_player: bool,
         creative: bool,
     ) {
@@ -796,17 +823,7 @@ impl Game<'_> {
         }
         let c = center(f);
         let at = hanging_drop_position(c, f.step());
-        let mut drops = Vec::new();
-        if with_frame {
-            // `ItemFrame.getFrameItemStackWithData` (glow frames share it).
-            let mut stack = f.item_stack_with_data();
-            if mod_api::__private::listened(mod_api::HookId::ItemFrameDrop) {
-                self.native_item_frame_drop(self.dim.id(), f.id, f.pos, &mut stack);
-            }
-            if stack.count > 0 {
-                drops.push(stack);
-            }
-        }
+        let mut drops: Vec<ItemStack> = frame.into_iter().collect();
         if let Some(item) = f.item.clone()
             && f.random.next_float() < f.drop_chance
         {
@@ -896,7 +913,11 @@ impl Game<'_> {
         if self.hanging_break_cancelled(kind, pos, false, frame_id) {
             return false;
         }
-        // The hook had `&mut self`: find the frame again by id.
+        // The hooks had `&mut self`: find the frame again by id.
+        let Some(index) = self.item_frames.iter().position(|g| g.id == frame_id) else {
+            return false;
+        };
+        let drop = self.frame_drop_stack(index, false, false);
         let Some(index) = self.item_frames.iter().position(|g| g.id == frame_id) else {
             return false;
         };
@@ -904,7 +925,7 @@ impl Game<'_> {
         self.entity_killed_event_by(center(&f), source);
         self.audio
             .play(&sound(&f, "break"), Some(center(&f)), 1.0, 1.0);
-        self.drop_frame_items(&mut f, true, false, false);
+        self.drop_frame_items(&mut f, drop, false, false);
         // ItemFrame.dropItem(level, causedBy): BLOCK_CHANGE after the drops.
         let ctx = self.who_context(None, None);
         self.post_game_event("minecraft:block_change", center(&f), ctx);
@@ -931,14 +952,23 @@ impl Game<'_> {
                 if !self.frame_survives(&f)
                     && !self.hanging_break_cancelled(f.kind(), f.pos, false, f.id)
                 {
-                    self.item_frames.remove(i);
+                    let place = |g: &Self| g.item_frames.iter().position(|g| g.id == f.id);
+                    // The hooks had `&mut self`: find the frame again by id.
+                    let Some(now) = place(self) else {
+                        continue;
+                    };
+                    let drop = self.frame_drop_stack(now, false, false);
+                    let Some(now) = place(self) else {
+                        continue;
+                    };
+                    self.item_frames.remove(now);
                     // BlockAttachedEntity.tick discards without a death event.
                     self.audio
                         .play(&sound(&f, "break"), Some(center(&f)), 1.0, 1.0);
                     if f.item.is_some() {
                         self.frame_output_changed(f.pos);
                     }
-                    self.drop_frame_items(&mut f, true, false, false);
+                    self.drop_frame_items(&mut f, drop, false, false);
                     // ItemFrame.dropItem(level, null): sound, drops, then event.
                     let ctx = self.who_context(None, None);
                     self.post_game_event("minecraft:block_change", center(&f), ctx);

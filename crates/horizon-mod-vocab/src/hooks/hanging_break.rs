@@ -10,8 +10,7 @@ pub trait Hooks {
     /// `BlockAttachedEntity.hurtServer` and its survival check would kill
     /// it, before anything drops or sounds. Set `cancel` and it stays, as it
     /// was. A hit that only takes the item out of a frame does not break the
-    /// frame and is not asked. The game's own player's hit is not asked, nor
-    /// is `/kill`. `entity` is its network id; what a frame drops of itself is asked next
+    /// frame and is not asked, nor is `/kill`; a single player's hit is. `entity` is its network id; what a frame drops of itself is asked next
     /// (`item_frame_drop`).
     #[hook(
         side = "server",

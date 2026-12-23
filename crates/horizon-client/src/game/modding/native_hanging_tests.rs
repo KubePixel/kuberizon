@@ -349,22 +349,36 @@ impl mod_api::Hooks for Dyer {
     }
     fn item_frame_drop(
         &self,
-        _: &mut dyn mod_api::ServerHost,
+        host: &mut dyn mod_api::ServerHost,
         event: &mut mod_api::ItemFrameDropEvent<'_>,
     ) {
+        // What a mod keeps on the frame still answers: vanilla's killed entity is still there.
+        let dye = DYE.get_existing(host, mod_api::Holder::Entity(event.entity));
         let line = format!(
-            "drop {} {:?} {}",
+            "drop {} {:?} {} {dye:?} {}",
             event.entity,
             event.pos,
-            item(event.stack.item()).unwrap()
+            item(event.stack.item()).unwrap(),
+            host.entity(event.entity).is_some(),
         );
         self.0.lock().unwrap().push(line);
         event.stack.set_count(3).unwrap();
     }
 }
 
+static DYE: mod_api::AttachmentType<i32> = mod_api::AttachmentType {
+    namespace: "test",
+    name: "dye",
+    default: || 0,
+    codec: None,
+    copy_on_death: false,
+    sync: false,
+};
+
 /// A frame's life by its id: `hanging_place` names the id it gets, its level and the stack it is
-/// placed with, `hanging_break` the same id, and `item_frame_drop` changes what it drops.
+/// placed with, `hanging_break` the same id, and `item_frame_drop` changes what it drops, with
+/// the frame and its attachments still there, whichever way it breaks. The placing player is on the
+/// server thread of a single player's own world, who is heard like any other.
 #[test]
 #[ignore = "daily"]
 fn a_mod_follows_a_frame_from_its_stack_to_its_drop() {
@@ -385,28 +399,46 @@ fn a_mod_follows_a_frame_from_its_stack_to_its_drop() {
             game.world.chunks.insert((0, 0), std::sync::Arc::new(chunk));
             game.world.set(4, 64, 6, wall).unwrap();
             let stack = ItemStack::new("minecraft:item_frame", 1);
-            (game.lan_acting_uuid, game.lan_acting_name) = (Some(7), Some("Dyer".into()));
+            game.options.execution_role = super::execution_role::ExecutionRole::IntegratedServer;
             let hit = super::Hit {
                 pos: [4, 64, 6],
                 face: [-1, 0, 0],
                 point: [4.0, 64.5, 6.5],
                 inside: false,
             };
-            assert!(game.place_item_frame(&hit, &stack));
-            (game.lan_acting_uuid, game.lan_acting_name) = (None, None);
-            let id = game.item_frames[0].id;
-            let stack = Some("minecraft:item_frame");
-            assert_eq!(
-                told(),
-                [format!("minecraft:overworld Some({id}) {stack:?}")]
-            );
-            assert!(game.break_frame_by(0, None));
-            let drop = format!("drop {id} [3, 64, 6] minecraft:item_frame");
-            assert_eq!(told(), [format!("break {id}"), drop]);
-            let dropped: Vec<_> = (game.dropped.iter())
-                .map(|d| (d.stack.item.to_string(), d.stack.count))
-                .collect();
-            assert_eq!(dropped, [("minecraft:item_frame".to_owned(), 3)]);
+            type Break = fn(&mut super::Game<'_>);
+            let blast: Break = |game| assert!(game.break_frame_by(0, None));
+            let hit_by_player: Break = |game| {
+                let id = game.item_frames[0].id;
+                game.as_guest(12, |game| game.projectile_hurts_frame(id, true, false))
+                    .unwrap();
+            };
+            let wall_gone: Break = |game| {
+                game.world
+                    .set(4, 64, 6, horizon_world::registry::BlockStateId(0))
+                    .unwrap();
+                for _ in 0..=100 {
+                    game.tick_item_frames();
+                }
+            };
+            for break_it in [blast, hit_by_player, wall_gone] {
+                assert!(
+                    game.as_guest(12, |game| game.place_item_frame(&hit, &stack))
+                        .unwrap()
+                );
+                let id = game.item_frames[0].id;
+                DYE.set(game, mod_api::Holder::Entity(id), 7).unwrap();
+                let with = Some("minecraft:item_frame");
+                assert_eq!(told(), [format!("minecraft:overworld Some({id}) {with:?}")]);
+                break_it(game);
+                assert!(game.item_frames.is_empty());
+                let drop = format!("drop {id} [3, 64, 6] minecraft:item_frame Ok(Some(7)) true");
+                assert_eq!(told(), [format!("break {id}"), drop]);
+                let dropped: Vec<_> = (game.dropped.drain(..))
+                    .map(|d| (d.stack.item.to_string(), d.stack.count))
+                    .collect();
+                assert_eq!(dropped, [("minecraft:item_frame".to_owned(), 3)]);
+            }
         });
     });
 }

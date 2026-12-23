@@ -227,7 +227,7 @@ For mods that run where the world is simulated: a dedicated server, a LAN host, 
 - **`hanging_break(dimension, player, kind, pos, cancel, entity)`**: an item frame, a glow item frame or a painting (`kind`)
   hanging in `pos` of the level `dimension` (`&str`, as `entity_join_level` gives it) is about to break: a server player's hit (`player`, whose state is swapped in), a blast, or the
   wall it hangs on gone (`player` None for both), before anything drops or sounds. Set `cancel` and it stays as it
-  was. A hit that only takes a frame's item out, the game's own player and `/kill` are not asked.
+  was. A hit that only takes a frame's item out, and `/kill`, are not asked.
 - **`bucket_empty(player, name, pos, fluid, cancel)`**: a server player empties a bucket (`fluid` is
   `minecraft:water`, `minecraft:lava` or `minecraft:powder_snow`; fish and axolotl buckets pour water) into `pos`,
   right before the fluid is placed. Set `cancel` and nothing is poured. The player's state is swapped in, so
