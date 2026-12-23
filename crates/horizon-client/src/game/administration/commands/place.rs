@@ -289,6 +289,9 @@ impl Game<'_> {
                 for entity in entities {
                     self.spawn_entity_from_nbt(Tag::Compound(entity));
                 }
+                // The pieces' block entity data, in this level: `execute in` leaves it.
+                self.process_level_events()
+                    .map_err(|_| err("command.failed", &[]))?;
                 if !placed {
                     return Err(err("commands.place.structure.failed", &[]));
                 }
@@ -701,14 +704,31 @@ mod dimension_tests {
             assert_eq!(game.dim, home);
             game.enter_command_level(Dim::Nether).unwrap();
             let mut placed = 0;
+            let mut chests = Vec::new();
             for x in min[0]..=max[0] {
                 for y in min[1]..=max[1] {
                     for z in min[2]..=max[2] {
-                        placed += usize::from(game.world.block(x, y, z) != empty);
+                        let state = game.world.block(x, y, z);
+                        placed += usize::from(state != empty);
+                        if game.res.behaviours().table.name(state) == "minecraft:chest" {
+                            chests.push([x, y, z]);
+                        }
                     }
                 }
             }
             assert!(placed > 1000, "{placed} blocks placed in the Nether");
+            // Their loot tables came along: the pieces' block entity data is this level's.
+            assert!(!chests.is_empty(), "this fortress has a chest");
+            game.enter_command_level(home).unwrap();
+            for [x, y, z] in chests {
+                let has = format!(
+                    "execute in minecraft:the_nether if data block {x} {y} {z} {{LootTable:\"minecraft:chests/nether_bridge\"}}"
+                );
+                assert!(
+                    game.as_console(|game| game.run_command(&has)),
+                    "{x} {y} {z}"
+                );
+            }
         });
     }
 }
