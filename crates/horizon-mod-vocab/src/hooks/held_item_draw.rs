@@ -16,8 +16,9 @@ pub trait Hooks {
     ///
     /// Write `pose` to move the item: a row-major 3x4 matrix in blocks in that space, the identity
     /// on entry; one with a non-finite value is ignored. Write `light` for the packed light the
-    /// item is drawn in (block times 16 in the low half, sky times 16 in the high one; `0xF000F0`
-    /// is full bright), `tint` for the colour it is multiplied by (`0xRRGGBB`, white on entry),
+    /// item is drawn in, as `draw.light()` and the other draw hooks have it (16 times sky light in
+    /// bits 0..8 and 16 times block light in bits 8..16; `0xF0F0` is full bright, not vanilla's
+    /// `0xF000F0`), `tint` for the colour it is multiplied by (`0xRRGGBB`, white on entry),
     /// and set `hidden` to leave it out. Every listener sees what the ones before it wrote.
     /// Client-side.
     #[hook(

@@ -98,7 +98,7 @@ fn a_mod_restyles_what_a_mob_holds() {
 
         *wish.lock().unwrap() = Wish {
             lift: 1.0,
-            light: Some(0xF000F0),
+            light: Some(0xF0F0),
             tint: Some(0xFF_0000),
             ..Wish::default()
         };
@@ -115,7 +115,12 @@ fn a_mod_restyles_what_a_mob_holds() {
         assert!((step(0).length() - 1.0).abs() < 1e-4);
         assert!((0..styled.len()).all(|i| (step(i) - step(0)).length() < 1e-4));
         assert!(styled.iter().all(|v| v.color & 0xFF_FF00 == 0), "red alone");
-        assert!(styled.iter().zip(&vanilla).any(|(a, b)| a.light != b.light));
+        let light = |vs: &[Vertex]| vs[0].light;
+        assert_eq!(
+            (light(&vanilla), light(&styled)),
+            (0xF0, 0xF0F0),
+            "sky, then block"
+        );
 
         wish.lock().unwrap().hidden = true;
         assert_eq!(draw(game).len(), 0);
