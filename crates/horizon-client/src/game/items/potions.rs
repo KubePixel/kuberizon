@@ -63,6 +63,9 @@ pub(super) struct ThrownPotion {
     previous: Vec3,
     position: Vec3,
     velocity: Vec3,
+    /// `getYRot` and `getXRot`, and those before the last tick.
+    rotation: [f32; 2],
+    previous_rotation: [f32; 2],
     age: u32,
     /// `Projectile.getOwner`'s display name: the player who threw it (none
     /// for a dispenser's).
@@ -79,6 +82,25 @@ pub(super) struct ThrownPotion {
     /// `Entity.random`: `ProjectileDeflection.REVERSE` draws from the
     /// projectile's own source, not the level's.
     random: EntityRandom,
+}
+/// The yaw and pitch along a motion, as `Projectile.shoot` and `updateRotation` work them out.
+fn flight_rotation(v: Vec3) -> [f32; 2] {
+    use horizon_core::geometry::trig::atan2_degrees;
+    [
+        atan2_degrees(v.x, v.z),
+        atan2_degrees(v.y, v.horizontal_distance()),
+    ]
+}
+impl ThrownPotion {
+    /// `Entity.baseTick`'s old rotation, then `Projectile.updateRotation`: a fifth of the way
+    /// towards the motion.
+    fn turn_towards_movement(&mut self) {
+        self.previous_rotation = self.rotation;
+        let to = flight_rotation(self.velocity);
+        self.rotation = std::array::from_fn(|i| {
+            horizon_client::arrows::lerp_rotation(self.previous_rotation[i], to[i])
+        });
+    }
 }
 /// The player (not one of `skip`, the thrower and who rides with them before
 /// it has left them) whose box, grown by `margin` (`ProjectileUtil.computeMargin`),
@@ -714,6 +736,9 @@ impl PotionState {
             previous: at,
             position: at,
             velocity,
+            // As `Projectile.shoot` left it on the server, which sends the motion with it.
+            rotation: flight_rotation(velocity),
+            previous_rotation: flight_rotation(velocity),
             age: 0,
             owner: None,
             thrower: None,
@@ -2350,6 +2375,7 @@ impl Game<'_> {
             t.previous = t.position;
             t.age += 1;
             self.thrown_potion_motion(t);
+            t.turn_towards_movement();
             let next = Vec3::new(
                 t.position.x + t.velocity.x,
                 t.position.y + t.velocity.y,
@@ -2419,7 +2445,12 @@ impl Game<'_> {
             };
             self.mark_motion(out.len(), motion);
             let drawn = self.entity_draw(camera, alpha as f32, out, || {
+                let turned = |i: usize| {
+                    let (old, new) = (t.previous_rotation[i], t.rotation[i]);
+                    old + alpha as f32 * horizon_client::camera::wrap_degrees(new - old)
+                };
                 super::native_entity_draw::DrawnEntity {
+                    rotation: [turned(0), turned(1)],
                     velocity: [t.velocity.x, t.velocity.y, t.velocity.z],
                     stack: Some(std::borrow::Cow::Borrowed(&t.stack)),
                     ..super::native_entity_draw::DrawnEntity::new(

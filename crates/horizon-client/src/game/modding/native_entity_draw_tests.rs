@@ -30,6 +30,8 @@ struct Wish {
     /// What was asked of things stuck in bodies: kind, index, direction.
     stuck: Vec<(String, u32, [f32; 3])>,
     asked: Vec<Asked>,
+    /// The yaw and pitch of each.
+    turned: Vec<[f32; 2]>,
     sources: Vec<(String, String, Option<i32>)>,
 }
 
@@ -53,6 +55,7 @@ impl Hooks for Poser {
             return;
         }
         let mut wish = self.0.lock().unwrap();
+        wish.turned.push(event.rotation);
         wish.asked.push(Asked {
             kind: event.kind.to_owned(),
             position: event.position,
@@ -308,6 +311,28 @@ fn a_mod_is_told_an_arrow_is_stuck_and_what_a_thrown_item_shows() {
         assert_eq!((asked[1].in_ground, asked[1].shake), (true, 6.0));
         assert_eq!(asked[1].stack.as_deref(), Some("minecraft:tipped_arrow"));
         assert_eq!(asked[2].stack.as_deref(), Some("minecraft:snowball"));
+    });
+}
+
+/// `ThrowableProjectile.tick` turns a thrown potion a fifth of the way to its motion
+/// (`Projectile.updateRotation`), from the way it was shot; it draws half way between two ticks.
+#[test]
+#[ignore = "daily"]
+fn a_mod_is_told_which_way_a_thrown_potion_points() {
+    with_poser(|game, wish| {
+        let shot = Vec3::new(0.3, 0.4, 0.0);
+        game.potions
+            .add_remote_thrown(ID, "minecraft:splash_potion", AT, shot);
+        game.step_remote_thrown();
+        game.thrown_potion_geometry(CAMERA, 0.5, &mut Vec::new());
+        let turned = std::mem::take(&mut wish.lock().unwrap().turned);
+        // Shot at atan2(0.4, 0.3), then (0.3, 0.4 - 0.05) * 0.99: atan2(0.3465, 0.297).
+        let (before, target) = (53.1301_f32, 49.3987);
+        let after = before + 0.2 * (target - before);
+        assert_eq!(turned.len(), 1);
+        let [yaw, pitch] = turned[0];
+        assert!((yaw - 90.0).abs() < 0.01, "{yaw}");
+        assert!((pitch - (before + after) / 2.0).abs() < 0.01, "{pitch}");
     });
 }
 
