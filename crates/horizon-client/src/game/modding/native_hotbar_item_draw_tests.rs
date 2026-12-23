@@ -142,3 +142,39 @@ fn a_client_reads_its_inventory_slot_by_slot() {
         assert_eq!([held(0), held(37), held(41)], [None, None, None]);
     });
 }
+
+/// Twice the item, with its count left at its own size and place.
+struct Grown;
+#[mod_api::__subscriptions]
+impl Hooks for Grown {
+    fn hotbar_item_draw(&self, _: &dyn mod_api::ClientHost, event: &mut HotbarItemDrawEvent<'_>) {
+        event.scale = 2.0;
+        event.decorations_scale = 0.5;
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_grows_a_hotbar_item_and_not_its_count() {
+    let mods = vec![mod_api::ModEntry::new("grown", Box::new(Grown))].into();
+    super::native_entity_refs::tests::with_client_game(|game| {
+        let draw = |count| {
+            let mut batch = HudBatch::scratch(SIZE);
+            let stack = ItemStack::new("minecraft:stick", count);
+            game.draw_hotbar_item(&mut batch, 2, Some(&stack), [100, 50], 0.0);
+            batch.vertices.iter().map(|v| v.pos).collect::<Vec<_>>()
+        };
+        // One stick draws no count: what comes after its model is the count of five.
+        let (model, plain) = (draw(1).len(), draw(5));
+        assert!(plain.len() > model);
+        let grown = mod_platform::testing::with_mods(mods, || draw(5));
+        assert_eq!(grown.len(), plain.len());
+        for (i, (a, b)) in plain.iter().zip(&grown).enumerate() {
+            let scale = if i < model { 2.0 } else { 1.0 };
+            for (axis, centre) in [108.0, 58.0].into_iter().enumerate() {
+                let expected = centre + (a[axis] - centre) * scale;
+                assert!((b[axis] - expected).abs() < 1e-3, "{i}: {a:?} {b:?}");
+            }
+        }
+    });
+}

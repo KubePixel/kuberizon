@@ -10,3 +10,4 @@ horizon-client game::remote::entity_reads_tests::a_client_reads_where_a_rider_wo
 horizon-client game::client_ui_gap_tests::a_mod_reads_which_bar_is_over_the_hotbar lib daily resources
 horizon-client game::client_ui_gap_tests::a_mod_reads_a_stacks_name_with_its_formatting lib daily resources
 horizon-client game::client_ui_gap_tests::a_mod_reads_the_action_bars_ticks_left lib daily resources
+horizon-client game::native_hotbar_item_draw_tests::a_mod_grows_a_hotbar_item_and_not_its_count lib daily resources

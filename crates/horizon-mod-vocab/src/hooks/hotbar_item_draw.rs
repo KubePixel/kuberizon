@@ -12,10 +12,13 @@ pub trait Hooks {
     /// Write `pop` for the pickup squeeze (`ItemStack.getPopTime - partial`, 5 down to 0): 0 draws
     /// none. Write `scale` (1 leaves it) to scale the item, its count and its damage bar about the
     /// item's centre, and `offset` (GUI pixels) to move them; set `hidden` to leave them out.
+    /// `decorations_scale` (1 leaves it) scales the count and the damage bar alone, on top of
+    /// `scale`: `1.0 / scale` keeps them at their own size while the item grows.
     /// Every listener sees the values the one before wrote; non-finite ones are ignored. Not asked
     /// for a spectator's hotbar or while a mod cancels the `minecraft:hotbar` layer. Client-side.
     #[hook(
         side = "client",
+        version = 2,
         contract = "listen",
         neoforge = "none (vanilla Hud.extractSlot)"
     )]
@@ -30,5 +33,6 @@ pub trait Hooks {
         scale: &mut f32,
         offset: &mut [f32; 2],
         hidden: &mut bool,
+        decorations_scale: &mut f32,
     );
 }

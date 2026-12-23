@@ -85,6 +85,7 @@ path. None of these draw stages changes the menu or sends a click.
 
 `hotbar_item_draw` is the hotbar's `container_item_draw`: asked for all nine slots (empty ones too) and the off hand,
 it scales and moves the item, takes over the pickup squeeze (`pop`), hides it, and paints under it with `draw`.
+`decorations_scale` scales the count and the damage bar on top of `scale` (`1.0 / scale` keeps their size).
 `host.local_inventory_slot(slot)` reads what a slot of this window's player holds.
 
 `host.action_bar_ticks()` gives the ticks the action bar's line has left and whether it cycles through the colours, for

@@ -28,8 +28,8 @@ impl Game<'_> {
         let [x, y] = at.map(|v| v as f32);
         let pop = self.hotbar_pop[if slot == 40 { 9 } else { slot as usize }];
         let vanilla_pop = (f32::from(pop) - partial).max(0.0);
-        let (mut pop, mut scale, mut offset, mut hidden) =
-            (vanilla_pop, 1.0f32, [0.0f32; 2], false);
+        let (mut pop, mut scale, mut offset, mut hidden, mut decorations_scale) =
+            (vanilla_pop, 1.0f32, [0.0f32; 2], false, 1.0f32);
         if mod_api::__private::listened(mod_api::HookId::HotbarItemDraw) {
             let api_stack = stack.and_then(|s| s.try_into_api().ok());
             self.native_hotbar_item_draw(mod_api::__private::HotbarItemDrawCall {
@@ -43,6 +43,7 @@ impl Game<'_> {
                 scale: &mut scale,
                 offset: &mut offset,
                 hidden: &mut hidden,
+                decorations_scale: &mut decorations_scale,
             });
             if !pop.is_finite() {
                 pop = vanilla_pop;
@@ -61,7 +62,11 @@ impl Game<'_> {
                 v.pos[1] = y + 12.0 + (v.pos[1] - y - 12.0) * (squeeze + 1.0) / 2.0;
             }
         }
+        let decorations = batch.vertices.len();
         self.draw_item_decorations(batch, stack, x, y, None);
+        let own = (decorations_scale != 1.0 && decorations_scale.is_finite())
+            .then_some(([0.0; 2], decorations_scale));
+        pose_item_since(batch, decorations, x, y, own);
         let finite = offset.iter().all(|v| v.is_finite()) && scale.is_finite();
         let pose = (finite && (offset != [0.0; 2] || scale != 1.0)).then_some((offset, scale));
         pose_item_since(batch, start, x, y, pose);
