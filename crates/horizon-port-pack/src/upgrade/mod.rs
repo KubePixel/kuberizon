@@ -13,18 +13,24 @@
 //! cell from `size_horizontal`/`size_vertical`) are spelled out as data.
 //! Whatever has no faithful 26.3 form is kept as it is and listed in the
 //! report.
+pub(crate) mod before_26;
 mod density;
 pub(crate) mod features;
 mod noise;
 pub(crate) mod registries;
 mod settings;
+mod vanilla_patches;
 
 use density::Context;
 use noise::noise;
 pub use noise::parity_base_amplitude;
 use registries::{biome, carver, dimension_type, structure};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 /// 26.3's data pack format (`version.json`'s `pack_version.data_major`).
 pub const PACK_FORMAT: u64 = 121;
@@ -41,6 +47,9 @@ pub struct Report {
     pub lossy: BTreeMap<String, usize>,
     /// Types the upgrade does not know, left as they are.
     pub unknown: BTreeMap<String, usize>,
+    /// Vanilla's patch features ([`vanilla_patches`]) the pack replaces with its own: they
+    /// keep their names.
+    own_patches: BTreeSet<String>,
 }
 
 impl Report {
@@ -73,6 +82,35 @@ pub fn upgrade_pack(files: &BTreeMap<String, Vec<u8>>) -> (BTreeMap<String, Vec<
             }
         }
     }
+    // 1.21.11's format is 94.1; 26.x renamed tags and reads some words otherwise.
+    if data_format(files).is_some_and(|format| format < FORMAT_26) {
+        let mut gone = BTreeSet::new();
+        for (path, v) in &mut json {
+            if let Some((_, rest)) = path["data/".len()..].split_once('/')
+                && (rest.starts_with("worldgen/") || rest.starts_with("tags/"))
+                && !rest.starts_with("worldgen/configured_carver/")
+                && before_26::reads(rest)
+            {
+                before_26::upgrade(v, &mut gone);
+            }
+        }
+        json = json
+            .into_iter()
+            .map(|(path, v)| (before_26::tag_file(&path).unwrap_or(path), v))
+            .collect();
+        for name in gone {
+            let (path, tag) = before_26::gone_tag(name);
+            json.entry(path).or_insert(tag);
+        }
+    }
+    report.own_patches = json
+        .keys()
+        .filter_map(|path| {
+            path.strip_prefix("data/minecraft/worldgen/configured_feature/")?
+                .strip_suffix(".json")
+        })
+        .map(str::to_owned)
+        .collect();
     let mut ctx = Context::new(&json);
     let mut written: BTreeMap<String, Value> = BTreeMap::new();
     for (path, v) in &json {
@@ -134,6 +172,18 @@ pub fn upgrade_pack(files: &BTreeMap<String, Vec<u8>>) -> (BTreeMap<String, Vec<
         out.insert("pack.mcmeta".into(), pretty(&mcmeta(meta)));
     }
     (out, report)
+}
+
+/// The first data pack format of 26.1.
+const FORMAT_26: u64 = 95;
+
+/// The data pack format `pack.mcmeta` says the pack is for: the newest of a range.
+fn data_format(files: &BTreeMap<String, Vec<u8>>) -> Option<u64> {
+    let meta: Value = serde_json::from_slice(files.get("pack.mcmeta")?).ok()?;
+    let major = |v: &Value| v.as_u64().or_else(|| v[0].as_u64());
+    ["max_format", "pack_format"]
+        .iter()
+        .find_map(|key| major(&meta["pack"][*key]))
 }
 
 fn pretty(v: &Value) -> Vec<u8> {
@@ -395,6 +445,107 @@ mod tests {
             .find(|(p, _)| !p.contains("/upgraded/"))
             .unwrap();
         (serde_json::from_slice(&bytes).unwrap(), report)
+    }
+
+    /// 26.2's files against what 26.3 has in vanilla's own (`disk_grass`, `forest_rock`,
+    /// `small_basalt_columns`, `patch_berry_bush`'s placement).
+    #[test]
+    fn features_vanilla_rewrote_are_rewritten_as_it_did() {
+        let feature = |v: Value| up("data/x/worldgen/configured_feature/f.json", v).0;
+        assert_eq!(
+            feature(json!({"type": "minecraft:forest_rock",
+                "config": {"state": {"Name": "minecraft:mossy_cobblestone"}}})),
+            json!({"type": "minecraft:block_blob", "state": "minecraft:mossy_cobblestone",
+                "can_place_on": {"type": "minecraft:matching_block_tag", "tag": "minecraft:forest_rock_can_place_on"}})
+        );
+        let disk = feature(
+            json!({"type": "minecraft:disk", "config": {"half_height": 2, "state_provider": {
+            "fallback": {"type": "minecraft:simple_state_provider", "state": {"Name": "minecraft:dirt"}}, "rules": []}}}),
+        );
+        assert_eq!(
+            disk["state_provider"],
+            json!({"type": "minecraft:rule_based", "fallback": {"id": "minecraft:dirt"}, "rules": []})
+        );
+        let columns = feature(
+            json!({"type": "minecraft:basalt_columns", "config": {"reach": 1, "height": 4}}),
+        );
+        assert_eq!(columns["features"][0]["weight"], 9);
+        let small = &columns["features"][1]["data"]["feature"];
+        assert_eq!(small["type"], "minecraft:stepped_column_cluster");
+        assert_eq!(
+            [
+                &small["cluster_reach"],
+                &small["column_count"],
+                &small["column_reach"],
+                &small["height"]
+            ],
+            [&json!(8), &json!(15), &json!(1), &json!(4)]
+        );
+        // The noise of a provider, inline: vanilla 26.3's numbers for `[1.0]`.
+        let provider = feature(
+            json!({"type": "minecraft:simple_block", "config": {"to_place": {
+            "type": "minecraft:noise_provider", "seed": 1, "scale": 1.0, "states": [{"Name": "minecraft:poppy"}],
+            "noise": {"firstOctave": -3, "amplitudes": [1.0]}}}}),
+        );
+        assert_eq!(
+            provider["to_place"]["noise"],
+            json!({"base_amplitude": 0.955388882960065, "base_octave": -3})
+        );
+        let bush = json!({"feature": "minecraft:patch_berry_bush", "placement": [{"type": "minecraft:in_square"}]});
+        let (placed, _) = up("data/x/worldgen/placed_feature/p.json", bush.clone());
+        let spread =
+            |n: i32| json!({"type": "minecraft:trapezoid", "min": -n, "max": n, "plateau": 0});
+        assert_eq!(
+            placed,
+            json!({"feature": "minecraft:berry_bush", "placement": [{"type": "minecraft:in_square"},
+                {"type": "minecraft:count", "count": 96},
+                {"type": "minecraft:offset", "x": spread(7), "y": spread(3), "z": spread(7)},
+                {"type": "minecraft:block_predicate_filter", "predicate": {"type": "minecraft:all_of", "predicates": [
+                    {"type": "minecraft:matching_block_tag", "tag": "minecraft:air"},
+                    {"type": "minecraft:matching_blocks", "blocks": "minecraft:grass_block", "offset": [0, -1, 0]}]}}]})
+        );
+        // A pack that replaces the patch itself keeps its own.
+        let own = BTreeMap::from([
+            (
+                "data/x/worldgen/placed_feature/p.json".to_owned(),
+                bush.to_string().into_bytes(),
+            ),
+            (
+                "data/minecraft/worldgen/configured_feature/patch_berry_bush.json".to_owned(),
+                br#"{"type": "minecraft:no_op", "config": {}}"#.to_vec(),
+            ),
+        ]);
+        let (out, _) = upgrade_pack(&own);
+        let placed: Value =
+            serde_json::from_slice(&out["data/x/worldgen/placed_feature/p.json"]).unwrap();
+        assert_eq!(placed, bush);
+    }
+
+    /// `#minecraft:dirt` lost grass in 26.1; a pack made for 1.21.11 (format 94) meant it.
+    #[test]
+    fn an_older_packs_tags_take_their_26_3_names() {
+        let pack = |format: u64| {
+            let files = BTreeMap::from([
+                (
+                    "pack.mcmeta".to_owned(),
+                    json!({"pack": {"description": "", "pack_format": format}})
+                        .to_string()
+                        .into_bytes(),
+                ),
+                (
+                    "data/x/worldgen/placed_feature/p.json".to_owned(),
+                    br##"{"feature": "x:f", "placement": [{"type": "minecraft:block_predicate_filter",
+                        "predicate": {"type": "minecraft:matching_block_tag", "tag": "minecraft:dirt"}}]}"##
+                        .to_vec(),
+                ),
+            ]);
+            let (out, _) = upgrade_pack(&files);
+            let v: Value =
+                serde_json::from_slice(&out["data/x/worldgen/placed_feature/p.json"]).unwrap();
+            v["placement"][0]["predicate"]["tag"].clone()
+        };
+        assert_eq!(pack(94), "minecraft:substrate_overworld");
+        assert_eq!(pack(107), "minecraft:dirt");
     }
 
     #[test]

@@ -513,6 +513,9 @@ pub fn upgrade_advancement(v: &mut Value) -> bool {
     for c in criteria.into_iter().flat_map(|o| o.values_mut()) {
         let trigger = c.get("trigger").and_then(Value::as_str);
         let enter_block = matches!(trigger, Some("minecraft:enter_block" | "enter_block"));
+        let container_loot = trigger.is_some_and(|t| {
+            t.strip_prefix("minecraft:").unwrap_or(t) == "player_generates_container_loot"
+        });
         let Some(conditions) = c.get_mut("conditions").and_then(Value::as_object_mut) else {
             continue;
         };
@@ -521,6 +524,15 @@ pub fn upgrade_advancement(v: &mut Value) -> bool {
             && let Some(block) = conditions.remove("block")
         {
             conditions.insert("blocks".into(), block);
+        }
+        if container_loot && let Some(tables) = conditions.remove("loot_table") {
+            conditions.insert("loot_tables".into(), tables);
+        }
+        if let Some(damage) = conditions.get_mut("killing_blow") {
+            upgrade_damage_predicate(damage);
+        }
+        if let Some(damage) = conditions.get_mut("damage").and_then(|d| d.get_mut("type")) {
+            upgrade_damage_predicate(damage);
         }
         for (key, field) in conditions.iter_mut() {
             if key == "victims"
@@ -657,6 +669,15 @@ pub fn upgrade_loot(v: &mut Value) {
                 o.remove("value");
                 o.insert("type".to_owned(), json!("minecraft:empty"));
             }
+            // A `minecraft:tag` entry named its tag; 26.3 takes any item set.
+            if matches!(
+                o.get("type").and_then(Value::as_str),
+                Some("minecraft:tag" | "tag")
+            ) && !o.contains_key("items")
+                && let Some(Value::String(tag)) = o.remove("name")
+            {
+                o.insert("items".to_owned(), json!(format!("#{tag}")));
+            }
             if let Some(Value::Array(pools)) = o.get_mut("pools") {
                 for pool in pools {
                     for key in ["rolls", "bonus_rolls"] {
@@ -678,9 +699,7 @@ pub fn upgrade_loot(v: &mut Value) {
             let sequence = o.get("type").and_then(Value::as_str) == Some("minecraft:sequence");
             if let Some(Value::Array(mut list)) = o.remove("functions") {
                 for f in &mut list {
-                    rename_kind(f, "function");
-                    type_function_numbers(f);
-                    upgrade_loot(f);
+                    upgrade_function(f);
                 }
                 o.insert(
                     if sequence { "functions" } else { "modifier" }.to_owned(),
@@ -703,9 +722,73 @@ pub fn upgrade_item_modifier(v: &mut Value) {
     if let Value::Array(list) = v {
         *v = json!({"function": "minecraft:sequence", "functions": std::mem::take(list)});
     }
-    rename_kind(v, "function");
-    type_function_numbers(v);
-    upgrade_loot(v);
+    upgrade_function(v);
+    // A file is a modifier or a list of them, not another file's id.
+    if v.is_string() {
+        *v = json!([v]);
+    }
+}
+
+/// One 1.21.1 loot function in 26.3's shape. 26.3 has no `minecraft:reference`: a function
+/// naming an item modifier file is that file's id.
+fn upgrade_function(f: &mut Value) {
+    rename_kind(f, "function");
+    type_function_numbers(f);
+    upgrade_loot(f);
+    let Some(kind) = f["type"].as_str() else {
+        return;
+    };
+    match kind.strip_prefix("minecraft:").unwrap_or(kind) {
+        "reference" => {
+            if let Some(name) = f.get("name").filter(|n| n.is_string()).cloned() {
+                // A reference may carry a condition of its own; the bare id cannot.
+                *f = match f.get("condition").cloned() {
+                    None => name,
+                    Some(condition) => json!({"type": "minecraft:sequence",
+                        "functions": [name], "condition": condition}),
+                };
+            }
+        }
+        "limit_count" => {
+            if let Some(limit) = f.get_mut("limit").filter(|l| l.is_number()) {
+                *limit = json!({"min": limit, "max": limit});
+            }
+        }
+        // `ExplorationMapFunction.DEFAULT_DESTINATION`.
+        "exploration_map" if f.get("destination").is_none() => {
+            f["destination"] = json!("#minecraft:on_treasure_maps");
+        }
+        _ => {}
+    }
+}
+
+/// An enchantment in 26.3's shape, in place: every effect's `requirements` is one loot
+/// condition ([`upgrade_predicate`]).
+pub fn upgrade_enchantment(v: &mut Value) {
+    match v {
+        Value::Array(list) => list.iter_mut().for_each(upgrade_enchantment),
+        Value::Object(o) => {
+            for (key, child) in o.iter_mut() {
+                if key == "requirements" {
+                    upgrade_predicate(child);
+                } else if key == "block_state" {
+                    crate::upgrade::features::state_provider(child);
+                } else {
+                    upgrade_enchantment(child);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The entity predicates of a damage predicate ([`upgrade_entity_predicate`]).
+fn upgrade_damage_predicate(p: &mut Value) {
+    for key in ["direct_entity", "source_entity"] {
+        if let Some(entity) = p.get_mut(key) {
+            upgrade_entity_predicate(entity);
+        }
+    }
 }
 
 /// A number provider in 26.3's shape, in place. 1.21.1 read a `{min, max}`
@@ -850,11 +933,22 @@ fn upgrade_condition(c: &mut Value) {
             }
         }
         Some("minecraft:damage_source_properties") => {
-            for key in ["direct_entity", "source_entity"] {
-                if let Some(p) = c["predicate"].get_mut(key) {
-                    upgrade_entity_predicate(p);
+            upgrade_damage_predicate(&mut c["predicate"]);
+        }
+        // 26.3 has the block predicate alone, under the predicate's own keys.
+        Some("minecraft:block_state_property") if c.get("block").is_some() => {
+            if let Some(c) = c.as_object_mut() {
+                c.insert("type".to_owned(), json!("minecraft:match_block"));
+                for (old, new) in [("block", "blocks"), ("properties", "state")] {
+                    if let Some(v) = c.remove(old) {
+                        c.insert(new.to_owned(), v);
+                    }
                 }
             }
+        }
+        // 1.21.11 read the level's day time, the Overworld's in every dimension.
+        Some("minecraft:time_check") if c.get("clock").is_none() => {
+            c["clock"] = json!("minecraft:overworld");
         }
         _ => {}
     }
@@ -1328,6 +1422,9 @@ pub fn carry(
     let present: BTreeSet<&str> = names.iter().map(String::as_str).collect();
     let rename =
         |name: &str| renamed_in_1_21(name).filter(|new| old && !present.contains(new.as_str()));
+    // 26.1 renamed tags, and reads some words of an older file otherwise.
+    let before_26 = from.is_none_or(|v| v < Mc(26, 1, 0));
+    let mut gone_tags = BTreeSet::new();
     let mut blockstates: BTreeMap<String, Value> = BTreeMap::new();
     let mut item_models = BTreeSet::new();
     // The item models that have `overrides`: 1.21.4's item definitions replace them.
@@ -1369,6 +1466,9 @@ pub fn carry(
                 }
                 None => name,
             };
+        let name = crate::upgrade::before_26::tag_file(&name)
+            .filter(|new| before_26 && !present.contains(new.as_str()))
+            .unwrap_or(name);
         let Some(keep) = place(&name, &owned) else {
             continue;
         };
@@ -1401,6 +1501,17 @@ pub fn carry(
                     .legacy_unconverted
                     .insert(name.clone(), notes.join("; "));
             }
+        }
+        if keep
+            && before_26
+            && let Some(("data", _, rest)) = split(&name)
+            && crate::upgrade::before_26::reads(rest)
+            // A carver's `replaceable` goes ([`crate::upgrade::registries::carver`]).
+            && !rest.starts_with("worldgen/configured_carver/")
+            && let Some(mut v) = lenient_json(&bytes)
+            && crate::upgrade::before_26::upgrade(&mut v, &mut gone_tags)
+        {
+            bytes = serde_json::to_vec_pretty(&v).unwrap_or(bytes);
         }
         let unreadable = if keep {
             unreadable(&name, &mut bytes)
@@ -1455,6 +1566,14 @@ pub fn carry(
                 && (renamed_assets(&mut model) | (forge && legacy::forge_model(&mut model)))
             {
                 bytes = serde_json::to_vec_pretty(&model).unwrap_or(bytes);
+            }
+            if name.starts_with("assets/")
+                && rel.starts_with("items/")
+                && name.ends_with(".json")
+                && let Ok(mut item) = serde_json::from_slice::<Value>(&bytes)
+                && crate::upgrade::before_26::tints(&mut item)
+            {
+                bytes = serde_json::to_vec_pretty(&item).unwrap_or(bytes);
             }
             if let Some(file) = rel
                 .strip_prefix("recipe/")
@@ -1646,6 +1765,18 @@ pub fn carry(
                         bytes = serde_json::to_vec_pretty(&table).unwrap_or(bytes);
                     }
                 }
+            } else if rel.starts_with("enchantment/")
+                && name.starts_with("data/")
+                && name.ends_with(".json")
+            {
+                if let Ok(mut enchantment) = serde_json::from_slice::<Value>(&bytes) {
+                    let before = enchantment.clone();
+                    upgrade_enchantment(&mut enchantment);
+                    renamed_ids(&mut enchantment);
+                    if enchantment != before {
+                        bytes = serde_json::to_vec_pretty(&enchantment).unwrap_or(bytes);
+                    }
+                }
             } else if rel.starts_with("item_modifier/")
                 && name.starts_with("data/")
                 && name.ends_with(".json")
@@ -1707,6 +1838,15 @@ pub fn carry(
             }
         }
         write(&dest, &bytes)?;
+    }
+    for name in gone_tags {
+        let (path, tag) = crate::upgrade::before_26::gone_tag(name);
+        if !inside.join(&path).exists() {
+            write(
+                &inside.join(path),
+                &serde_json::to_vec_pretty(&tag).unwrap_or_default(),
+            )?;
+        }
     }
     // Entries the mod adds to other structure sets in Java code, for the
     // structures it has.
@@ -2508,6 +2648,94 @@ mod tests {
             mods: &|_| false,
         };
         carry(jar, &info, out, None, &|_| true, &pack, &BTreeMap::new())
+    }
+
+    /// A data file of 1.21.11 as 26.3 reads it: vanilla's own files made each of these moves.
+    #[test]
+    fn files_of_1_21_11_take_their_26_3_form() {
+        let dir = temp_dir("before-26");
+        let jar = dir.join("old.jar");
+        write_jar(
+            &jar,
+            &[
+                (
+                    "data/example/worldgen/structure/ruin.json",
+                    br##"{"type":"minecraft:jigsaw","spawn_overrides":{"monster":{"bounding_box":"piece","spawns":[
+                        {"type":"minecraft:creeper","weight":10,"minCount":4,"maxCount":4},
+                        {"type":"minecraft:blaze","weight":3,"minCount":2,"maxCount":5}]}}}"##,
+                ),
+                (
+                    "data/example/worldgen/placed_feature/a.json",
+                    br##"{"feature":"minecraft:oak","placement":[{"type":"minecraft:block_predicate_filter",
+                        "predicate":{"type":"minecraft:matching_blocks","blocks":"#minecraft:overworld_carver_replaceables"}}]}"##,
+                ),
+                (
+                    "data/example/loot_table/chests/a.json",
+                    br##"{"pools":[{"rolls":1,"entries":[{"type":"minecraft:tag","name":"minecraft:planks","expand":true},
+                        {"type":"minecraft:item","name":"minecraft:map","functions":[
+                            {"function":"minecraft:reference","name":"example:b"},
+                            {"function":"minecraft:limit_count","limit":3},
+                            {"function":"minecraft:exploration_map"},
+                            {"function":"minecraft:exploration_map","destination":"minecraft:on_swamp_explorer_maps"},
+                            {"function":"minecraft:set_components","components":{"minecraft:map_color":1}}]}],
+                        "conditions":[{"condition":"minecraft:time_check","value":{"min":0,"max":9},"period":24000}]}]}"##,
+                ),
+                (
+                    "data/example/enchantment/a.json",
+                    br##"{"effects":{"minecraft:damage_protection":[{"effect":{"type":"minecraft:add","value":1},
+                        "requirements":[{"condition":"minecraft:damage_source_properties","predicate":{
+                            "tags":[{"id":"minecraft:is_fall","expected":true}],"source_entity":{"type":"minecraft:cow"}}},
+                            {"condition":"minecraft:killed_by_player"}]}]}}"##,
+                ),
+                (
+                    "data/example/advancement/a.json",
+                    br##"{"criteria":{"c":{"trigger":"minecraft:player_generates_container_loot","conditions":{"loot_table":"example:x"}},
+                        "k":{"trigger":"minecraft:player_killed_entity","conditions":{"killing_blow":{
+                            "tags":[{"id":"minecraft:is_projectile","expected":true}],"direct_entity":{"type":"minecraft:arrow"}}}}}}"##,
+                ),
+            ],
+        );
+        let out = dir.join("out");
+        carry_alone(&jar, &out).unwrap();
+        let read = |path: &str| -> serde_json::Value {
+            serde_json::from_slice(&fs::read(out.join("carry").join(path)).unwrap()).unwrap()
+        };
+        assert_eq!(
+            read("data/example/worldgen/structure/ruin.json")["spawn_overrides"]["monster"]["spawns"],
+            json!([{"type":"minecraft:creeper","weight":10,"count":4},
+                {"type":"minecraft:blaze","weight":3,"count":{"type":"minecraft:uniform","min_inclusive":2,"max_inclusive":5}}])
+        );
+        assert_eq!(
+            read("data/minecraft/tags/block/overworld_carver_replaceables.json")["values"][1],
+            "#minecraft:substrate_overworld"
+        );
+        assert_eq!(
+            read("data/example/loot_table/chests/a.json")["pools"][0],
+            json!({"rolls":1,"entries":[{"type":"minecraft:tag","items":"#minecraft:planks","expand":true},
+                {"type":"minecraft:item","name":"minecraft:map","modifier":["example:b",
+                    {"type":"minecraft:limit_count","limit":{"min":3,"max":3}},
+                    {"type":"minecraft:exploration_map","destination":"#minecraft:on_treasure_maps"},
+                    {"type":"minecraft:exploration_map","destination":"#minecraft:on_swamp_hut_maps"},
+                    {"type":"minecraft:set_components","components":{}}]}],
+                "condition":{"type":"minecraft:time_check","clock":"minecraft:overworld","value":{"min":0,"max":9},"period":24000}})
+        );
+        assert_eq!(
+            read("data/example/enchantment/a.json")["effects"]["minecraft:damage_protection"][0]["requirements"],
+            json!({"type":"minecraft:all_of","terms":[{"type":"minecraft:damage_source_properties","predicate":{
+                "tags":[{"id":"#minecraft:is_fall","expected":true}],"source_entity":{"minecraft:entity_type":"minecraft:cow"}}},
+                {"type":"minecraft:killed_by_player"}]})
+        );
+        let criteria = &read("data/example/advancement/a.json")["criteria"];
+        assert_eq!(
+            criteria["c"]["conditions"],
+            json!({"loot_tables":"example:x"})
+        );
+        assert_eq!(
+            criteria["k"]["conditions"]["killing_blow"],
+            json!({"tags":[{"id":"#minecraft:is_projectile","expected":true}],
+                "direct_entity":{"minecraft:entity_type":"minecraft:arrow"}})
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
@@ -3354,8 +3582,8 @@ versionRange = "[1.20.1,1.21)"
         assert_eq!(
             slab["pools"][0]["entries"][0]["modifier"][0],
             json!({"type": "minecraft:set_count", "count": 2.0, "add": false,
-                "condition": {"type": "minecraft:block_state_property", "block": "m:slab",
-                    "properties": {"type": "double"}}})
+                "condition": {"type": "minecraft:match_block", "blocks": "m:slab",
+                    "state": {"type": "double"}}})
         );
         let silk = json!({"condition": "minecraft:match_tool", "predicate": {"predicates": {
             "minecraft:enchantments": [{"enchantments": "minecraft:silk_touch", "levels": {"min": 1}}]}}});

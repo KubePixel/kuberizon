@@ -305,6 +305,7 @@ fn features(kind: &str, v: &mut Value, report: &mut Upgrade) -> bool {
             crate::upgrade::registries::carver(v, &mut r)
         }
         "placed_feature" => crate::upgrade::features::placed(v, &mut r),
+        "structure" => crate::upgrade::registries::structure(v),
         // 26.3's biome has neither `spawners` nor carvers by step.
         "biome" if v.get("spawners").is_some() || v["carvers"].is_object() => {
             crate::upgrade::registries::biome(v, &mut r)

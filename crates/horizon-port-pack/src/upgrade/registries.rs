@@ -237,7 +237,7 @@ pub(super) fn dimension_type(v: &Value) -> Value {
 }
 
 /// A structure: its spawn overrides' counts in 26.3's form.
-pub(super) fn structure(v: &Value) -> Value {
+pub(crate) fn structure(v: &Value) -> Value {
     let mut v = v.clone();
     states(&mut v);
     if let Some(Value::Object(overrides)) = v.get_mut("spawn_overrides") {
