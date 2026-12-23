@@ -5,4 +5,5 @@ horizon-client game::native_entity_draw_tests::a_mod_is_told_which_way_a_thrown_
 horizon-client game::native_hooks::base::screen_open_tests::cancelling_the_inventory_keeps_the_pointer lib daily resources
 horizon-client game::native_hooks::client_options::tests::a_mods_screen_is_not_drawn_under_its_links_question lib daily resources
 horizon-client game::native_hooks::entity_hitbox_tests::a_mod_recolours_and_hides_hitboxes_by_entity lib daily resources
+horizon-client game::native_key_mappings::tests::a_mods_mapping_keeps_the_emote_wheels_default_key lib daily resources
 horizon-client game::remote::attachment_query_tests::a_drawing_hook_reads_a_frames_synced_attachment lib daily resources

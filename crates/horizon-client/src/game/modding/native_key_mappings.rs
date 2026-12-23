@@ -177,6 +177,38 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
+    /// The emote wheel's default key is a mod's while one is bound to it: the wheel stays shut and
+    /// the click is the mod's. Bound elsewhere, or bound by the player, the wheel has its key.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mods_mapping_keeps_the_emote_wheels_default_key() {
+        use horizon_client::keymapping::{KeyAction, MappingContext, ModBinding};
+        use winit::keyboard::KeyCode::KeyB;
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            game.title = None;
+            let bind = |game: &mut crate::game::Game<'_>, input: &str| {
+                game.native_input.mappings.bind([ModBinding {
+                    owner: "test",
+                    id: "horn",
+                    input: input.into(),
+                    modifiers: 0,
+                    context: MappingContext::InGame,
+                }]);
+            };
+            bind(game, "key.keyboard.b");
+            assert!(game.mod_mapping_takes_emote_key());
+            (game.native_input.mappings).input("key.keyboard.b", KeyAction::Press, false, false, 0);
+            game.key_pressed(KeyB, KeyB).unwrap();
+            assert_eq!(game.screen, crate::game::Screen::Playing);
+            assert!(game.consume_click("test", "horn"));
+            bind(game, "key.keyboard.k");
+            assert!(!game.mod_mapping_takes_emote_key());
+            bind(game, "key.keyboard.b");
+            game.settings.keys.set("key.emote", "key.keyboard.k");
+            assert!(!game.mod_mapping_takes_emote_key());
+        });
+    }
+
     #[test]
     #[ignore = "daily"]
     fn opening_and_closing_a_direct_screen_discards_pending_clicks() {

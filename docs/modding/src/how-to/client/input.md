@@ -72,6 +72,8 @@ physical key or button (`key.keyboard.f1`), so a mod can act on a key whatever i
 press to drop it for every mapping on that key; the key still reads as down through
 `ClientHost::is_key_down` (vanilla's `InputConstants.isKeyDown`), and `input_key` still hears it.
 
+Horizon's own emote wheel gives its default key, B, to a mod's mapping bound to it: vanilla has nothing on B.
+
 ## Shaping gameplay controller sticks (native)
 
 Use `Hooks::controller_move` and `Hooks::controller_look` to replace a native mod's raw stick

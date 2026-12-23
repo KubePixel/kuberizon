@@ -43,6 +43,15 @@ fn at(cx: f32, cy: f32, radius: f32, angle: f32) -> [f32; 2] {
 }
 
 impl Game<'_> {
+    /// Whether a mod's mapping hears the wheel's key, left at its default: vanilla has nothing on
+    /// it, so the mod's keeps it (the wheel's screen would drop the click). A player who wants both
+    /// binds one elsewhere.
+    pub(in crate::game) fn mod_mapping_takes_emote_key(&self) -> bool {
+        let keys = &self.settings.keys;
+        let held = crate::game::key_codes::glfw_modifiers(self.modifiers);
+        keys.is_default("key.emote")
+            && (self.native_input.mappings).any_active(keys.get("key.emote"), held, false)
+    }
     /// Opens the wheel from play.
     pub(in crate::game) fn open_emote_wheel(&mut self) {
         self.native_input.mappings.release_all();

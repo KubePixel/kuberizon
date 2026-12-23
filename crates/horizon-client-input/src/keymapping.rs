@@ -450,6 +450,12 @@ impl ModKeys {
             key.input.as_deref() == Some(input) && key.active(held, screen_open)
         })
     }
+    /// Whether a mapping bound to `input` hears it now (`isActiveAndMatches` of any).
+    pub fn any_active(&self, input: &str, held: u32, screen_open: bool) -> bool {
+        self.by_input.get(input).is_some_and(|indices| {
+            (indices.iter()).any(|&index| self.keys[index].active(held, screen_open))
+        })
+    }
     /// The mapping's context now.
     pub fn context(&self, owner: &str, id: &str) -> Option<MappingContext> {
         Some(self.keys[self.index(owner, id)?].context)
@@ -527,6 +533,11 @@ mod tests {
         assert!(keys.is_active_and_matches("m", "boost", "key.keyboard.z", 1, false));
         assert!(!keys.is_active_and_matches("m", "boost", "key.keyboard.x", 1, false));
         assert!(!keys.is_active_and_matches("m", "boost", "key.keyboard.z", 0, false));
+        assert!(
+            keys.any_active("key.keyboard.z", 0, true),
+            "zoom, not boost"
+        );
+        assert!(!keys.any_active("key.keyboard.x", 0, false));
         // A GUI context follows the screen, and survives a rebinding.
         assert!(keys.set_context("m", "boost", MappingContext::Gui));
         assert!(!keys.set_context("m", "nope", MappingContext::Gui));
