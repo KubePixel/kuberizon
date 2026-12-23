@@ -218,6 +218,11 @@ keeps the level's value, and the others are clamped to 0..=1. The hook may run m
 give the same answer each time. Only a client of a world (single player's included) asks it, never the game
 that ticks the world. NeoForge has no counterpart; Java mods change `ClientLevel` with a mixin.
 
+## Chest lids
+
+`host.set_lid_open(pos, open)` opens or closes the lid of a chest as this player sees it (it swings over the next
+ticks), or shows a barrel open. Nothing is sent and no sound plays.
+
 ## Pausing and stopping sounds by source
 
 `ClientHost::sound_source_pause(source, paused)` pauses every sound of one `SoundSource` (`true`) or resumes them (`false`), for example to pause the game's music while a mod's own player runs:

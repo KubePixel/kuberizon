@@ -1158,7 +1158,7 @@ impl Game<'_> {
     fn snap_player_to(&mut self, at: [f64; 3]) {
         self.snap_player_to_body(at)
     }
-    fn set_block(&mut self, pos: [i32; 3], state: i32, predicted: bool) {
+    pub(in crate::game) fn set_block(&mut self, pos: [i32; 3], state: i32, predicted: bool) {
         self.set_block_body(pos, state, predicted)
     }
 

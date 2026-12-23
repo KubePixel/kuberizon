@@ -939,6 +939,31 @@ impl Game<'_> {
         self.be_anims
             .block_anim_for(pos, kind, self.world.game_time, partial, sherds)
     }
+    /// The lid this client draws at `pos`, for a mod: a chest's `ChestLidController.shouldBeOpen`,
+    /// a barrel's `open` state in the client's copy. False on a server and for any other block.
+    pub(in crate::game) fn set_lid_open(&mut self, pos: [i32; 3], open: bool) -> bool {
+        if self.remote.is_none() {
+            return false;
+        }
+        let state = self.world.block(pos[0], pos[1], pos[2]);
+        if matches!(self.be_anims.ticker(state.0), Some(Ticker::Lid)) {
+            self.block_entity_event(pos, 1, i32::from(open));
+            return true;
+        }
+        if &*self.res.facts().get(state).name != "minecraft:barrel" {
+            return false;
+        }
+        let registry = self.pack.assets.registry;
+        let value = if open { "true" } else { "false" };
+        let Some(turned) = super::native_hooks::with_property(registry, state, "open", value)
+        else {
+            return false;
+        };
+        if turned != state {
+            self.set_block(pos, turned.0 as i32, false);
+        }
+        true
+    }
     /// The client chest ticker, also used when replaying a moved chest.
     pub(super) fn tick_chest_lid(&mut self, pos: [i32; 3]) {
         self.be_anims.chests.entry(pos).or_default().tick();
@@ -1140,6 +1165,48 @@ mod tests {
             for (pos, entity, opens) in cases {
                 assert_eq!(game.shulker_can_open(pos), opens, "{entity:?} over the lid");
             }
+        });
+    }
+
+    /// `ChestLidController.shouldBeOpen` set by a mod: the lid swings a tenth a tick, and back; a
+    /// barrel takes its `open` state; a block without a lid and a server refuse.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_mod_opens_a_chests_lid_and_a_barrel() {
+        use crate::game::native_entity_refs::tests::with_client_game;
+        with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "LidTest").unwrap();
+            let chunk = horizon_client::chunk::Chunk::empty(0, 0);
+            game.world.chunks.insert((0, 0), std::sync::Arc::new(chunk));
+            for (x, block) in [(1, "chest"), (2, "barrel"), (3, "stone")] {
+                let registry = game.pack.assets.registry;
+                let state = registry.default_state(&format!("minecraft:{block}"));
+                game.world.set(x, 64, 1, state.unwrap()).unwrap();
+            }
+            let chest = [1, 64, 1];
+            assert!(game.set_lid_open(chest, true));
+            for _ in 0..5 {
+                game.tick_chest_lid(chest);
+            }
+            assert!((game.chest_lid(chest, 1.0) - 0.5).abs() < 1e-6);
+            assert!(game.set_lid_open(chest, false));
+            for _ in 0..5 {
+                game.tick_chest_lid(chest);
+            }
+            assert!(game.chest_lid(chest, 1.0).abs() < 1e-6);
+            let open = |game: &Game<'_>| {
+                let state = game.world.block(2, 64, 1);
+                let state = game.pack.assets.registry.state(state).unwrap();
+                state.properties["open"].clone()
+            };
+            assert!(game.set_lid_open([2, 64, 1], true));
+            assert_eq!(open(game), "true");
+            assert!(game.set_lid_open([2, 64, 1], false));
+            assert_eq!(open(game), "false");
+            assert!(!game.set_lid_open([3, 64, 1], true), "no lid");
+            game.remote = None;
+            assert!(!game.set_lid_open(chest, true), "no client level");
         });
     }
 

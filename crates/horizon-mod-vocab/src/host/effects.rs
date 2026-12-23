@@ -23,6 +23,16 @@ pub trait EffectsClientHost {
     #[access(WorldOnly)]
     fn flame_particle(&mut self, at: [f64; 3], soul: bool);
     /// Side: client.
+    /// Opens or closes the lid of the chest at `pos` as this player sees it
+    /// (`ChestLidController.shouldBeOpen`: a chest, trapped, ender or copper chest, which swings over the
+    /// next ticks), or shows the barrel there open. Nothing is sent and no sound plays; the other
+    /// half of a double chest has its own lid. It stays so until the server's next word on the block (a
+    /// player opening or closing it, a block update). False on a server, for a block not loaded or
+    /// without a lid.
+    #[access(WorldOnly)]
+    #[default_on_unavailable]
+    fn set_lid_open(&mut self, pos: [i32; 3], open: bool) -> bool;
+    /// Side: client.
     /// Plays `sound` for this player only (`SoundPlay`'s event: `minecraft:ui.button.click`,
     /// or a mod's own from its `assets/<id>/sounds.json`): nothing is sent to the server, and
     /// other players don't hear it. It takes `&self`, so a screen, key or mouse hook can play
