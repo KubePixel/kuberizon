@@ -6717,12 +6717,13 @@ mod merchant_packet_tests {
             assert!(packets(&rx).0.is_empty(), "closing does not resend offers");
 
             // Crossing the real level-two boundary runs updateSpecialPrices while
-            // taking the result, so the new level's offers must reach the guest.
+            // taking the result, so the new level's offers must reach the guest. The open
+            // screen reads the villager's own experience on every click.
+            game.mobs[0].extra.trade.as_mut().unwrap().xp = 69;
             let mut session = Session::new(
                 game.mobs[0].extra.trade.as_ref().unwrap().offers.clone(),
                 true,
             );
-            session.offers[0].uses = 0;
             session.xp = 69;
             session.level = 2;
             session.profession = "minecraft:cleric".into();
@@ -6765,7 +6766,7 @@ mod merchant_packet_tests {
             assert_eq!(offers.len(), 1, "level-up price refresh sends new offers");
             assert_eq!(offers[0].level, 3);
             assert_eq!(offers[0].xp, 70);
-            assert_eq!(offers[0].offers[0].uses, 1);
+            assert_eq!(offers[0].offers[0].uses, 3);
             assert!(offers[0].offers.len() > opened[0].offers.len());
             let content = contents.last().expect("level-up take sends contents");
             assert_eq!(content.items[0].as_ref().unwrap().count, 4);

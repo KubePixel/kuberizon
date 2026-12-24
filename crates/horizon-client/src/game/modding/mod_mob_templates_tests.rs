@@ -188,18 +188,19 @@ fn a_mod_enderman_teleports_when_hurt_or_wet_and_picks_up_a_block() {
                     (after.x - before.x).hypot(after.z - before.z) > 0.5,
                     "wet: {before:?} -> {after:?}"
                 );
-                // Carry: a grass block beside a calm one is picked up within a while.
+                // Carry: one shut in by grass, at night so that no daylight makes it teleport. It
+                // tries every 20 ticks on average, and one try in four at least finds a block.
                 assert!(game.run_command("kill @e[type=tpl:blink]"));
                 step(game, 2);
-                assert!(game.run_command("setblock 20 100 -20 grass_block"));
-                summon(game, "tpl:blink", [20.5, 100.0, -18.5]);
-                step(game, 600);
-                let m = mob(game, "tpl:blink").unwrap();
-                assert!(
-                    m.extra.carried.is_some()
-                        || &*game.block_name([20, 100, -20]) != "minecraft:grass_block",
-                    "it picked up a block"
-                );
+                assert!(game.run_command("time set midnight"));
+                assert!(game.run_command("fill 19 100 -21 21 102 -19 grass_block"));
+                assert!(game.run_command("fill 20 100 -20 20 102 -20 air"));
+                summon(game, "tpl:blink", [20.5, 100.0, -19.5]);
+                let picked = (0..2400).any(|_| {
+                    step(game, 1);
+                    mob(game, "tpl:blink").unwrap().extra.carried.is_some()
+                });
+                assert!(picked, "it picked up a block");
             });
         },
     );

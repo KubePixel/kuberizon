@@ -183,12 +183,17 @@ fn crack_packets_follow_start_clock_and_strict_observer_radius() {
                     sequence: 1,
                 })
             };
-            game.lan.as_mut().unwrap().hub.ticks = 100;
+            // `ServerPlayerGameMode.gameTicks`, the digger's own clock.
+            let clock = |game: &mut Game<'_>, ticks| {
+                let play = &mut game.lan.as_mut().unwrap().play;
+                play.entry(1).or_default().game_ticks = ticks;
+            };
+            clock(game, 100);
             game.lan_guest_packet(1, action(0));
             let mut trace = cracks(&receivers[1]);
             assert_eq!(trace, [(1, pos, 0)], "START sends stage zero immediately");
             for tick in 101..=103 {
-                game.lan.as_mut().unwrap().hub.ticks = tick;
+                clock(game, tick);
                 game.lan.as_mut().unwrap().hub.guests.update(0, |g| {
                     g.inventory[0] =
                         (tick != 102).then(|| ItemStack::new("minecraft:diamond_pickaxe", 1))

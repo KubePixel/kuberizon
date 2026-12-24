@@ -20,7 +20,12 @@ pub(super) fn references(value: &Value, registry: Registry) -> Result<Vec<Refere
         errors: Vec::new(),
         follow: true,
     };
-    visitor.value(value, registry, "");
+    // `LootItemFunctions.DIRECT_CODEC` and `SlotSources.DIRECT_CODEC`: a file may be the bare list.
+    if !value.is_object() && matches!(registry, Registry::Modifier | Registry::Slots) {
+        visitor.holder(value, registry, "");
+    } else {
+        visitor.value(value, registry, "");
+    }
     if visitor.errors.is_empty() {
         Ok(visitor.references)
     } else {
