@@ -265,6 +265,14 @@ pub trait LivingBackend {
     #[access(WorldOnly)]
     fn living_is_blocking(&self, living: LivingRef) -> Option<bool>;
     /// Side: both.
+    /// `LivingEntity.getTicksSinceLastKineticHitFeedback(partial)`: the ticks since the spear the
+    /// entity charges with last hit something, `partial` in the frame its hit sounds (a hit is
+    /// felt again after more than ten ticks); 0 for one whose spear never hit. On a client it is
+    /// what the server told, for its own player and for the entities it shows. None for a stale
+    /// handle.
+    #[access(WorldOnly)]
+    fn living_kinetic_hit_ticks(&self, living: LivingRef, partial: f32) -> Option<f32>;
+    /// Side: both.
     /// `LivingEntity.getDimensions(Pose)`: the box the living entity has in
     /// `pose` — its width, height and eye height, `minecraft:scale`
     /// included, the fixed 0.2 box of a sleeping pose included. The species'

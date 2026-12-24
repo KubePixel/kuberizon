@@ -31,6 +31,14 @@ impl Game<'_> {
         });
         Some(blocking)
     }
+    /// `LivingEntity.getTicksSinceLastKineticHitFeedback`.
+    pub(super) fn living_kinetic_hit_ticks(&self, living: LivingRef, partial: f32) -> Option<f32> {
+        Some(match self.native_living_view_target(living)? {
+            Target::Player => self.kinetic_hit_ticks(partial),
+            Target::Guest(conn) => self.kinetic_hit_ticks_of(conn as i32, partial),
+            _ => self.kinetic_hit_ticks_of(living.entity().id() as i32, partial),
+        })
+    }
 }
 
 #[cfg(test)]
@@ -40,6 +48,42 @@ mod tests {
     use horizon_client::mobs::Mob;
     use horizon_core::geometry::Vec3;
     use mod_api::client::first_person::Hand;
+
+    /// `ClientboundEntityEvent` 2 starts the count, a hit within ten ticks of the last does not,
+    /// and one whose spear never hit answers 0.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_reads_the_ticks_since_a_spears_hit() {
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let _server = super::super::native_client_session::tests::logged_client(game);
+            let at = Vec3::new(0.5, 64.0, 0.5);
+            game.player = Some(horizon_client::motion::PlayerMotion::new(game.motion, at).unwrap());
+            let own = game.local_player().unwrap().entity();
+            let own = mod_api::LivingRef::new(own);
+            game.inventory[game.selected] = Some(ItemStack::new("minecraft:iron_spear", 1));
+            game.using = Some((game.selected, 20));
+            assert_eq!(game.living_kinetic_hit_ticks(own, 0.5), Some(0.0));
+            let id = game.own_entity_id();
+            game.world.game_time = 100;
+            for (time, hit, ticks) in [
+                (100, true, 0.5),
+                (107, true, 7.5),
+                (110, true, 10.5),
+                (111, true, 0.5),
+                (114, false, 3.5),
+            ] {
+                game.world.game_time = time;
+                if hit {
+                    game.remote_kinetic_hit(id);
+                }
+                assert_eq!(
+                    game.living_kinetic_hit_ticks(own, 0.5),
+                    Some(ticks),
+                    "{time}"
+                );
+            }
+        });
+    }
 
     /// A raised shield blocks after vanilla's 5-tick delay (`block_delay_seconds` 0.25), in
     /// either hand, for the player as the damage path sees it and for a mob; a bow in use, an

@@ -451,8 +451,13 @@ impl Game<'_> {
 
     /// `getTicksSinceLastKineticHitFeedback` of this window's player.
     pub(super) fn kinetic_hit_ticks(&self, partial: f32) -> f32 {
+        self.kinetic_hit_ticks_of(OWN, partial)
+    }
+
+    /// [`Self::kinetic_hit_ticks`] of an entity, as `kinetic_hit_feedback` names it.
+    pub(super) fn kinetic_hit_ticks_of(&self, entity: i32, partial: f32) -> f32 {
         self.kinetic_feedback
-            .get(&OWN)
+            .get(&entity)
             .map_or(0.0, |&t| (self.world.game_time - t) as f32 + partial)
     }
 
