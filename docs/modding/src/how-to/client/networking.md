@@ -2,6 +2,30 @@
 
 Call `host.disconnect(reason)` through `ClientHost` to leave the joined server or world at the end of the frame, outside hooks. Pass `Some(Text)` to show a disconnect reason or `None` for the normal leave flow. The disconnect screen renders the reason in the player's language, like other translatable text: a translatable component shows its translated text and a plain-text reason is unchanged. The call returns `Result<(), DisconnectError>`: `Unavailable` means no world is joined, it is closing, or a save is pending, and `Text` reports an invalid reason (a malformed or too-deep component is refused by that name and nothing changes). A pending request belongs to its current world epoch and cannot leave a later world. Server code continues to use the separate player disconnect operation.
 
+## Proving the player's identity to your own service
+
+A web service that wants to know who is asking does what a server does: it makes a random server hash, the client tells
+Mojang's session service that it joins that "server", and the service asks `hasJoined` with the player's name and the hash.
+`host.prove_identity(&hash)` does the client's part off the main thread, and `host.identity_proof()` says later how it
+went (`Pending`, `Accepted`, `Refused`, `Unavailable`, `NoAccount`):
+
+```rust,ignore
+fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
+    if let Some(hash) = self.hash_from_my_service.take() {
+        if let Err(error) = host.prove_identity(&hash) {
+            eprintln!("no login: {error}");
+        }
+    }
+    if host.identity_proof() == Some(IdentityProof::Accepted) {
+        self.finish_login();
+    }
+}
+```
+
+The access token stays in the engine. Only native mods have these methods, a mod may have one call pending and make one
+every 10 seconds, and each is written in the log with the mod's id. Whoever made the hash can pass for the player
+until it is used, so send only a hash your own service made.
+
 ## Typed payloads
 
 A typed payload sends a value of your own type on a registered channel. Its body is the value's

@@ -316,8 +316,13 @@ pub fn join_server(session: &AuthSession, server_hash: &str) -> Result<(), JoinE
 fn join_server_once(session: &AuthSession, server_hash: &str) -> Result<(), JoinError> {
     let doc = discovery()?;
     let url = endpoint(&doc, "session", "join").ok_or(JoinError::Unavailable)?;
+    join_at(&url, session, server_hash)
+}
+
+/// One `joinServer` request to the session service's join endpoint `url`.
+pub fn join_at(url: &str, session: &AuthSession, server_hash: &str) -> Result<(), JoinError> {
     match agent()
-        .post(&url)
+        .post(url)
         .set("Content-Type", "application/json; charset=utf-8")
         .send_string(&join_request(session, server_hash))
     {

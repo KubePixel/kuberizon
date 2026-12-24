@@ -1122,6 +1122,8 @@ struct Game<'a> {
     /// Splitscreen: this player's own Microsoft account session (one of the launcher's other
     /// accounts), in place of the process's (P1's) for its connections and skin.
     split_auth: Option<std::sync::Arc<horizon_client::auth::AuthSession>>,
+    /// The mods' identity proofs (`prove_identity`).
+    identity_proofs: native_identity_proof::IdentityProofs,
     focused: bool,
     /// The visible window of a game an agent started, until a person clicks into it: its
     /// pointer grab stays inside the game as `--offscreen`'s does, so the person's pointer is
@@ -11695,6 +11697,7 @@ impl<'a> Game<'a> {
             view_at: [0, 0],
             split_hud: Default::default(),
             split_auth: None,
+            identity_proofs: Default::default(),
             focused: true,
             unclaimed_window: false,
             unclaimed_modifiers: None,

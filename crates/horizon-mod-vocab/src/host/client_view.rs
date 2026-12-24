@@ -68,6 +68,26 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn show_action_bar(&mut self, line: Text) -> Result<(), TextFormError>;
     /// Side: client.
+    /// Proves the player's identity to a web service of the mod's, as vanilla does to a server
+    /// (`MinecraftSessionService.joinServer(uuid, accessToken, serverId)`): the engine tells the
+    /// session service, off the main thread, that this window's account joins the server of
+    /// `server_hash`, a hash the web service made; that service then asks `hasJoined` with it. The
+    /// access token stays in the engine and goes to the session service alone.
+    ///
+    /// Read the outcome later with `identity_proof`. One call at a time and at most one every 10
+    /// seconds for each mod, and each one is written in the log with the mod's id: whoever made
+    /// the hash can pass for the player to what checks it, so take it from your own service only.
+    ///
+    /// Not on wasm: it vouches for the player, which only a native mod may do.
+    #[access(ClientSetup)]
+    fn prove_identity(&mut self, server_hash: &str) -> Result<(), IdentityProofError>;
+    /// Side: client.
+    /// How the calling mod's last `prove_identity` went. None before its first call.
+    ///
+    /// Not on wasm: it vouches for the player, which only a native mod may do.
+    #[access(ClientSetup)]
+    fn identity_proof(&self) -> Option<IdentityProof>;
+    /// Side: client.
     /// The window's camera type (`Options.getCameraType`), including its latest pending request.
     #[access(ClientSetup)]
     fn camera_type(&self) -> CameraType;
