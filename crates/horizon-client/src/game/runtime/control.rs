@@ -10,7 +10,7 @@ use std::{
     sync::mpsc::Sender,
     time::{Duration, Instant},
 };
-use winit::{event::MouseButton, keyboard::KeyCode};
+use winit::keyboard::KeyCode;
 
 /// The control protocol's version (`docs/api/stability.md`): before 1.0 an
 /// addition makes the next patch and a breaking change the next line.
@@ -1023,12 +1023,7 @@ impl Game<'_> {
                 ok()
             }
             "mouse" => {
-                let button = match arg(1)? {
-                    "left" => MouseButton::Left,
-                    "right" => MouseButton::Right,
-                    "middle" => MouseButton::Middle,
-                    other => return Err(format!("unknown mouse button {other}").into()),
-                };
+                let button = super::agent::mouse_button(arg(1)?)?;
                 self.require_world()?;
                 if self.screen != Screen::Playing {
                     return Err(format!(

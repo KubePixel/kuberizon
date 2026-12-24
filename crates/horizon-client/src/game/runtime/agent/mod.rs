@@ -58,7 +58,7 @@ pub(super) const HELP: &[&str] = &[
     "drop [all]                     drop one of the held item (all: the stack)",
     "open-inventory                 open the inventory screen",
     "click-button LABEL             click a button of the open screen or menu by its label",
-    "click-at X Y [right]           click at GUI pixel X Y of the window",
+    "click-at X Y [right|middle]    click at GUI pixel X Y of the window",
     "drag-at [right] X Y X Y...     press at the first GUI point, move through the others, release",
     "scroll-at X Y STEPS            turn the wheel at GUI pixel X Y (positive scrolls up)",
     "command TEXT                   run a /command",
@@ -185,6 +185,15 @@ fn face_dir(name: &str) -> Result<[i32; 3]> {
 }
 fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+/// The mouse button a command names; an unknown word is an error, never a left click.
+pub(super) fn mouse_button(name: &str) -> Result<MouseButton> {
+    Ok(match name {
+        "left" => MouseButton::Left,
+        "right" => MouseButton::Right,
+        "middle" => MouseButton::Middle,
+        other => return Err(format!("unknown mouse button {other}").into()),
+    })
 }
 fn whole(v: &str) -> bool {
     !v.contains(['.', 'e', 'E'])
@@ -1723,11 +1732,7 @@ impl Game<'_> {
             }
             "click-at" => {
                 let (x, y) = (a.f64(0, "X")? as f32, a.f64(1, "Y")? as f32);
-                let button = if a.pos.get(2) == Some(&"right") {
-                    MouseButton::Right
-                } else {
-                    MouseButton::Left
-                };
+                let button = mouse_button(a.pos.get(2).copied().unwrap_or("left"))?;
                 self.synth_click(event_loop, x, y, button)?;
                 ok(json!({ "ok": true, "screen": self.screen_label() }))
             }
@@ -2496,6 +2501,14 @@ mod tests {
                 json!({"mode":"adopt-biome-regions", "folder":"Moor", "name":"Moor"})
             );
         });
+    }
+
+    #[test]
+    fn a_click_names_its_button_and_an_unknown_one_is_an_error() {
+        assert_eq!(mouse_button("left").unwrap(), MouseButton::Left);
+        assert_eq!(mouse_button("right").unwrap(), MouseButton::Right);
+        assert_eq!(mouse_button("middle").unwrap(), MouseButton::Middle);
+        assert!(mouse_button("centre").is_err());
     }
 
     #[test]
