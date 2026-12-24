@@ -448,6 +448,45 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
     assert!(game.entity_rotation(boat).is_some());
     assert!(game.entity_velocity(boat).is_some());
 
+    // Entity.getControllingPassenger on a client: the player at the front of a boat, not a
+    // stand (AbstractBoat); a mob on a mob (Mob); on an animal, a player whose mount is ready.
+    assert_eq!(game.entity_controlling_passenger(boat), game.living(me));
+    game.remote_set_passengers(22, &[20, 7]);
+    assert_eq!(game.entity_controlling_passenger(boat), None);
+    for (id, kind) in [(25, "minecraft:pig"), (26, "minecraft:horse")] {
+        game.handle_packet(add(id, id as u128, kind, [6.5, 64.0, 6.5]))
+            .unwrap();
+        let mount = game.entity(id as u32).unwrap();
+        game.remote_set_passengers(id as i32, &[23]);
+        assert_eq!(
+            game.entity_controlling_passenger(mount),
+            game.living(zombie)
+        );
+        game.remote_set_passengers(id as i32, &[24]);
+        assert_eq!(game.entity_controlling_passenger(mount), None, "{kind}");
+        game.handle_packet(C::SetEquipment(play::SetEquipment {
+            id: id as i32,
+            slots: vec![(7, Some(Stack::new(item("minecraft:saddle"), 1)))],
+        }))
+        .unwrap();
+        // A saddled horse is steered as it is, a saddled pig with the stick in a hand.
+        let steered = game.living(other).filter(|_| kind != "minecraft:pig");
+        assert_eq!(game.entity_controlling_passenger(mount), steered, "{kind}");
+        game.handle_packet(C::SetEquipment(play::SetEquipment {
+            id: 24,
+            slots: vec![(1, Some(Stack::new(item("minecraft:carrot_on_a_stick"), 1)))],
+        }))
+        .unwrap();
+        assert_eq!(game.entity_controlling_passenger(mount), game.living(other));
+        game.remote_set_passengers(id as i32, &[]);
+        assert_eq!(game.entity_controlling_passenger(mount), None);
+        game.handle_packet(C::SetEquipment(play::SetEquipment {
+            id: 24,
+            slots: vec![(1, None)],
+        }))
+        .unwrap();
+    }
+
     game.remote_set_passengers(22, &[]);
     assert_eq!(game.entity_vehicle(me), None);
     assert_eq!(game.entity_vehicle(stand), None);

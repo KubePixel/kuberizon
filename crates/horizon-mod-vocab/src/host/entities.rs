@@ -454,7 +454,7 @@ pub trait EntitiesBackend {
     /// descendants below them are still returned.
     #[access(WorldOnly)]
     fn entity_indirect_passengers(&self, entity: EntityRef) -> Option<Vec<EntityRef>>;
-    /// Side: server.
+    /// Side: both.
     /// The first passenger, when it steers the entity (`Entity.getControllingPassenger`): a
     /// player in a boat, a player on a mount that is ready for one, or a mob on a mob with AI
     /// unless `#non_controlling_rider` names it. `None` when nothing steers it, or for a stale

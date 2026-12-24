@@ -161,7 +161,7 @@ obtain its handle. Cyclic relationships have no root and return `None`.
 
 `controlling_passenger` chooses the actual first passenger before checking whether
 its handle can be returned. An off-level first passenger means `None`, not a later
-resident rider. All these reads refuse stale input handles; none loads a retained
+resident rider. On a client it answers from what the server sent. All these reads refuse stale input handles; none loads a retained
 object into the level or exposes a handle for it.
 
 During boat or cart destruction, mob dismount notifications run, but remaining

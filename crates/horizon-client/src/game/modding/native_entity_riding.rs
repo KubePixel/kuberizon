@@ -213,6 +213,16 @@ impl Game<'_> {
                     guest.offhand.as_ref(),
                 )
             }
+            // Another player on a client is a mob of its own.
+            Target::Mob(id) => {
+                let Some(avatar) = self.mobs.iter().find(|m| m.id == id) else {
+                    return false;
+                };
+                (
+                    avatar.extra.slot_stack(horizon_items::equipment::MAINHAND),
+                    avatar.extra.slot_stack(horizon_items::equipment::OFFHAND),
+                )
+            }
             _ => return false,
         };
         steering_item(
@@ -239,13 +249,21 @@ impl Game<'_> {
     /// The first passenger, when it steers the entity (`Entity.getControllingPassenger`): a
     /// player in a boat, a player on a mount that is ready for one, or a mob on a mob with AI
     /// unless `#non_controlling_rider` names it. `None` when nothing steers it, or for a stale
-    /// handle.
+    /// handle. A client answers from what the server told it.
     pub(super) fn entity_controlling_passenger(&self, entity: EntityRef) -> Option<LivingRef> {
-        let vehicle = self.native_entity_target(entity)?;
-        let first_id = self.seated_passengers(entity.id()).first()?.1;
-        let first = self.entity(first_id)?;
-        let rider = self.native_entity_target(first)?;
-        let is_player = matches!(rider, Target::Player | Target::Guest(_));
+        let vehicle = self.native_entity_read_target(entity)?;
+        let first = if self.is_logical_server() {
+            let first_id = self.seated_passengers(entity.id()).first()?.1;
+            self.entity(first_id)?
+        } else {
+            *self.entity_passengers(entity)?.first()?
+        };
+        let rider = self.native_entity_read_target(first)?;
+        let is_player = match rider {
+            Target::Player | Target::Guest(_) => true,
+            Target::Mob(id) => !self.is_logical_server() && self.is_other_player(id),
+            _ => false,
+        };
         match vehicle {
             Target::Boat(_) if is_player => Some(LivingRef::new(first)),
             Target::Mob(id) => {
