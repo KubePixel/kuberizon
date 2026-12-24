@@ -6,6 +6,9 @@ use mod_api::DimensionTransitionCause;
 impl Game<'_> {
     pub(super) fn apply_packet_body(&mut self, packet: C) -> Result<()> {
         self.observe_client_packet(&packet);
+        if let (C::ContainerSetData(p), Some(remote)) = (&packet, &mut self.remote) {
+            remote.menu.set_data(p);
+        }
         match packet {
             // ClientCommonPacketListenerImpl.handlePing runs on the game
             // thread, after all preceding packets (especially teleports).

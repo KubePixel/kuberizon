@@ -370,6 +370,20 @@ impl Game<'_> {
         }
     }
 
+    /// `ContainerData.get(slot)` of the client's open menu.
+    pub(super) fn menu_data(&self, menu: MenuRef, slot: usize) -> Option<i32> {
+        let count = match self.native_client_menu_name(menu)? {
+            "minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker" => 4,
+            "minecraft:brewing_stand" => 4,
+            "minecraft:beacon" => 3,
+            "minecraft:enchantment" | "minecraft:crafter_3x3" => 10,
+            "minecraft:anvil" | "minecraft:lectern" | "minecraft:loom" => 1,
+            "minecraft:smithing" | "minecraft:stonecutter" => 1,
+            name => horizon_client::containers::mod_menu_type(name).map_or(0, |m| m.data_slots),
+        };
+        (slot < count).then(|| self.remote.as_ref().map_or(0, |r| r.menu.data(slot)))
+    }
+
     /// Number of slots in AbstractContainerMenu.slots.
     pub(super) fn menu_slot_count(&self, menu: MenuRef) -> Option<usize> {
         if self.remote.is_some() {

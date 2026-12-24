@@ -107,6 +107,16 @@ pub trait MenusBackend {
     /// (`minecraft.screen instanceof CraftingScreen`).
     #[access(WorldOnly)]
     fn menu_kind(&self, menu: MenuRef) -> Option<Option<String>>;
+    /// Side: client.
+    /// Data slot `slot` of the open menu (`ContainerData.get`), as the server last sent it, 0
+    /// before that. A furnace's, blast furnace's and smoker's are the fuel's ticks left and its
+    /// total, the recipe's ticks done and its total (`getLitProgress` is slot 0 over slot 1, 200
+    /// for a total of 0); a brewing stand's the ticks left, the fuel and their two totals; a
+    /// beacon's, an enchanting table's, an anvil's and the rest are their vanilla menu's, in the
+    /// order it adds them; a mod menu type's its `data_slots`. None for a slot the menu has not,
+    /// for a menu that is no longer open, and on a server.
+    #[access(WorldOnly)]
+    fn menu_data(&self, menu: MenuRef, slot: usize) -> Option<i32>;
     /// Side: both.
     /// Number of slots in AbstractContainerMenu.slots.
     #[access(WorldOnly)]

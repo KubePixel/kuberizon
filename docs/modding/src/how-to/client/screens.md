@@ -164,6 +164,10 @@ existing text checks and server validation.
 
 ## Reading and interacting with a container
 
+`MenuRef::data(host, slot)` reads a menu's data slots on the client as the server last sent them (a furnace: burn time left,
+burn time, cooking time, cooking total), and `MenuRef::ported_class` the Java class a ported mod's menu declared.
+`screen_slot_changed(menu, slot, old, new)` tells of each content packet or predicted click that changes a slot
+(`ContainerListener.slotChanged`), so two changes in one tick are both heard.
 
 `host.screen_menu()` returns the live menu only when its container screen is open, including the
 normal player inventory and the creative screen (the inventory menu again: all of it on the inventory

@@ -2186,10 +2186,15 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
     }
 }
 
+/// The most data slots a menu has (`horizon_mod_package::content::MAX_MENU_SLOTS`).
+const MAX_DATA_SLOTS: usize = 256;
+
 #[derive(Default)]
 pub(super) struct ClientMenu {
     current: Option<(i32, String)>,
     pub(super) generation: u64,
+    /// `AbstractContainerMenu.dataSlots` as the server set them, 0 past the last one sent.
+    data: Vec<i16>,
     /// `AbstractContainerMenu.lastSlots`: what `screen_slot_changed` last told of each slot.
     told: Vec<Option<ItemStack>>,
 }
@@ -2201,12 +2206,29 @@ impl ClientMenu {
         &mut self.told[slot]
     }
 
+    /// `AbstractContainerMenu.setData`, for a data slot the open menu has.
+    pub(super) fn set_data(&mut self, p: &play::ContainerSetData) {
+        if let Some((window, _)) = &self.current
+            && *window == p.container
+            && let Some(slot) = usize::try_from(p.id).ok().filter(|&id| id < MAX_DATA_SLOTS)
+        {
+            self.data.resize(self.data.len().max(slot + 1), 0);
+            self.data[slot] = p.value;
+        }
+    }
+
+    /// `DataSlot.get` of data slot `slot`.
+    pub(super) fn data(&self, slot: usize) -> i32 {
+        self.data.get(slot).map_or(0, |&v| i32::from(v))
+    }
+
     pub(super) fn set(&mut self, current: Option<(i32, String)>) {
         self.generation = self
             .generation
             .checked_add(1)
             .expect("menu generation exhausted");
         self.current = current;
+        self.data.clear();
         self.told.clear();
     }
 
