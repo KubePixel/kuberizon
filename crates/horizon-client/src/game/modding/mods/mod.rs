@@ -1506,6 +1506,9 @@ fn register_menu_types(
     menu_books::validate_registered(&menus)?;
     for m in &menus {
         use horizon_mod_package::content::MenuPlayerInventory as Declared;
+        if let Some(class) = &m.ported_class {
+            containers::set_mod_menu_ported_class(&m.id, class);
+        }
         containers::set_mod_menu_player_inventory(
             &m.id,
             match m.player_inventory {

@@ -118,6 +118,12 @@ pub trait MenusBackend {
     #[access(WorldOnly)]
     fn menu_data(&self, menu: MenuRef, slot: usize) -> Option<i32>;
     /// Side: both.
+    /// The Java class a mod's menu type was ported from (`ported_class` in its declaration), by
+    /// which another ported mod may know it (`menu.getClass().getName()`). None for a type that
+    /// names none, for the game's own menus and for a menu that is no longer open.
+    #[access(WorldOnly)]
+    fn menu_ported_class(&self, menu: MenuRef) -> Option<String>;
+    /// Side: both.
     /// Number of slots in AbstractContainerMenu.slots.
     #[access(WorldOnly)]
     fn menu_slot_count(&self, menu: MenuRef) -> Option<usize>;

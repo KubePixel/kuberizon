@@ -248,6 +248,12 @@ impl Game<'_> {
         )
     }
 
+    /// The Java class the menu's type says it was ported from.
+    pub(super) fn menu_ported_class(&self, menu: MenuRef) -> Option<String> {
+        let kind = self.menu_kind(menu)??;
+        horizon_client::containers::mod_menu_ported_class(&kind)
+    }
+
     /// The local player in a logged-in client world.
     pub(super) fn local_player(&self) -> Option<PlayerRef> {
         let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;

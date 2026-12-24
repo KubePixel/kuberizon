@@ -70,6 +70,7 @@ mod tests {
             crafting: None,
             links: None,
             player_inventory: None,
+            ported_class: None,
         }
     }
     #[test]

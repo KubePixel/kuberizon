@@ -908,6 +908,8 @@ from (`results`, as a furnace's result slot):
 { "slots": 9, "data_slots": 2, "results": [7, 8] }
 ```
 
+A menu ported from Java can name the class it was with `"ported_class": "com.example.PressMenu"`, for ported mods that know
+menus by class.
 
 It is the menu type `<id>:<name>`, with its network id after vanilla's. A content mod's block names the menu it
 opens in its block file, instead of a native mod's `block_container` call:

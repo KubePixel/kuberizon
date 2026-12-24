@@ -138,6 +138,24 @@ pub fn mod_menu_player_inventory(id: &str) -> ModPlayerInventory {
         .map_or(ModPlayerInventory::Screen, |&(_, place)| place)
 }
 
+static MOD_MENU_CLASSES: std::sync::Mutex<Vec<(String, String)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Sets the Java class menu type `id` was ported from (`ported_class` in its declaration).
+pub fn set_mod_menu_ported_class(id: &str, class: &str) {
+    let mut all = MOD_MENU_CLASSES.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|(known, _)| known != id);
+    all.push((id.to_owned(), class.to_owned()));
+}
+
+/// The Java class menu type `id` was ported from, if it names one.
+pub fn mod_menu_ported_class(id: &str) -> Option<String> {
+    let all = MOD_MENU_CLASSES.lock().unwrap_or_else(|e| e.into_inner());
+    all.iter()
+        .find(|(known, _)| known == id)
+        .map(|(_, class)| class.clone())
+}
+
 static MOD_BLOCK_MENUS: std::sync::OnceLock<HashMap<&'static str, &'static str>> =
     std::sync::OnceLock::new();
 

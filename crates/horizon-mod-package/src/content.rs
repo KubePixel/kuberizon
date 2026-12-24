@@ -1137,6 +1137,10 @@ pub struct MenuType {
     /// screen, or left out for the screen's own (`Screen::inventory_x`/`_y`).
     #[serde(default)]
     pub player_inventory: Option<MenuPlayerInventory>,
+    /// the Java class the menu was ported from (`com.example.ToolboxMenu`), for other ported
+    /// mods that know menus by class (`MenuRef::ported_class`).
+    #[serde(default)]
+    pub ported_class: Option<String>,
 }
 
 /// a mod menu type's `player_inventory`.
@@ -3096,7 +3100,10 @@ capabilities = ["registries"]
                 "data/ruby/horizon/menu/shelf.json",
                 br#"{"slots": 2, "player_inventory": {"x": 8, "y": 40}}"#,
             ),
-            ("data/ruby/horizon/menu/plain.json", br#"{"slots": 2}"#),
+            (
+                "data/ruby/horizon/menu/plain.json",
+                br#"{"slots": 2, "ported_class": "com.example.PlainMenu"}"#,
+            ),
         ];
         let content = hmod("menu-inv", MANIFEST_TEXT, files).unwrap();
         let by_id = |id: &str| content.menu_types.iter().find(|m| m.id == id).unwrap();
@@ -3110,6 +3117,9 @@ capabilities = ["registries"]
             Some(MenuPlayerInventory::At { x: 8, y: 40 })
         );
         assert_eq!(by_id("ruby:plain").player_inventory, None);
+        let class = by_id("ruby:plain").ported_class.as_deref();
+        assert_eq!(class, Some("com.example.PlainMenu"));
+        assert_eq!(by_id("ruby:shelf").ported_class, None);
     }
 
     #[test]
