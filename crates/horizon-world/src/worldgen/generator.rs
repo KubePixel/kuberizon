@@ -371,6 +371,9 @@ struct Pipeline<R: RandomSource> {
     lattice_cache: LatticeCache,
     biome_work: ChunkWork,
     carver_cache: CarverCache,
+    /// The terrain of chunks a decorating chunk read outside its region: a wide structure piece
+    /// asks for the same ones from every chunk it touches.
+    far_terrain: Mutex<FxHashMap<(i32, i32), Arc<TerrainChunk<'static, GenBlockStates>>>>,
     pub(super) decoration: Option<Arc<super::generator_decoration::Decoration>>,
     /// The structure pieces alone, for the chunks a mod owns that run structures but no features
     /// while the level's decoration is vanilla's whole.
@@ -390,6 +393,8 @@ struct Pipeline<R: RandomSource> {
     /// A mod's chunk generator: its terrain stands where the noise would.
     mod_terrain: Option<mod_terrain::ModTerrain>,
 }
+/// Chunks of `far_terrain`: more than a piece 128 blocks wide covers.
+const FAR_TERRAIN_LIMIT: usize = 96;
 /// Carver origins whose biome is kept.
 const CARVER_CACHE_LIMIT: usize = 65536;
 /// What a generator's shared caches hold ([`OverworldGenerator::cache_census`]).
@@ -743,6 +748,7 @@ where
             lattice_cache: LatticeCache::new(),
             biome_work: ChunkWork::new(),
             carver_cache: CarverCache::new(),
+            far_terrain: Mutex::default(),
             decoration: None,
             decoration_pieces: None,
             structures: None,
@@ -995,6 +1001,26 @@ where
         context.reset();
         worker.terrain_context = context;
         result
+    }
+    /// The terrain `pos` has before decoration, for a read outside a decorating region.
+    /// `worker` is a second one, made at the first such read.
+    fn far_terrain(
+        &self,
+        worker: &mut Option<Box<WorkerState>>,
+        pos: ChunkPos,
+    ) -> Option<Arc<TerrainChunk<'static, GenBlockStates>>> {
+        let key = (pos.x, pos.z);
+        if let Some(chunk) = self.far_terrain.lock().unwrap().get(&key) {
+            return Some(chunk.clone());
+        }
+        let worker = worker.get_or_insert_with(|| Box::new(WorkerState::new(&self.data)));
+        let chunk = Arc::new(self.generate(worker, pos).ok()?.terrain);
+        let mut kept = self.far_terrain.lock().unwrap();
+        if kept.len() >= FAR_TERRAIN_LIMIT {
+            kept.clear();
+        }
+        kept.insert(key, chunk.clone());
+        Some(chunk)
     }
     /// With the native End source there are no badlands/iceberg extensions.
     /// Disabled aquifers with air as their default fluid can only add lava or
@@ -2089,6 +2115,36 @@ pub(super) struct WorkerState {
     pub(super) decor_standins: Vec<TerrainChunk<'static, GenBlockStates>>,
     /// Uniform-biome section cache recycled across decorated chunks.
     pub(super) decor_uniform_biomes: Vec<u32>,
+    /// What generates the terrain a decorating chunk reads outside its region.
+    far: Option<Box<WorkerState>>,
+}
+impl WorkerState {
+    fn new(data: &GeneratorData) -> Self {
+        Self {
+            temperatures: data
+                .temperatures
+                .iter()
+                .map(|s| BiomeTemperature::for_generation(*s))
+                .collect(),
+            terrain_context: SamplerContext::cached(),
+            biome_context: SamplerContext::cached(),
+            carver_context: SamplerContext::default(),
+            column_context: SamplerContext::cached(),
+            column_density: Vec::new(),
+            climate_buffers: Default::default(),
+            carver_biomes: FxHashMap::default(),
+            structure_biomes: FxHashMap::default(),
+            timings: StageTimings::default(),
+            structures_only: false,
+            structure_mobs: None,
+            heights: FxHashMap::default(),
+            surface_rule: None,
+            uniform_biomes: UniformSurfaceBiomes::empty(),
+            decor_standins: Vec::new(),
+            decor_uniform_biomes: Vec::new(),
+            far: None,
+        }
+    }
 }
 /// `Mob.finalizeSpawn(level, difficulty, STRUCTURE, null)` of the entities a
 /// structure places with finalizeEntities, run by the game, which owns mobs.
@@ -2251,15 +2307,19 @@ where
         match decoration {
             Some(decoration) => {
                 let mut random = self.region_random_at(region[4].position());
-                decoration.decorate(
+                let far_worker = std::cell::RefCell::new(worker.far.take());
+                let result = decoration.decorate(
                     &self.data,
                     self.seed,
                     self.generation(),
                     worker,
                     region,
+                    &|pos| self.far_terrain(&mut far_worker.borrow_mut(), pos),
                     &mut random,
                     self.structures.as_ref(),
-                )
+                );
+                worker.far = far_worker.into_inner();
+                result
             }
             // A mod's level that asks for neither structures nor features has nothing to place.
             None if self.mod_terrain.is_some() => {
@@ -2279,6 +2339,7 @@ where
         self.biome_cache.clear();
         self.lattice_cache.clear();
         self.carver_cache.clear();
+        self.far_terrain.lock().unwrap().clear();
     }
     fn cache_census(&self) -> CacheCensus {
         let (biome_chunks, biome_bytes) = self.biome_cache.census();
@@ -3261,32 +3322,9 @@ impl OverworldGenerator {
     }
     /// Create per-thread state. Workers are cheap; keep one per thread.
     pub fn worker(&self) -> GeneratorWorker {
-        let data = self.pipeline.data();
         GeneratorWorker {
             pipeline: self.pipeline.clone(),
-            state: WorkerState {
-                temperatures: data
-                    .temperatures
-                    .iter()
-                    .map(|s| BiomeTemperature::for_generation(*s))
-                    .collect(),
-                terrain_context: SamplerContext::cached(),
-                biome_context: SamplerContext::cached(),
-                carver_context: SamplerContext::default(),
-                column_context: SamplerContext::cached(),
-                column_density: Vec::new(),
-                climate_buffers: Default::default(),
-                carver_biomes: FxHashMap::default(),
-                structure_biomes: FxHashMap::default(),
-                timings: StageTimings::default(),
-                structures_only: false,
-                structure_mobs: None,
-                heights: FxHashMap::default(),
-                surface_rule: None,
-                uniform_biomes: UniformSurfaceBiomes::empty(),
-                decor_standins: Vec::new(),
-                decor_uniform_biomes: Vec::new(),
-            },
+            state: WorkerState::new(self.pipeline.data()),
         }
     }
 }
@@ -3681,13 +3719,19 @@ mod tests {
             assert_eq!(pipeline.base_height(&mut worker.state, 8, 8, kind), -64);
         }
     }
-    /// `CappedProcessor.evaluatesEntirePieceForProcessing`: each chunk processes the whole
-    /// piece, whose rules read the level at blocks `WorldGenRegion` answers with an empty proto
-    /// chunk. The piece spans four chunks: both ends get all their blocks, and the cap counts
-    /// over the piece.
-    #[test]
-    #[ignore = "daily"]
-    fn a_capped_processor_keeps_a_piece_wider_than_the_region() {
+    /// A structure of one bricks piece of `size` at height `y`, `limit` of whose blocks turn to
+    /// gold where the level's block passes `location`: the worker, bricks, gold and the piece's
+    /// box. None without the game's files.
+    fn capped_piece(
+        size: [i32; 3],
+        y: i32,
+        limit: i32,
+        location: &str,
+    ) -> Option<(
+        GeneratorWorker,
+        [BlockStateId; 2],
+        horizon_core::bounding_box::BoundingBox,
+    )> {
         use super::super::structure::{BlockInfo, StateTransforms, save_nbt};
         use horizon_core::nbt::{Limits, NamedTag, write_named};
         let root = std::env::var_os("HORIZON_TEST_RESOURCES")
@@ -3697,15 +3741,15 @@ mod tests {
             });
         if !root.join("worldgen/world_presets.json").exists() {
             eprintln!("skipping: no worldgen bundle at {}", root.display());
-            return;
+            return None;
         }
         let registry: &'static BlockRegistry =
             Box::leak(Box::new(crate::level::data::load_registry(&root).unwrap()));
         let bricks = registry.default_state("minecraft:bricks").unwrap();
         let gold = registry.default_state("minecraft:gold_block").unwrap();
-        let blocks = (0..64 * 64)
+        let blocks = (0..size[0] * size[2])
             .map(|i| BlockInfo {
-                pos: [i % 64, 0, i / 64],
+                pos: [i % size[0], 0, i / size[0]],
                 state: bricks,
                 nbt: None,
             })
@@ -3716,7 +3760,7 @@ mod tests {
         let version = horizon_core::version::DATA_VERSION;
         let named = NamedTag {
             name: "".into(),
-            tag: save_nbt(registry, &transforms, [64, 1, 64], blocks, &[], version),
+            tag: save_nbt(registry, &transforms, size, blocks, &[], version),
         };
         let raw = write_named(&named, Limits::templates()).unwrap();
         let file = crate::compression::Compression::Gzip.encode(&raw).unwrap();
@@ -3729,12 +3773,13 @@ mod tests {
         ov.set(
             "processor_lists",
             "t:capped",
-            r#"{"processors": [{"processor_type": "minecraft:capped", "limit": 5, "delegate": {
+            r#"{"processors": [{"processor_type": "minecraft:capped", "limit": LIMIT, "delegate": {
                 "processor_type": "minecraft:rule", "rules": [{
                     "input_predicate": {"predicate_type": "minecraft:block_match", "block": "minecraft:bricks"},
-                    "location_predicate": {"predicate_type": "minecraft:always_true"},
+                    "location_predicate": LOCATION,
                     "output_state": {"id": "minecraft:gold_block"}}]}}]}"#
-                .into(),
+                .replace("LIMIT", &limit.to_string())
+                .replace("LOCATION", location),
         );
         ov.set(
             "template_pools",
@@ -3749,9 +3794,9 @@ mod tests {
             "t:slab",
             r##"{"type": "minecraft:jigsaw", "biomes": "#minecraft:is_overworld",
                 "step": "surface_structures", "spawn_overrides": {}, "start_pool": "t:slab",
-                "size": 1, "start_height": {"absolute": 250}, "max_distance_from_center": 80,
+                "size": 1, "start_height": {"absolute": HEIGHT}, "max_distance_from_center": 80,
                 "use_expansion_hack": false}"##
-                .into(),
+                .replace("HEIGHT", &y.to_string()),
         );
         ov.set(
             "structure_sets",
@@ -3771,6 +3816,20 @@ mod tests {
             .structure_start("t:slab", ChunkPos::new(at[0] >> 4, at[2] >> 4))
             .unwrap();
         let bounds = start.pieces[0].bounding_box();
+        Some((worker, [bricks, gold], bounds))
+    }
+    /// `CappedProcessor.evaluatesEntirePieceForProcessing`: each chunk processes the whole
+    /// piece, whose rules read the level also outside the region. The piece spans four chunks:
+    /// both ends get all their blocks, and the cap counts over the piece.
+    #[test]
+    #[ignore = "daily"]
+    fn a_capped_processor_keeps_a_piece_wider_than_the_region() {
+        let anywhere = r#"{"predicate_type": "minecraft:always_true"}"#;
+        let Some((mut worker, [bricks, gold], bounds)) =
+            capped_piece([64, 1, 64], 250, 5, anywhere)
+        else {
+            return;
+        };
         assert_eq!(bounds.max[0] - bounds.min[0], 63);
         let mut golden = 0;
         for corner in [bounds.min, bounds.max] {
@@ -3790,6 +3849,32 @@ mod tests {
             }
         }
         assert!(golden <= 5, "{golden}");
+    }
+    /// The chunks a capped piece spans agree on the blocks it changes: each reads the terrain
+    /// of the far ones, so a rule on the level's stone changes exactly its limit.
+    #[test]
+    #[ignore = "daily"]
+    fn a_capped_processor_reads_the_terrain_of_far_chunks() {
+        let stone =
+            r#"{"predicate_type": "minecraft:tag_match", "tag": "minecraft:base_stone_overworld"}"#;
+        let Some((mut worker, [_, gold], bounds)) = capped_piece([49, 1, 1], -40, 10, stone) else {
+            return;
+        };
+        let (min, max) = (bounds.min, bounds.max);
+        let mut golden = 0;
+        for x in min[0] >> 4..=max[0] >> 4 {
+            for z in min[2] >> 4..=max[2] >> 4 {
+                let mut region = std::array::from_fn(|i| {
+                    let pos = ChunkPos::new(x + i as i32 % 3 - 1, z + i as i32 / 3 - 1);
+                    worker.generate_proto(pos).unwrap()
+                });
+                assert_eq!(worker.decorate(&mut region).unwrap().failed, 0);
+                golden += (0..256)
+                    .filter(|i| region[4].block(x * 16 + i % 16, min[1], z * 16 + i / 16) == gold)
+                    .count();
+            }
+        }
+        assert_eq!(golden, 10);
     }
     #[test]
     fn end_identity_surface_matches_normal_surface_and_rejects_custom_rules() {

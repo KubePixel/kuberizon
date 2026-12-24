@@ -24,7 +24,7 @@ use super::{
     },
     placement::{FeaturePlacer, LayerBlock, PlacementContext, PlacementQueryError},
     tags::TagDefinitions,
-    terrain::PreLightChunkStage,
+    terrain::{PreLightChunkStage, TerrainChunk},
     write_zone::GenerationWriteZone,
 };
 use super::{
@@ -403,6 +403,7 @@ impl Decoration {
         generation: WorldGenerationContext,
         worker: &mut WorkerState,
         region: &mut [ProtoChunk; 9],
+        far: &FarTerrain<'_>,
         level_random: &mut dyn super::structure::legacy::PieceRandom,
         structures: Option<&super::generator_structures::StructureState>,
     ) -> Result<DecorateStats, GeneratorError> {
@@ -509,6 +510,7 @@ impl Decoration {
             biomes,
             zone: GenerationWriteZone::new(center, 1),
             center,
+            far,
             uniform_biomes,
             biome_quarts: region[4].biomes().quart_range(),
             decoration: self,
@@ -813,6 +815,10 @@ impl PlacementContext for OriginWorld<'_> {
     }
 }
 
+/// The terrain a chunk outside the region has before its own decoration.
+pub(super) type FarTerrain<'a> =
+    dyn Fn(ChunkPos) -> Option<Arc<TerrainChunk<'static, GenBlockStates>>> + 'a;
+
 /// WorldGenRegion-style view: reads anywhere in the 3×3 region, writes within
 /// the FEATURES step's write radius, biome lookups through the biome zoom.
 struct World<'a> {
@@ -828,6 +834,7 @@ struct World<'a> {
     biomes: BiomeRegion<BiomeId>,
     zone: GenerationWriteZone,
     center: ChunkPos,
+    far: &'a FarTerrain<'a>,
     /// Per biome section of the nine chunks (chunk-major): its one biome id,
     /// MIXED_BIOMES, or UNKNOWN_BIOME until first asked.
     uniform_biomes: Vec<u32>,
@@ -1041,30 +1048,33 @@ impl DecorationWorld for World<'_> {
     }
 }
 impl World<'_> {
-    /// Whether `x`, `z` is in a chunk `WorldGenRegion` lets the FEATURES step read
-    /// (`ChunkPyramid`: 8 chunks around) but whose terrain need not be there yet, so that
-    /// Java reads an empty proto chunk. Past that Java throws, and so do the reads here.
-    fn is_unbuilt_chunk(&self, x: i32, z: i32) -> bool {
-        let far = |block: i32, center: i32| (block >> 4).abs_diff(center);
-        let distance = far(x, self.center.x).max(far(z, self.center.z));
-        (2..=8).contains(&distance)
+    /// The chunk of block `x`, `z` when it is one `WorldGenRegion` lets the FEATURES step read
+    /// (`ChunkPyramid`: 8 chunks around) outside the 3x3 region. Java reads whatever its proto
+    /// chunk holds by then, mostly the terrain: that is what is read here, always, so the
+    /// answer does not depend on the order chunks are built in. Past that Java throws, and so
+    /// do the reads here.
+    fn far_chunk(&self, x: i32, z: i32) -> Option<Arc<TerrainChunk<'static, GenBlockStates>>> {
+        let at = ChunkPos::new(x >> 4, z >> 4);
+        let distance = (at.x.abs_diff(self.center.x)).max(at.z.abs_diff(self.center.z));
+        (2..=8).contains(&distance).then(|| (self.far)(at))?
     }
     /// `WorldGenRegion.getBlockState`.
     #[inline]
     fn read_block(&self, position: [i32; 3]) -> Result<BlockStateId, RegionError> {
-        match self.region.block(position) {
-            Err(_) if self.is_unbuilt_chunk(position[0], position[2]) => {
-                Ok(self.decoration.blocks.air)
-            }
-            read => read,
-        }
+        let [x, y, z] = position;
+        self.region.block(position).or_else(|error| {
+            let chunk = self.far_chunk(x, z).ok_or(error)?;
+            Ok(chunk.block(x, y, z))
+        })
     }
     /// `WorldGenRegion.getFluidState`.
     fn read_fluid(&mut self, position: [i32; 3]) -> Result<FluidState, PlacementQueryError> {
-        match self.region.fluid_state(position) {
-            Err(_) if self.is_unbuilt_chunk(position[0], position[2]) => Ok(FluidState::EMPTY),
-            read => read,
-        }
+        self.region.fluid_state(position).or_else(|error| {
+            let chunk = self.far_chunk(position[0], position[2]).ok_or(error)?;
+            let state = chunk.block(position[0], position[1], position[2]);
+            let fluid = self.decoration.bindings.fluids.state(state);
+            Ok(fluid.unwrap_or(FluidState::EMPTY))
+        })
     }
     /// Whether `position` is in one of the region's full chunks.
     fn is_full_chunk(&self, [x, _, z]: [i32; 3]) -> bool {
@@ -1525,8 +1535,12 @@ impl PlacementContext for World<'_> {
         [x, y, z]: [i32; 3],
     ) -> Vec<crate::native_worldgen_hooks::StructureReach> {
         let holds = |b: horizon_core::bounding_box::BoundingBox| {
-            b.min[0] <= x && x <= b.max[0] && b.min[1] <= y && y <= b.max[1]
-                && b.min[2] <= z && z <= b.max[2]
+            b.min[0] <= x
+                && x <= b.max[0]
+                && b.min[1] <= y
+                && y <= b.max[1]
+                && b.min[2] <= z
+                && z <= b.max[2]
         };
         self.starts
             .iter()
@@ -1742,10 +1756,12 @@ impl PlacementContext for World<'_> {
         self.region.mark_postprocessing(position)
     }
     fn water_at(&mut self, position: [i32; 3]) -> Result<bool, PlacementQueryError> {
-        match self.region.water_at(position) {
-            Err(_) if self.is_unbuilt_chunk(position[0], position[2]) => Ok(false),
-            read => read,
-        }
+        self.region.water_at(position).or_else(|error| {
+            let chunk = self.far_chunk(position[0], position[2]).ok_or(error)?;
+            let state = chunk.block(position[0], position[1], position[2]);
+            let fluids = &self.decoration.bindings.fluids;
+            Ok(fluids.state_matches_tag(state, "minecraft:water"))
+        })
     }
     fn schedule_block_tick(
         &mut self,
@@ -1818,10 +1834,12 @@ impl PlacementContext for World<'_> {
         self.region.min_y()
     }
     fn height(&mut self, kind: HeightmapType, x: i32, z: i32) -> Result<i32, PlacementQueryError> {
-        match self.region.height(kind, x, z) {
-            Err(_) if self.is_unbuilt_chunk(x, z) => self.region.min_y(),
-            read => read,
-        }
+        self.region.height(kind, x, z).or_else(|error| {
+            let chunk = self.far_chunk(x, z).ok_or(error)?;
+            let map = chunk.heightmap(kind);
+            let height = map.and_then(|map| map.first_available(x & 15, z & 15).ok());
+            height.map_or_else(|| self.region.min_y(), Ok)
+        })
     }
     /// OreFeature's search for a column under its blob, without a trait call
     /// per column. Defers to `height` when a heightmap still has to be primed.

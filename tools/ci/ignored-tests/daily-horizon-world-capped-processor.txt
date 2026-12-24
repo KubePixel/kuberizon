@@ -1,2 +1,3 @@
 # A structure piece wider than the region, in a debug build.
 horizon-world worldgen::generator::tests::a_capped_processor_keeps_a_piece_wider_than_the_region lib daily slow
+horizon-world worldgen::generator::tests::a_capped_processor_reads_the_terrain_of_far_chunks lib daily slow
