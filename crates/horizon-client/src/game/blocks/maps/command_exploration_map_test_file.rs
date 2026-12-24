@@ -69,7 +69,7 @@ mod command_exploration_map_tests {
         assert_eq!(game.inventory[0].as_ref(), Some(&original));
         assert_eq!(game.inventory[1].as_ref().unwrap().count, 2);
         assert!(game.maps.data.is_empty());
-        assert!(game.maps.last_id.is_none());
+        assert!(game.maps.roll.last_id.get().is_none());
         assert!(
             !game.run_command(
                 "item modify entity @s hotbar.2 {type:\"minecraft:set_count\",count:2}"
@@ -108,7 +108,7 @@ mod command_exploration_map_tests {
             (
                 item_id,
                 game.maps.data.contains_key(&0),
-                game.maps.last_id,
+                game.maps.roll.last_id.get(),
                 headers,
                 counter.and_then(|t| t.get("data").and_then(|d| d.get("map")).cloned()),
                 decoration.is_some()
@@ -127,6 +127,28 @@ mod command_exploration_map_tests {
             ),
             "actual registered item command must allocate, decorate, model and save its selected stack's map"
         );
+
+        // ExplorationMapFunction.run in a table `/loot` rolls: the same target, a new map; no
+        // target, the map as it was.
+        let give = |game: &mut crate::game::Game<'_>, slot: usize, destination: &str| {
+            assert!(game.run_command(&format!(
+                "execute positioned 0.0 64.0 0.0 run loot replace entity @s hotbar.{slot} loot \
+                 {{pools:[{{rolls:1,entries:[{{type:\"minecraft:item\",name:\"minecraft:map\"}}],\
+                 modifier:[{{type:\"minecraft:exploration_map\",destination:\"{destination}\",\
+                 decoration:\"minecraft:monument\",zoom:2,skip_existing_chunks:false}}]}}]}}"
+            )));
+            game.inventory[slot].clone().expect("a map")
+        };
+        let found = give(&mut game, 3, "#minecraft:on_ocean_monument_maps");
+        let data = found.data().unwrap();
+        assert_eq!(data.map_id, Some(1));
+        assert_eq!(data.other("minecraft:map_decorations"), decoration.as_ref());
+        game.save_maps();
+        assert!(game.maps.data.contains_key(&1));
+        let none = give(&mut game, 4, "#minecraft:no_such_tag");
+        assert_eq!((&*none.item, none.count), ("minecraft:map", 1));
+        assert_eq!(none.data().and_then(|d| d.map_id), None);
+        assert_eq!(game.maps.data.len(), 2);
     }
 }
 
@@ -187,7 +209,7 @@ mod added_preservation_tests {
 
     #[test]
     #[ignore = "daily"]
-    fn nonempty_command_keeps_no_destination_but_pending_loot_filters_it() {
+    fn an_item_whose_search_finds_nothing_stays_as_it_is() {
         let mut game_resources = None;
         let mut game = game("map-command-no-destination", &mut game_resources);
         assert!(
@@ -199,14 +221,13 @@ mod added_preservation_tests {
         assert!(game.run_command("execute positioned -0.25 64.0 -0.25 run item modify entity @s hotbar.0 {type:\"minecraft:exploration_map\",destination:\"#mapcmd:empty\",skip_existing_chunks:false}"));
         assert_eq!(game.inventory[0].as_ref(), Some(&original));
         let mut no_request = original.clone();
-        assert!(game.resolve_pending_map(&mut no_request, [0.; 3]));
+        game.resolve_pending_map(&mut no_request, [0.; 3]);
         assert_eq!(no_request, original);
         let mut request = pending();
         assert!(structure_blocks::has_pending_map(&request));
-        assert!(!game.resolve_pending_map(&mut request, [0.; 3]));
+        game.resolve_pending_map(&mut request, [0.; 3]);
         assert!(!structure_blocks::has_pending_map(&request));
-        assert_eq!(request.count, 1);
-        assert!(game.resolve_pending_map(&mut request, [0.; 3]));
+        assert_eq!(request, ItemStack::new("minecraft:map", 1));
         game.world.block_entities.insert(
             (1, 200, 1),
             BlockEntity::Chest(vec![Some(pending()), Some(original.clone())]),
@@ -215,13 +236,10 @@ mod added_preservation_tests {
         let Some(BlockEntity::Chest(slots)) = game.world.block_entities.get(&(1, 200, 1)) else {
             panic!("actual container missing")
         };
-        assert!(
-            slots[0].is_none(),
-            "existing pending-loot caller filters a failed search"
-        );
+        assert_eq!(slots[0], Some(ItemStack::new("minecraft:map", 1)));
         assert_eq!(slots[1].as_ref(), Some(&original));
         assert!(game.maps.data.is_empty());
-        assert!(game.maps.last_id.is_none());
+        assert!(game.maps.roll.last_id.get().is_none());
         assert_eq!(game.world.game_time, 0);
     }
 
@@ -290,7 +308,7 @@ mod added_preservation_tests {
         assert!(game.run_command("item modify entity @s hotbar.0 [{type:\"minecraft:discard\"},{type:\"minecraft:exploration_map\",destination:\"#mapcmd:empty\"}]"));
         assert!(game.inventory[0].is_none());
         assert!(game.maps.data.is_empty());
-        assert!(game.maps.last_id.is_none());
+        assert!(game.maps.roll.last_id.get().is_none());
         assert_eq!(game.world.game_time, 0);
         let _ = std::fs::remove_dir_all(&game.world_root);
     }

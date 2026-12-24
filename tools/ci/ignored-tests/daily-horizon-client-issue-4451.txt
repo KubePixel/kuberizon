@@ -1005,7 +1005,7 @@ horizon-client game::machines::tests::a_container_writing_a_shelf_posts_block_ac
 horizon-client game::mannequin_save_tests::a_mannequin_reads_and_saves_from_its_own_state lib daily resources
 horizon-client game::mannequin_save_tests::a_mannequin_saves_its_own_fields_and_no_mob_fields lib daily resources
 horizon-client game::maps::command_exploration_map_test_file::added_preservation_tests::loaded_reference_list_sequence_filter_order_preserves_counts_and_empty lib daily resources
-horizon-client game::maps::command_exploration_map_test_file::added_preservation_tests::nonempty_command_keeps_no_destination_but_pending_loot_filters_it lib daily resources
+horizon-client game::maps::command_exploration_map_test_file::added_preservation_tests::an_item_whose_search_finds_nothing_stays_as_it_is lib daily resources
 horizon-client game::maps::command_exploration_map_test_file::command_exploration_map_tests::actual_item_modify_materializes_selected_exploration_map lib daily resources
 horizon-client game::maps::live_frame_tests::live_frame_item_adoption_detaches_only_a_changed_old_stack lib daily resources
 horizon-client game::maps::live_frame_tests::live_glow_frame_adoption_keeps_type_without_saved_id lib daily resources

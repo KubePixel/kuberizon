@@ -851,6 +851,10 @@ impl Game<'_> {
             items.set_loot_data(loot.clone());
             self.server_items = Some(Arc::new(items));
         }
+        self.forget_map_targets();
+        if let Some(loot) = &loot {
+            self.publish_map_maker(&loot.asked().maps);
+        }
         self.server_loot.set(loot);
     }
 

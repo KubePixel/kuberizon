@@ -974,6 +974,8 @@ impl Game<'_> {
         // level: a level swap keeps it.
         self.world.carrier_data_existed_at_open = p.world.carrier_data_existed_at_open;
         swap(&mut self.streaming, &mut p.streaming);
+        // Their preview is drawn from the level they were rolled in.
+        self.register_rolled_maps();
         let mut locator = self.end.locator();
         swap(&mut locator, &mut p.locator);
         self.end.set_locator(locator);
@@ -1091,6 +1093,9 @@ impl Game<'_> {
             p.idle = 0;
             let left = std::mem::replace(&mut self.dim, target);
             self.levels.parked.insert(left, p);
+            if let Some(loot) = self.server_loot.get() {
+                self.publish_map_maker(&loot.asked().maps);
+            }
             // Its moving structures hold their chunks now that it is the level in place.
             self.hold_structure_tickets();
             self.refresh_carried_collision();

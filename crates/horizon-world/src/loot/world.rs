@@ -1,7 +1,7 @@
 //! What loot data may read of the server beyond the roll's place: scores,
 //! command storages and world clocks. The game publishes a snapshot before a
 //! roll, of no more than the loaded data [`Asked`] for.
-use super::current_native_loot_place;
+use super::{ExplorationMap, current_native_loot_place};
 use horizon_core::nbt::Tag;
 use serde_json::Value;
 use std::cell::RefCell;
@@ -31,8 +31,28 @@ pub struct NbtPaths {
     pub copy: fn(&Value, &Tag, &mut Tag) -> bool,
 }
 
+/// `ServerLevel.findNearestMapStructure` and `MapItem.applyNewSavedData` of one level: from a
+/// block, the id of the map made and its `map_decorations`, or None when nothing is found.
+pub type MapMaker = Rc<dyn Fn(&ExplorationMap, [i32; 3]) -> Option<(i32, Tag)>>;
+
 thread_local! {
     static WORLD: RefCell<Rc<LootWorld>> = RefCell::default();
+    static MAPS: RefCell<Option<(String, MapMaker)>> = const { RefCell::new(None) };
+}
+
+/// The dimension the rolls on this thread are in from now on, and its map maker.
+pub fn set_map_maker(maker: Option<(String, MapMaker)>) {
+    MAPS.with(|maps| *maps.borrow_mut() = maker);
+}
+
+/// The published maker, if the roll's place is in its dimension, with the block of the roll's
+/// ORIGIN.
+pub(super) fn map_maker() -> Option<(MapMaker, [i32; 3])> {
+    let place = current_native_loot_place()?;
+    let origin = place.origin?.map(|v| v.floor() as i32);
+    let (dimension, maker) = MAPS.with(|maps| maps.borrow().clone())?;
+    let level = place.level.as_ref()?;
+    (level.dimension == dimension).then_some((maker, origin))
 }
 
 /// Publish what the rolls on this thread read from now on.
@@ -48,6 +68,8 @@ pub struct Asked {
     /// Environment attributes, for [`super::LootPlace::attributes`].
     pub attributes: BTreeSet<String>,
     pub clocks: bool,
+    /// The structure tags exploration maps look for.
+    pub maps: BTreeSet<String>,
 }
 impl Asked {
     /// Add what a table, predicate, modifier or provider names.
@@ -79,6 +101,10 @@ impl Asked {
                 self.attributes.extend(id("attribute"));
             }
             "minecraft:time_check" => self.clocks = true,
+            "minecraft:exploration_map" => {
+                self.maps
+                    .insert(ExplorationMap::from_json(value).destination);
+            }
             _ => {}
         }
         map.values().for_each(|value| self.add(value));
@@ -147,6 +173,7 @@ mod tests {
             storages: set(&["test:from", "test:n"]),
             attributes: set(&["minecraft:a"]),
             clocks: false,
+            maps: BTreeSet::new(),
         };
         assert_eq!(asked, expected);
     }

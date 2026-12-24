@@ -14,6 +14,8 @@ use horizon_client::{
 use horizon_core::nbt::{JavaString, Tag};
 use std::collections::HashMap;
 
+mod roll_maps;
+
 /// What a decoration is filed under in `MapItemSavedData.decorations` (a
 /// `LinkedHashMap<String, MapDecoration>`): a player's marker by their
 /// connection, the banner at a position (`MapBanner.getId`), a framed map's
@@ -689,8 +691,8 @@ fn map_read<T>(
 }
 pub(super) struct Maps {
     pub data: HashMap<i32, MapData>,
-    /// The highest map id handed out (`maps/last_id.dat`), loaded on first use.
-    last_id: Option<i32>,
+    /// The map ids, and what a loot roll reads and leaves of the maps it makes.
+    roll: std::rc::Rc<roll_maps::RollMaps>,
     /// The atlas slots holding map textures.
     pub slots: super::atlas_slots::AtlasSlots<i32>,
     missing: std::collections::HashSet<i32>,
@@ -699,7 +701,7 @@ impl Default for Maps {
     fn default() -> Self {
         Self {
             data: HashMap::new(),
-            last_id: None,
+            roll: Default::default(),
             slots: super::atlas_slots::AtlasSlots::new(MAP_SLOTS),
             missing: Default::default(),
         }
@@ -933,6 +935,7 @@ impl Game<'_> {
     }
     /// The map's data, loaded from `data/minecraft/maps/<id>.dat` on first use.
     pub(super) fn map(&mut self, id: i32) -> Option<&mut MapData> {
+        self.register_rolled_maps();
         if !self.maps.data.contains_key(&id) && !self.maps.missing.contains(&id) {
             let loaded = horizon_client::save::read_dat(&self.map_path(&format!("{id}.dat")))
                 .and_then(|t| MapData::from_nbt(&t));
@@ -999,23 +1002,25 @@ impl Game<'_> {
         // The server owns a remote map: only the texture has to change.
         map.dirty = false;
     }
+    fn load_last_map_id(&self) {
+        if self.maps.roll.last_id.get().is_none() {
+            let path = self.world_root.join("data/minecraft/maps/last_id.dat");
+            let saved = horizon_client::save::read_dat(&path);
+            let last = saved.and_then(|t| match t.get("data")?.get("map")? {
+                Tag::Int(v) => Some(*v),
+                _ => None,
+            });
+            self.maps.roll.last_id.set(last);
+        }
+    }
     fn next_map_id(&mut self) -> i32 {
-        let last = *self.maps.last_id.get_or_insert_with(|| {
-            horizon_client::save::read_dat(&self.world_root.join("data/minecraft/maps/last_id.dat"))
-                .and_then(|t| match t.get("data")?.get("map")? {
-                    Tag::Int(v) => Some(*v),
-                    _ => None,
-                })
-                .unwrap_or(-1)
-        });
-        self.maps.last_id = Some(last + 1);
-        last + 1
+        self.load_last_map_id();
+        self.maps.roll.take_id()
     }
     /// The id the next new map gets, without taking it.
     pub(super) fn peek_map_id(&mut self) -> i32 {
-        let id = self.next_map_id();
-        self.maps.last_id = Some(id - 1);
-        id
+        self.load_last_map_id();
+        self.maps.roll.last_id.get().unwrap_or(-1) + 1
     }
     /// Maps made by exploration map trades: (id, target, zoom, decoration).
     pub(super) fn register_exploration_maps(&mut self, made: Vec<(i32, [i32; 3], u8, String)>) {
@@ -1026,21 +1031,20 @@ impl Game<'_> {
             data.unlimited = true;
             self.maps.data.insert(id, data);
             self.map_created(id);
-            let last = self.maps.last_id.unwrap_or(-1).max(id);
-            self.maps.last_id = Some(last);
+            let last = self.maps.roll.last_id.get().max(Some(id));
+            self.maps.roll.last_id.set(last);
             self.render_biome_preview(id);
         }
     }
     /// `ExplorationMapFunction.run` for an item a generated chest still holds
     /// unsearched (`structure_blocks::take_pending_map`): the nearest
     /// structure of the tag around `origin`, a new map centred on it with its
-    /// biome preview and target decoration. False when nothing is found: the
-    /// loot table's `filtered` map_id check would have discarded the item.
-    pub(super) fn resolve_pending_map(&mut self, item: &mut ItemStack, origin: [f64; 3]) -> bool {
-        let Some(map) = horizon_client::structure_blocks::take_pending_map(item) else {
-            return true;
-        };
-        self.materialize_exploration_map(item, &map, origin)
+    /// biome preview and target decoration. An item whose search finds nothing stays as it is.
+    pub(super) fn resolve_pending_map(&mut self, item: &mut ItemStack, origin: [f64; 3]) {
+        if let Some(map) = horizon_client::structure_blocks::take_pending_map(item) {
+            self.materialize_exploration_map(item, &map, origin);
+            item.tidy();
+        }
     }
     /// The existing exploration-map materialization, shared with command modifiers.
     pub(super) fn materialize_exploration_map(
@@ -1102,9 +1106,9 @@ impl Game<'_> {
             let Some(mut item) = slots[i].take() else {
                 continue;
             };
-            let keep = self.resolve_pending_map(&mut item, origin);
+            self.resolve_pending_map(&mut item, origin);
             if let Some(BlockEntity::Chest(slots)) = self.world.block_entities.get_mut(&key) {
-                slots[i] = keep.then_some(item);
+                slots[i] = Some(item);
             }
         }
     }
@@ -1370,6 +1374,7 @@ impl Game<'_> {
     }
     /// Held maps update; every carried map tracks the player marker.
     pub(super) fn tick_maps(&mut self) {
+        self.register_rolled_maps();
         let Some(p) = self.player.as_ref().map(|p| p.position) else {
             return;
         };
@@ -1381,8 +1386,8 @@ impl Game<'_> {
                 .is_some_and(horizon_client::structure_blocks::has_pending_map)
                 && let Some(mut item) = self.inventory[i].take()
             {
-                let keep = self.resolve_pending_map(&mut item, [p.x, p.y, p.z]);
-                self.inventory[i] = keep.then_some(item);
+                self.resolve_pending_map(&mut item, [p.x, p.y, p.z]);
+                self.inventory[i] = Some(item);
             }
         }
         let held: Vec<i32> = [Some(self.selected), Some(super::shield::OFFHAND_SLOT)]
@@ -1716,6 +1721,7 @@ impl Game<'_> {
     }
     /// Writes changed maps and the id counter (`MapItemSavedData`, `MapIndex`).
     pub(super) fn save_maps(&mut self) {
+        self.register_rolled_maps();
         for (id, m) in &mut self.maps.data {
             if m.dirty {
                 let path = self
@@ -1727,7 +1733,7 @@ impl Game<'_> {
                 }
             }
         }
-        if let Some(last) = self.maps.last_id {
+        if let Some(last) = self.maps.roll.last_id.get() {
             let tag = Tag::compound([
                 ("data", Tag::compound([("map", Tag::Int(last))])),
                 ("DataVersion", Tag::Int(horizon_world::DATA_VERSION)),
@@ -1988,7 +1994,10 @@ impl Game<'_> {
         let ty = horizon_client::map_decoration_types::registered().id_of(d.sprite)?;
         let mut batch = HudBatch::scratch([1, 1]);
         let mut canceled = false;
-        let name = d.name.as_ref().map(|n| horizon_client::component::name_text(n).plain());
+        let name = d
+            .name
+            .as_ref()
+            .map(|n| horizon_client::component::name_text(n).plain());
         {
             let mut draw = crate::game::host::draw::GameDrawContext::new(self, &mut batch);
             self.native_map_decoration_draw(mod_api::__private::MapDecorationDrawCall {

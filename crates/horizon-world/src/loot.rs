@@ -1082,7 +1082,13 @@ impl LootData {
         self.asked.get_or_init(|| {
             let mut asked = world::Asked::default();
             // Most tables name none of these kinds: their text is not read.
-            let kinds = ["score", "storage", "environment_attribute", "time_check"];
+            let kinds = [
+                "score",
+                "storage",
+                "environment_attribute",
+                "time_check",
+                "exploration_map",
+            ];
             let names = |table: &&LazyJson| kinds.iter().any(|kind| table.json().contains(kind));
             for table in self.tables.0.values().filter(names) {
                 asked.add(&table.read());
@@ -2032,11 +2038,9 @@ impl<R: RandomSource> Context<'_, R> {
                     enchant(&mut stack, &data.enchantments[i].name, level);
                 }
             }
-            // ExplorationMapFunction needs an origin; with one, the map is
-            // taken as found here and the game runs the structure search
-            // (it drops the map when nothing is found, as the filtered
-            // map_id check after it would).
-            "minecraft:exploration_map" => {
+            // No level's search was published (a roll outside a game): the map
+            // is taken as found, and the game that gets the item searches.
+            "minecraft:exploration_map" if world::map_maker().is_none() => {
                 stack.map = self.biome.is_some();
                 if stack.map {
                     stack.exploration = Some(Box::new(ExplorationMap::from_json(f)));
@@ -3304,6 +3308,54 @@ mod native_kinds_tests {
         assert_eq!(wear(r#""minecraft:max_damage":264"#, r#""damage":0.25"#), 0);
         let unbreakable = format!(r#"{rod},"minecraft:unbreakable":{{}}"#);
         assert_eq!(wear(&unbreakable, r#""damage":0.25"#), 100);
+    }
+
+    /// `ExplorationMapFunction.run` searches from the roll's block when it runs, so a `filtered`
+    /// check for a map id after it sees whether something was found.
+    #[test]
+    fn an_exploration_map_searches_as_it_is_rolled() {
+        let data = table(
+            "exploration_map",
+            r##"{"pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:map"}],
+            "modifier":[{"type":"minecraft:exploration_map","destination":"#test:near","zoom":1},
+            {"type":"minecraft:exploration_map","destination":"#test:none"}]}]}"##,
+        );
+        assert_eq!(
+            data.asked().maps.iter().collect::<Vec<_>>(),
+            ["test:near", "test:none"]
+        );
+        let maker: world::MapMaker = std::rc::Rc::new(|map, from| {
+            assert_eq!(from, [-1, 64, 8]);
+            (map.destination == "test:near").then(|| (7, Tag::Int(i32::from(map.zoom))))
+        });
+        let roll = |dimension: &str| {
+            let place = LootPlace {
+                origin: Some([-0.5, 64.0, 8.0]),
+                level: Some(LootLevel {
+                    dimension: dimension.into(),
+                    game_time: 0,
+                    day_time: 0,
+                    raining: false,
+                    thundering: false,
+                }),
+                ..LootPlace::default()
+            };
+            with_native_loot_place(place, || {
+                data.roll("minecraft:test", &mut LegacyRandom::new(1), 0.0, None, None)
+                    .remove(0)
+            })
+        };
+        world::set_map_maker(Some(("minecraft:overworld".into(), maker)));
+        let found = roll("minecraft:overworld");
+        assert!(found.map && found.exploration.is_none());
+        let expected = [
+            ("minecraft:map_id".to_owned(), Some(Tag::Int(7))),
+            ("minecraft:map_decorations".to_owned(), Some(Tag::Int(1))),
+        ];
+        assert_eq!(found.components, expected);
+        // Another level's search is not this one's.
+        assert_eq!(roll("minecraft:the_end").components, []);
+        world::set_map_maker(None);
     }
 
     #[test]

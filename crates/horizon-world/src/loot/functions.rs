@@ -616,6 +616,16 @@ pub fn run(ctx: &mut impl Roll, f: &Value, mut stack: LootStack) -> Result<LootS
             stack = ctx.modify(branch, stack);
         }
         "minecraft:discard" => stack.count = 0,
+        // ExplorationMapFunction: a search that finds nothing leaves the stack.
+        "minecraft:exploration_map" if !stack.is_empty() => {
+            if let Some((maker, from)) = world::map_maker()
+                && let Some((id, decorations)) = maker(&ExplorationMap::from_json(f), from)
+            {
+                stack.map = true;
+                set_component(&mut stack, "minecraft:map_id", Tag::Int(id));
+                set_component(&mut stack, "minecraft:map_decorations", decorations);
+            }
+        }
         // SetCustomDataFunction: the function's compound merges into the
         // `minecraft:custom_data` component the stack already has, a
         // nested compound key by key and any other value replaced. The

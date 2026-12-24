@@ -11,7 +11,14 @@ use serde_json::Value;
 impl Game<'_> {
     /// Publish what `asked` names of the server for the rolls that follow.
     pub(super) fn publish_loot_world(&self, asked: &Asked) {
-        if *asked == Asked::default() {
+        self.publish_map_maker(&asked.maps);
+        let maps = asked.maps.clone();
+        if *asked
+            == (Asked {
+                maps,
+                ..Asked::default()
+            })
+        {
             return;
         }
         let mut world = LootWorld {
