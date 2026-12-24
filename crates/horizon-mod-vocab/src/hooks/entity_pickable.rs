@@ -6,9 +6,10 @@ pub trait Hooks {
     /// answer. Set it to true and the view stops at the entity's box: a use and an attack go to the
     /// server, which checks the reach and tells `entity_interact_specific`, `entity_interact` and
     /// `attack_entity`; the pick key takes what `entity_pick_result` names; and
-    /// `ClientHost::crosshair_target` names it, for a mod that draws its outline. Asked on both sides,
-    /// of the `EntityPart`s of the type, whenever the view or a click looks for an entity: answer
-    /// quickly, and alike on both.
+    /// `ClientHost::crosshair_target` names it, for a mod that draws its outline. Projectiles strike it
+    /// too (`Entity.canBeHitByProjectile`): an arrow turns back, a thrown item breaks. Asked on both
+    /// sides, of the `EntityPart`s of the type, whenever the view, a click or a projectile looks for an
+    /// entity: answer quickly, and alike on both.
     #[hook(
         side = "both",
         contract = "listen",

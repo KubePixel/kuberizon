@@ -392,7 +392,7 @@ impl Game<'_> {
                 .map(Boat::bounds)
                 .chain(self.carts.iter().map(|c| c.bounds()))
                 .chain(self.players_outside(id).into_iter().map(|(bb, _)| bb))
-                .chain(self.solid_general())
+                .chain(self.solid_general().map(|(_, bounds)| bounds))
                 .filter(|bb| bb.intersects(area)),
         );
         out

@@ -1072,6 +1072,7 @@ fn run_test_world(
         dragon: None,
         armor_stands: &[],
         leash_boats: &[],
+        solid_objects: &[],
         who_lookup: None,
         foreign: None,
         others_grid: None,

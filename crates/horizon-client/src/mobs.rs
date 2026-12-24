@@ -3504,6 +3504,9 @@ pub struct MobWorld<'a> {
     pub armor_stands: &'a [(u32, TargetInfo)],
     /// The boats and rafts a lead can hang on (`Holder::Boat`): id and state.
     pub leash_boats: &'a [(u32, leash::HolderState)],
+    /// The entities outside `others` that stop a moving mob (`Entity.canBeCollidedWith`): the
+    /// boats, and the ones a mod makes solid, by id.
+    pub solid_objects: &'a [(u32, Aabb)],
     /// `others` by position, when the caller keeps one (the mob ticks).
     pub others_grid: Option<&'a seen_grid::SeenGrid>,
     /// Where each id stands in `others`, when the caller keeps one.

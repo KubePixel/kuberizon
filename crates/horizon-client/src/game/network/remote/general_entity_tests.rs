@@ -414,3 +414,59 @@ fn a_server_hears_clicks_on_a_mods_general_entity() {
         });
     });
 }
+
+/// `getEntityCollisions` for a mob and `canBeHitByProjectile`: a pig dropped on a mod's solid
+/// entity stands on its box, one with nothing under it falls on; a projectile finds the entity.
+#[test]
+#[ignore = "daily"]
+fn a_mods_general_entity_stops_mobs_and_projectiles() {
+    with_solid_drones(|_| {
+        crate::game::native_guest_turn_tests::with_guests(|game| {
+            let [x, y, z] = game.lan.as_ref().unwrap().hub.guests[0].position;
+            let chunk = horizon_client::chunk::Chunk::empty(0, 0);
+            game.world.chunks.insert((0, 0), std::sync::Arc::new(chunk));
+            let tag = GeneralEntityRecord {
+                position: [x + 3.0, y + 5.0, z],
+                velocity: [0.0; 3],
+                rotation: [0.0; 2],
+                uuid: [1, 2, 3, 4],
+                envelope: GeneralTypeEnvelope {
+                    type_key: "mymod:drone".into(),
+                    payload_version: 1,
+                    payload_bytes: Vec::new(),
+                },
+                passengers: Vec::new(),
+            };
+            assert!(game.load_general_tree(tag.to_tag(), None).is_ok());
+            let drone = game
+                .resident_entities
+                .general
+                .rows
+                .iter()
+                .last()
+                .unwrap()
+                .id;
+            let boxes = game.pickable_object_targets();
+            let boxes: Vec<_> = boxes
+                .iter()
+                .filter(|(who, _)| *who == horizon_client::mobs::Who::Mob(drone))
+                .collect();
+            assert_eq!(boxes.len(), 1);
+            let (_, height) = crate::game::general::general_type_catalog().dimensions(0);
+            assert_eq!(boxes[0].1.size().y, height);
+            let ids: Vec<u32> = [3.0, 6.0]
+                .into_iter()
+                .map(|dx| {
+                    let at = [x + dx, y + 5.0 + height + 0.1, z];
+                    game.spawn_mob_raw("minecraft:pig", at, true).unwrap()
+                })
+                .collect();
+            for _ in 0..10 {
+                game.tick_creature_entities().unwrap();
+            }
+            let feet = |id: u32| game.mobs.iter().find(|m| m.id == id).unwrap().position.y;
+            assert_eq!(feet(ids[0]), y + 5.0 + height, "on the drone");
+            assert!(feet(ids[1]) < y + 5.0, "past nothing");
+        });
+    });
+}

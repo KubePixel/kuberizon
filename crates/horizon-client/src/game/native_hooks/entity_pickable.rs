@@ -94,14 +94,14 @@ impl Game<'_> {
             Self::native_entity_pickable,
         )
     }
-    /// The boxes of the general entities a mod makes solid.
-    pub(in crate::game) fn solid_general(&self) -> impl Iterator<Item = Aabb> + use<> {
+    /// The general entities a mod makes solid, with their boxes.
+    pub(in crate::game) fn solid_general(&self) -> impl Iterator<Item = (u32, Aabb)> + use<> {
         self.general_boxes(
             mod_api::HookId::EntitySolid,
             "entity_solid",
             Self::native_entity_solid,
         )
         .into_iter()
-        .map(|(_, bounds, _)| bounds)
+        .map(|(id, bounds, _)| (id, bounds))
     }
 }

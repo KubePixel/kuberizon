@@ -1,6 +1,6 @@
 //! What a projectile can strike: the mobs, the player, the dragon's parts and
 //! End crystals, and the entities that are pickable (boats, minecarts, primed
-//! TNT, item frames, armor stands), with the hits on frames and stands.
+//! TNT, item frames, armor stands, a mod's), with the hits on frames and stands.
 use super::super::Game;
 use super::super::commands::Target;
 use horizon_client::arrows::EntityHit;
@@ -9,9 +9,10 @@ use horizon_client::projectiles::{Projectile, ProjectileKind};
 use horizon_core::geometry::{Aabb, Vec3};
 
 impl Game<'_> {
-    /// The boats, minecarts, primed TNT, item frames and armor stands a
-    /// projectile can strike (`VehicleEntity.isPickable`, `PrimedTnt.isPickable`,
-    /// `BlockAttachedEntity.isPickable`, `ArmorStand.isPickable`: not a marker).
+    /// The boats, minecarts, primed TNT, item frames, armor stands and general entities
+    /// a projectile can strike (`VehicleEntity.isPickable`, `PrimedTnt.isPickable`,
+    /// `BlockAttachedEntity.isPickable`, `ArmorStand.isPickable`: not a marker; a mod's
+    /// `entity_pickable`). Nothing hurts a general entity, so an arrow turns back from it.
     /// A stand without gravity has `noPhysics` (`ArmorStand.hasPhysics`), which
     /// only hurting projectiles skip (`drop_no_physics_stands`).
     pub(in crate::game) fn pickable_object_targets(&self) -> Vec<(Who, Aabb)> {
@@ -37,6 +38,11 @@ impl Game<'_> {
                 .iter()
                 .filter(|a| !a.marker)
                 .map(|a| (Who::Mob(a.id), a.bounds())),
+        );
+        targets.extend(
+            self.pickable_general()
+                .into_iter()
+                .map(|(id, bounds, _)| (Who::Mob(id), bounds)),
         );
         targets
     }
@@ -141,9 +147,12 @@ impl Game<'_> {
             .map(|m| (Who::Mob(m.id), m.bounds()))
             .collect();
         // A mod entity's hit parts hit as the parent (after it: the owner's box is the first).
-        targets.extend(self.mobs.iter().filter(|m| m.alive()).flat_map(|m| {
-            m.extra.hit_parts.iter().map(|(_, b)| (Who::Mob(m.id), *b))
-        }));
+        targets.extend(
+            self.mobs
+                .iter()
+                .filter(|m| m.alive())
+                .flat_map(|m| m.extra.hit_parts.iter().map(|(_, b)| (Who::Mob(m.id), *b))),
+        );
         if let Some(p) = self.player_view()
             && p.alive
         {

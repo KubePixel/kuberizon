@@ -204,7 +204,12 @@ impl MobWorld<'_> {
     fn fluid_currents(
         &self,
         bounds: Aabb,
-    ) -> (CurrentAccumulator, CurrentAccumulator, CurrentAccumulator, f64) {
+    ) -> (
+        CurrentAccumulator,
+        CurrentAccumulator,
+        CurrentAccumulator,
+        f64,
+    ) {
         let base_y = bounds.min_position().y;
         let b = bounds.deflate(Vec3::new(0.001, 0.001, 0.001));
         let (lo, hi) = (b.min_position(), b.max_position());
@@ -715,7 +720,10 @@ impl Mob {
         let depth = if m.swims {
             self.fluids.water.max(m.depth)
         } else if part {
-            m.heights.iter().flatten().fold(self.fluids.water, |d, (_, h)| d.max(*h))
+            m.heights
+                .iter()
+                .flatten()
+                .fold(self.fluids.water, |d, (_, h)| d.max(*h))
         } else {
             self.fluids.water
         };
@@ -795,8 +803,9 @@ impl Mob {
     /// and fall distance (Entity.checkFallDamage).
     /// `EntityGetter.getEntityCollisions(this, box.expandTowards(movement))`:
     /// the boxes of the mobs whose `canBeCollidedWith(this)` holds (a living
-    /// shulker, a happy ghast held still), but not this mob's vehicle or a
-    /// fellow passenger (`Entity.canCollideWith`).
+    /// shulker, a happy ghast held still), the boats and what a mod makes
+    /// solid, but not this mob's vehicle or a fellow passenger
+    /// (`Entity.canCollideWith`).
     fn entity_collisions(&self, w: &MobWorld, movement: Vec3) -> Vec<Aabb> {
         let area = self.bounds().expand_towards(movement);
         if area.average_size() < 1.0e-7 {
@@ -819,6 +828,12 @@ impl Mob {
                 .collect(),
             None => w.others.iter().filter(blocks).map(|s| s.bounds).collect(),
         };
+        boxes.extend(
+            w.solid_objects
+                .iter()
+                .filter(|(id, b)| b.intersects(area) && !self.passenger_of_same_vehicle(*id, None))
+                .map(|(_, b)| *b),
+        );
         // The level's moving structures' blocks are as solid to a mob as to a player.
         boxes.extend(
             w.world
@@ -1334,7 +1349,12 @@ impl Mob {
                 let pitch = 1.0 + (self.random.next_float() - self.random.next_float()) * 0.4;
                 // Entity.playSwimSound asks getSwimSound for its sound even
                 // when the mob is silent, and a skeleton horse counts there.
-                let sound = match self.fluids.modded.swim_sound.filter(|_| !self.fluids.in_water) {
+                let sound = match self
+                    .fluids
+                    .modded
+                    .swim_sound
+                    .filter(|_| !self.fluids.in_water)
+                {
                     Some(own) => own,
                     None => super::ai::swim_sound(self),
                 };
@@ -2144,11 +2164,7 @@ impl Mob {
             };
             let mut speed = 0.02f32;
             // NeoForge's `SWIM_SPEED`: a mod type's declared base scales the stroke.
-            if let Some(scale) = self
-                .kind
-                .attributes
-                .get(crate::mobs::SWIM_SPEED)
-            {
+            if let Some(scale) = self.kind.attributes.get(crate::mobs::SWIM_SPEED) {
                 speed *= *scale as f32;
             }
             // A mod fluid's `motion_scale` against water's 0.014 scales the stroke.
@@ -3034,6 +3050,7 @@ mod tests {
                 dragon: None,
                 armor_stands: &[],
                 leash_boats: &[],
+                solid_objects: &[],
                 who_lookup: None,
                 foreign: None,
                 others_grid: None,
@@ -3170,6 +3187,7 @@ mod tests {
                 dragon: None,
                 armor_stands: &[],
                 leash_boats: &[],
+                solid_objects: &[],
                 who_lookup: None,
                 foreign: None,
                 others_grid: None,
@@ -3307,6 +3325,7 @@ mod tests {
             dragon: None,
             armor_stands: &[],
             leash_boats: &[],
+            solid_objects: &[],
             who_lookup: None,
             foreign: None,
             others_grid: None,
@@ -3455,6 +3474,7 @@ mod tests {
                 dragon: None,
                 armor_stands: &[],
                 leash_boats: &[],
+                solid_objects: &[],
                 others_grid: None,
                 others_index: None,
                 passenger_objects: &[],

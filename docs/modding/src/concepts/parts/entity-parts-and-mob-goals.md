@@ -91,8 +91,8 @@ let full = Robot::edit_state(host, robot, |_, charge| {
   compound names none, as `EntityType.create` gives every new entity one; riders of the compound too.
 - A general entity is walked through and not picked until its `EntityPart`s say so: `entity_pickable`
   (`Entity.isPickable`) lets the crosshair meet it, so uses, attacks and the pick key reach it
-  (`entity_pick_result` names the stack); `entity_solid` (`Entity.canBeCollidedWith`) stops players,
-  boats, dropped items, primed TNT and falling blocks. Mobs and projectiles pass through it. Both are
+  (`entity_pick_result` names the stack), and projectiles strike it; `entity_solid`
+  (`Entity.canBeCollidedWith`) stops players, mobs, boats, dropped items, primed TNT and falling blocks. Both are
   asked on the server and on a player's own client: answer alike on both.
 - Inside an action that is rolled back after the entity changed level, the state stays with the
   entity under its new id, and the old handle stays `Stale`. The map's own writes inside the action

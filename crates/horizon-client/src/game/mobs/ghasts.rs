@@ -50,7 +50,7 @@ impl Game<'_> {
                     .filter(|b| Some(b.id) != self.riding)
                     .map(super::boats::Boat::bounds),
             )
-            .chain(self.solid_general())
+            .chain(self.solid_general().map(|(_, bounds)| bounds))
             .collect()
     }
     /// `EntityGetter.getEntityCollisions` for a mover that is neither a player nor a
@@ -66,7 +66,7 @@ impl Game<'_> {
             .filter(|m| stops_movers(m))
             .map(|m| m.bounds())
             .chain(self.boats.iter().map(super::boats::Boat::bounds))
-            .chain(self.solid_general())
+            .chain(self.solid_general().map(|(_, bounds)| bounds))
             .collect()
     }
     /// Server `EntityGetter.getEntityCollisions` for a guest's move
@@ -83,7 +83,7 @@ impl Game<'_> {
                 .filter(|m| stops_movers(m))
                 .map(|m| m.bounds())
                 .chain(self.boats.iter().map(super::boats::Boat::bounds))
-                .chain(self.solid_general()),
+                .chain(self.solid_general().map(|(_, bounds)| bounds)),
         );
     }
     /// [`Self::item_entity_collisions`] for an armor stand, which mobs can ride
@@ -103,7 +103,7 @@ impl Game<'_> {
             boxes.push(b.bounds());
             roots.push(None);
         }
-        for bounds in self.solid_general() {
+        for (_, bounds) in self.solid_general() {
             boxes.push(bounds);
             roots.push(None);
         }

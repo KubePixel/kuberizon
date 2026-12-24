@@ -34,6 +34,7 @@ impl Game<'_> {
             dragon: self.dragon_target(),
             armor_stands: &self.stand_targets,
             leash_boats: &self.leash_boats,
+            solid_objects: &self.solid_objects,
             others_grid: None,
             others_index: None,
             passenger_objects: &[],
