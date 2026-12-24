@@ -518,6 +518,40 @@ fn a_mod_adds_a_stack_to_a_creative_tab() {
     );
 }
 
+/// A mod whose stacks change with its settings: `rebuild_creative_tabs` asks for them again, where
+/// the tabs are otherwise built once (`CreativeModeTabs.tryRebuildTabContents`).
+#[test]
+#[ignore = "daily"]
+fn a_mod_has_the_creative_tabs_built_again() {
+    struct Setting(Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Setting {
+        fn build_creative_mode_tab_contents(
+            &self,
+            host: &mut dyn mod_api::ClientHost,
+            event: &mut mod_api::BuildCreativeModeTabContentsEvent<'_>,
+        ) {
+            if self.0.load(std::sync::atomic::Ordering::Relaxed) {
+                TabProbe.build_creative_mode_tab_contents(host, event);
+            }
+        }
+    }
+    let on = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    with_probe(Setting(on.clone()), |game| {
+        let pickaxe = ItemStack::new("minecraft:diamond_pickaxe", 1);
+        let count = |game: &mut Game<'_>| {
+            game.refresh_creative_tabs();
+            game.creative_screen.tabs_containing(&pickaxe).len()
+        };
+        let own = count(game);
+        on.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(count(game), own, "built once");
+        let host: &mut dyn mod_api::ClientHost = game;
+        host.rebuild_creative_tabs();
+        assert_eq!(count(game), own + 1);
+    });
+}
+
 /// `CreativeModeTabs.searchTab().getDisplayItems()`, read with the creative screen shut: the
 /// building blocks tab's stacks first, and a mod's stack where its tab puts it.
 #[test]

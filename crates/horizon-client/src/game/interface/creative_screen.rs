@@ -38,7 +38,8 @@ impl Game<'_> {
         let Some((query, mut items)) = self.creative_screen.untold_search(&self.pack.names) else {
             return;
         };
-        self.native_creative_search_refreshed(&query, &mut items);
+        let tab = &self.creative_screen.tab().id;
+        self.native_creative_search_refreshed(&query, &mut items, tab);
         self.creative_screen.set_search_items(items);
     }
     pub(in crate::game) fn creative_select(&mut self, tab: usize) {
@@ -61,6 +62,10 @@ impl Game<'_> {
     pub(in crate::game) fn creative_search_items(&mut self) -> Vec<ItemStack> {
         self.refresh_creative_tabs();
         self.creative_screen.search_items().to_vec()
+    }
+    /// `ClientHost::rebuild_creative_tabs`.
+    pub(in crate::game) fn rebuild_creative_tabs(&mut self) {
+        self.creative_screen.invalidate_build();
     }
     /// `ClientHost::creative_page`.
     pub(in crate::game) fn creative_page(&self) -> Option<u32> {
@@ -253,15 +258,9 @@ impl Game<'_> {
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         for t in tabs.iter().filter(|t| self.creative_screen.on_page(t)) {
             let (tx, ty) = Creative::tab_position(t);
-            let stack = ItemStack {
-                item: Arc::from(t.icon.as_str()),
-                count: 1,
-                damage: 0,
-                extra: None,
-            };
             self.draw_item(
                 batch,
-                &stack,
+                &t.icon,
                 ox + tx + 5.0,
                 oy + ty + if t.top { 9.0 } else { 7.0 },
             );

@@ -8,7 +8,8 @@ impl Game<'_> {
         &self,
         query: &str,
         items: &mut Vec<ItemStack>,
+        tab: &str,
     ) {
-        self.fire_creative_search_refreshed(query, items);
+        self.fire_creative_search_refreshed(query, items, tab);
     }
 }

@@ -63,7 +63,7 @@ fn append_unique_stacks<'a>(
 pub struct Tab {
     pub id: String,
     pub title: String,
-    pub icon: String,
+    pub icon: ItemStack,
     pub items: Vec<ItemStack>,
     pub top: bool,
     pub column: u32,
@@ -366,7 +366,8 @@ impl Creative {
                 }
             }
             let kind = t["type"].as_str().unwrap_or("");
-            if kind == "SEARCH" {
+            // A mod's tab with a search box, after vanilla's, lists its own stacks.
+            if kind == "SEARCH" && !tabs.iter().any(|e: &Exported| e.tab.search) {
                 let strings = |v: &Value| -> Vec<String> {
                     v.as_array()
                         .into_iter()
@@ -392,7 +393,7 @@ impl Creative {
                 tab: Tab {
                     id: t["id"].as_str().unwrap_or("").to_owned(),
                     title: t["title"].as_str().unwrap_or("").to_owned(),
-                    icon: icon.map_or_else(|| "minecraft:stone".to_owned(), |s| s.item.to_string()),
+                    icon: icon.unwrap_or_else(|| ItemStack::new("minecraft:stone", 1)),
                     items,
                     top: t["row"] == "TOP",
                     column: t["column"].as_u64().unwrap_or(0) as u32,
@@ -433,7 +434,7 @@ impl Creative {
                 tab: Tab {
                     id: t["id"].as_str().unwrap_or("").to_owned(),
                     title: t["title"].as_str().unwrap_or("").to_owned(),
-                    icon: t["icon"].as_str().unwrap_or("minecraft:stone").to_owned(),
+                    icon: ItemStack::new(t["icon"].as_str().unwrap_or("minecraft:stone"), 1),
                     items,
                     top: t["row"] == "TOP",
                     column: t["column"].as_u64().unwrap_or(0) as u32,
@@ -501,6 +502,12 @@ impl Creative {
         let keep = |operator: bool| permissions || !operator;
         let usable = |s: &&ItemStack| s.count > 0 && s.item.as_ref() != "minecraft:air";
         let added = &self.added;
+        // `CreativeModeTabs`: the search tab gathers the tabs that are not of its own type.
+        let searches = |id: &String| {
+            self.exported
+                .iter()
+                .any(|e| e.tab.search && e.tab.id == *id)
+        };
         self.tabs = self
             .exported
             .iter()
@@ -530,7 +537,11 @@ impl Creative {
             .filter(|(_, _, o)| keep(*o))
             .map(|(s, e, _)| (s.clone(), e.clone()))
             .unzip();
-        let stacks = added.iter().flat_map(|(_, stacks)| stacks).filter(usable);
+        let stacks = added
+            .iter()
+            .filter(|(tab, _)| !searches(tab))
+            .flat_map(|(_, stacks)| stacks)
+            .filter(usable);
         append_unique_stacks(&mut self.search_items, stacks, |stack| {
             // No exported tooltip lines or tags: searched by its name.
             let (namespace, path) = split_id(&java_lower(&stack.item));
@@ -573,7 +584,7 @@ impl Creative {
                 })
                 .collect();
             if let Some(icon) = &m.icon {
-                tab.icon = icon.clone();
+                tab.icon = ItemStack::new(icon, 1);
             }
             if let Some(name) = &m.name {
                 tab.name = Some(component_text(name));
@@ -591,11 +602,13 @@ impl Creative {
         if self.built && permissions == self.permissions {
             return None;
         }
+        let main = self.exported.iter().position(|e| e.tab.search);
         Some(
             self.exported
                 .iter()
-                .filter(|e| !e.tab.search && !e.tab.inventory && !e.tab.hotbar)
-                .map(|e| e.tab.id.clone())
+                .enumerate()
+                .filter(|(i, e)| Some(*i) != main && !e.tab.inventory && !e.tab.hotbar)
+                .map(|(_, e)| e.tab.id.clone())
                 .collect(),
         )
     }
@@ -667,7 +680,7 @@ impl Creative {
             return EMPTY_TAB.get_or_init(|| Tab {
                 id: String::new(),
                 title: String::new(),
-                icon: "minecraft:stone".to_owned(),
+                icon: ItemStack::new("minecraft:stone", 1),
                 items: Vec::new(),
                 top: true,
                 column: 0,
@@ -781,17 +794,43 @@ impl Creative {
             match cache.as_ref().filter(|(built, _)| *built == generation) {
                 Some((_, lines)) => lines.clone(),
                 None => {
-                    let lines = self.localized_lines(&|k| names.display_get(k));
+                    let lines = self.localized_lines(&self.search_items, &|k| names.display_get(k));
                     *cache = Some((generation, lines.clone()));
                     lines
                 }
             }
         };
-        self.search_results_in(term, names, &local, english)
+        let index = &self.search_index;
+        Self::search_results_in((&self.search_items, index), term, names, &local, english)
+    }
+    /// [`Self::search_results`] over a mod's search tab's own stacks, by their names and tooltips.
+    /// shortcut: their tooltips are built again for each query; cache them if such a tab ever
+    /// lists thousands. Their tags aren't searched (#tag), as other mod items' aren't.
+    fn own_search(&self, items: &[ItemStack], term: &str, names: &Names) -> Vec<usize> {
+        if term.is_empty() {
+            return (0..items.len()).collect();
+        }
+        let index: Vec<SearchEntry> = items
+            .iter()
+            .map(|stack| {
+                let (namespace, path) = split_id(&java_lower(&stack.item));
+                SearchEntry {
+                    namespace,
+                    path,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let local = self.localized_lines(items, &|k| names.display_get(k));
+        Self::search_results_in((items, &index), term, names, &local, false)
     }
     /// `SessionSearchTrees.getTooltipLines`: the translated tooltip lines for the name search.
-    fn localized_lines(&self, translate: &dyn Fn(&str) -> Option<String>) -> Arc<[Vec<String>]> {
-        self.search_items
+    fn localized_lines(
+        &self,
+        items: &[ItemStack],
+        translate: &dyn Fn(&str) -> Option<String>,
+    ) -> Arc<[Vec<String>]> {
+        items
             .iter()
             .map(|s| {
                 crate::item_tooltip::lines(
@@ -810,13 +849,13 @@ impl Creative {
             .collect()
     }
     fn search_results_in(
-        &self,
+        (items, index): (&[ItemStack], &[SearchEntry]),
         term: &str,
         names: &Names,
         local: &[Vec<String>],
         english: bool,
     ) -> Vec<usize> {
-        let all = 0..self.search_index.len();
+        let all = 0..index.len();
         if term.is_empty() {
             return all.collect();
         }
@@ -825,7 +864,7 @@ impl Creative {
             let text = java_lower(tag);
             return all
                 .filter(|&i| {
-                    let tags = &self.search_index[i].tags;
+                    let tags = &index[i].tags;
                     match text.split_once(':') {
                         None => any(tags.iter().map(|t| t.1.as_str()), &text),
                         Some((ns, path)) => {
@@ -845,10 +884,10 @@ impl Creative {
         // getTooltipLines does.
         let text = java_lower(term);
         all.filter(|&i| {
-            let e = &self.search_index[i];
+            let e = &index[i];
             let fallback;
             let lines: &[String] = if e.lines.is_empty() {
-                fallback = [java_lower(&names.item(&self.search_items[i].item))];
+                fallback = [java_lower(&names.item(&items[i].item))];
                 &fallback
             } else {
                 &e.lines
@@ -890,10 +929,16 @@ impl Creative {
         {
             return s.items.clone();
         }
-        let items: Arc<[ItemStack]> = if self.tab().search {
+        let items: Arc<[ItemStack]> = if self.search_tab() == Some(tab) {
             self.search_results(search, names)
                 .into_iter()
                 .map(|i| self.search_items[i].clone())
+                .collect()
+        } else if self.tab().search {
+            let own = &self.tab().items;
+            self.own_search(own, search, names)
+                .into_iter()
+                .map(|i| own[i].clone())
                 .collect()
         } else {
             self.tab().items.as_slice().into()
@@ -907,7 +952,7 @@ impl Creative {
         });
         items
     }
-    /// The search tab's list the game has not told the mods about yet, with its query
+    /// The shown search tab's list the game has not told the mods about yet, with its query
     /// (`refreshSearchResults` just ran): none on another tab or once told. Marks it told.
     pub fn untold_search(&self, names: &Names) -> Option<(String, Vec<ItemStack>)> {
         let items = self.items(names);
@@ -917,8 +962,10 @@ impl Creative {
         Some((shown.search.clone(), items.to_vec()))
     }
     /// Replace the search list shown for the current query with `items` (the mods' answer to
-    /// `untold_search`), empty stacks left out.
+    /// `untold_search`), empty stacks left out but on a mod's own search tab, where they are
+    /// empty cells.
     pub fn set_search_items(&self, items: Vec<ItemStack>) {
+        let own = self.search_tab() != Some(self.selected);
         if let Some(shown) = self
             .shown
             .lock()
@@ -927,7 +974,7 @@ impl Creative {
         {
             shown.items = items
                 .into_iter()
-                .filter(|s| s.count > 0 && s.item.as_ref() != "minecraft:air")
+                .filter(|s| own || (s.count > 0 && s.item.as_ref() != "minecraft:air"))
                 .collect();
         }
     }
@@ -1761,6 +1808,52 @@ mod tests {
         items.iter().map(|s| s.item.as_ref()).collect()
     }
 
+    /// A mod's tab of type SEARCH: it lists and searches its own stacks, which the search tab
+    /// (still vanilla's, for the chat key too) does not gather, and the mods' answer may leave
+    /// cells empty.
+    #[test]
+    fn a_mods_tab_has_a_search_box_over_its_own_stacks() {
+        let stack = |id: &str| format!("{{count:1,id:\"minecraft:{id}\"}}");
+        let glint = "{count:1,id:\"minecraft:book\",components:\
+                     {\"minecraft:enchantment_glint_override\":true}}";
+        let raw = serde_json::json!({"tabs": [
+            {"id": "minecraft:search", "type": "SEARCH", "row": "TOP", "column": 6, "title": "Search Items",
+             "icon": stack("compass"), "items": [stack("stone")], "lines": [["Stone"]], "tags": [[]]},
+            {"id": "demo:tools", "type": "SEARCH", "row": "TOP", "column": 0, "page": 1, "title": "Tools",
+             "icon": glint, "items": [stack("anvil")]}
+        ]});
+        let mut c = Creative::from_json(&raw).unwrap();
+        let names = Names::default();
+        assert_eq!(c.tabs_to_build(false).unwrap(), ["demo:tools"]);
+        refresh_with(&mut c, false, &names, &|_, _| {
+            vec![ItemStack::new("minecraft:iron_sword", 1)]
+        });
+        assert_eq!(c.search_tab(), Some(0));
+        assert_eq!(ids(c.search_items()), ["minecraft:stone"]);
+        assert!(c.tabs[1].icon.has_foil(None));
+        c.select(1);
+        assert!(c.search.focused);
+        assert_eq!(
+            ids(&c.items(&names)),
+            ["minecraft:anvil", "minecraft:iron_sword"]
+        );
+        c.search.set_value("sword");
+        let (query, found) = c.untold_search(&names).unwrap();
+        assert_eq!(
+            (&*query, ids(&found)),
+            ("sword", vec!["minecraft:iron_sword"])
+        );
+        assert!(c.untold_search(&names).is_none());
+        let empty = ItemStack::new("minecraft:air", 0);
+        c.set_search_items(vec![empty.clone(), found[0].clone()]);
+        assert_eq!(c.shown(&names, 0), None);
+        assert_eq!(c.shown(&names, 1), Some(found[0].clone()));
+        c.select(0);
+        c.items(&names);
+        c.set_search_items(vec![empty, found[0].clone()]);
+        assert_eq!(c.shown(&names, 0), Some(found[0].clone()));
+    }
+
     #[test]
     fn operator_stacks_stay_out_without_permissions() {
         let c = with_operator_tab();
@@ -2048,13 +2141,17 @@ mod tests {
             ]),
         };
         let tr = |k: &str| names.get(k).map(str::to_owned);
-        let local = c.localized_lines(&tr);
-        let q = |s: &str| c.search_results_in(s, &names, &local, false);
+        let local = c.localized_lines(&c.search_items, &tr);
+        let all = (&c.search_items[..], &c.search_index[..]);
+        let q = |s: &str| Creative::search_results_in(all, s, &names, &local, false);
         assert_eq!(q("铁砧"), [0]);
         assert_eq!(q("木锄"), [2]);
         // Only the selected language's lines count outside English.
         assert!(q("anvil").is_empty());
-        assert_eq!(c.search_results_in("anvil", &names, &local, true), [0]);
+        assert_eq!(
+            Creative::search_results_in(all, "anvil", &names, &local, true),
+            [0]
+        );
         // A colon's path searches the display name too.
         assert_eq!(q("minecraft:铁砧"), [0]);
     }
@@ -2067,8 +2164,9 @@ mod tests {
         let names = Names::default();
         let ru: HashMap<&str, &str> = HashMap::from([("item.minecraft.anvil", "Наковальня")]);
         let tr = |k: &str| ru.get(k).map(|v| (*v).to_owned());
-        let local = c.localized_lines(&tr);
-        let q = |s: &str, english| c.search_results_in(s, &names, &local, english);
+        let local = c.localized_lines(&c.search_items, &tr);
+        let all = (&c.search_items[..], &c.search_index[..]);
+        let q = |s: &str, english| Creative::search_results_in(all, s, &names, &local, english);
         assert_eq!(q("наков", false), [0]);
         assert!(q("anvil", false).is_empty());
         assert_eq!(q("anvil", true), [0]);
@@ -2220,7 +2318,7 @@ mod tests {
         let tab = |top, column| Tab {
             id: String::new(),
             title: String::new(),
-            icon: String::new(),
+            icon: ItemStack::new("minecraft:stone", 1),
             items: Vec::new(),
             top,
             column,

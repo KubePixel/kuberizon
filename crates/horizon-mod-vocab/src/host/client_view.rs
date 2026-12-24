@@ -342,6 +342,13 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn creative_select_tab(&mut self, tab: &Identifier) -> bool;
     /// Side: client.
+    /// Builds the creative tabs again (`CreativeModeTabs.buildAllTabContents`), so that
+    /// `build_creative_mode_tab_contents` is asked for its stacks anew, as after a change of the
+    /// mod's settings. Done when the creative screen next ticks or opens, or the tabs are next
+    /// read; the open tab keeps its first row.
+    #[access(WorldOnly)]
+    fn rebuild_creative_tabs(&mut self);
+    /// Side: client.
     /// The page of tabs the open creative screen shows, from 0 (Fabric's
     /// `FabricCreativeModeInventoryScreen.getCurrentPage`). None when the creative screen is not
     /// open.

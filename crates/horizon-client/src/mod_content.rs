@@ -2718,7 +2718,8 @@ impl<'a> Plan<'a> {
             let slot = i % 10;
             let mut row = J::Obj(Vec::new());
             row.set("id", J::Str(tab.id.clone()));
-            row.set("type", J::Str("CATEGORY".into()));
+            let kind = if tab.search { "SEARCH" } else { "CATEGORY" };
+            row.set("type", J::Str(kind.into()));
             row.set(
                 "row",
                 J::Str(if slot < 5 { "TOP" } else { "BOTTOM" }.into()),
@@ -2726,7 +2727,18 @@ impl<'a> Plan<'a> {
             row.set("column", J::Num((slot % 5).into()));
             row.set("page", J::Num((1 + i / 10).into()));
             row.set("title", J::Str(tab.title.clone()));
-            row.set("icon", stack(&tab.icon));
+            // The components' JSON is valid SNBT.
+            let icon = if tab.icon_components.is_empty() {
+                stack(&tab.icon)
+            } else {
+                let components =
+                    serde_json::to_string(&tab.icon_components).map_err(|e| e.to_string())?;
+                J::Str(format!(
+                    "{{count:1,id:\"{}\",components:{components}}}",
+                    tab.icon
+                ))
+            };
+            row.set("icon", icon);
             row.set("visible", J::Bool(true));
             let items = tab
                 .items

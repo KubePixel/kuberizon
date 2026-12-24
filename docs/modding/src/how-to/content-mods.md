@@ -662,6 +662,9 @@ doesn't have are left out):
 { "title": "Ruby", "icon": "ruby:ruby", "items": ["ruby:ruby", "ruby:ruby_block"] }
 ```
 
+`"icon"` may also be a stack, `{"id": "minecraft:book", "components": {"minecraft:enchantment_glint_override": true}}`, and
+`"search": true` gives the tab a search box over its own items (`CreativeModeTab.Type.SEARCH`).
+
 They come after vanilla's tabs, ten to a page; the
 buttons above the inventory turn the pages. The title is a lang key or English
 text: `"title": "itemGroup.ruby"` uses that key from the mod's lang files, and a
@@ -904,6 +907,7 @@ from (`results`, as a furnace's result slot):
 ```json
 { "slots": 9, "data_slots": 2, "results": [7, 8] }
 ```
+
 
 It is the menu type `<id>:<name>`, with its network id after vanilla's. A content mod's block names the menu it
 opens in its block file, instead of a native mod's `block_container` call:

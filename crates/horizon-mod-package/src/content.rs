@@ -704,8 +704,22 @@ pub enum GrowingPlantDirection {
 #[serde(deny_unknown_fields)]
 struct CreativeTabFile {
     title: String,
-    icon: String,
+    icon: TabIcon,
     items: Vec<String>,
+    #[serde(default)]
+    search: bool,
+}
+
+/// A creative tab's `icon`: an item id, or `{"id": ..., "components": {...}}`.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum TabIcon {
+    Item(String),
+    Stack {
+        id: String,
+        #[serde(default)]
+        components: BTreeMap<String, serde_json::Value>,
+    },
 }
 
 #[derive(Debug, Deserialize, PartialEq, horizon_mod_api_macros::Wire)]
@@ -935,7 +949,11 @@ pub struct CreativeTab {
     pub id: String,
     pub title: String,
     pub icon: String,
+    /// The component patch of the icon's stack.
+    pub icon_components: BTreeMap<String, serde_json::Value>,
     pub items: Vec<String>,
+    /// `CreativeModeTab.Type.SEARCH`: the tab has a search box over its own items.
+    pub search: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1677,7 +1695,11 @@ impl Content {
                 s.split_once(':')
                     .is_some_and(|(n, p)| !n.is_empty() && !p.is_empty())
             };
-            if !id_like(&file.icon) || !file.items.iter().all(|i| id_like(i)) {
+            let (icon, icon_components) = match file.icon {
+                TabIcon::Item(id) => (id, BTreeMap::new()),
+                TabIcon::Stack { id, components } => (id, components),
+            };
+            if !id_like(&icon) || !file.items.iter().all(|i| id_like(i)) {
                 return Err(format!(
                     "{name}: icon and items are item ids (namespace:path)"
                 ));
@@ -1685,8 +1707,10 @@ impl Content {
             self.creative_tabs.push(CreativeTab {
                 id: tab,
                 title: file.title,
-                icon: file.icon,
+                icon,
+                icon_components,
                 items: file.items,
+                search: file.search,
             });
         }
         let mut fluid_names = BTreeSet::new();
@@ -4385,8 +4409,23 @@ capabilities = ["registries"]
                 id: "ruby:gems".into(),
                 title: "Ruby Gems".into(),
                 icon: "ruby:ruby".into(),
+                icon_components: BTreeMap::new(),
                 items: vec!["ruby:ruby".into(), "minecraft:diamond".into()],
+                search: false,
             }]
+        );
+        let content = tab(
+            r#"{"title": "Gems", "search": true, "items": [],
+                "icon": {"id": "minecraft:book", "components": {"minecraft:enchantment_glint_override": true}}}"#,
+        )
+        .unwrap();
+        let [searched] = &content.creative_tabs[..] else {
+            panic!("{:?}", content.creative_tabs);
+        };
+        assert!(searched.search && searched.icon == "minecraft:book");
+        assert_eq!(
+            searched.icon_components["minecraft:enchantment_glint_override"],
+            true
         );
         let e = tab(r#"{"title": "Gems", "icon": "ruby", "items": []}"#).unwrap_err();
         assert!(e.contains("item ids"), "{e}");

@@ -747,6 +747,11 @@ fn creative_tabs_keep_vanilla_items_missing_from_search() {
         id: "test:restricted".into(),
         title: "Restricted".into(),
         icon: "minecraft:barrier".into(),
+        icon_components: BTreeMap::from([(
+            "minecraft:enchantment_glint_override".to_owned(),
+            true.into(),
+        )]),
+        search: true,
         items: [
             "minecraft:barrier",
             "minecraft:command_block",
@@ -780,6 +785,11 @@ fn creative_tabs_keep_vanilla_items_missing_from_search() {
     .unwrap();
     plan.creative_tabs(&mut doc).unwrap();
     let doc: serde_json::Value = serde_json::to_value(doc).unwrap();
+    assert_eq!(doc["tabs"][1]["type"], "SEARCH");
+    assert_eq!(
+        doc["tabs"][1]["icon"],
+        r#"{count:1,id:"minecraft:barrier",components:{"minecraft:enchantment_glint_override":true}}"#
+    );
     assert_eq!(
         doc["tabs"][1]["items"],
         serde_json::json!([

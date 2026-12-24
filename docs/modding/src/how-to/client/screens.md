@@ -80,7 +80,8 @@ do.
 
 `host.creative_search_items()` lists the creative search tab in its order, with the creative screen shut too, and
 `ItemResource::of(&stack).tooltip(host, false, false)` gives the lines a stack's tooltip shows. `creative_search_refreshed`
-takes extra stacks for the search results.
+takes extra stacks for the search results; `event.tab` is the tab searched, a mod's own search tab too. Tabs are built
+once: after your settings change what a tab holds, call `host.rebuild_creative_tabs()`.
 
 ## A config screen in the Mods list
 
@@ -162,6 +163,7 @@ input. Unconsumed input takes the stock editing, page navigation, close or save 
 existing text checks and server validation.
 
 ## Reading and interacting with a container
+
 
 `host.screen_menu()` returns the live menu only when its container screen is open, including the
 normal player inventory and the creative screen (the inventory menu again: all of it on the inventory
