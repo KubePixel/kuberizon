@@ -257,16 +257,17 @@ fn generated_block_entity(block: &str, nbt: &Compound) -> Option<BlockEntity> {
             None
         }
     });
-    let id = declared.or_else(|| fallback.as_ref().map(BlockEntity::id))?;
+    let id = declared
+        .or_else(|| crate::lan::chunks::block_entity_type(block))
+        .or_else(|| fallback.as_ref().map(BlockEntity::id))?;
     let mut tag = nbt.clone();
     // RandomizableContainer.tryLoadLootTable: with a table the items are not read.
     if declared.is_none() && text(&tag, "LootTable").is_some() {
         tag.remove(&JavaString::from("Items"));
     }
-    // The declaration owns identity; structures supply its payload, not a factory call.
-    if declared.is_some() || !tag.contains_key(&JavaString::from("id")) {
-        tag.insert("id".into(), Tag::String(id.into()));
-    }
+    // The block owns identity (`level.getBlockEntity(pos)`): a processor may have changed the
+    // template's block, whose `id` nothing reads.
+    tag.insert("id".into(), Tag::String(id.into()));
     for axis in ["x", "y", "z"] {
         tag.insert(axis.into(), Tag::Int(0));
     }
@@ -368,6 +369,31 @@ mod tests {
             Some(&Tag::String("minecraft:barrel".into()))
         );
         assert_eq!(source.get("x"), Some(&Tag::Int(17)));
+    }
+
+    /// `StructureTemplate.placeInWorld` loads the compound into the entity the placed block has:
+    /// a processor that turned a barrel or a pot into suspicious sand left the other's `id`.
+    #[test]
+    fn a_processed_block_keeps_its_own_block_entity() {
+        for id in ["minecraft:chest", "minecraft:decorated_pot"] {
+            let nbt = Tag::compound([
+                ("id", Tag::String(id.into())),
+                ("LootTable", Tag::String("test:dig".into())),
+                ("LootTableSeed", Tag::Long(9)),
+            ]);
+            let Tag::Compound(nbt) = nbt else {
+                unreachable!()
+            };
+            let made = generated_block_entity("minecraft:suspicious_sand", &nbt);
+            let Some(BlockEntity::Brushable(sand)) = made else {
+                panic!("{id}: {made:?}")
+            };
+            assert_eq!(
+                sand.loot_table,
+                Some(Tag::String("test:dig".into())),
+                "{id}"
+            );
+        }
     }
 
     #[test]

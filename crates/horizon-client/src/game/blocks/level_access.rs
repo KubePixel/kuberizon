@@ -1221,6 +1221,12 @@ impl LevelAccess for GameLevel<'_> {
             return;
         };
         let name = &block.name;
+        // The block's own entity loads it, whatever type the compound names.
+        let own = horizon_client::block_entity_types::type_for(name)
+            .or_else(|| horizon_client::lan::chunks::block_entity_type(name));
+        if let Some(own) = own {
+            nbt.insert("id".into(), Tag::String(own.into()));
+        }
         let tag = Tag::Compound(nbt);
         if let Some((key, mut entity)) =
             horizon_client::save::decode_block_entity_for_block(&tag, name)
