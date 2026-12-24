@@ -85,7 +85,8 @@ fn check_answer(g: &Game<'_>, slot: usize, answers: bool) {
         let source = g.mobs[0].last_damage.unwrap().0;
         assert_eq!(source.kind, DamageKind::Thorns);
         assert_eq!(source.attacker, Some(Who::Mob(42)));
-        assert_eq!(sounds[0].position, g.mobs[0].center());
+        // `LivingEntity.playSecondaryHurtSound`: at `position()`, the feet.
+        assert_eq!(sounds[0].position, [10.5, 64.0, 0.5]);
     }
 }
 #[test]

@@ -120,7 +120,10 @@ pub(in crate::game) fn server_with_two_operators(
         guest.placed = true;
         guest.dimension = "minecraft:overworld".into();
         guest.permission = 4;
-        game.lan.as_mut().unwrap().hub.guests.push(guest);
+        let hub = &mut game.lan.as_mut().unwrap().hub;
+        // `PlayerList.isOp` asks for the `ops.json` entry, not for the level.
+        hub.ops.insert(guest.uuid, 4);
+        hub.guests.push(guest);
         receivers.push(rx);
     }
     let bob = receivers.pop().unwrap();

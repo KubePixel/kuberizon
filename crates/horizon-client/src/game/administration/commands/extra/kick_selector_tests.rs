@@ -132,11 +132,11 @@ fn kicked_name(line: &Text) -> Option<String> {
     if line.translation_key() != Some("commands.kick.success") {
         return None;
     }
+    // `player.getDisplayName()`: a team wraps the name (`PlayerTeam.formatNameForTeam`).
     line.component()["with"]
         .as_array()
         .and_then(|a| a.first())
-        .and_then(|first| first["text"].as_str())
-        .map(str::to_owned)
+        .map(|first| Text::from(first.clone()).plain())
 }
 
 /// One `/kick` and what came of it.

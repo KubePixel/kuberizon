@@ -5039,7 +5039,8 @@ mod query_feedback_tests {
             "gamerule keep_inventory",
             "difficulty",
             "list",
-            "help seed",
+            // One child, so one usage line; `help seed` has none and tells nothing.
+            "help say",
         ];
         // A function's source (silent, like `run_command_quietly`) is told nothing.
         for command in queries {

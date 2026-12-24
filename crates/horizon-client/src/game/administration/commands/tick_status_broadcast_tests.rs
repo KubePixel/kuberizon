@@ -110,7 +110,10 @@ fn lan_game() -> (Game<'static>, mpsc::Receiver<horizon_client::lan::Out>) {
     guest.placed = true;
     guest.loaded = true;
     guest.permission = 2;
-    game.lan.as_mut().unwrap().hub.guests.push(guest);
+    let hub = &mut game.lan.as_mut().unwrap().hub;
+    // `PlayerList.isOp` asks for the `ops.json` entry, not for the level.
+    hub.ops.insert(guest.uuid, 2);
+    hub.guests.push(guest);
     (game, rx)
 }
 

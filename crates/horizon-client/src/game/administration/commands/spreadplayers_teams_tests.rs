@@ -11,10 +11,34 @@ fn respect_teams_spreads_a_guest_with_its_team() {
     game.build_registries();
     game.set_allow_commands(true);
     let _rx = crate::game::lan::world_spawn_sync_tests::host_for(&mut game);
-    game.lan.as_mut().unwrap().hub.guests.update(0, |guest| {
-        guest.name = "Guest".into();
-        guest.dimension = "minecraft:overworld".into();
-    });
+    // Nobody plays on the server's own side, so two guests share the team.
+    let (sender, _second_rx) = std::sync::mpsc::channel();
+    let second = horizon_client::lan::guest::Guest::new(
+        horizon_client::lan::Joined {
+            conn: 2,
+            uuid: 2,
+            name: "Second".into(),
+            properties: Vec::new(),
+            info: horizon_protocol::packets::configuration::ClientInformation::new(2),
+            brand: String::new(),
+            sender: horizon_client::lan::PlayerSender::new(sender, Default::default()),
+            latency: Default::default(),
+            address: "127.0.0.1:2".parse().unwrap(),
+            expected: false,
+        },
+        game.next_entity as i32 + 1,
+        [8.5, 80.0, 8.5],
+        2,
+    );
+    game.next_entity += 1;
+    let guests = &mut game.lan.as_mut().unwrap().hub.guests;
+    guests.push(second);
+    for i in 0..2 {
+        guests.update(i, |guest| {
+            guest.placed = true;
+            guest.dimension = "minecraft:overworld".into();
+        });
+    }
     for command in [
         "forceload add 0 0",
         "fill 0 63 0 15 63 15 stone",
@@ -30,11 +54,10 @@ fn respect_teams_spreads_a_guest_with_its_team() {
         .iter()
         .find(|l| l.translation_key() == Some("commands.spreadplayers.success.teams"))
         .unwrap_or_else(|| panic!("no spreadplayers reply in {lines:?}"));
-    // The host and the guest are both on red: one team, one position.
-    let teams = &line.component()["with"][0];
-    let teams = teams.as_str().or_else(|| teams["text"].as_str());
-    assert_eq!(teams, Some("1"), "{}", line.component());
-    let host = game.target_position(Target::Player).unwrap();
-    let guest = game.target_position(Target::Guest(1)).unwrap();
-    assert_eq!([host[0], host[2]], [guest[0], guest[2]]);
+    // Both guests are on red: one team, one position.
+    // `Component.translatable`'s int argument stays a number.
+    assert_eq!(line.component()["with"][0], 1, "{}", line.component());
+    let first = game.target_position(Target::Guest(1)).unwrap();
+    let second = game.target_position(Target::Guest(2)).unwrap();
+    assert_eq!([first[0], first[2]], [second[0], second[2]]);
 }
