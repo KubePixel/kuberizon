@@ -22,6 +22,10 @@ impl Game<'_> {
             biome_blend: s.biome_blend,
         }
     }
+    /// `Options.glintSpeed`.
+    pub(in crate::game) fn glint_speed(&self) -> f32 {
+        self.settings.file.double("glintSpeed") as f32
+    }
     /// A snapshot of the current GUI and accessibility preferences.
     pub(in crate::game) fn gui_options(&self) -> ClientGuiOptions {
         gui_options_snapshot(&self.settings)
@@ -216,6 +220,11 @@ mod tests {
                 crate::game::execution_role::ExecutionRole::IntegratedServer;
             assert!(!game.set_render_distance(8));
             assert_eq!(game.settings.render_distance, 12);
+            // `Options.glintSpeed`: 0.5 until the player moves its slider.
+            assert_eq!(game.glint_speed(), 0.5);
+            let slider = horizon_client::options_file::V::Double(0.25);
+            game.settings.file.set("glintSpeed", slider);
+            assert_eq!(game.glint_speed(), 0.25);
         });
     }
 

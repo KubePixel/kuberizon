@@ -103,4 +103,9 @@ pub trait ClientOptionsClientHost {
     /// An offscreen client checks the file and leaves the desktop alone.
     #[access(ClientSetup)]
     fn open_config_file(&mut self, file: &ConfigPath) -> bool;
+    /// Side: client.
+    /// The Glint Speed accessibility option (`Options.glintSpeed`), 0 to 1, 0.5 unless changed:
+    /// the enchantment glint moves by `millis * glint_speed * 8`.
+    #[access(ClientSetup)]
+    fn glint_speed(&self) -> f32;
 }

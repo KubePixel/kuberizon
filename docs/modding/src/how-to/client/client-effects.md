@@ -270,6 +270,9 @@ target and a blit back.
 saving `options.txt`; read it back with `graphics_options().render_distance` (Smooth Join lowers it while joining
 and restores it).
 
+`host.glint_speed()` reads the Glint Speed accessibility option (0 to 1), for a glint or shimmer of your own that
+follows it.
+
 ## Links and config files from a mod's screen
 
 `host.open_link(url)` opens a web page for a button on a mod's own screen, asking first as a chat link does
