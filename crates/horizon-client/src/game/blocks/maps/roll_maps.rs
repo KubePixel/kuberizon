@@ -8,6 +8,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::{BTreeSet, HashMap},
     rc::Rc,
+    sync::{Arc, Weak},
 };
 
 /// What the game shares with the rolls of its thread.
@@ -67,11 +68,15 @@ impl Game<'_> {
             }
         }
         self.load_last_map_id();
-        let terrain = self.end.locator();
+        // Weak: the maker stays in its thread after the world, whose save closes with the terrain.
+        let terrain = self.end.locator().map(|t| Arc::downgrade(&t));
         let dimension = self.dim.id().to_owned();
         let maker = {
             let dimension = dimension.clone();
-            move |map: &ExplorationMap, from| shared.make(terrain.as_deref(), &dimension, map, from)
+            move |map: &ExplorationMap, from| {
+                let terrain = terrain.as_ref().and_then(Weak::upgrade);
+                shared.make(terrain.as_deref(), &dimension, map, from)
+            }
         };
         set_map_maker(Some((dimension, Rc::new(maker))));
     }

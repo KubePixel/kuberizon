@@ -149,6 +149,12 @@ mod command_exploration_map_tests {
         assert_eq!((&*none.item, none.count), ("minecraft:map", 1));
         assert_eq!(none.data().and_then(|d| d.map_id), None);
         assert_eq!(game.maps.data.len(), 2);
+
+        // What the rolls keep does not hold the terrain, whose save closes with the world.
+        let terrain = game.end.locator().expect("a terrain");
+        let held = std::sync::Arc::strong_count(&terrain);
+        horizon_world::loot::world::set_map_maker(None);
+        assert_eq!(std::sync::Arc::strong_count(&terrain), held);
     }
 }
 
