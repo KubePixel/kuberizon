@@ -88,6 +88,21 @@ pub trait ClientViewClientHost {
     #[access(ClientSetup)]
     fn identity_proof(&self) -> Option<IdentityProof>;
     /// Side: client.
+    /// `SystemToast.addOrUpdate`: a system toast, a yellow `title` over a white `message`, wrapped
+    /// at 200 GUI pixels, for 5 seconds times the Notification Time option. While the toast of the
+    /// same `id` is still up it takes the new text and its time starts again; toasts of other ids
+    /// take the next slots, five at most, the rest wait. Name `id` with the mod's
+    /// (`mymod:script_error`). It enters at the next frame drawn, on any screen, and is told to
+    /// `toast_add` as the game's own. An invalid component returns [`TextFormError`] and shows
+    /// nothing.
+    #[access(ClientSetup)]
+    fn show_toast(
+        &mut self,
+        id: &str,
+        title: Text,
+        message: Option<Text>,
+    ) -> Result<(), TextFormError>;
+    /// Side: client.
     /// The window's camera type (`Options.getCameraType`), including its latest pending request.
     #[access(ClientSetup)]
     fn camera_type(&self) -> CameraType;

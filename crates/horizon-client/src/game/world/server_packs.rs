@@ -100,6 +100,7 @@ impl ServerPackState {
             .filter_map(|n| n.toast.as_ref())
             .chain(self.load_fail.as_ref())
             .chain(self.chunk_io.iter().flatten())
+            .chain(self.mod_toasts.iter().filter_map(|(_, t)| t.as_ref()))
             .filter_map(|t| t.slot)
     }
 }
@@ -124,6 +125,10 @@ pub(super) struct ServerPackState {
     /// `SystemToastId.LOW_DISK_SPACE`, `CHUNK_LOAD_FAILURE` and `CHUNK_SAVE_FAILURE`:
     /// the toasts the integrated server's chunk IO reports add (`chunk_io`).
     pub(super) chunk_io: [Option<SystemToast>; 3],
+    /// The toasts mods show (`show_toast`), by id: those up or waiting for a slot.
+    pub(super) mod_toasts: Vec<(Box<str>, Option<SystemToast>)>,
+    /// Those asked for since the last frame.
+    pub(super) mod_toasts_asked: Vec<(Box<str>, SystemToast)>,
 }
 /// `DownloadedPackSource.createDownloadNotifier`: one batch's progress in its
 /// own `SystemToast`.
@@ -591,11 +596,25 @@ impl Game<'_> {
         }
     }
 
+    /// `SystemToast.addOrUpdate` for each toast the mods asked for since the last frame.
+    fn add_mod_toasts(&mut self) {
+        for (id, new) in std::mem::take(&mut self.server_packs.mod_toasts_asked) {
+            let up = &mut self.server_packs.mod_toasts;
+            up.retain(|(_, toast)| toast.is_some());
+            if let Some((_, Some(shown))) = up.iter_mut().find(|(up, _)| *up == id) {
+                shown.reset_from(new);
+            } else if let Some(new) = self.add_system_toast(new) {
+                self.server_packs.mod_toasts.push((id, Some(new)));
+            }
+        }
+    }
+
     /// The download notifiers' toasts, each in a free 32-pixel slot of the
     /// `ToastManager` (`hidden`, F1, keeps them timing out undrawn).
     pub(super) fn draw_pack_toasts(&mut self, batch: &mut HudBatch, hidden: bool) {
         let multiplier = f64::from(self.settings.notification_display_time);
         self.add_chunk_io_toasts();
+        self.add_mod_toasts();
         self.add_insecure_chat_toast();
         let mut used = self.toast_slots_used();
         let any = {
@@ -603,6 +622,7 @@ impl Game<'_> {
             packs.notifiers.iter().any(|n| n.toast.is_some())
                 || packs.load_fail.is_some()
                 || packs.chunk_io.iter().any(Option::is_some)
+                || packs.mod_toasts.iter().any(|(_, t)| t.is_some())
                 || self.insecure_chat.toast.is_some()
         };
         let toasts_hidden =
@@ -614,6 +634,7 @@ impl Game<'_> {
             .map(|n| &mut n.toast)
             .chain(std::iter::once(&mut packs.load_fail))
             .chain(packs.chunk_io.iter_mut())
+            .chain(packs.mod_toasts.iter_mut().map(|(_, t)| t))
             .chain(std::iter::once(&mut self.insecure_chat.toast))
         {
             let Some(toast) = slot_toast else {

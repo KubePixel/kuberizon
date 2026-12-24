@@ -1,4 +1,11 @@
-# Filtering toast notifications
+# Toast notifications
+
+## Showing a toast
+
+`host.show_toast(id, title, message)` shows a system toast of yours on this client, or changes the one with that `id` while
+it is still on screen (`SystemToast.addOrUpdate`), so a progress line keeps its place.
+
+## Filtering toasts
 
 Implement `Hooks::toast_add` to filter a client notification before it enters its
 queue (NeoForge `ToastAddEvent`). The hook receives a read-only `ClientHost` and

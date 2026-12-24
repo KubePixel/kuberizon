@@ -104,6 +104,19 @@ impl Game<'_> {
         }
     }
 
+    /// `SystemToast.addOrUpdate`, at the next frame (`draw_pack_toasts`).
+    pub(in crate::game) fn show_toast(
+        &mut self,
+        id: &str,
+        title: horizon_client::text::Text,
+        message: Option<horizon_client::text::Text>,
+    ) {
+        if self.native_window() && self.lan_acting.is_none() {
+            let toast = horizon_client::toasts::SystemToast::new(title, message);
+            self.server_packs.mod_toasts_asked.push((id.into(), toast));
+        }
+    }
+
     pub(super) fn native_authoritative(&self) -> bool {
         self.is_logical_server()
     }
