@@ -246,7 +246,11 @@ box; while a narrow recipe book covers the menu there are no boxes to draw.
 To animate the game's own items instead (a pickup that pops), `container_item_draw` asks before each slot
 item and the carried stack draw, with the item's top-left corner (`at`, a slot box's corner) and whether it is the
 carried stack. Write `scale` to grow or shrink the item, its count and its damage bar about the item's centre,
-and `offset` to move them.
+`rotation` (radians, clockwise) to turn them about it, and `offset` to move them.
+
+`host.item_pixels(stack, size)` reads an item's slot picture back as `size` by `size` RGBA pixels, for a mod that takes
+its colours. It is drawn on the CPU: ask once for each item.
+
 ## Moving the open screen
 
 `screen_offset(screen, offset)` is asked once a frame while a screen draws. The offset (GUI pixels) moves the whole

@@ -1,6 +1,9 @@
 use super::*;
 use crate::game::{
-    HudBatch, api_values::TryIntoApi, host::draw::GameDrawContext, inventory_slots::pose_item_since,
+    HudBatch,
+    api_values::TryIntoApi,
+    host::draw::GameDrawContext,
+    inventory_slots::{ItemPose, pose_item_since},
 };
 
 impl Game<'_> {
@@ -64,11 +67,8 @@ impl Game<'_> {
         }
         let decorations = batch.vertices.len();
         self.draw_item_decorations(batch, stack, x, y, None);
-        let own = (decorations_scale != 1.0 && decorations_scale.is_finite())
-            .then_some(([0.0; 2], decorations_scale));
+        let own = ItemPose::asked([0.0; 2], decorations_scale, 0.0);
         pose_item_since(batch, decorations, x, y, own);
-        let finite = offset.iter().all(|v| v.is_finite()) && scale.is_finite();
-        let pose = (finite && (offset != [0.0; 2] || scale != 1.0)).then_some((offset, scale));
-        pose_item_since(batch, start, x, y, pose);
+        pose_item_since(batch, start, x, y, ItemPose::asked(offset, scale, 0.0));
     }
 }

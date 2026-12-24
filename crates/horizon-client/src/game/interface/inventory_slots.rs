@@ -47,21 +47,21 @@ impl Game<'_> {
             pose_item_since(batch, start, x, y, pose);
         }
     }
-    /// The offset and scale the mods' `container_item_draw` gives the item about to draw at
+    /// The offset, scale and turn the mods' `container_item_draw` gives the item about to draw at
     /// (x, y); None when no mod moves it.
-    fn container_item_pose(&self, carried: bool, x: f32, y: f32) -> Option<([f32; 2], f32)> {
+    fn container_item_pose(&self, carried: bool, x: f32, y: f32) -> Option<ItemPose> {
         if !mod_api::__private::listened(mod_api::HookId::ContainerItemDraw) {
             return None;
         }
-        let (mut offset, mut scale) = ([0.0f32; 2], 1.0f32);
+        let (mut offset, mut scale, mut rotation) = ([0.0f32; 2], 1.0f32, 0.0f32);
         self.native_container_item_draw(mod_api::__private::ContainerItemDrawCall {
             carried,
             at: [x, y],
             offset: &mut offset,
             scale: &mut scale,
+            rotation: &mut rotation,
         });
-        let finite = offset.iter().all(|v| v.is_finite()) && scale.is_finite();
-        (finite && (offset != [0.0; 2] || scale != 1.0)).then_some((offset, scale))
+        ItemPose::asked(offset, scale, rotation)
     }
     /// `extractCarriedItem`: the carried stack at the cursor, showing what a
     /// quick craft drag over several slots leaves in hand.
@@ -815,22 +815,50 @@ impl Game<'_> {
     }
 }
 
-/// Scales the vertices drawn since `start` about the centre of the item at (x, y), then moves
-/// them, as `container_item_draw` asked (a pose push around `renderSlot`).
+/// What a mod does to a drawn item: a turn (radians) and a scale about its centre, then an offset.
+pub(in crate::game) struct ItemPose {
+    offset: [f32; 2],
+    scale: f32,
+    rotation: f32,
+}
+
+impl ItemPose {
+    /// None when it leaves the item as it is, or a value is not finite.
+    pub(in crate::game) fn asked(offset: [f32; 2], scale: f32, rotation: f32) -> Option<Self> {
+        let finite = [offset[0], offset[1], scale, rotation]
+            .iter()
+            .all(|v| v.is_finite());
+        (finite && (offset != [0.0; 2] || scale != 1.0 || rotation != 0.0)).then_some(Self {
+            offset,
+            scale,
+            rotation,
+        })
+    }
+}
+
+/// Poses the vertices drawn since `start`, those of the item at (x, y) (a pose push around
+/// `renderSlot`).
 pub(in crate::game) fn pose_item_since(
     batch: &mut HudBatch,
     start: usize,
     x: f32,
     y: f32,
-    pose: Option<([f32; 2], f32)>,
+    pose: Option<ItemPose>,
 ) {
-    let Some(([dx, dy], scale)) = pose else {
+    let Some(ItemPose {
+        offset: [dx, dy],
+        scale,
+        rotation,
+    }) = pose
+    else {
         return;
     };
+    let (sin, cos) = rotation.sin_cos();
     let (cx, cy) = (x + 8.0, y + 8.0);
     for v in &mut batch.vertices[start..] {
         let [vx, vy] = v.pos;
-        v.pos = [cx + (vx - cx) * scale + dx, cy + (vy - cy) * scale + dy];
+        let (px, py) = ((vx - cx) * scale, (vy - cy) * scale);
+        v.pos = [cx + px * cos - py * sin + dx, cy + px * sin + py * cos + dy];
     }
 }
 
@@ -882,6 +910,39 @@ mod container_item_draw_tests {
         game.draw_carried(&mut carried);
         game.carried = None;
         (bounds(&slot), bounds(&carried))
+    }
+
+    /// `poseStack.translate(x, y); rotate(a); scale(s)` about the item's centre: a quarter turn
+    /// takes its top right corner to the bottom right.
+    #[test]
+    fn a_posed_item_turns_scales_and_moves_about_its_centre() {
+        let mut batch = HudBatch::scratch([320, 240]);
+        let rect = horizon_client::hud::Rect::default();
+        batch.rect_uv(0.0, 0.0, 1.0, 1.0, rect, u32::MAX);
+        let start = batch.vertices.len();
+        batch.rect_uv(40.0, 60.0, 16.0, 16.0, rect, u32::MAX);
+        let turn = std::f32::consts::FRAC_PI_2;
+        pose_item_since(
+            &mut batch,
+            start,
+            40.0,
+            60.0,
+            ItemPose::asked([3.0, -1.0], 2.0, turn),
+        );
+        // Corners top left, top right and bottom right, 8 from the centre (48, 68), doubled.
+        let expected = [[67.0, 51.0], [67.0, 83.0], [35.0, 83.0]];
+        for (vertex, at) in batch.vertices[start..].iter().zip(expected) {
+            for axis in 0..2 {
+                assert!(
+                    (vertex.pos[axis] - at[axis]).abs() < 1e-3,
+                    "{:?}",
+                    vertex.pos
+                );
+            }
+        }
+        assert_eq!(batch.vertices[2].pos, [1.0, 1.0], "drawn before");
+        assert!(ItemPose::asked([0.0; 2], 1.0, 0.0).is_none());
+        assert!(ItemPose::asked([0.0; 2], 1.0, f32::NAN).is_none());
     }
 
     /// `container_item_draw`: a slot's item scales about its centre, the carried stack moves,
