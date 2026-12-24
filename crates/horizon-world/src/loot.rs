@@ -1970,16 +1970,18 @@ impl<R: RandomSource> Context<'_, R> {
         let data = self.data;
         match f["type"].as_str().unwrap_or("") {
             "minecraft:set_damage" => {
-                let max = data.facts(&stack.item).max_damage;
+                let max = functions::max_damage(&stack, data.facts(&stack.item).max_damage);
                 if max > 0 {
                     let base = if f["add"].as_bool() == Some(true) {
-                        1. - stack.damage as f32 / max as f32
+                        1. - functions::damage(&stack) as f32 / max as f32
                     } else {
                         0.
                     };
                     let pct = 1. - (self.float(&f["damage"]) + base).clamp(0., 1.);
                     let wear = (pct * max as f32).floor() as i32;
                     stack.damage = crate::native_load_hooks::loot_set_damage(&stack, wear, max);
+                    // The value above is the component's from here on.
+                    stack.components.retain(|(id, _)| id != "minecraft:damage");
                 }
             }
             "minecraft:enchant_randomly" => {
@@ -3276,6 +3278,32 @@ mod native_kinds_tests {
         let data = LootData::load(&root, &PackOverlay::NONE, &defaults).unwrap();
         let _ = std::fs::remove_dir_all(&root);
         data
+    }
+
+    /// `SetItemDamageFunction.run`: `ItemStack.getMaxDamage` is the stack's component, and
+    /// `isDamageableItem` wants the damage component beside it on an item without durability.
+    #[test]
+    fn set_damage_reads_the_stacks_own_durability() {
+        let wear = |components: &str, damage: &str| {
+            let data = table(
+                "set_damage",
+                &format!(
+                    r#"{{"pools":[{{"rolls":1,"entries":[{{"type":"minecraft:item","name":"minecraft:stick"}}],
+                    "modifier":[{{"type":"minecraft:set_components","components":{{{components}}}}},
+                    {{"type":"minecraft:set_damage",{damage}}}]}}]}}"#
+                ),
+            );
+            let drops = data.roll("minecraft:test", &mut LegacyRandom::new(1), 0.0, None, None);
+            functions::damage(&drops[0])
+        };
+        // floor((1 - 0.25) * 264), and 1 - 100 / 264 + 0.1 left of it.
+        let rod = r#""minecraft:max_damage":264,"minecraft:damage":100"#;
+        assert_eq!(wear(rod, r#""damage":0.25"#), 198);
+        assert_eq!(wear(rod, r#""damage":0.1,"add":true"#), 73);
+        // Not damageable: no damage component, or an unbreakable stack.
+        assert_eq!(wear(r#""minecraft:max_damage":264"#, r#""damage":0.25"#), 0);
+        let unbreakable = format!(r#"{rod},"minecraft:unbreakable":{{}}"#);
+        assert_eq!(wear(&unbreakable, r#""damage":0.25"#), 100);
     }
 
     #[test]

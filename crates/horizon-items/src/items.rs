@@ -2444,23 +2444,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                 // SetItemDamageFunction.run: check damageability before the
                 // float provider, so ineligible stacks do not draw randomness.
                 "minecraft:set_damage" => {
-                    let component = |id| stack.data().and_then(|data| data.other(id));
-                    if stack.count == 0
-                        || component("minecraft:unbreakable").is_some()
-                        || component("!minecraft:max_damage").is_some()
-                        || component("!minecraft:damage").is_some()
-                    {
-                        continue;
-                    }
-                    let max = match component("minecraft:max_damage") {
-                        Some(horizon_core::nbt::Tag::Int(value)) => {
-                            u32::try_from(*value).unwrap_or(0)
-                        }
-                        _ => self
-                            .items
-                            .get(&stack.item)
-                            .map_or(0, |info| info.max_damage),
-                    };
+                    let max = crate::durability::stack_max_damage(self.items, stack);
                     if max == 0 {
                         continue;
                     }

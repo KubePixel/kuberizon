@@ -79,6 +79,33 @@ fn component<'s>(stack: &'s LootStack, id: &str) -> Option<&'s Tag> {
         .and_then(|(_, value)| value.as_ref())
 }
 
+/// `ItemStack.getDamageValue`.
+pub(super) fn damage(stack: &LootStack) -> i32 {
+    component(stack, "minecraft:damage").map_or(stack.damage, |v| {
+        crate::datafix::dynamic::as_int(Some(v), 0)
+    })
+}
+/// `ItemStack.getMaxDamage` when `ItemStack.isDamageableItem` (MAX_DAMAGE and DAMAGE and no
+/// UNBREAKABLE), else 0. `durability` is the item type's own, which brings both.
+pub(super) fn max_damage(stack: &LootStack, durability: i32) -> i32 {
+    let removed = |id: &str| {
+        let mut patch = stack.components.iter().rev();
+        patch
+            .find(|(k, _)| k.strip_prefix('!').unwrap_or(k) == id)
+            .is_some_and(|(k, value)| k.starts_with('!') || value.is_none())
+    };
+    let damaged = component(stack, "minecraft:damage").is_some();
+    if component(stack, "minecraft:unbreakable").is_some()
+        || removed("minecraft:max_damage")
+        || removed("minecraft:damage")
+        || !(durability > 0 || stack.damage > 0 || damaged)
+    {
+        return 0;
+    }
+    component(stack, "minecraft:max_damage")
+        .map_or(durability, |v| crate::datafix::dynamic::as_int(Some(v), 0))
+}
+
 fn set_component(stack: &mut LootStack, id: &str, value: Tag) {
     (stack.components).retain(|(k, _)| k.strip_prefix('!').unwrap_or(k) != id);
     stack.components.push((id.to_owned(), Some(value)));
