@@ -140,6 +140,25 @@ fn an_items_quads_are_read_moved_and_drawn_one_by_one() {
                 quads.iter().all(|quad| draw.item_quad(quad))
             });
             assert_eq!(again.len(), whole.len(), "{id}");
+            // Out of its layer's transform a corner is in the model's own cube; a flat item is a
+            // sixteenth thick about its middle (`ItemModelGenerator`: z 7.5 to 8.5).
+            for quad in quads.iter().filter(|_| id != "minecraft:shield") {
+                assert_eq!(quad.layer, 0, "{id}");
+                let back = Mat4::from_cols_array_2d(&quad.transform).inverse();
+                for corner in quad.corners {
+                    let at = back.transform_point3(Vec3::from_array(corner)) * 16.0;
+                    let thick = match id {
+                        "minecraft:water_bucket" => 7.5..=8.5,
+                        _ => 0.0..=16.0,
+                    };
+                    let near = |v: f32, [lo, hi]: [f32; 2]| (lo - 1e-3..=hi + 1e-3).contains(&v);
+                    assert!(
+                        near(at.x, [0.0, 16.0]) && near(at.y, [0.0, 16.0]),
+                        "{id} {at}"
+                    );
+                    assert!(near(at.z, [*thick.start(), *thick.end()]), "{id} {at}");
+                }
+            }
             for (a, b) in again.iter().zip(&whole) {
                 let close =
                     |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-4);

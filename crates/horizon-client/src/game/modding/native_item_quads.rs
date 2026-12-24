@@ -106,15 +106,21 @@ impl Game<'_> {
             return Vec::new();
         };
         let sprites = &self.gui.atlas.sprites;
-        let mut quads: Vec<ItemQuad> = Vec::new();
+        let mut quads: Vec<(u16, [[f32; 4]; 4], ItemQuad)> = Vec::new();
         let renderer = &self.pack.item_renderer;
-        state.submit(
-            renderer,
-            sprites,
-            &self.item_host(),
-            Mat4::IDENTITY,
-            &mut quads,
-        );
+        for (index, layer) in state.layers.iter().enumerate() {
+            let mut of_layer: Vec<ItemQuad> = Vec::new();
+            state.submit_layer(
+                layer,
+                renderer,
+                sprites,
+                &self.item_host(),
+                Mat4::IDENTITY,
+                &mut of_layer,
+            );
+            let transform = layer.matrix.to_cols_array_2d();
+            quads.extend(of_layer.into_iter().map(|q| (index as u16, transform, q)));
+        }
         // A baked model names its sprites; a special one's are looked for in the atlas, once each.
         let mut known: Vec<(&str, Rect)> = Vec::new();
         for layer in &state.layers {
@@ -130,7 +136,7 @@ impl Game<'_> {
             }
         }
         let mut out = Vec::with_capacity(quads.len());
-        for quad in quads {
+        for (layer, transform, quad) in quads {
             let middle = [0, 1].map(|i| quad.uv.iter().map(|uv| uv[i]).sum::<f32>() / 4.0);
             let at = known.iter().find(|(_, r)| holds(*r, middle)).copied();
             let Some((name, r)) = at.or_else(|| {
@@ -153,6 +159,8 @@ impl Game<'_> {
                 quad.light,
                 quad.foil != Foil::None,
                 quad.translucent,
+                layer,
+                transform,
             ));
         }
         out

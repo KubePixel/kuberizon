@@ -503,6 +503,8 @@ for mut quad in event.draw.item_quads(&bucket, display, Some(holder)) {
 }
 ```
 
+Each quad says which `layer` of the item it is on and the `transform` that layer draws under, so that one layer can be moved whole.
+
 `quad` cuts its texture out at half alpha. For a glow, a smoke puff or a fade use `sprite_quad(sprite, corners, uv,
 argb, blend, depth)`: `SpriteBlend::Alpha` lays it over by its alpha, `SpriteBlend::Additive` adds its light, and
 `depth: false` draws it over what is in front of it. Both take any texture the packs have up to 1024x512, items and

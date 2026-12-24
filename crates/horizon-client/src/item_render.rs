@@ -327,23 +327,35 @@ impl ItemRenderState {
         sink: &mut dyn ItemSink,
     ) {
         for layer in &self.layers {
-            let m = pose * layer.matrix;
-            match &layer.geometry {
-                LayerGeometry::Quads(baked) => {
-                    submit_quads(renderer, baked, layer, self.display, m, sprites, sink);
-                }
-                LayerGeometry::Special { model, argument } => special::submit(
-                    renderer,
-                    model,
-                    argument,
-                    layer.foil != FoilType::None,
-                    m,
-                    sprites,
-                    host,
-                    sink,
-                ),
-                LayerGeometry::Drawer(call) => host.draw_item(&**call, self.display, m, sink),
+            self.submit_layer(layer, renderer, sprites, host, pose, sink);
+        }
+    }
+    /// [`Self::submit`] of one of its layers.
+    pub fn submit_layer(
+        &self,
+        layer: &LayerRender,
+        renderer: &ItemRenderer,
+        sprites: &HashMap<String, Rect>,
+        host: &dyn SpecialHost,
+        pose: Mat4,
+        sink: &mut dyn ItemSink,
+    ) {
+        let m = pose * layer.matrix;
+        match &layer.geometry {
+            LayerGeometry::Quads(baked) => {
+                submit_quads(renderer, baked, layer, self.display, m, sprites, sink);
             }
+            LayerGeometry::Special { model, argument } => special::submit(
+                renderer,
+                model,
+                argument,
+                layer.foil != FoilType::None,
+                m,
+                sprites,
+                host,
+                sink,
+            ),
+            LayerGeometry::Drawer(call) => host.draw_item(&**call, self.display, m, sink),
         }
     }
     /// [`Self::submit`] into a [`WorldSink`] of `light`, `lights` and `tier`,

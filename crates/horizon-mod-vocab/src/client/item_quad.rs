@@ -61,11 +61,18 @@ pub struct ItemModelQuad {
     pub glint: bool,
     /// Its texture is blended (`Sheets.translucentItemSheet`) rather than cut out.
     pub translucent: bool,
+    /// The layer of the item's model it is of (`ItemStackRenderState.LayerRenderState`), from 0.
+    pub layer: u16,
+    /// That layer's transform, by columns (`transform[3]` moves): its display transform and its
+    /// own (`LayerRenderState.applyTransform`), which `corners` have applied. Its inverse takes
+    /// them back to the model's space, blocks from 0 to 1.
+    pub transform: [[f32; 4]; 4],
 }
 impl ItemModelQuad {
     /// Create a quad for the game.
     // hidden: a game-side helper, not part of the mod surface
     #[doc(hidden)]
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         corners: [[f32; 3]; 4],
         sprite: String,
@@ -74,6 +81,8 @@ impl ItemModelQuad {
         light: [u8; 2],
         glint: bool,
         translucent: bool,
+        layer: u16,
+        transform: [[f32; 4]; 4],
     ) -> Self {
         Self {
             corners,
@@ -83,6 +92,8 @@ impl ItemModelQuad {
             light,
             glint,
             translucent,
+            layer,
+            transform,
         }
     }
 }
