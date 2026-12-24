@@ -371,10 +371,10 @@ pub enum LevelEvent {
         volume: f32,
         pitch: f32,
     },
-    /// A placed template's container whose data has a `LootTable`
-    /// (`RandomizableContainer.tryLoadLootTable`): the caller keeps the table
-    /// and rolls it, as for a container a command gives one.
-    ContainerLootTable {
+    /// `BlockEntity.loadWithComponents` on a block a template or a feature placed: the caller
+    /// loads what the level does not hold itself (a pending loot table, a name, a lock, the
+    /// components, a pot, a comparator), as it does for a command's data.
+    BlockEntityLoaded {
         pos: BlockPos,
         tag: horizon_core::nbt::Tag,
     },

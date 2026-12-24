@@ -1,0 +1,1 @@
+horizon-client game::commands::place::place_data_tests::a_placed_template_keeps_its_block_entity_data lib daily resources

@@ -355,6 +355,10 @@ impl Game<'_> {
 }
 
 #[cfg(test)]
+#[path = "place_data_tests.rs"]
+mod place_data_tests;
+
+#[cfg(test)]
 mod source_tests {
     use super::*;
     use horizon_assets::resource_source::{Resource, ResourceSource};

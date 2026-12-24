@@ -3899,13 +3899,14 @@ impl Game<'_> {
                         _ => {}
                     }
                 }
-                LevelEvent::ContainerLootTable { pos, tag } => {
-                    let key = (pos.x, pos.y, pos.z);
-                    if let Some(mut entity) = self.world.block_entities.remove(&key) {
-                        self.take_loot_table(key, &tag, &mut entity);
-                        self.world.block_entities.insert(key, entity);
-                        self.world.modified.insert((pos.x >> 4, pos.z >> 4));
+                LevelEvent::BlockEntityLoaded { pos, tag } => {
+                    let at = [pos.x, pos.y, pos.z];
+                    if self.set_pot_data(at, &tag).is_none()
+                        && self.load_comparator_output(at, &tag).is_none()
+                    {
+                        self.load_block_entity_data((pos.x, pos.y, pos.z), &tag);
                     }
+                    self.world.modified.insert((pos.x >> 4, pos.z >> 4));
                 }
                 // A prime the mods refused is silent: no fuse sound, no game event.
                 LevelEvent::Sound { pos, ref sound, .. }

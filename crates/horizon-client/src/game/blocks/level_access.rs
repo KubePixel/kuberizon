@@ -1233,10 +1233,8 @@ impl LevelAccess for GameLevel<'_> {
         {
             entity.clean_stacks(&self.items.component_defaults);
             self.world.block_entities.insert(key, entity);
-            if tag.get("LootTable").is_some() {
-                self.emit(LevelEvent::ContainerLootTable { pos, tag });
-            }
         }
+        self.emit(LevelEvent::BlockEntityLoaded { pos, tag });
     }
     fn create_feature_spawner(&mut self, pos: BlockPos, nbt: horizon_core::nbt::Compound) {
         // Guard at the owner/insert boundary as well as the live feature sink.
