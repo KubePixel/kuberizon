@@ -76,6 +76,9 @@ impl Game<'_> {
     /// `NbtPredicate.getEntityTagToCompare`: the entity as saved. An entity
     /// in another level is read in the level that holds it.
     pub(in crate::game) fn command_target_nbt(&mut self, t: Target) -> Option<Tag> {
+        if let Some(tag) = self.removed_nbt(t) {
+            return Some(tag);
+        }
         self.in_read_target_level(t, |g| {
             let mut body = g.entity_nbt_in_level(t)?;
             if !matches!(
@@ -1096,6 +1099,12 @@ impl Game<'_> {
             self.note_away(t);
             return set.unwrap_or(false);
         }
+        if self.removed_by_command(t)
+            && let Some(kept) = self.removed_tags_mut(t)
+        {
+            *kept = tags.to_vec();
+            return true;
+        }
         if let Target::Falling(id) = t {
             let uuid = self.uuid_for(id);
             let Some(i) = self.falling.iter().position(|f| f.id == id) else {
@@ -1352,6 +1361,12 @@ impl Game<'_> {
     }
     pub(in crate::game) fn set_data_of(&mut self, r: &DataRef, mut tag: Tag) -> R<()> {
         match r {
+            DataRef::Entity(t) if self.removed_by_command(*t) => {
+                if let Some(kept) = self.removed_nbt_mut(*t) {
+                    *kept = Some(tag);
+                }
+                Ok(())
+            }
             DataRef::Entity(t) => self.apply_entity_nbt(*t, tag),
             DataRef::Block(p) => {
                 self.normalize_command_block_components(*p, &mut tag);

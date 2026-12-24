@@ -694,6 +694,10 @@ impl Game<'_> {
             && !t.is_player()
         {
             self.note_away(t);
+            if self.removed_by_command(t) {
+                let kept = self.native_selector_kept(s, vec![t], origin);
+                return kept.into_iter().map(|(t, _)| t).collect();
+            }
             if self.elsewhere(t) {
                 let kept = self.in_target_level(t, |g| g.native_selector_kept(s, vec![t], origin));
                 return kept.into_iter().flatten().map(|(t, _)| t).collect();
@@ -798,7 +802,7 @@ impl Game<'_> {
         candidates
             .into_iter()
             .filter_map(|t| {
-                let p = self.target_position(t)?;
+                let p = self.command_position(t)?;
                 let ty = self.target_type(t);
                 if !self.selector_types_match(s, &ty) {
                     return None;
@@ -847,7 +851,7 @@ impl Game<'_> {
                     return None;
                 }
                 // x_rotation is the pitch, y_rotation the yaw (getXRot, getYRot).
-                let [yaw, pitch] = self.target_rotation(t);
+                let [yaw, pitch] = self.command_rotation(t);
                 if let Some(range) = s.x_rotation
                     && !rotation_in(range, pitch)
                 {
@@ -1044,6 +1048,9 @@ impl Game<'_> {
     ) -> Option<R> {
         if self.resident_target_dimension(t).is_some() {
             return self.in_target_level(t, f);
+        }
+        if self.removed_by_command(t) {
+            return Some(f(self));
         }
         let conn = match t {
             Target::Player => self.lan_acting?,
@@ -2233,7 +2240,7 @@ impl Game<'_> {
     }
     pub(super) fn kill_target(&mut self, t: Target) {
         // An entity in another level is killed in the level that holds it.
-        let _ = self.in_target_level(t, |g| g.kill_target_in_level(t));
+        let _ = self.in_target_level(t, |g| g.kill_noting(t));
     }
     pub(super) fn kill_target_in_level(&mut self, t: Target) {
         // Entity.kill (BlockAttachedEntity.kill; ArmorStand's generic_kill hit,

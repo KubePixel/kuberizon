@@ -226,6 +226,9 @@ impl Game<'_> {
         if self.elsewhere(t) {
             return self.in_target_level(t, |g| g.holder_name(t)).flatten();
         }
+        if let Some(name) = self.removed_holder(t) {
+            return Some(name);
+        }
         match t {
             Target::Player => Some(self.acting_player_name().to_owned()),
             Target::Guest(conn) => self.command_guest(conn).map(|g| g.name.clone()),
@@ -420,7 +423,7 @@ impl Game<'_> {
                         |all, json| all.or(horizon_client::advancements::facts_asked_in(json)),
                     );
                 let view = self.entity_view_asking(t, asked);
-                let origin = self.target_position(t).unwrap_or_default();
+                let origin = self.command_position(t).unwrap_or_default();
                 for (id, negated) in &s.predicates {
                     // EntitySelectorOptions rejects a missing registry entry
                     // before applying the predicate's negation.

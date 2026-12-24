@@ -1,6 +1,6 @@
 //! The entities a command knows but the level in place does not hold: one a selector found in
 //! another level (`EntitySelector.findEntities` walks them all, and `CommandSourceStack.withEntity`
-//! carries the entity itself).
+//! carries the entity itself), and one that a command of this run removed, which `@s` still is.
 use super::*;
 
 /// What such an entity answers.
@@ -16,6 +16,8 @@ pub(in crate::game) struct Away {
     tags: Vec<String>,
     /// What a predicate sees of it.
     view: horizon_client::advancements::EntityView,
+    /// Its scoreboard name and its saved compound, once it was removed.
+    removed: Option<(Option<String>, Option<horizon_core::nbt::Tag>)>,
 }
 
 impl Game<'_> {
@@ -28,7 +30,11 @@ impl Game<'_> {
     }
     /// Whether another level holds `t`.
     pub(in crate::game) fn elsewhere(&self, t: Target) -> bool {
-        self.away(t).is_some()
+        self.away(t).is_some_and(|a| a.removed.is_none())
+    }
+    /// `Entity.isRemoved` for an entity a command of this run removed.
+    pub(super) fn removed_by_command(&self, t: Target) -> bool {
+        self.away(t).is_some_and(|a| a.removed.is_some())
     }
     /// Puts the level that holds `t` in place, when it is another one;
     /// [`Self::leave_target_level`] puts this one back.
@@ -58,6 +64,14 @@ impl Game<'_> {
     }
     pub(in crate::game) fn away_tags(&self, t: Target) -> Option<Vec<String>> {
         self.away(t).map(|a| a.tags.clone())
+    }
+    /// The scoreboard name a removed entity had.
+    pub(in crate::game) fn removed_holder(&self, t: Target) -> Option<String> {
+        self.away(t)?.removed.as_ref()?.0.clone()
+    }
+    /// The compound a removed entity last had.
+    pub(super) fn removed_nbt(&self, t: Target) -> Option<horizon_core::nbt::Tag> {
+        self.away(t)?.removed.as_ref()?.1.clone()
     }
     /// `Entity.level`, position, rotation and eye height of an entity a command names, wherever
     /// it is.
@@ -89,6 +103,7 @@ impl Game<'_> {
             plain_name: self.target_plain_name(t),
             tags: self.tags_of(t),
             view: self.entity_view_of(t),
+            removed: None,
         })
     }
     /// Notes `t`, an entity a command is about to use, if another level holds it.
@@ -101,6 +116,36 @@ impl Game<'_> {
             return;
         }
         if let Some(away) = self.in_target_level(t, |g| g.away_of(t)).flatten() {
+            self.exec.away.insert(t, away);
+        }
+    }
+    /// What a command goes on writing to an entity one of this run removed.
+    pub(super) fn removed_tags_mut(&mut self, t: Target) -> Option<&mut Vec<String>> {
+        let away = self.exec.away.get_mut(&t)?;
+        away.removed.is_some().then_some(&mut away.tags)
+    }
+    pub(super) fn removed_nbt_mut(
+        &mut self,
+        t: Target,
+    ) -> Option<&mut Option<horizon_core::nbt::Tag>> {
+        Some(&mut self.exec.away.get_mut(&t)?.removed.as_mut()?.1)
+    }
+    /// `kill_target_in_level`, keeping what `t` was if that removed it: a function that runs as
+    /// it goes on with it.
+    pub(super) fn kill_noting(&mut self, t: Target) {
+        self.note_removing(t);
+        self.kill_target_in_level(t);
+        if self.resident_target_dimension(t).is_some() {
+            self.exec.away.remove(&t);
+        }
+    }
+    fn note_removing(&mut self, t: Target) {
+        let source = self.command_source.is_some_and(|s| s.entity == Some(t));
+        if t.is_player() || !(source || !self.exec.functions.is_empty()) {
+            return;
+        }
+        if let Some(mut away) = self.away_of(t) {
+            away.removed = Some((self.holder_name(t), self.command_target_nbt(t)));
             self.exec.away.insert(t, away);
         }
     }
@@ -226,6 +271,57 @@ mod tests {
             assert_eq!(z.yaw, 45.0);
             assert!(z.has_effect("minecraft:speed"));
             assert_eq!(z.extra.main_hand_id(), Some("minecraft:stick"));
+        });
+    }
+
+    /// `findEntities` for `@s` tests the source's entity without asking whether it was removed:
+    /// a function that kills it goes on with its position, tags and data.
+    #[test]
+    #[ignore = "daily"]
+    fn a_function_goes_on_as_the_entity_it_killed() {
+        with_game(|game| {
+            let lines = [
+                "kill @s",
+                "execute if entity @s run scoreboard players set found r4 1",
+                "execute if entity @s[tag=x,type=marker,nbt={data:{k:3}}] run scoreboard players set tagged r4 1",
+                "execute unless entity @s[tag=y] run scoreboard players set untagged r4 1",
+                "execute at @s run summon marker ~ ~1 ~ {Tags:[\"after\"]}",
+                "execute store result score data r4 run data get entity @s data.k",
+                "execute if entity @e[tag=x] run scoreboard players set gone r4 1",
+            ];
+            use horizon_client::datapack::{Function, FunctionLine};
+            let function = Function {
+                id: "test:kill".into(),
+                lines: lines.map(|l| FunctionLine::Command(l.into())).to_vec(),
+                parameters: Vec::new(),
+            };
+            game.fns
+                .store
+                .functions
+                .insert("test:kill".into(), function);
+            assert!(say(game, "scoreboard objectives add r4 dummy").0);
+            assert!(say(game, r#"summon marker 8 100 8 {Tags:["x"],data:{k:3}}"#).0);
+            say(game, "execute as @e[tag=x] at @s run function test:kill");
+            let mut score = |holder: &str| {
+                let (ok, said) = say(game, &format!("scoreboard players get {holder} r4"));
+                ok.then(|| said.split_whitespace().nth(2).unwrap().to_owned())
+            };
+            for (holder, want) in [
+                ("found", Some("1")),
+                ("tagged", Some("1")),
+                ("untagged", Some("1")),
+                ("data", Some("3")),
+                ("gone", None),
+            ] {
+                assert_eq!(score(holder).as_deref(), want, "{holder}");
+            }
+            assert!(
+                say(
+                    game,
+                    "execute positioned 8 101 8 if entity @e[tag=after,distance=..0.1]"
+                )
+                .0
+            );
         });
     }
 }
