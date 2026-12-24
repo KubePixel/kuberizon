@@ -5198,6 +5198,8 @@ impl Game<'_> {
             if self.draw_screen_with_pre_hook(batch) {
                 let (w, h) = (batch.width, batch.height);
                 horizon_client::ui::menu_background(batch, &self.gui.atlas, 0.0, 0.0, w, h, false);
+                self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
+                self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Foreground);
             }
             self.draw_screen_with_post_hook(batch);
             self.draw_toasts(batch, false);

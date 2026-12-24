@@ -257,3 +257,94 @@ fn chest_render_phases_cover_panel_but_preserve_items_tooltips_and_carried_stack
         },
     );
 }
+
+/// What each render hook of an open screen heard, in order; `cancel` stops the drawing at Pre.
+struct RecordPhases {
+    heard: Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,
+    cancel: bool,
+}
+
+#[mod_api::__subscriptions]
+impl Hooks for RecordPhases {
+    fn screen_render_pre(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut mod_api::ScreenRenderPreEvent<'_>,
+    ) -> mod_api::Flow {
+        self.heard
+            .lock()
+            .unwrap()
+            .push(("pre", event.screen.id.to_owned()));
+        if self.cancel {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+    fn screen_render_background(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut ScreenRenderBackgroundEvent<'_>,
+    ) {
+        event.draw.fill([10.0, 20.0, 30.0, 40.0], 0xFF00FF00);
+        self.heard
+            .lock()
+            .unwrap()
+            .push(("background", event.screen.id.to_owned()));
+    }
+    fn screen_render_foreground(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut ScreenRenderForegroundEvent<'_>,
+    ) {
+        self.heard
+            .lock()
+            .unwrap()
+            .push(("foreground", event.screen.id.to_owned()));
+    }
+    fn screen_render_post(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut mod_api::ScreenRenderPostEvent<'_>,
+    ) {
+        self.heard
+            .lock()
+            .unwrap()
+            .push(("post", event.screen.id.to_owned()));
+    }
+}
+
+/// A mod's own screen gets the same four render hooks over the title as over a world.
+#[test]
+#[ignore = "daily"]
+fn a_mods_screen_over_the_title_draws_its_background_and_foreground() {
+    for (title, cancel) in [(true, false), (true, true), (false, false)] {
+        let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mods = vec![ModEntry::new(
+            "settings",
+            Box::new(RecordPhases {
+                heard: heard.clone(),
+                cancel,
+            }),
+        )];
+        let mut greens = 0;
+        with_mods(mods.into(), || {
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                game.title = title.then(|| game.new_title(game.save.root.clone()));
+                game.native_mod_screen = Some("settings".into());
+                game.screen = Screen::Mod;
+                heard.lock().unwrap().clear();
+                let batch = game.hud_layers(SIZE);
+                let green = |v: &&horizon_client::hud::HudVertex| v.color == rgba(0, 255, 0, 255);
+                greens = batch.vertices.iter().filter(green).count();
+            });
+        });
+        let phases: &[&str] = match cancel {
+            true => &["pre", "post"],
+            false => &["pre", "background", "foreground", "post"],
+        };
+        let expected: Vec<_> = phases.iter().map(|p| (*p, "mod".to_owned())).collect();
+        assert_eq!(*heard.lock().unwrap(), expected, "over the title: {title}");
+        assert_eq!(greens, if cancel { 0 } else { 6 }, "one quad");
+    }
+}
