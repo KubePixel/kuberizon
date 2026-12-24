@@ -1591,6 +1591,7 @@ impl Game<'_> {
                 }
                 self.carried = self.to_stack(&p.carried);
                 self.remote_synced();
+                self.screen_slots_changed();
             }
             C::ContainerSetSlot(p) => {
                 self.remote_menu_state(p.container, p.state);
@@ -1613,6 +1614,7 @@ impl Game<'_> {
                 let before = self.creative_stacks();
                 self.set_menu_slot(p.container, i32::from(p.slot), stack);
                 self.remote_synced_since(&before);
+                self.screen_slots_changed();
             }
             C::SetCursorItem(p) => {
                 let stack = self.to_stack(&p.item);
@@ -1640,6 +1642,7 @@ impl Game<'_> {
                     _ => {}
                 }
                 self.remote_synced_since(&before);
+                self.screen_slots_changed();
             }
             C::ContainerSetData(p) if self.open_menu_name(p.container) == "minecraft:lectern" => {
                 self.remote_lectern_page(i32::from(p.value));

@@ -132,6 +132,7 @@ impl Game<'_> {
                 carried,
             }));
         }
+        self.screen_slots_changed();
     }
     /// The server's open menu is the inventory or a chest-like container
     /// (chests, barrels, ender chests: `generic_9xN`; shulker boxes).

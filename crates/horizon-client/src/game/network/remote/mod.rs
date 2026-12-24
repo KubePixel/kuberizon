@@ -2190,15 +2190,24 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
 pub(super) struct ClientMenu {
     current: Option<(i32, String)>,
     pub(super) generation: u64,
+    /// `AbstractContainerMenu.lastSlots`: what `screen_slot_changed` last told of each slot.
+    told: Vec<Option<ItemStack>>,
 }
 
 impl ClientMenu {
+    /// What slot `slot`'s listeners were last told it holds.
+    pub(in crate::game) fn told(&mut self, slot: usize) -> &mut Option<ItemStack> {
+        self.told.resize(self.told.len().max(slot + 1), None);
+        &mut self.told[slot]
+    }
+
     pub(super) fn set(&mut self, current: Option<(i32, String)>) {
         self.generation = self
             .generation
             .checked_add(1)
             .expect("menu generation exhausted");
         self.current = current;
+        self.told.clear();
     }
 
     pub(super) fn as_ref(&self) -> Option<&(i32, String)> {
