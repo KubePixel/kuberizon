@@ -269,9 +269,25 @@ pub trait ScreensClientHost {
     /// there (`EditBox` of 50, characters chat refuses left out): the menu renames its result and
     /// the client sends its rename packet when the name changed (`AnvilScreen.onNameChanged`), then
     /// `anvil_name_changed` is told. The text it holds already changes, sends and tells nothing.
-    /// False without an open anvil screen, or with nothing in its first slot.
+    /// With nothing in its first slot the box only shows the text (`EditBox.setValue`): nothing is
+    /// renamed or sent, and the next item put there writes its own name over it. False without an
+    /// open anvil screen.
     #[access(WorldOnly)]
     fn set_anvil_name(&mut self, name: &str) -> bool;
+    /// Side: client.
+    /// Whether the open anvil screen's name box has the keyboard (`AnvilScreen.name.isFocused`), as
+    /// it does when the screen opens. None when no anvil screen is open.
+    #[access(WorldOnly)]
+    fn anvil_name_focused(&self) -> Option<bool>;
+    /// Side: client.
+    /// Gives the open anvil screen's name box the keyboard or takes it away
+    /// (`EditBox.setFocused`), for a text field a mod draws beside it. Without it the box shows no
+    /// caret, typed characters do not reach it, and keys do on this screen what they do on any
+    /// other container's (`keyPressed`'s `canConsumeInput`): claim the ones your field takes in
+    /// `screen_key_pressed`. A click on the box and an item put in the first slot
+    /// (`slotChanged`) give it back. False without an open anvil screen.
+    #[access(WorldOnly)]
+    fn set_anvil_name_focused(&mut self, focused: bool) -> bool;
     /// Side: client.
     /// The inventory slot of the book and quill the open book screen edits or signs: 0 to 8 the
     /// hotbar, 40 the off hand (`ClientHost::local_inventory_slot` reads the stack, without what is

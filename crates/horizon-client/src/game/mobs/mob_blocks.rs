@@ -267,28 +267,38 @@ impl Game<'_> {
         seed: i64,
         t: glam::Mat4,
         light: u32,
+        lit: bool,
         out: &mut Vec<Vertex>,
     ) {
         let first = out.len();
-        self.block_model_vertices(state, seed, t, light, true, out);
-        cull_back_quads(out, first);
+        self.block_model_vertices(state, seed, t, light, lit, out);
+        if lit {
+            cull_back_quads(out, first);
+        } else {
+            // A screen's view is not from the origin: what draws it culls these once turned.
+            for vertex in &mut out[first..] {
+                vertex.normal = horizon_client::mesher::CULL_BACK;
+            }
+        }
     }
-    /// The blocks one mob holds or carries.
+    /// The blocks one mob holds or carries; `lit` as for `held_item_geometry`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn mob_block_geometry(
         &self,
         mob: &Mob,
         camera: glam::DVec3,
         alpha: f64,
         light: u32,
+        lit: bool,
         skin: Option<&mut super::creatures::Skinned>,
         out: &mut Vec<Vertex>,
     ) {
         self.captain_banner_geometry(mob, camera, alpha, light, out);
-        self.held_item_geometry(mob, camera, alpha, light, true, skin, out);
-        self.worn_block_geometry(mob, camera, alpha, light, out);
-        self.head_item_geometry(mob, camera, alpha, light, true, out);
-        self.golem_flower_geometry(mob, camera, alpha, light, out);
-        self.antenna_block_geometry(mob, camera, alpha, light, out);
+        self.held_item_geometry(mob, camera, alpha, light, lit, skin, out);
+        self.worn_block_geometry(mob, camera, alpha, light, lit, out);
+        self.head_item_geometry(mob, camera, alpha, light, lit, out);
+        self.golem_flower_geometry(mob, camera, alpha, light, lit, out);
+        self.antenna_block_geometry(mob, camera, alpha, light, lit, out);
         if mob.species() == Species::Enderman
             && let Some(state) = mob.extra.carried
         {
@@ -297,7 +307,7 @@ impl Game<'_> {
             let base = render::base_transform(mob, alpha as f32, camera);
             let t = carried_block_matrix(base);
             // Preserve cross models (flowers, fungi) and state properties (facing).
-            self.block_layer_vertices(state, 42, t, light, out);
+            self.block_layer_vertices(state, 42, t, light, lit, out);
         }
     }
     /// `BlockDecorationLayer.submit`: the block item in a copper golem's
@@ -312,6 +322,7 @@ impl Game<'_> {
         camera: glam::DVec3,
         alpha: f64,
         light: u32,
+        lit: bool,
         out: &mut Vec<Vertex>,
     ) {
         if mob.species() != Species::CopperGolem {
@@ -356,7 +367,7 @@ impl Game<'_> {
             "minecraft:wildflowers" | "minecraft:pink_petals"
         );
         let t = antenna_block_matrix(head, flowerbeds);
-        self.block_layer_vertices(state, 42, t, light, out);
+        self.block_layer_vertices(state, 42, t, light, lit, out);
     }
     /// `IronGolemFlowerLayer`: the poppy in the right arm while the golem
     /// offers it (`getOfferFlowerTick() > 0`), drawn with `NO_OVERLAY`, an invisible golem's too
@@ -367,6 +378,7 @@ impl Game<'_> {
         camera: glam::DVec3,
         alpha: f64,
         light: u32,
+        lit: bool,
         out: &mut Vec<Vertex>,
     ) {
         use glam::{Mat4, Vec3};
@@ -387,7 +399,7 @@ impl Game<'_> {
             * Mat4::from_scale(Vec3::splat(0.5))
             * Mat4::from_rotation_x((-90.0f32).to_radians())
             * Mat4::from_translation(Vec3::splat(-0.5));
-        self.block_layer_vertices(state, 42, t, light, out);
+        self.block_layer_vertices(state, 42, t, light, lit, out);
     }
     /// `SnowGolemHeadLayer` and `MushroomCowMushroomLayer`: the carved pumpkin
     /// on a snow golem's head, and the mushrooms on an adult mooshroom's back
@@ -398,6 +410,7 @@ impl Game<'_> {
         camera: glam::DVec3,
         alpha: f64,
         light: u32,
+        lit: bool,
         out: &mut Vec<Vertex>,
     ) {
         use glam::{Mat4, Vec3};
@@ -453,7 +466,7 @@ impl Game<'_> {
         let overlay = horizon_client::overlay::living(0.0, mob.hurt_time > 0 || mob.death_time > 0);
         for t in transforms {
             let start = out.len();
-            self.block_layer_vertices(state, 0, t, light, out);
+            self.block_layer_vertices(state, 0, t, light, lit, out);
             for vertex in &mut out[start..] {
                 vertex.layer = overlay;
             }

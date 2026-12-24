@@ -1,8 +1,8 @@
 //! A living entity drawn in a mod's screen (`DrawContext::entity`): vanilla's
 //! `InventoryScreen.renderEntityInInventoryFollowsMouse` and
 //! `renderEntityInInventory`. The entity is drawn by the same route the world
-//! draws it with (a mod's renderer for its type, else its model, then the
-//! mods' layers), then seen as the inventory's player is (`draw_player_preview`):
+//! draws it with (a mod's renderer for its type, else its model and vanilla's
+//! layers, what it wears and holds among them; then the mods' layers), then seen as the inventory's player is (`draw_player_preview`):
 //! the box's centre, `size` pixels a block, turned, depth-sorted, back faces
 //! culled where the model's render type culls them (as in the world) and lit by
 //! `Lighting.ENTITY_IN_UI`.
@@ -113,8 +113,16 @@ impl Game<'_> {
         for &(_, p, uv, color, _) in &scratch.quads {
             batch.quad_3d(p, uv, color);
         }
-        let end = batch.vertices.len();
-        batch.depth_glint_since(start, end, view.rect);
+        let glint = batch.vertices.len();
+        let faces = scratch.verts.as_chunks::<4>().0;
+        for &(_, p, _, _, order) in &scratch.quads {
+            if let Some((uv, glint_uv, armor)) =
+                super::perspective::glint_face(&faces[order], self.glint_frame)
+            {
+                batch.quad_3d_glint(p, uv, glint_uv, armor);
+            }
+        }
+        batch.depth_glint_since(start, glint, view.rect);
         Ok(())
     }
 
@@ -284,8 +292,9 @@ impl Game<'_> {
     }
 
     /// `mob`'s geometry around its feet, as the world draws it: a mod's
-    /// renderer for its type in place of its model, else the model; then the
-    /// mods' layers. Full bright, seen from its own position.
+    /// renderer for its type in place of its model and vanilla's layers, else
+    /// those; then the mods' layers. Full bright, seen from its own position,
+    /// its items and blocks unshaded: who draws it lights every face.
     pub(in crate::game) fn gui_entity_geometry(&self, mob: &Mob, out: &mut Vec<Vertex>) {
         let p = mob.position;
         self.gui_entity_geometry_at(mob, 1.0, DVec3::new(p.x, p.y, p.z), out);
@@ -309,6 +318,12 @@ impl Game<'_> {
         let lookup = |name: &str| atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
         // A screen's entity: custom entity model animations see is_in_gui = 1.
         let worn = self.mob_armor_layers(mob);
+        let avatar = horizon_client::mobs::render::avatar(mob);
+        let armor = if avatar {
+            self.worn_armor_layers(mob)
+        } else {
+            Vec::new()
+        };
         horizon_client::mobs::cem_anim::in_gui(|| {
             if modded {
                 return;
@@ -321,11 +336,21 @@ impl Game<'_> {
                 FULL_BRIGHT,
                 self.res.mob_data(),
                 &worn,
-                &[],
+                &armor,
                 Default::default(),
                 (added.is_some() || self.armor_models_worn(mob, false)).then_some(&mut parts),
                 out,
             );
+            if !horizon_client::mobs::render::layers_shown(mob) {
+                return;
+            }
+            if avatar {
+                self.avatar_layers_geometry(mob, true, camera, partial, FULL_BRIGHT, out);
+            } else {
+                self.humanoid_mob_wings_geometry(mob, camera, partial, FULL_BRIGHT, out);
+            }
+            let alpha = f64::from(partial);
+            self.mob_block_geometry(mob, camera, alpha, FULL_BRIGHT, false, None, out);
         });
         self.mod_layer_geometry(mob, None, parts, added, partial, camera, FULL_BRIGHT, out);
     }
@@ -575,6 +600,142 @@ mod tests {
                 );
             }
             assert_eq!(batch.vertices.len(), before);
+        });
+    }
+    /// Whether any face of `verts` takes its picture from atlas sprite `name`.
+    fn shows(game: &Game<'_>, verts: &[Vertex], name: &str) -> bool {
+        let r = game.gui.atlas.sprites.get(name).expect(name);
+        verts.as_chunks::<4>().0.iter().any(|q| {
+            let middle = |i: usize| q.iter().map(|v| v.uv[i]).sum::<f32>() / 4.0;
+            (r.u0..r.u1).contains(&middle(0)) && (r.v0..r.v1).contains(&middle(1))
+        })
+    }
+
+    /// `InventoryScreen.extractRenderState` draws the entity's whole render state: `AvatarRenderer`
+    /// adds `HumanoidArmorLayer`, `PlayerItemInHandLayer`, `CustomHeadLayer` and `WingsLayer` for a
+    /// mannequin, `HumanoidMobRenderer` the same for a zombie, and `SnowGolemHeadLayer` is there too.
+    #[test]
+    #[ignore = "daily"]
+    fn a_screens_entity_holds_and_wears_its_equipment() {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            game.glint_frame = horizon_client::item_render::GlintFrame {
+                millis: 0.0,
+                speed: 0.5,
+                alpha: 0.75,
+                sprite: true,
+            };
+            let equipped = |slots: &[(&str, &str)], foil: bool| {
+                let mut equipment = Compound::new();
+                for (slot, item) in slots {
+                    let mut stack = Compound::new();
+                    stack.insert("id".into(), Tag::String((*item).into()));
+                    stack.insert("count".into(), Tag::Int(1));
+                    if foil {
+                        let mut parts = Compound::new();
+                        parts.insert("minecraft:enchantment_glint_override".into(), Tag::Byte(1));
+                        stack.insert("components".into(), Tag::Compound(parts));
+                    }
+                    equipment.insert((*slot).into(), Tag::Compound(stack));
+                }
+                let mut data = Compound::new();
+                data.insert("equipment".into(), Tag::Compound(equipment));
+                data
+            };
+            let drawn = |kind: &str, slots: &[(&str, &str)]| {
+                let mob = game.new_gui_entity(kind, &equipped(slots, false)).unwrap();
+                let mut out = Vec::new();
+                game.gui_entity_geometry(&mob, &mut out);
+                out
+            };
+            let slots = [
+                ("mainhand", "minecraft:iron_sword"),
+                ("offhand", "minecraft:apple"),
+                ("head", "minecraft:carved_pumpkin"),
+                ("chest", "minecraft:iron_chestplate"),
+                ("legs", "minecraft:golden_leggings"),
+            ];
+            let pictures = [
+                "item/iron_sword",
+                "item/apple",
+                "block/carved_pumpkin",
+                "entity/equipment/humanoid/iron",
+                "entity/equipment/humanoid_leggings/gold",
+            ];
+            for kind in ["minecraft:mannequin", "minecraft:zombie"] {
+                let bare = drawn(kind, &[]);
+                let whole = drawn(kind, &slots);
+                for picture in pictures {
+                    assert!(!shows(game, &bare, picture), "{kind} {picture}");
+                    assert!(shows(game, &whole, picture), "{kind} {picture}");
+                }
+                let winged = drawn(kind, &[("chest", "minecraft:elytra")]);
+                assert!(
+                    shows(game, &winged, "entity/equipment/wings/elytra"),
+                    "{kind}"
+                );
+            }
+            let golem = drawn("minecraft:snow_golem", &[]);
+            assert!(shows(game, &golem, "block/carved_pumpkin"));
+
+            // `LivingEntityRenderer` of a spectator: no layers. The sword is in the right hand: the
+            // viewer's left of an entity that faces them, below the shoulders (24 of 32 pixels,
+            // 0.9375 of a block for 16).
+            let mob = game
+                .new_gui_entity("minecraft:mannequin", &equipped(&slots[..1], false))
+                .unwrap();
+            let mut out = Vec::new();
+            game.held_item_geometry(&mob, DVec3::ZERO, 1.0, FULL_BRIGHT, false, None, &mut out);
+            let middle = out.iter().map(|v| Vec3::from(v.pos)).sum::<Vec3>() / out.len() as f32;
+            assert!(
+                middle.x < -0.2 && middle.y > 0.4 && middle.y < 24.0 / 16.0,
+                "{middle}"
+            );
+            assert!(
+                out.iter().all(|v| v.color == u32::MAX),
+                "the screen lights it"
+            );
+
+            // A foil item and piece: their glint, over the box's own depth.
+            let look = GuiEntityLook::Turned {
+                yaw: 0.0,
+                pitch: 0.0,
+            };
+            let view = GuiEntityView::new([0.0, 0.0, 50.0, 70.0], 30.0, 0.0, look);
+            let glints = |foil: bool| {
+                let entity =
+                    GuiEntity::with_data("minecraft:mannequin", equipped(&slots[..1], foil));
+                let mut batch = HudBatch::scratch([320, 240]);
+                game.native_draw_entity(&mut batch, &entity, view).unwrap();
+                batch.vertices.iter().filter(|v| v.uv[0] >= 2.0).count()
+            };
+            assert_eq!(glints(false), 0);
+            assert!(glints(true) > 0);
+        });
+    }
+
+    /// The world draws a mannequin by the same `AvatarRenderer`.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mannequin_in_the_world_wears_its_armour_and_wings() {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let kind = game.res.mob_types().get("minecraft:mannequin").unwrap();
+            let at = Position::new(0.5, 64.0, 0.5);
+            let mut mob = Mob::new(7, kind.clone(), at, 0.0);
+            let stack = |item: &str| Some(horizon_client::items::ItemStack::new(item, 1));
+            use horizon_items::equipment::{CHEST, HEAD};
+            mob.extra
+                .set_slot_stack(HEAD, stack("minecraft:iron_helmet"));
+            mob.extra.set_slot_stack(CHEST, stack("minecraft:elytra"));
+            game.mobs.push(mob);
+            game.prepare_entity_culling(DVec3::ZERO);
+            let mut out = Vec::new();
+            game.mob_geometry(DVec3::new(0.5, 65.0, 4.5), 1.0, &mut out);
+            for picture in [
+                "entity/equipment/humanoid/iron",
+                "entity/equipment/wings/elytra",
+            ] {
+                assert!(shows(game, &out, picture), "{picture}");
+            }
         });
     }
 }

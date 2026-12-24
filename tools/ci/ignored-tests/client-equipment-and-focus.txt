@@ -1,0 +1,4 @@
+# The anvil's name box and the equipment of an entity in a screen (gap/client3).
+horizon-client game::native_client_screens::anvil_and_book_tests::a_mods_text_field_takes_the_keyboard_from_the_anvils_name_box lib daily resources
+horizon-client game::gui_entity::tests::a_screens_entity_holds_and_wears_its_equipment lib daily resources
+horizon-client game::gui_entity::tests::a_mannequin_in_the_world_wears_its_armour_and_wings lib daily resources

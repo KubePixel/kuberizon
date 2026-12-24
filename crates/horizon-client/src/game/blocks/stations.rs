@@ -1359,7 +1359,7 @@ impl Game<'_> {
             && self
                 .station
                 .as_ref()
-                .is_some_and(|s| s.kind == Kind::Anvil && s.inputs[0].is_some())
+                .is_some_and(|s| s.kind == Kind::Anvil && s.inputs[0].is_some() && s.rename.focused)
     }
     pub(super) fn station_text(&mut self, text: Option<&str>, backspace: bool) {
         // The recipe book's search box takes scripted typing too.
@@ -1399,6 +1399,13 @@ impl Game<'_> {
             self.native_anvil_name_changed(&name);
         }
     }
+    /// The open anvil screen's name box.
+    fn anvil_box(&mut self) -> Option<&mut horizon_client::ui::EditBox> {
+        self.station
+            .as_mut()
+            .filter(|s| s.kind == Kind::Anvil && self.screen == Screen::Inventory)
+            .map(|s| &mut s.rename)
+    }
     /// `ClientHost::anvil_name`.
     pub(in crate::game) fn anvil_name(&self) -> Option<String> {
         self.station
@@ -1406,20 +1413,43 @@ impl Game<'_> {
             .filter(|s| s.kind == Kind::Anvil && self.screen == Screen::Inventory)
             .map(|s| s.rename.value.clone())
     }
-    /// `ClientHost::set_anvil_name`: typed over the whole box, so its filter and limit apply.
+    /// `ClientHost::set_anvil_name`: typed over the whole box, so its filter and limit apply; also
+    /// over the read-only box of an empty first slot, as `setValue` writes that.
     pub(in crate::game) fn set_anvil_name(&mut self, name: &str) -> bool {
-        if !self.station_typing() {
-            return false;
-        }
-        let Some(s) = self.station.as_mut() else {
+        let Some(edit) = self.anvil_box() else {
             return false;
         };
-        let before = s.rename.value.clone();
-        s.rename.set_value("");
-        s.rename.insert_text(name);
-        if s.rename.value != before {
-            self.anvil_renamed();
+        let before = edit.value.clone();
+        let editable = std::mem::replace(&mut edit.editable, true);
+        edit.set_value("");
+        edit.insert_text(name);
+        edit.editable = editable;
+        if edit.value != before {
+            if editable {
+                self.anvil_renamed();
+            } else {
+                // `AnvilScreen.onNameChanged` with no item to rename.
+                self.anvil_name_told();
+            }
         }
+        true
+    }
+    /// `ClientHost::anvil_name_focused`.
+    pub(in crate::game) fn anvil_name_focused(&self) -> Option<bool> {
+        self.station
+            .as_ref()
+            .filter(|s| s.kind == Kind::Anvil && self.screen == Screen::Inventory)
+            .map(|s| s.rename.focused)
+    }
+    /// `ClientHost::set_anvil_name_focused`.
+    pub(in crate::game) fn set_anvil_name_focused(&mut self, focused: bool) -> bool {
+        let Some(edit) = self.anvil_box() else {
+            return false;
+        };
+        if focused && !edit.focused {
+            edit.reset_blink();
+        }
+        edit.focused = focused;
         true
     }
     /// `AnvilScreen.keyPressed`: the rename box handles the key.
@@ -1449,7 +1479,7 @@ impl Game<'_> {
         }
     }
     /// A click in the anvil's name box (`EditBox.onClick`).
-    fn anvil_name_click(&mut self, ox: f32, oy: f32) -> bool {
+    pub(in crate::game) fn anvil_name_click(&mut self, ox: f32, oy: f32) -> bool {
         let open = self.station.as_ref().is_some_and(|s| s.kind == Kind::Anvil);
         if !open {
             return false;
@@ -1466,11 +1496,12 @@ impl Game<'_> {
         s.rename.x = x;
         s.rename.y = y;
         s.rename.width = w;
+        s.rename.focused = true;
         s.rename.click(&self.gui.atlas, mx, shift, false);
         true
     }
     /// AnvilScreen's name box, drawn after the station picture.
-    fn draw_anvil_name(&mut self, batch: &mut HudBatch, ox: f32, oy: f32) {
+    pub(in crate::game) fn draw_anvil_name(&mut self, batch: &mut HudBatch, ox: f32, oy: f32) {
         let Some(s) = self.station.as_mut() else {
             return;
         };
@@ -1480,7 +1511,6 @@ impl Game<'_> {
         edit.width = 103.0;
         edit.height = 12.0;
         edit.bordered = false;
-        edit.focused = true;
         edit.text_color = u32::MAX;
         edit.max_length = anvil::NAME_CHARS;
         edit.draw(batch, &self.gui.atlas, None);
@@ -1670,7 +1700,8 @@ impl Game<'_> {
     ) -> Option<Vec<mod_api::TooltipElement>> {
         self.items().get(&stack.item)?;
         let mut range = (component, None);
-        let lines = self.build_tooltip_lines_marking(stack, false, creative, advanced, false, &mut range);
+        let lines =
+            self.build_tooltip_lines_marking(stack, false, creative, advanced, false, &mut range);
         let (from, to) = range.1?;
         lines[from..to]
             .iter()
@@ -1691,7 +1722,14 @@ impl Game<'_> {
         advanced: bool,
         mod_callbacks: bool,
     ) -> Vec<(horizon_client::text::Text, u32)> {
-        self.build_tooltip_lines_marking(stack, nested, creative, advanced, mod_callbacks, &mut ("", None))
+        self.build_tooltip_lines_marking(
+            stack,
+            nested,
+            creative,
+            advanced,
+            mod_callbacks,
+            &mut ("", None),
+        )
     }
 
     /// The builder; `want` names a component whose line range (before the appenders merge) is
@@ -1783,7 +1821,9 @@ impl Game<'_> {
         } else {
             &[]
         };
-        let mut details = horizon_client::item_tooltip::DetailMarks::new(!appenders.is_empty() || !want.0.is_empty());
+        let mut details = horizon_client::item_tooltip::DetailMarks::new(
+            !appenders.is_empty() || !want.0.is_empty(),
+        );
         details.start("minecraft:tropical_fish/pattern", lines.len());
         // TropicalFish.Pattern.addToTooltip.
         for text in horizon_client::item_tooltip::tropical_fish_lines(stack, &display) {

@@ -69,6 +69,9 @@ of them left of a container's window, ask for its width in `screen_room` (`event
 
 `host.anvil_name()` reads the open anvil screen's name box and `host.set_anvil_name("Excalibur")` types over it, with
 the box's own limit and the rename packet; `anvil_name_changed` tells of every change of it.
+A text field of your own beside it takes the keyboard with `host.set_anvil_name_focused(false)` and gives it back with
+`true`; a click on the name box or a new item in the first slot also gives it back, so ask `host.anvil_name_focused()`
+each frame before you draw your own caret.
 `host.editing_book_slot()` is the inventory slot of the book and quill being edited, and
 `host.send_book_edit(slot, &pages, title)` saves or signs a book in the hotbar or off hand as Done and Sign and Close
 do.

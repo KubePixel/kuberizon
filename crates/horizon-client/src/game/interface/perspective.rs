@@ -1279,6 +1279,27 @@ impl Game<'_> {
         };
         self.worn_wings_geometry(chest, stack, wearer, base, light, out);
     }
+    /// `AvatarRenderer`'s layers besides its armour, ears, held items and head item, for an
+    /// avatar of the entity list or a screen: `CapeLayer` (left out by `cape`), `WingsLayer`,
+    /// `ParrotOnShoulderLayer`, `SpinAttackEffectLayer`, `ArrowLayer` and `BeeStingerLayer`.
+    pub(in crate::game) fn avatar_layers_geometry(
+        &self,
+        m: &Mob,
+        cape: bool,
+        camera: glam::DVec3,
+        partial: f32,
+        light: u32,
+        out: &mut Vec<horizon_client_render::render_geometry::Vertex>,
+    ) {
+        let chest = m.extra.slot_id(horizon_items::equipment::CHEST);
+        if cape {
+            self.player_cape_geometry(m, chest, camera, partial, light, out);
+        }
+        self.player_elytra_geometry(m, chest, camera, partial, light, out);
+        self.shoulder_parrots_geometry(m, camera, partial, light, out);
+        self.spin_attack_geometry(m, camera, partial, light, out);
+        self.stuck_in_body_geometry(m, m.id as i32, camera, partial, light, out);
+    }
     /// `HumanoidMobRenderer` adds a `WingsLayer`: a zombie, husk, drowned,
     /// zombie villager, skeleton, stray, wither skeleton, bogged, parched,
     /// piglin, piglin brute or zombified piglin draws the elytra its chest slot
@@ -1839,6 +1860,29 @@ pub(super) fn player_preview_quads_no_cull(
 /// the transformed glint UV, and whether it is the armour's glint.
 pub(super) type PreviewGlint = ([[f32; 3]; 4], [[f32; 2]; 4], [[f32; 2]; 4], bool);
 
+/// What `quad_3d_glint` takes of `q` besides its corners, when it is a face with a glint.
+pub(super) fn glint_face(
+    q: &[horizon_client::mesher::Vertex; 4],
+    frame: horizon_client::item_render::GlintFrame,
+) -> Option<([[f32; 2]; 4], [[f32; 2]; 4], bool)> {
+    let armor = match q[0].layer & 0xffff {
+        horizon_client::mobs::render::ARMOR_GLINT => true,
+        7 | 8 | horizon_client::gfx::TRANSLUCENT_GLINT_ITEM_OVERLAY => false,
+        _ => return None,
+    };
+    let armor_glint = horizon_client::item_render::Glint {
+        speed: frame.speed,
+        alpha: frame.alpha,
+        millis: frame.millis,
+        scale: 0.16,
+    };
+    let glint_uv = q.each_ref().map(|v| match armor {
+        true => armor_glint.uv(v.glint_uv),
+        false => v.glint_uv,
+    });
+    Some((q.each_ref().map(|v| v.uv), glint_uv, armor))
+}
+
 /// `EquipmentLayerRenderer.renderLayers`' glint on a GUI model: the faces of
 /// the layers drawn with a glint render type because their stack `hasFoil`,
 /// `armorCutoutNoCullGlint` and the trim's `trimmedArmorGlint`
@@ -1853,18 +1897,10 @@ pub(super) fn preview_glint_quads(
     no_cull: std::ops::Range<usize>,
     frame: horizon_client::item_render::GlintFrame,
 ) -> Vec<PreviewGlint> {
-    let armor_glint = horizon_client::item_render::Glint {
-        speed: frame.speed,
-        alpha: frame.alpha,
-        millis: frame.millis,
-        scale: 0.16,
-    };
     let mut out = Vec::new();
     for (index, q) in verts.as_chunks::<4>().0.iter().enumerate() {
-        let armor = match q[0].layer & 0xffff {
-            horizon_client::mobs::render::ARMOR_GLINT => true,
-            7 | 8 | horizon_client::gfx::TRANSLUCENT_GLINT_ITEM_OVERLAY => false,
-            _ => continue,
+        let Some((mut uv, mut glint_uv, armor)) = glint_face(q, frame) else {
+            continue;
         };
         let p: [glam::Vec3; 4] =
             std::array::from_fn(|i| gui.transform_point3(glam::Vec3::from_array(q[i].pos)));
@@ -1873,14 +1909,6 @@ pub(super) fn preview_glint_quads(
             continue;
         }
         let mut pos = p.map(|v| v.to_array());
-        let mut uv: [[f32; 2]; 4] = std::array::from_fn(|i| q[i].uv);
-        let mut glint_uv: [[f32; 2]; 4] = std::array::from_fn(|i| {
-            if armor {
-                armor_glint.uv(q[i].glint_uv)
-            } else {
-                q[i].glint_uv
-            }
-        });
         if back {
             pos.reverse();
             uv.reverse();

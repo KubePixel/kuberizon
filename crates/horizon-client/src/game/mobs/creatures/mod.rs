@@ -8576,10 +8576,12 @@ impl Game<'_> {
                 && !modded
                 && horizon_client::mobs::render::layers_shown(mob);
             if worn_first {
-                self.mob_block_geometry(mob, camera, alpha, packed, None, out);
+                self.mob_block_geometry(mob, camera, alpha, packed, true, None, out);
             }
-            // Other players on a server: PlayerRenderer's HumanoidArmorLayer.
-            let armor = if is_player {
+            // `AvatarRenderer` draws other players on a server and mannequins: its
+            // HumanoidArmorLayer.
+            let avatar = horizon_client::mobs::render::avatar(mob);
+            let armor = if avatar {
                 self.worn_armor_layers(mob)
             } else {
                 Vec::new()
@@ -8703,17 +8705,14 @@ impl Game<'_> {
             }
             // AvatarRenderer.shouldRenderLayers: a spectator draws no layers.
             let layers = horizon_client::mobs::render::layers_shown(mob);
-            if is_player && layers {
-                // PlayerRenderer's CapeLayer, WingsLayer, ParrotOnShoulderLayer
-                // and SpinAttackEffectLayer. Only the cape hides with the body;
-                // the others have no `isInvisible` check.
-                let chest = mob.extra.slot_id(horizon_items::equipment::CHEST);
-                // `CapeLayer` and `Deadmau5EarsLayer`: `!state.isInvisible`, whoever sees the body;
-                // the cape also not when a mod's `render_player_pre` hid it.
-                if !invisible && !horizon_client::mobs::render::hides_cape(mob, &hidden) {
-                    self.player_cape_geometry(mob, chest, camera, alpha as f32, packed, out);
-                }
-                if !invisible
+            if layers && (is_player || avatar && !modded) {
+                // Only the cape and the ears hide with the body (`!state.isInvisible`, whoever sees
+                // it); the others have no such check. The cape also not when a mod's
+                // `render_player_pre` hid it.
+                let cape = !invisible && !horizon_client::mobs::render::hides_cape(mob, &hidden);
+                self.avatar_layers_geometry(mob, cape, camera, alpha as f32, packed, out);
+                if is_player
+                    && !invisible
                     && let Some((_, name)) = self
                         .remote_player_names()
                         .into_iter()
@@ -8721,10 +8720,6 @@ impl Game<'_> {
                 {
                     self.player_ears_geometry(mob, &name, camera, alpha as f32, packed, out);
                 }
-                self.player_elytra_geometry(mob, chest, camera, alpha as f32, packed, out);
-                self.shoulder_parrots_geometry(mob, camera, alpha as f32, packed, out);
-                self.spin_attack_geometry(mob, camera, alpha as f32, packed, out);
-                self.stuck_in_body_geometry(mob, mob.id as i32, camera, alpha as f32, packed, out);
             } else if layers && !modded {
                 // HumanoidMobRenderer's WingsLayer: no `isInvisible` check either. A mod's
                 // renderer for the type replaces the vanilla layers, wings included.
@@ -8754,7 +8749,7 @@ impl Game<'_> {
                 if !modded && !worn_first {
                     // Held items join the GPU path's draws, their silhouette too.
                     let skin = (skinning && silhouette_on_gpu).then_some(&mut skinned);
-                    self.mob_block_geometry(mob, camera, alpha, packed, skin, out);
+                    self.mob_block_geometry(mob, camera, alpha, packed, true, skin, out);
                 }
                 self.mod_layer_geometry(mob, who, parts, added, alpha as f32, camera, packed, out);
             }

@@ -41,7 +41,8 @@ have grown, except one copy of an existing entity a frame (vanilla's `createRend
 - **Placed.** The entity's middle is at the box's centre, `size` GUI pixels a block, moved down by `offset_y`
   blocks, and what lies outside the box is cut off.
 - **Drawn as in the world.** A mod's renderer for the type ([entity renderers](entity-renderers.md)) draws in place of
-  the model, else the type's model; then, either way, the layers mods added ([entity layers](entity-layers.md)). Custom entity
+  the model, else the type's model with vanilla's layers: what the entity holds and wears (`equipment` in `data`), its
+  wings and cape, a snow golem's pumpkin, with their glint; then, either way, the layers mods added ([entity layers](entity-layers.md)). Custom entity
   model animations see `is_in_gui`.
 - **Lit as vanilla's.** Full bright, shaded by `Lighting.ENTITY_IN_UI`'s two lights, back faces culled only where the
   model's render type culls them in the world, with a depth of its own.

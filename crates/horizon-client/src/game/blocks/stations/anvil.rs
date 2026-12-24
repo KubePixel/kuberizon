@@ -22,14 +22,16 @@ pub(super) fn rename_box() -> horizon_client::ui::EditBox {
     edit
 }
 
-/// `AnvilScreen.slotChanged`: the box shows the input's name, and only an
-/// input item makes it editable (`name.setEditable(!itemStack.isEmpty())`).
+/// `AnvilScreen.slotChanged`: the box shows the input's name and has the focus
+/// again (`setFocused(name)`), and only an input item makes it editable
+/// (`name.setEditable(!itemStack.isEmpty())`).
 /// A read-only box still keeps the focus, the caret keys and copy.
 pub(super) fn input_changed(station: &mut Station, name: String) {
     station.name = name;
     let value = station.name.clone();
     station.rename.set_value(&value);
     station.rename.editable = station.inputs[0].is_some();
+    station.rename.focused = true;
 }
 
 #[cfg(test)]

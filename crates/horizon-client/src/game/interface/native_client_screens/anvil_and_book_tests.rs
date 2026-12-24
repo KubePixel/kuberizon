@@ -74,7 +74,13 @@ fn a_mod_names_the_anvils_item_and_hears_the_box_change() {
         assert!(!game.set_anvil_name("Excalibur"), "no anvil open");
         game.screen = Screen::Inventory;
         game.station = Some(Station::new_kind(Kind::Anvil, [0, 64, 0]));
-        assert!(!game.set_anvil_name("Excalibur"), "nothing to rename");
+        assert!(
+            game.set_anvil_name("Ghost"),
+            "EditBox.setValue, nothing to rename"
+        );
+        assert_eq!(game.anvil_name().as_deref(), Some("Ghost"));
+        assert_eq!(heard[0].take(), ["Ghost"]);
+        assert_eq!(renames(sent(&mut reader)), [""; 0]);
         let input = &mut game.station.as_mut().unwrap().inputs[0];
         *input = Some(ItemStack::new("minecraft:iron_sword", 1));
         game.station_after_input();
@@ -101,6 +107,53 @@ fn a_mod_names_the_anvils_item_and_hears_the_box_change() {
         game.station_text(Some("!"), false);
         assert_eq!(heard[0].take(), ["Iron Sword!"]);
         assert_eq!(renames(sent(&mut reader)), ["Iron Sword!"]);
+    });
+}
+
+/// `EditBox.setFocused` on `AnvilScreen.name`: without the keyboard the box takes no text and shows
+/// no caret, until a click on it or `slotChanged`, which calls `setFocused(name)`.
+#[test]
+#[ignore = "daily"]
+fn a_mods_text_field_takes_the_keyboard_from_the_anvils_name_box() {
+    with_mods(&[], |game, _| {
+        let mut reader = logged_in(game);
+        game.title = None;
+        assert_eq!(game.anvil_name_focused(), None);
+        assert!(!game.set_anvil_name_focused(false), "no anvil open");
+        game.screen = Screen::Inventory;
+        game.station = Some(Station::new_kind(Kind::Anvil, [0, 64, 0]));
+        assert_eq!(game.anvil_name_focused(), Some(true), "setInitialFocus");
+        assert!(!game.station_typing(), "read-only without an item");
+        let put = |game: &mut Game<'_>, item: &str| {
+            game.station.as_mut().unwrap().inputs[0] = Some(ItemStack::new(item, 1));
+            game.station_after_input();
+        };
+        put(game, "minecraft:iron_sword");
+        assert!(game.station_typing());
+        sent(&mut reader);
+
+        assert!(game.set_anvil_name_focused(false));
+        assert_eq!(game.anvil_name_focused(), Some(false));
+        assert!(!game.station_typing(), "keys are the screen's again");
+        let mut batch = HudBatch::scratch([640, 480]);
+        game.draw_anvil_name(&mut batch, 0.0, 0.0);
+        let edit = &game.station.as_ref().unwrap().rename;
+        assert!(!edit.focused && !edit.cursor_visible(), "drawing leaves it");
+        // A mod still writes to it, as `setValue` does.
+        assert!(game.set_anvil_name("Excalibur"));
+        assert_eq!(renames(sent(&mut reader)), ["Excalibur"]);
+
+        // EditBox.onClick: the box is 103 by 12 at (62, 24) of the menu.
+        game.cursor = (61.0, 24.0);
+        assert!(!game.anvil_name_click(0.0, 0.0));
+        assert_eq!(game.anvil_name_focused(), Some(false));
+        game.cursor = (62.0, 24.0);
+        assert!(game.anvil_name_click(0.0, 0.0));
+        assert_eq!(game.anvil_name_focused(), Some(true));
+
+        assert!(game.set_anvil_name_focused(false));
+        put(game, "minecraft:diamond_sword");
+        assert_eq!(game.anvil_name_focused(), Some(true), "slotChanged");
     });
 }
 
