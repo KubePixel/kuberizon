@@ -66,6 +66,34 @@ pub fn startup_root(
     )
     .with_data(base.data().clone(), base.data_changes().clone()))
 }
+/// Turns on the mods' packs that start on (`PackRegistration::default_enabled`), each once: what
+/// the player chooses after that stays, a pack turned off too.
+pub(super) fn select_default_packs(
+    settings: &mut horizon_client::settings::Settings,
+    additional: &[Pack],
+) {
+    const SEEN: &str = "horizonDefaultResourcePacks";
+    let mut seen = settings.file.list(SEEN);
+    let before = seen.len();
+    for info in additional.iter().filter_map(|pack| pack.selection.as_ref()) {
+        if !info.default_enabled || seen.contains(&info.id) {
+            continue;
+        }
+        seen.push(info.id.clone());
+        if !settings.resource_packs.contains(&info.id) {
+            let at = match info.position {
+                Position::Top => settings.resource_packs.len(),
+                Position::Bottom => 0,
+            };
+            settings.resource_packs.insert(at, info.id.clone());
+        }
+    }
+    if seen.len() != before {
+        settings
+            .file
+            .set(SEEN, horizon_client::options_file::V::List(seen));
+    }
+}
 /// The client packs `startup_root` lays over the content root, lowest first: the selection,
 /// then a server's packs on top.
 pub(super) fn enabled_packs(
@@ -112,6 +140,7 @@ fn info(p: &Pack) -> PackInfo {
         position: Position::Top,
         fixed: false,
         hidden: false,
+        default_enabled: false,
     }
 }
 /// A pack from `DownloadedPackSource.loadRequestedPacks`: fixed at the top of
@@ -130,6 +159,7 @@ fn downloaded_info(p: &Pack) -> PackInfo {
         position: Position::Top,
         fixed: true,
         hidden: false,
+        default_enabled: false,
     }
 }
 /// The vanilla pack: required, at the bottom (`BuiltInPackSource`), with the
@@ -150,6 +180,7 @@ fn vanilla_info(vanilla: &Path) -> PackInfo {
         position: Position::Bottom,
         fixed: false,
         hidden: false,
+        default_enabled: false,
     }
 }
 /// Packs the Resource Packs screen lists: folder and built-in packs, then any

@@ -56,7 +56,7 @@ pub enum PackPosition {
 /// reload read the same logical directory without extracting it.
 ///
 /// The repository id is `mod/<location>`. Optional packs remain unselected until
-/// the player selects them. Always-active packs cannot be disabled; `position`
+/// the player selects them, unless `default_enabled` starts them on. Always-active packs cannot be disabled; `position`
 /// determines their default priority (later resource layers win).
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -78,6 +78,11 @@ pub struct PackRegistration {
     /// implementation detail players should not see or toggle. A selected hidden pack still loads;
     /// `/datapack` still lists it.
     pub hidden: bool,
+    /// Start on and stay the player's to turn off (Fabric's
+    /// `PackActivationType.DEFAULT_ENABLED`): a resource pack is selected the first time this game
+    /// folder sees it, a data pack in every world that has not turned it off. `always_active`
+    /// wins over it.
+    pub default_enabled: bool,
 }
 impl PackRegistration {
     /// An optional built-in pack, offered at the top of the selection.
@@ -90,6 +95,7 @@ impl PackRegistration {
             always_active: false,
             position: PackPosition::Top,
             hidden: false,
+            default_enabled: false,
         }
     }
 }

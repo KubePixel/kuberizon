@@ -125,6 +125,7 @@ pub fn main() -> horizon_client::Result<()> {
                     },
                     fixed: p["fixed"].as_bool().unwrap_or(false),
                     hidden: false,
+                    default_enabled: false,
                 }
             })
             .collect();

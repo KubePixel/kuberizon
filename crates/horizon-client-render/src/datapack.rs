@@ -263,6 +263,7 @@ pub fn feature_packs(resources: &Path) -> Vec<DataPack> {
                 position: crate::packs::Position::Bottom,
                 fixed: false,
                 hidden: false,
+                default_enabled: false,
             });
             packs.push(pack);
         }
@@ -325,6 +326,7 @@ pub fn screen_packs(dir: &Path, resources: &Path) -> Vec<crate::pack_screen::Pac
             position: Position::Top,
             fixed: false,
             hidden: false,
+            default_enabled: false,
         })
         .collect();
     infos.push(PackInfo {
@@ -342,6 +344,7 @@ pub fn screen_packs(dir: &Path, resources: &Path) -> Vec<crate::pack_screen::Pac
         position: Position::Bottom,
         fixed: false,
         hidden: false,
+        default_enabled: false,
     });
     for p in feature_packs(resources) {
         infos.extend(p.selection);
@@ -1519,10 +1522,14 @@ pub fn enabled_ids(world: &Path, packs: &[DataPack], enabled_features: &[String]
     for p in packs {
         // A pack nobody mentions comes on (`PackRepository.reload` selects
         // every new pack), but a feature pack stays off until the world
-        // enabled its flag (`PackSource.FEATURE` starts unselected).
+        // enabled its flag (`PackSource.FEATURE` starts unselected). A mod's comes on when the
+        // mod registered it so (`PackSource.shouldAddAutomatically`).
         if !enabled.contains(&p.id)
             && !disabled.contains(&p.id)
-            && p.id.starts_with("file/")
+            && (p.id.starts_with("file/")
+                || p.selection
+                    .as_ref()
+                    .is_some_and(|info| info.default_enabled))
             && features_enabled(p, enabled_features)
         {
             enabled.push(p.id.clone());

@@ -189,6 +189,85 @@ fn hidden_packs_reach_the_screens_marked_hidden_and_still_apply() {
     });
 }
 
+/// Fabric's `PackActivationType.DEFAULT_ENABLED`.
+struct StartsOn;
+#[mod_api::__subscriptions]
+impl Hooks for StartsOn {
+    fn add_pack_finders(&self, _host: HostSide<'_>, event: &mut AddPackFindersEvent<'_>) {
+        for (kind, path) in [
+            (PackType::ClientResources, ASSET_PACK),
+            (PackType::ServerData, DATA_PACK),
+        ] {
+            let mut pack = PackRegistration::new(
+                Identifier::parse(&format!("packmod:{path}")).unwrap(),
+                kind,
+                mod_api::Text::literal("Starts on"),
+            );
+            pack.default_enabled = true;
+            event.packs.add_pack_finders(pack).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_default_enabled_pack_starts_on_once_and_stays_off_once_turned_off() {
+    let fixture = Fixture::new(false);
+    let sources = fixture.sources();
+    let mods = vec![ModEntry::new("packmod", Box::new(StartsOn))].into();
+    with_mods(mods, || {
+        let found = discover(PackType::ClientResources, &sources);
+        let on = |settings: &horizon_client::settings::Settings| {
+            packs::enabled(&found, &settings.resource_packs)
+                .iter()
+                .any(|pack| pack.id == fixture.asset_id())
+        };
+        let file = fixture.root.join("options.txt");
+        let mut settings = horizon_client::settings::Settings::default();
+        settings.resource_packs = vec!["vanilla".into(), "file/mine.zip".into()];
+        assert!(!on(&settings));
+        crate::game::packs::select_default_packs(&mut settings, &found);
+        assert_eq!(
+            settings.resource_packs,
+            [
+                "vanilla".to_owned(),
+                "file/mine.zip".into(),
+                fixture.asset_id()
+            ]
+        );
+        assert!(on(&settings));
+        // The player turns it off; the next start leaves it off.
+        settings
+            .resource_packs
+            .retain(|id| *id != fixture.asset_id());
+        settings.save(&file);
+        let mut next = horizon_client::settings::Settings::load(&file);
+        crate::game::packs::select_default_packs(&mut next, &found);
+        assert!(!on(&next));
+        assert_eq!(next.resource_packs, ["vanilla", "file/mine.zip"]);
+
+        // Its data pack: on in a new world's options and in an old world, until turned off.
+        let data = data_packs(&sources);
+        let id = data[0].id.clone();
+        let mut options = crate::title::WorldOptions::default();
+        options.set_additional_data_packs(data.clone().into());
+        assert!(options.data_packs.contains(&id));
+        options.data_packs.retain(|pack| *pack != id);
+        options.set_additional_data_packs(data.clone().into());
+        assert!(
+            !options.data_packs.contains(&id),
+            "turned off, then refreshed"
+        );
+        let world = fixture.root.join("world");
+        fs::create_dir(&world).unwrap();
+        let repository = data_repository(&world, &fixture.root, &data);
+        let enabled = || horizon_client::datapack::enabled_ids(&world, &repository, &[]);
+        assert!(enabled().contains(&id));
+        let off = serde_json::json!({"enabled": ["vanilla"], "disabled": [id]});
+        fs::write(world.join("datapacks.json"), off.to_string()).unwrap();
+        assert!(!enabled().contains(&id));
+    });
+}
+
 #[test]
 fn contributed_packs_are_discoverable_and_only_selected_resources_apply() {
     for archive in [false, true] {

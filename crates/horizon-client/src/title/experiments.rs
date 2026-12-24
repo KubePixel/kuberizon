@@ -264,6 +264,7 @@ mod tests {
             position: crate::packs::Position::Bottom,
             fixed: false,
             hidden,
+            default_enabled: false,
         });
         std::sync::Arc::new(pack)
     }

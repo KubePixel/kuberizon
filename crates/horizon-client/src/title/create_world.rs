@@ -147,6 +147,16 @@ impl WorldOptions {
                 available.push(crate::packs::Selectable::optional(id, true));
             }
         }
+        // One that starts on, the first time this world's options see it.
+        for info in packs.iter().filter_map(|pack| pack.selection.as_ref()) {
+            let known = |p: &std::sync::Arc<crate::datapack::DataPack>| p.id == info.id;
+            if info.default_enabled
+                && !self.data_packs.contains(&info.id)
+                && !self.additional_data_packs.iter().any(known)
+            {
+                self.data_packs.push(info.id.clone());
+            }
+        }
         self.data_packs = crate::packs::SelectionModel::new(available, &self.data_packs)
             .selected
             .into_iter()

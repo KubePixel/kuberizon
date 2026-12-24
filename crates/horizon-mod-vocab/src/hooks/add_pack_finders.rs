@@ -34,6 +34,12 @@ packs with declared feature flags in Experiments. Their flags must be enabled
 for the world before `/datapack enable` accepts them, and feature packs that
 request flags cannot be disabled through that command.
 
+`default_enabled` starts a pack on and leaves it the player's (Fabric's
+`PackActivationType.DEFAULT_ENABLED`): a resource pack is selected, at its `position`, the
+first time the game folder sees it (options.txt remembers it in
+`horizonDefaultResourcePacks`), so one turned off stays off; a data pack is on in a new
+world and in an old one until `/datapack disable` or the Data Packs screen turns it off.
+
 `hidden` keeps a pack out of the Resource Packs, Data Packs and Experiments
 screens, for a compatibility pack or texture override players should not see.
 A hidden pack still loads when selected, so pair it with `always_active` for one

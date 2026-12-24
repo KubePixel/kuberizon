@@ -12486,6 +12486,10 @@ pub(crate) fn run_with(
             "startedCleanly",
             horizon_client::options_file::V::Bool(false),
         );
+        packs::select_default_packs(
+            &mut early_settings,
+            &pack_finders::discover(mod_api::PackType::ClientResources, &options.mods),
+        );
         early_settings.save(&Game::options_path());
     }
     // Minecraft's constructor opens the narrator; a server has none.

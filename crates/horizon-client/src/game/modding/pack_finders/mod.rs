@@ -155,6 +155,7 @@ impl Registry {
             },
             fixed: false,
             hidden: entry.hidden,
+            default_enabled: entry.default_enabled,
         });
         self.packs.push(pack);
         Ok(())

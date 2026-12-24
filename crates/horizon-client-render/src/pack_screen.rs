@@ -61,6 +61,9 @@ pub struct PackInfo {
     /// Left out of both lists (a mod's `PackRegistration::hidden`): the selection model still
     /// holds it, so a selected hidden pack stays selected and loads.
     pub hidden: bool,
+    /// On the first time it is seen, and the player's to turn off from then on (a mod's
+    /// `PackRegistration::default_enabled`).
+    pub default_enabled: bool,
 }
 impl PackInfo {
     pub fn selectable(&self) -> Selectable {
@@ -1968,6 +1971,7 @@ mod icon_tests {
             position: Position::Top,
             fixed: false,
             hidden: false,
+            default_enabled: false,
         }
     }
 
@@ -2477,6 +2481,7 @@ mod icon_slot_tests {
                 position: Position::Top,
                 fixed: false,
                 hidden: false,
+                default_enabled: false,
             })
             .collect()
     }
