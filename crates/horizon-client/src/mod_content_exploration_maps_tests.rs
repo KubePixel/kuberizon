@@ -1,5 +1,50 @@
 use super::*;
 
+/// `ExplorationMapFunction.claimStructureAt`: a map rolled inside a structure of its own tag
+/// counts that one as pointed at, so it leads to another; one that does not skip known
+/// structures claims nothing.
+#[test]
+#[ignore = "daily"]
+fn an_exploration_map_rolled_in_a_structure_leads_to_another() {
+    let Some(base) = prepared() else {
+        return;
+    };
+    let assets = Assets::load(&base).unwrap();
+    let biomes = crate::biome::Biomes::load(
+        &horizon_assets::resource_source::ResourceRoot::directory(base.to_path_buf()),
+    )
+    .unwrap();
+    let item_data =
+        crate::test_resources::item_data(&base, DataLoadOrigin::ServerDataLoad).unwrap();
+    let terrain_resources = crate::vanillagen::TerrainResources {
+        data: None,
+        dir: &base.join("worldgen"),
+        registry: assets.registry,
+        biomes: &biomes,
+        item_data: &item_data,
+    };
+    let open = || crate::vanillagen::VanillaTerrain::new(terrain_resources, 1234).unwrap();
+    let names = ["minecraft:shipwreck".to_owned()];
+    let terrain = open();
+    let home = terrain.locate(&names, [0, 64, 0], 50).unwrap();
+    let starts = terrain.starts_at(home.1[0] >> 4, home.1[2] >> 4);
+    let start = starts.iter().find(|s| s.name == names[0]).unwrap();
+    let b = &start.bounding_box;
+    let inside = b.min;
+    let unclaimed = terrain.locate_for_map(&names, inside, 50, false).unwrap();
+    assert_eq!(unclaimed, home);
+    let first = terrain.locate_for_map(&names, inside, 50, true).unwrap();
+    assert_ne!(first, home, "the wreck the chest is in is claimed");
+    let next = terrain.locate_for_map(&names, inside, 50, true).unwrap();
+    assert!(next != home && next != first);
+    // One block out of its box nothing is claimed.
+    let outside = [b.min[0], b.min[1] - 1, b.min[2]];
+    assert_eq!(
+        open().locate_for_map(&names, outside, 50, true).unwrap(),
+        home
+    );
+}
+
 /// `StructureCheck.onStructureLoad`: the references a chunk saved for its start
 /// count, so a map skips a start a vanilla map already pointed at.
 #[test]

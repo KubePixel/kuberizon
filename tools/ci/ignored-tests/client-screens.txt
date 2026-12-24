@@ -7,6 +7,7 @@ horizon-client game::native_skull_draw_tests::a_mod_reads_an_items_picture lib d
 horizon-client game::native_toast_tests::a_mod_shows_a_toast_and_updates_it lib daily resources
 horizon-client game::native_player_cooldowns::tests::a_client_reads_its_players_cooldowns lib daily resources
 horizon-client game::native_living_blocking::tests::a_client_reads_the_ticks_since_a_spears_hit lib daily resources
+horizon-client-lib mod_content::tests::exploration_maps_tests::an_exploration_map_rolled_in_a_structure_leads_to_another lib daily resources
 horizon-client game::remote::client_menu_events_tests::a_use_that_acts_is_told_with_its_hand lib daily resources
 horizon-client game::remote::client_menu_events_tests::an_open_menus_data_and_slots_are_told_as_the_server_sends_them lib daily resources
 horizon-client game::screen_offset_tests::a_mod_gives_a_stock_screen_another_texture lib daily resources

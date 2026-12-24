@@ -152,6 +152,22 @@ impl ResidentProto {
 /// WorldGenRegion.setBlock gives every block with a block entity a new
 /// one: the blocks nothing placed data for (a sculk patch's sensors) get
 /// vanilla's defaults.
+/// `StructureManager.getStructureAt`: the start of one of `names` whose box holds `pos`. A chunk
+/// refers to the starts up to 8 chunks away (`ChunkGenerator.createReferences`).
+fn structure_at(
+    worker: &mut GeneratorWorker,
+    names: &[String],
+    pos: [i32; 3],
+) -> Option<Arc<horizon_world::worldgen::structure::start::StructureStart>> {
+    let (cx, cz) = (pos[0] >> 4, pos[2] >> 4);
+    (cx - 8..=cx + 8)
+        .flat_map(|x| (cz - 8..=cz + 8).map(move |z| ChunkPos::new(x, z)))
+        .find_map(|chunk| {
+            let mut starts = worker.structure_starts(chunk).into_iter();
+            starts.find(|s| names.contains(&s.name) && s.bounding_box.is_inside(pos))
+        })
+}
+
 fn add_default_block_entities(kinds: &[Option<&str>], out: &mut Chunk, raw: &mut Vec<Tag>) {
     let kind = |v: u32| kinds.get(v as usize).copied().flatten();
     let mut states = [0u32; 4096];
@@ -657,7 +673,8 @@ impl VanillaTerrain {
     /// `ChunkGenerator.findNearestMapStructure` for an exploration map: with
     /// `skip_known` (`skip_existing_chunks`) the nearest start no map pointed
     /// at yet, which then counts as pointed at (`StructureStart.addReference`,
-    /// at most one: `getMaxReferences`).
+    /// at most one: `getMaxReferences`). The structure `from` is inside of is claimed first
+    /// (`ExplorationMapFunction.claimStructureAt`), so its own chest's map leads elsewhere.
     pub fn locate_for_map(
         &self,
         names: &[String],
@@ -675,42 +692,50 @@ impl VanillaTerrain {
             .clone();
         // The skip check locks per candidate: `locate_skipping` runs it here
         // on the calling thread, and a `dyn Fn` cannot carry a guard.
-        let found =
-            self.generator
-                .worker()
-                .locate_skipping(names, from, radius, &|name, chunk| {
-                    // This session's references first: they grow as maps resolve.
-                    if self
-                        .referenced
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .get(name)
-                        .is_some_and(|chunks| chunks.contains(&(chunk.x, chunk.z)))
-                    {
-                        return true;
-                    }
-                    let mut checked = self.saved_checked.lock().unwrap_or_else(|e| e.into_inner());
-                    if let Some(count) = checked
-                        .get(name)
-                        .and_then(|chunks| chunks.get(&(chunk.x, chunk.z)))
-                    {
-                        return *count > 0;
-                    }
-                    let count = saved.as_ref().map_or(0, |f| f(name, chunk.x, chunk.z));
-                    checked
-                        .entry(name.to_owned())
-                        .or_default()
-                        .insert((chunk.x, chunk.z), count);
-                    count > 0
-                })?;
+        let known = |name: &str, chunk: ChunkPos| {
+            // This session's references first: they grow as maps resolve.
+            if self
+                .referenced
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(name)
+                .is_some_and(|chunks| chunks.contains(&(chunk.x, chunk.z)))
+            {
+                return true;
+            }
+            let mut checked = self.saved_checked.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(count) = checked
+                .get(name)
+                .and_then(|chunks| chunks.get(&(chunk.x, chunk.z)))
+            {
+                return *count > 0;
+            }
+            let count = saved.as_ref().map_or(0, |f| f(name, chunk.x, chunk.z));
+            checked
+                .entry(name.to_owned())
+                .or_default()
+                .insert((chunk.x, chunk.z), count);
+            count > 0
+        };
+        let mut worker = self.generator.worker();
+        if let Some(start) = structure_at(&mut worker, names, from)
+            && !known(&start.name, start.chunk)
+        {
+            self.add_reference(&start.name, start.chunk);
+        }
+        let found = worker.locate_skipping(names, from, radius, &known)?;
+        self.add_reference(&found.0, ChunkPos::new(found.1[0] >> 4, found.1[2] >> 4));
+        Some(found)
+    }
+    /// `StructureManager.addReference`.
+    fn add_reference(&self, name: &str, chunk: ChunkPos) {
         self.referenced
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .entry(found.0.clone())
+            .entry(name.to_owned())
             .or_default()
-            .insert((found.1[0] >> 4, found.1[2] >> 4));
+            .insert((chunk.x, chunk.z));
         self.save_references();
-        Some(found)
     }
     /// Where the starts maps pointed at are kept, and the ones kept there:
     /// vanilla keeps the count in each start's chunk (`references`), which a
