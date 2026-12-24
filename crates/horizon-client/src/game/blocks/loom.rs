@@ -245,6 +245,8 @@ impl Game<'_> {
                         let name = texture
                             .trim_start_matches("textures/")
                             .trim_end_matches(".png");
+                        let replaced = self.replaced_screen_texture(name);
+                        let name = replaced.as_deref().unwrap_or(name);
                         batch.sprite_region(
                             atlas,
                             name,

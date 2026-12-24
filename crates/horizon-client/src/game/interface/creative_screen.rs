@@ -240,12 +240,13 @@ impl Game<'_> {
             "gui/container/creative_inventory/tab_items"
         };
         // `CreativeModeInventoryScreen.extractBackground`: the selected tab's original image.
-        batch.texture_blit_baked(
-            &self.gui.atlas,
+        self.screen_blit(
+            batch,
             background,
             [ox, oy, Creative::WIDTH, Creative::HEIGHT],
             [0.0; 2],
             [256.0; 2],
+            true,
         );
         let (tx, ty) = Creative::tab_position(tab);
         batch.sprite(&self.gui.atlas, &tab_sprite(tab, true), ox + tx, oy + ty);

@@ -499,12 +499,13 @@ impl Game<'_> {
         } else {
             "gui/container/horse"
         };
-        batch.texture_blit(
-            atlas,
+        self.screen_blit(
+            batch,
             background,
             [ox, oy, 176.0, 166.0],
             [0.0; 2],
             [256.0; 2],
+            false,
         );
         if open.columns > 0 {
             batch.sprite_region(

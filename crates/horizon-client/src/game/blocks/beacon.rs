@@ -550,14 +550,14 @@ impl Game<'_> {
             )
         });
         self.render_transparent_background("beacon", batch);
-        let atlas = &self.gui.atlas;
         // `BeaconScreen.extractBackground`.
-        batch.texture_blit_baked(
-            atlas,
+        self.screen_blit(
+            batch,
             "gui/container/beacon",
             [bx, by, 230.0, HEIGHT],
             [0.0; 2],
             [256.0; 2],
+            true,
         );
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         let label = 0xFFE0_E0E0;

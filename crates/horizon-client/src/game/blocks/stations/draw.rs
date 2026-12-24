@@ -56,12 +56,13 @@ impl Game<'_> {
                 (b.fuel, b.total_fuel, b.brew_time, b.total_brew_time);
             let atlas = &self.gui.atlas;
             // `BrewingStandScreen.extractBackground`: the panel is not a GUI atlas sprite.
-            batch.texture_blit_baked(
-                atlas,
+            self.screen_blit(
+                batch,
                 "gui/container/brewing_stand",
                 [ox, oy, 176.0, 166.0],
                 [0.0; 2],
                 [256.0; 2],
+                true,
             );
             self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
             let fuel_len = if total_fuel > 0 {
@@ -147,12 +148,13 @@ impl Game<'_> {
             crate::game::screen_info::name_container(|| title.plain());
             {
                 let atlas = &self.gui.atlas;
-                batch.texture_blit_baked(
-                    atlas,
+                self.screen_blit(
+                    batch,
                     kind.texture(),
                     [ox, oy, 176.0, 166.0],
                     [0.0; 2],
                     [256.0; 2],
+                    true,
                 );
                 self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
                 let (tx, ty) = kind.title_pos();

@@ -1583,7 +1583,7 @@ impl Game<'_> {
         self.render_transparent_background("book", batch);
         let left = ((w - 192.0) / 2.0).floor();
         let top = 2.0;
-        if let Some(mut r) = atlas.sprites.get("gui/book").copied() {
+        if let Some(mut r) = self.screen_texture_rect("gui/book") {
             let (du, dv) = ((r.u1 - r.u0) / r.w as f32, (r.v1 - r.v0) / r.h as f32);
             r.u1 = r.u0 + 192.0 * du;
             r.v1 = r.v0 + 192.0 * dv;

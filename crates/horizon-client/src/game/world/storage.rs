@@ -550,12 +550,13 @@ impl Game<'_> {
             .is_some_and(is_shulker_box)
         {
             // `ShulkerBoxScreen.extractBackground`.
-            batch.texture_blit(
-                atlas,
+            self.screen_blit(
+                batch,
                 "gui/container/shulker_box",
                 [ox, oy, 176.0, 167.0],
                 [0.0; 2],
                 [256.0; 2],
+                false,
             );
             self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
             // ShulkerBoxScreen draws the menu's title: the box's custom name
@@ -577,13 +578,21 @@ impl Game<'_> {
         // `ContainerScreen.extractBackground`: two blits of the original texture;
         // the player inventory starts at v = 126 even for fewer container rows.
         let texture = "gui/container/generic_54";
-        batch.texture_blit(atlas, texture, [ox, oy, 176.0, top], [0.0; 2], [256.0; 2]);
-        batch.texture_blit_baked(
-            atlas,
+        self.screen_blit(
+            batch,
+            texture,
+            [ox, oy, 176.0, top],
+            [0.0; 2],
+            [256.0; 2],
+            false,
+        );
+        self.screen_blit(
+            batch,
             texture,
             [ox, oy + top, 176.0, 96.0],
             [0.0, 126.0],
             [256.0; 2],
+            true,
         );
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         let title = self.chest_title(rows);

@@ -834,12 +834,13 @@ impl Game<'_> {
         self.render_transparent_background("merchant", batch);
         let atlas = &self.gui.atlas;
         // `MerchantScreen.extractBackground` uses a 512x256 source texture.
-        batch.texture_blit_baked(
-            atlas,
+        self.screen_blit(
+            batch,
             "gui/container/villager",
             [ox + SHIFT, oy, 276.0, 166.0],
             [0.0; 2],
             [512.0, 256.0],
+            true,
         );
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         let tr = |k: &str, f: &str| horizon_client::lang::get_or(k, f);

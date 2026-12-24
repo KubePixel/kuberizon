@@ -2203,7 +2203,7 @@ impl Game<'_> {
                 Call::Blit {
                     x, y, w, h, u, v, ..
                 } => {
-                    if let Some(r) = atlas.sprites.get("gui/recipe_book").copied() {
+                    if let Some(r) = self.screen_texture_rect("gui/recipe_book") {
                         let (w, h) = (*w as f32, *h as f32);
                         batch.rect_uv(
                             *x as f32,

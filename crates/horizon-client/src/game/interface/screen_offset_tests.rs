@@ -100,3 +100,82 @@ fn a_mod_moves_the_open_screen_and_its_mouse() {
     });
 }
 
+/// The textures it heard, and what it answers for the inventory's.
+struct Painter(Arc<Mutex<(Vec<String>, Option<String>)>>);
+
+#[mod_api::__subscriptions]
+impl Hooks for Painter {
+    fn screen_texture(&self, _: &dyn ClientHost, event: &mut ScreenTextureEvent<'_>) {
+        let mut state = self.0.lock().unwrap();
+        state.0.push(event.texture.to_owned());
+        if event.texture == PANEL {
+            *event.replacement = state.1.clone();
+        }
+    }
+}
+const PANEL: &str = "gui/container/inventory";
+
+/// `InventoryScreen.extractBackground`: blit(INVENTORY_LOCATION, leftPos, topPos, 0, 0, 176, 166,
+/// 256, 256). The same part of the mod's texture draws at the same place, whatever its size.
+#[test]
+#[ignore = "daily"]
+fn a_mod_gives_a_stock_screen_another_texture() {
+    let state = Arc::<Mutex<(Vec<String>, Option<String>)>>::default();
+    let mods = vec![mod_api::ModEntry::new(
+        "painter",
+        Box::new(Painter(state.clone())),
+    )];
+    mod_platform::testing::with_mods(mods.into(), || {
+        with_client_game(|game| {
+            let id = mod_api::Identifier::parse("painter:panel").unwrap();
+            let red = [200, 0, 0, 255].repeat(512 * 512);
+            game.dynamic_textures
+                .create(&mut game.gui.atlas, Some("painter"), &id, [512, 512], &red)
+                .unwrap();
+            game.title = None;
+            game.ui.hide_gui = true;
+            game.screen = Screen::Inventory;
+            // The GUI box and the part of `sprite` its quads cover, in 256ths.
+            let mut covered = |answer: Option<&str>, sprite: &str| {
+                state.lock().unwrap().1 = answer.map(str::to_owned);
+                let batch = game.hud_layers(SIZE);
+                let r = game.gui.atlas.sprites[sprite];
+                let e = 1e-6;
+                let mut to = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+                let mut part = to;
+                for v in &batch.vertices {
+                    let [u, v_] = v.uv;
+                    if !(r.u0 - e..=r.u1 + e).contains(&u) || !(r.v0 - e..=r.v1 + e).contains(&v_) {
+                        continue;
+                    }
+                    let texel = [
+                        (u - r.u0) / (r.u1 - r.u0) * 256.0,
+                        (v_ - r.v0) / (r.v1 - r.v0) * 256.0,
+                    ];
+                    for k in 0..2 {
+                        to[k] = to[k].min(v.pos[k]);
+                        to[k + 2] = to[k + 2].max(v.pos[k]);
+                        part[k] = part[k].min(texel[k]);
+                        part[k + 2] = part[k + 2].max(texel[k]);
+                    }
+                }
+                (to != [f32::MAX, f32::MAX, f32::MIN, f32::MIN])
+                    .then(|| (to.map(f32::round), part.map(f32::round)))
+            };
+            let place = [72.0, 37.0, 248.0, 203.0];
+            let panel = Some((place, [0.0, 0.0, 176.0, 166.0]));
+            assert_eq!(covered(None, PANEL), panel);
+            assert_eq!(covered(None, "painter:panel"), None);
+            assert_eq!(covered(Some("painter:panel"), "painter:panel"), panel);
+            assert_eq!(covered(Some("painter:panel"), PANEL), None);
+            assert_eq!(
+                covered(Some("painter:none"), PANEL),
+                panel,
+                "not in the atlas"
+            );
+            let heard = &state.lock().unwrap().0;
+            assert!(heard.iter().all(|name| name == PANEL), "{heard:?}");
+            assert_eq!(heard.len(), 5, "one blit a frame");
+        });
+    });
+}

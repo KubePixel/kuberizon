@@ -251,6 +251,22 @@ carried stack. Write `scale` to grow or shrink the item, its count and its damag
 `host.item_pixels(stack, size)` reads an item's slot picture back as `size` by `size` RGBA pixels, for a mod that takes
 its colours. It is drawn on the CPU: ask once for each item.
 
+## Another texture for a stock screen
+
+`screen_texture(texture, replacement)` is asked each time a stock screen draws a texture of its own: a container's panel,
+the creative tabs', a book's page, the recipe book's. Name another one, a file of yours or a dynamic texture, and it draws
+in its place, laid out as the stock one at any size:
+
+```rust
+fn screen_texture(&self, host: &dyn ClientHost, event: &mut ScreenTextureEvent<'_>) {
+    if event.texture == "gui/container/generic_54" && self.is_ender_chest(host) {
+        *event.replacement = Some("mymod:gui/ender_chest".into());
+    }
+}
+```
+
+The sprites on a panel (`gui/sprites/...`) are not asked.
+
 ## Moving the open screen
 
 `screen_offset(screen, offset)` is asked once a frame while a screen draws. The offset (GUI pixels) moves the whole

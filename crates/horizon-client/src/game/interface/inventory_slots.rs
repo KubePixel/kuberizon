@@ -518,12 +518,13 @@ impl Game<'_> {
                         }
                     };
                     // `AbstractFurnaceScreen.extractBackground`: a standalone texture.
-                    batch.texture_blit_baked(
-                        atlas,
+                    self.screen_blit(
+                        batch,
                         tex,
                         [ox, oy, 176.0, 166.0],
                         [0.0; 2],
                         [256.0; 2],
+                        true,
                     );
                     self.draw_screen_phase(
                         batch,
@@ -621,12 +622,13 @@ impl Game<'_> {
                         "gui/container/inventory"
                     };
                     // `InventoryScreen.extractBackground` / `CraftingScreen.extractBackground`.
-                    batch.texture_blit_baked(
-                        atlas,
+                    self.screen_blit(
+                        batch,
                         texture,
                         [ox, oy, 176.0, 166.0],
                         [0.0; 2],
                         [256.0; 2],
+                        true,
                     );
                     self.draw_screen_phase(
                         batch,
