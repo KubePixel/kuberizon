@@ -216,8 +216,7 @@ impl Game<'_> {
     /// writes (`Game::write_attribute`), so gameplay and the entity's clients
     /// see it. False when the entity already has a modifier with that id on
     /// the attribute (vanilla throws), for an attribute the entity type does
-    /// not have, a non-finite amount, the dragon (whose attributes nothing
-    /// reads yet), a stale handle, or on a client.
+    /// not have, a non-finite amount, a stale handle, or on a client.
     pub(super) fn living_add_attribute_modifier(
         &mut self,
         living: LivingRef,
@@ -600,9 +599,8 @@ impl Game<'_> {
     }
     /// The entity's maximum health (`LivingEntity.getMaxHealth`; Paper's
     /// `Damageable#getMaxHealth`). Players and guests read their attribute
-    /// map; a mob, an armor stand and the dragon their own fields (the
-    /// armor stand the fixed 20 the game seeds it with, the dragon its
-    /// 200) until live attribute maps cover them.
+    /// map; a mob and an armor stand their own fields (the armor stand the
+    /// fixed 20 the game seeds it with), the dragon its live attribute map.
     pub(super) fn living_max_health(&self, living: LivingRef) -> Option<f32> {
         let target = self.native_living_view_target(living)?;
         match target {
@@ -619,7 +617,7 @@ impl Game<'_> {
                 .find(|m| m.id == id && !m.removed)
                 .map(|m| m.attrs.max_health),
             Target::Stand(_) => Some(20.0),
-            Target::Dragon(_) => Some(super::dragon::MAX_HEALTH),
+            Target::Dragon(_) => self.dragon.as_ref().map(|d| d.max_health),
             _ => None,
         }
     }

@@ -519,6 +519,10 @@ pub(in crate::game) struct Dragon {
     /// The live attribute map (`AttributeMap`), built when an item with
     /// attribute modifiers is worn or it is read.
     pub live: horizon_client::living_attributes::LivingAttributes,
+    /// `getMaxHealth`, and the armor and toughness a hit meets, as `live` last
+    /// gave them ([`Dragon::refresh_attributes`]).
+    pub(super) max_health: f32,
+    armor: [f32; 2],
     growl: i32,
     /// `Mob.ambientSoundTime`.
     ambient_time: i32,
@@ -765,6 +769,8 @@ impl Dragon {
             changing_phase: false,
             equipment: Default::default(),
             live: Default::default(),
+            max_health: MAX_HEALTH,
+            armor: [0.0; 2],
             growl: 100,
             ambient_time: 0,
             ticks: 0,
@@ -780,6 +786,23 @@ impl Dragon {
             silent: false,
             random: LegacyRandom::new(seed),
         }
+    }
+    /// `LivingEntity.refreshDirtyAttributes`: what the attribute map answers now, a lower
+    /// maximum cutting the health (`onAttributeUpdated`).
+    pub(super) fn refresh_attributes(
+        &mut self,
+        catalog: &std::sync::Arc<horizon_world::attributes::entity::Catalog>,
+    ) {
+        let read = |name| {
+            use horizon_world::attribute_map::ValueKind::Computed;
+            self.live
+                .read(catalog, "minecraft:ender_dragon", name, Computed, Vec::new)
+        };
+        let max = read("minecraft:max_health").map_or(MAX_HEALTH, |v| v as f32);
+        self.armor = ["minecraft:armor", "minecraft:armor_toughness"]
+            .map(|name| read(name).unwrap_or(0.0) as f32);
+        self.max_health = max;
+        self.health = self.health.min(max);
     }
     /// DragonFlightHistory.record.
     fn record(&mut self) {
@@ -869,6 +892,7 @@ impl Dragon {
             shrugs(direct),
             from,
             invulnerability_checked,
+            horizon_client::mobs::Damage::of(kind).bypasses_armor(),
         )
     }
     /// `EnderDragon.hurt(part, source, damage)`: whether the hit landed
@@ -886,7 +910,7 @@ impl Dragon {
         counts: Option<HurtSource>,
         arrow: bool,
     ) -> Hurt {
-        self.hurt_from(level, part, damage, counts, arrow, None, false)
+        self.hurt_from(level, part, damage, counts, arrow, None, false, false)
     }
     /// Whether the phase, part scaling and source guards reach LivingEntity.
     fn reaches_base_check(&self, part: usize, damage: f32, counts: bool, arrow: bool) -> bool {
@@ -910,6 +934,7 @@ impl Dragon {
         arrow: bool,
         from: Option<Vec3>,
         invulnerability_checked: bool,
+        bypasses_armor: bool,
     ) -> Hurt {
         if matches!(self.phase, Phase::Dying { .. }) || !self.alive() {
             return Hurt::Refused;
@@ -988,8 +1013,21 @@ impl Dragon {
         if window {
             container.set_post_attack_invulnerability_ticks(self.invulnerable);
         }
-        // LivingEntity.actuallyHurt: the dragon wears no armor and takes no effects, so
-        // nothing reduces the hit before Pre.
+        // LivingEntity.actuallyHurt: the armor attributes (`CombatRules.getDamageAfterAbsorb`)
+        // reduce the hit before Pre. The dragon takes no effects.
+        // shortcut: no Breach or Protection enchantments, when a dragon wears or meets them.
+        let [armor, toughness] = self.armor;
+        if !bypasses_armor && armor > 0.0 {
+            let entered = dealt;
+            let kept = (armor - dealt / (2.0 + toughness / 4.0)).clamp(armor * 0.2, 20.0);
+            dealt = container.reduce(
+                Reduction::Armor,
+                entered,
+                entered * (kept / 25.0),
+                entered * (1.0 - kept / 25.0),
+                true,
+            );
+        }
         let hurting = horizon_client::health::Hurting::Dragon(self.id as i32, source);
         container.enter_pre(dealt);
         level.damage_pre(hurting, &mut container);
@@ -1034,7 +1072,7 @@ impl Dragon {
         level.damage_post(hurting, &container);
         if self.phase.sitting() {
             self.sitting_damage += before - self.health.max(0.0);
-            if self.sitting_damage > 0.25 * MAX_HEALTH {
+            if self.sitting_damage > 0.25 * self.max_health {
                 self.sitting_damage = 0.0;
                 self.request_phase(Phase::Takeoff {
                     first: true,
@@ -1899,7 +1937,8 @@ impl Game<'_> {
                         None,
                         shrugs(direct.as_ref()),
                         None,
-                        true
+                        true,
+                        false
                     ),
                     Hurt::Landed { .. }
                 );
@@ -2917,9 +2956,9 @@ impl Game<'_> {
         // checkCrystals: heal 1 every 10 ticks from the nearest crystal, found
         // among those touching the dragon's box grown by 32.
         let d = self.dragon.as_mut().expect("dragon");
-        if d.nearest_crystal.is_some() && d.ticks % 10 == 0 && d.health < MAX_HEALTH {
+        if d.nearest_crystal.is_some() && d.ticks % 10 == 0 && d.health < d.max_health {
             // LivingEntity.setHealth clamps to the maximum.
-            d.health = (d.health + 1.0).min(MAX_HEALTH);
+            d.health = (d.health + 1.0).min(d.max_health);
         }
         if d.random.next_int_bound(10).unwrap_or(1) == 0 {
             let p = d.position;
@@ -3660,7 +3699,7 @@ impl Game<'_> {
         Some(
             self.dragon
                 .as_ref()
-                .map_or(1.0, |d| (d.health / MAX_HEALTH).clamp(0.0, 1.0)),
+                .map_or(1.0, |d| (d.health / d.max_health).clamp(0.0, 1.0)),
         )
     }
     /// `BossHealthOverlay.shouldPlayMusic`.
@@ -4177,26 +4216,46 @@ impl Dragon {
         let (position, velocity, yaw) = horizon_client::entity_nbt::boat_from_nbt(tag)?;
         let mut d = Self::new(position, yaw, seed);
         d.velocity = velocity;
+        d.read_nbt(tag);
+        Some(d)
+    }
+    /// `LivingEntity.readAdditionalSaveData`'s attributes, then the health: the maximum when
+    /// there is none, and cut to it (`setHealth`).
+    pub(super) fn read_attributes(
+        &mut self,
+        tag: &Tag,
+        catalog: &std::sync::Arc<horizon_world::attributes::entity::Catalog>,
+    ) {
+        self.live.retain_supplier(catalog, "minecraft:ender_dragon");
+        self.health = f32::MAX;
+        self.refresh_attributes(catalog);
+        if let Some(health) = nbt_value::float(tag.get("Health")) {
+            self.health = (health as f32).clamp(0.0, self.max_health);
+        }
+    }
+    /// The fields `EnderDragon.readAdditionalSaveData` and its supers read, but what the
+    /// attribute registry decides ([`Dragon::read_attributes`]).
+    pub(super) fn read_nbt(&mut self, tag: &Tag) {
+        let tag = &*horizon_client::living_attributes::full_ids(tag);
+        let d = self;
         // Vanilla getFloatOr/getIntOr accept any numeric tag type.
-        // LivingEntity.readAdditionalSaveData reads it through setHealth, which
-        // clamps it to the max health.
-        d.health =
-            nbt_value::float(tag.get("Health")).map_or(d.health, |h| (h as f32).min(MAX_HEALTH));
+        d.health = nbt_value::float(tag.get("Health")).map_or(MAX_HEALTH, |h| h as f32);
         d.sitting_damage =
             nbt_value::float(tag.get("sitting_damage_received")).unwrap_or(0.0) as f32;
         if let Some(p) = nbt_value::number(tag.get("DragonPhase")) {
-            d.phase = Phase::from_id(p as i32);
+            // `setPhase` leaves the phase that already runs alone.
+            if d.phase.id() != p as i32 {
+                d.phase = Phase::from_id(p as i32);
+            }
         }
-        if let Some(t) = nbt_value::number(tag.get("DragonDeathTime")) {
-            d.death_time = t as i32;
-        }
+        d.death_time = nbt_value::number(tag.get("DragonDeathTime")).unwrap_or(0) as i32;
         d.persistent = horizon_client::entity_nbt::flag(tag, "PersistenceRequired");
-        if let Some(equipment) = tag.get("equipment") {
-            d.equipment = horizon_items::equipment::Equipment::read(equipment);
-        }
+        d.equipment = tag
+            .get("equipment")
+            .map(horizon_items::equipment::Equipment::read)
+            .unwrap_or_default();
         d.live.load(tag.get("attributes"), |_| true);
         d.no_ai = matches!(tag.get("NoAI"), Some(Tag::Byte(b)) if *b != 0);
-        Some(d)
     }
 }
 impl Game<'_> {
@@ -4361,7 +4420,7 @@ impl Game<'_> {
                 (16, serializer::INT, Value::Int(10)),
             ],
             equipment: Vec::new(),
-            attributes: Vec::new(),
+            attributes: self.living_attribute_sync("minecraft:ender_dragon", &d.live),
             precise: false,
             vertical_collision: false,
             horizontal_collision: false,

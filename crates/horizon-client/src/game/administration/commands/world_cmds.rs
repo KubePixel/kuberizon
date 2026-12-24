@@ -1105,7 +1105,7 @@ impl Game<'_> {
                     }
                 }
             }
-            Target::Mob(_) | Target::Stand(_)
+            Target::Mob(_) | Target::Stand(_) | Target::Dragon(_)
                 if self.sulfur_archetype_attribute(target, attribute)
                     || !(matches!(target, Target::Mob(_))
                         && finalize::command_attr(short.as_str()).is_some()) =>
@@ -1307,7 +1307,23 @@ impl Game<'_> {
         }
         if !self.cmds.attributes.contains_key(&t) {
             let ty = self.target_type(t);
-            let map = self.motion.attributes.create(&ty)?;
+            let mut map = self.motion.attributes.create(&ty)?;
+            // What the entity was loaded with, which its live map keeps.
+            let live = match t {
+                Target::Mob(id) => {
+                    (self.mobs.iter().find(|m| m.id == id)).map(|m| &m.extra.live)
+                }
+                Target::Stand(id) => {
+                    (self.armor_stands.iter().find(|a| a.id == id)).map(|a| &a.live)
+                }
+                Target::Dragon(id) => {
+                    (self.dragon.as_ref().filter(|d| d.id == id)).map(|d| &d.live)
+                }
+                _ => None,
+            };
+            if let Some(live) = live {
+                live.seed(&mut map, &self.motion.attributes);
+            }
             self.cmds.attributes.insert(t, map);
         }
         self.cmds.attributes.get_mut(&t)
@@ -1367,6 +1383,10 @@ impl Game<'_> {
             }),
             _ => None,
         };
+        // The live map holds what a stand and the dragon wear.
+        let gear_value = matches!(target, Target::Stand(_) | Target::Dragon(_))
+            .then(|| self.native_target_attribute(target, attribute, ValueKind::Computed))
+            .flatten();
         let map = self
             .generic_attributes(target, attribute)
             .ok_or_else(no_attribute)?;
@@ -1384,7 +1404,7 @@ impl Game<'_> {
                     horizon_client::mobs::armor::max_absorption_of(&*seen, 0.0, bonus)
                         .ok_or_else(no_attribute)?
                 } else if id == "attribute.get" {
-                    seen.value(key).map_err(|_| no_attribute())?
+                    gear_value.map_or_else(|| seen.value(key).map_err(|_| no_attribute()), Ok)?
                 } else {
                     map.base_value(key).map_err(|_| no_attribute())?
                 };
@@ -2173,6 +2193,9 @@ fn command_operation(ctx: &Context) -> horizon_world::attributes::Operation {
 #[cfg(test)]
 #[path = "attribute_missing_tests.rs"]
 mod attribute_missing_tests;
+#[cfg(test)]
+#[path = "living_data_tests.rs"]
+mod living_data_tests;
 
 #[cfg(test)]
 #[path = "swing_command_tests.rs"]

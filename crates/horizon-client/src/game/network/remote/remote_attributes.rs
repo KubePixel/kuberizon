@@ -101,6 +101,7 @@ impl Game<'_> {
         let catalog = self.motion.attributes.clone();
         if let Some(d) = self.dragon.as_mut().filter(|d| d.id == id as u32) {
             d.live.keep_synced(&catalog, values);
+            d.refresh_attributes(&catalog);
             return;
         }
         let Some(m) = self.mob_index.get_mut(&mut self.mobs, id as u32) else {

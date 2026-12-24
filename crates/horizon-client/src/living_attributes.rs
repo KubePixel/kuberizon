@@ -25,7 +25,7 @@ use {
         attribute_map::ValueKind,
         attributes::{
             AttributeError, Definition, Instance, Modifier, Operation, Packed,
-            entity::Catalog,
+            entity::{Catalog, EntityAttributes},
             live::{Dirty, Identities, LiveAttributes},
         },
         datafix::dynamic::namespaced,
@@ -322,6 +322,20 @@ impl LivingAttributes {
             .collect();
         self.saved = (!kept.is_empty()).then(|| kept.into_boxed_slice());
         self.invalidate();
+    }
+
+    /// Gives `map`, another map of the same entity, the kept entries.
+    pub fn seed(&self, map: &mut EntityAttributes, catalog: &Catalog) {
+        for entry in self.saved.iter().flat_map(|s| s.iter()) {
+            let Some(name) = text(entry.get("id")) else {
+                continue;
+            };
+            let Some(id) = catalog.id(&name) else {
+                continue;
+            };
+            let packed = packed(entry, &name, catalog.attribute(id).definition);
+            let _ = map.edit(id, |value, observer| value.apply(&packed, observer));
+        }
     }
 
     /// `ClientPacketListener.handleUpdateAttributes`: each instance the server synced takes its

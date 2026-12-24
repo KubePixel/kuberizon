@@ -237,6 +237,7 @@ impl Game<'_> {
                 Vec::new,
             );
             warn_failed(d.id, "minecraft:ender_dragon", changed);
+            d.refresh_attributes(&catalog);
         }
     }
 
@@ -432,8 +433,8 @@ impl Game<'_> {
     /// through a rebuild. A lower max health cuts a mob's health
     /// (`LivingEntity.onAttributeUpdated`).
     ///
-    /// None when the entity has no such attribute or takes no attribute writes
-    /// (the dragon, as `/attribute` refuses it); `Some(false)` when an add
+    /// None when the entity has no such attribute or is no living entity;
+    /// `Some(false)` when an add
     /// finds the id taken or a remove finds none.
     pub(in crate::game) fn write_attribute(
         &mut self,
@@ -448,6 +449,11 @@ impl Game<'_> {
         // them (arismoko/horizon#941).
         if let Target::Mob(id) = t {
             self.collect_mob_equipment_attributes(id);
+        }
+        if let Target::Dragon(_) = t
+            && let Some(d) = self.dragon.as_mut()
+        {
+            d.refresh_attributes(&self.motion.attributes);
         }
         Some(done)
     }
@@ -507,7 +513,9 @@ impl Game<'_> {
                 }
                 self.write_generic_attribute(t, name, id, write, default)
             }
-            Target::Stand(_) => self.write_generic_attribute(t, name, id, write, default),
+            Target::Stand(_) | Target::Dragon(_) => {
+                self.write_generic_attribute(t, name, id, write, default)
+            }
             _ => None,
         }
     }
@@ -567,6 +575,13 @@ impl Game<'_> {
                     return;
                 };
                 (&mut a.live, "minecraft:armor_stand".to_owned(), Vec::new())
+            }
+            Target::Dragon(id) => {
+                let Some(d) = self.dragon.as_mut().filter(|d| d.id == id) else {
+                    return;
+                };
+                let kind = "minecraft:ender_dragon".to_owned();
+                (&mut d.live, kind, Vec::new())
             }
             _ => return,
         };
@@ -1338,15 +1353,15 @@ mod tests {
                 modifier("test:x", f64::NAN, AddValue),
                 Permanent
             ));
-            // `/attribute` refuses the dragon, and nothing reads its map yet.
             let dragon = living(game, 14);
-            assert!(!dragon.add_attribute_modifier(
+            assert!(dragon.add_attribute_modifier(
                 game,
                 health,
                 modifier("test:tough", 100.0, AddValue),
                 Transient
             ));
-            assert_eq!(read(game, 14, health), (Some(200.0), Some(200.0)));
+            assert_eq!(read(game, 14, health), (Some(300.0), Some(200.0)));
+            assert_eq!(dragon.max_health(game), Some(300.0));
 
             game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
             // The dragon owns its multipart IDs above 14; keep the fixture

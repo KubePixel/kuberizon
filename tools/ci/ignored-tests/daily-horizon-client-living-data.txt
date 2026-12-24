@@ -1,0 +1,2 @@
+horizon-client game::commands::world_cmds::living_data_tests::the_ender_dragon_is_a_living_entity_for_commands lib daily resources
+horizon-client game::commands::world_cmds::living_data_tests::a_loaded_attribute_is_what_the_command_reads lib daily resources

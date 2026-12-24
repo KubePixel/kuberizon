@@ -586,8 +586,7 @@ pub trait LivingBackendMut {
     /// writes (`Game::write_attribute`), so gameplay and the entity's clients
     /// see it. False when the entity already has a modifier with that id on
     /// the attribute (vanilla throws), for an attribute the entity type does
-    /// not have, a non-finite amount, the dragon (whose attributes nothing
-    /// reads yet), a stale handle, or on a client.
+    /// not have, a non-finite amount, a stale handle, or on a client.
     #[access(WorldOnly)]
     fn living_add_attribute_modifier(
         &mut self,

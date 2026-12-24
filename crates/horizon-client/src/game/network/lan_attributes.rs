@@ -315,19 +315,26 @@ impl Game<'_> {
         &self,
         live: &horizon_client::living_attributes::LivingAttributes,
     ) -> Vec<AttributeSnapshot> {
-        const KIND: &str = "minecraft:armor_stand";
+        self.living_attribute_sync("minecraft:armor_stand", live)
+    }
+    /// The same for any living entity of type `kind` that is not in the mob list (the dragon).
+    pub(super) fn living_attribute_sync(
+        &self,
+        kind: &str,
+        live: &horizon_client::living_attributes::LivingAttributes,
+    ) -> Vec<AttributeSnapshot> {
         let mut out = Vec::new();
-        if let Some(a) = self.synced_attribute(KIND, "minecraft:movement_speed") {
+        if let Some(a) = self.synced_attribute(kind, "minecraft:movement_speed") {
             instance(
                 &mut out,
                 a,
-                self.attribute_default(KIND, "minecraft:movement_speed"),
+                self.attribute_default(kind, "minecraft:movement_speed"),
             );
         }
         let catalog = self.motion.attributes.clone();
         let _ = live.read(
             &catalog,
-            KIND,
+            kind,
             "minecraft:movement_speed",
             horizon_world::attribute_map::ValueKind::Computed,
             Vec::new,

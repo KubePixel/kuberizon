@@ -891,9 +891,8 @@ handle, an entity the client doesn't track and a level it doesn't show:
   permanent ones, the saved list's, and what the worn and held items grant. An attribute no modifier is on answers
   an empty list; `None` for an attribute the entity type lacks, a stale handle, or on a client for any entity but
   the local player. Diverges from upstream: new helpers.
-- The writes take players, guests (in their own turn), mobs and armor stands, and answer false for an attribute the
-  type lacks, the dragon (`/attribute` refuses it, and nothing reads its attributes yet), a stale handle, or on a
-  client. `living.add_attribute_modifier(host, id, modifier, lifetime)` is `AttributeInstance.addTransientModifier`
+- The writes take players, guests (in their own turn), mobs, armor stands and the dragon, and answer false for an
+  attribute the type lacks, a stale handle, or on a client. `living.add_attribute_modifier(host, id, modifier, lifetime)` is `AttributeInstance.addTransientModifier`
   or `addPermanentModifier` (`ModifierLifetime`), refused when the attribute already has a modifier with that id
   (vanilla throws) or the amount is not finite. `replace_attribute_modifier` puts the new one in place of the old
   (`addOrUpdateTransientModifier`, `addOrReplacePermanentModifier`), and the new lifetime wins.

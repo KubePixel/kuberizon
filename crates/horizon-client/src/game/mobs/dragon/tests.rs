@@ -779,14 +779,14 @@ fn a_melee_hit_knocks_a_flying_dragon_and_not_a_perched_one() {
     let mut perched = dragon(Phase::Scanning { time: 0 });
     perched.velocity = velocity;
     assert_eq!(
-        perched.hurt_from(level, 0, 9.0, HIT, false, Some(from), false),
+        perched.hurt_from(level, 0, 9.0, HIT, false, Some(from), false, false),
         Hurt::Landed { full: true }
     );
     assert_eq!(perched.velocity, velocity);
 
     let mut taking_off = dragon(Phase::Flaming { ticks: 0 });
     taking_off.velocity = velocity;
-    taking_off.hurt_from(level, 0, 60.0, HIT, false, Some(from), false);
+    taking_off.hurt_from(level, 0, 60.0, HIT, false, Some(from), false, false);
     taking_off.settle_phases();
     assert!(matches!(taking_off.phase, Phase::Takeoff { .. }));
     assert_eq!(taking_off.velocity, velocity);
@@ -794,12 +794,12 @@ fn a_melee_hit_knocks_a_flying_dragon_and_not_a_perched_one() {
     let mut flying = dragon(flying());
     flying.velocity = velocity;
     assert_eq!(
-        flying.hurt_from(level, 0, 9.0, HIT, false, Some(from), false),
+        flying.hurt_from(level, 0, 9.0, HIT, false, Some(from), false, false),
         Hurt::Landed { full: true }
     );
     assert_eq!(flying.velocity, pushed);
     assert_eq!(
-        flying.hurt_from(level, 0, 20.0, HIT, false, Some(from), false),
+        flying.hurt_from(level, 0, 20.0, HIT, false, Some(from), false, false),
         Hurt::Landed { full: false }
     );
     assert_eq!(flying.velocity, pushed);

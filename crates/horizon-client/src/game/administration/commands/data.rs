@@ -475,6 +475,8 @@ impl Game<'_> {
                 c.remove(&"CustomName".into());
             }
         }
+        // `/attribute`'s own map of the entity is made again from what loads now.
+        self.cmds.attributes.remove(&t);
         match t {
             // EntityDataAccessor.setData: players can't be modified, guests neither.
             Target::Player | Target::Guest(_) => {
@@ -658,6 +660,18 @@ impl Game<'_> {
                     new.join = slot.join;
                     new.vehicle = slot.vehicle;
                     horizon_client::join_seq::store_back(slot, new);
+                }
+            }
+            Target::Dragon(id) => {
+                let (position, velocity, yaw) =
+                    entity_nbt::boat_from_nbt(&tag).ok_or_else(stale)?;
+                let catalog = self.motion.attributes.clone();
+                if let Some(d) = self.dragon.as_mut().filter(|d| d.id == id) {
+                    (d.position, d.previous) = (position, position);
+                    (d.yaw, d.previous_yaw) = (yaw, yaw);
+                    d.velocity = velocity;
+                    d.read_nbt(&tag);
+                    d.read_attributes(&tag, &catalog);
                 }
             }
             Target::Frame(id) => {
@@ -1654,6 +1668,8 @@ impl Game<'_> {
             Some(Target::Spawner(id))
         } else if self.creatures.projectiles.iter().any(|p| p.id == id) {
             Some(Target::Projectile(id))
+        } else if self.dragon.as_ref().is_some_and(|d| d.id == id) {
+            Some(Target::Dragon(id))
         } else {
             None
         }
