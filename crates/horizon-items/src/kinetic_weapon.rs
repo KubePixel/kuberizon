@@ -101,7 +101,8 @@ pub struct KineticComponent {
     timing: Option<UseTiming>,
 }
 impl KineticComponent {
-    pub(crate) fn new(raw: Tag) -> Self {
+    pub(crate) fn new(mut raw: Tag) -> Self {
+        crate::item_data::canonical::canonicalize("minecraft:kinetic_weapon", &mut raw);
         Self {
             timing: UseTiming::decode(&raw),
             raw,

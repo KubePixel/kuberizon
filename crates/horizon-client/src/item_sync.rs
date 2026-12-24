@@ -2502,8 +2502,12 @@ mod tests {
                 if removed {
                     assert!(received.removed.contains(&component::KINETIC_WEAPON));
                 } else {
-                    let ticks = |key| horizon_world::datafix::dynamic::as_int(value.get(key), -1);
-                    assert_eq!(ticks("delay_ticks"), if patch == "{}" { 0 } else { 40 });
+                    // `KineticWeapon.CODEC` leaves out a field that holds its default.
+                    let ticks = |key| value.get(key).cloned();
+                    assert_eq!(
+                        ticks("delay_ticks"),
+                        (patch != "{}").then_some(Tag::Int(40))
+                    );
                     let kinetic = received.component(component::KINETIC_WEAPON).unwrap();
                     let Component::Raw(bytes) = kinetic else {
                         panic!("kinetic stream payload")
@@ -2517,7 +2521,7 @@ mod tests {
                     };
                     assert_eq!(kinetic.hash(component::KINETIC_WEAPON, &names), Some(hash));
                     let full = patch.starts_with("{contact_cooldown_ticks");
-                    assert_eq!(ticks("contact_cooldown_ticks"), if full { 7 } else { 10 });
+                    assert_eq!(ticks("contact_cooldown_ticks"), full.then_some(Tag::Int(7)));
                     if full {
                         assert_eq!(
                             value

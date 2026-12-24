@@ -2887,7 +2887,7 @@ fn json_flag(v: &Value) -> Option<bool> {
 fn consume_effect_spec(e: &Value) -> Option<ConsumeEffectSpec> {
     let flag = |key: &str, default: bool| e.get(key).and_then(json_flag).unwrap_or(default);
     Some(ConsumeEffectSpec {
-        id: e.get("id")?.as_str()?.to_string(),
+        id: horizon_world::datafix::dynamic::namespaced(e.get("id")?.as_str()?),
         duration: e.get("duration").and_then(|d| d.as_i64()).unwrap_or(0) as i32,
         amplifier: e.get("amplifier").and_then(|a| a.as_i64()).unwrap_or(0) as i32,
         ambient: flag("ambient", false),

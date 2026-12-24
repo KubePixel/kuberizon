@@ -16,16 +16,22 @@ enum Kind {
     Bool,
     /// An `Identifier`, a `#tag`, or a list of them.
     Id,
+    /// An `Id` whose default is this one.
+    IdOr(&'static str),
+    /// A name of an enum, and its default.
+    Name(&'static str),
+    /// A list or a map that is empty by default.
+    Empty,
     /// `ComponentSerialization.CODEC`.
     Text,
 }
-use Kind::{Bool, Byte, Double, Float, Id, Int, Text};
+use Kind::{Bool, Byte, Double, Empty, Float, Id, IdOr, Int, Name, Text};
 
 /// Where a value is (`a.b`, `list[].c`, or nothing for the component itself), its kind and
-/// the default its codec leaves out.
+/// the number its codec leaves out as the default.
 type Field = (&'static str, Kind, Option<f32>);
 
-const SWING: &[Field] = &[("duration", Int, Some(6.0))];
+const SWING: &[Field] = &[("type", Name("whack"), None), ("duration", Int, Some(6.0))];
 
 /// The typed fields of component `id`. What has no row (arbitrary NBT, enums) stays as it is.
 fn fields(id: &str) -> &'static [Field] {
@@ -87,11 +93,15 @@ fn fields(id: &str) -> &'static [Field] {
         "minecraft:damage_resistant" => &[("types", Id, None)],
         "minecraft:repairable" => &[("items", Id, None)],
         "minecraft:equippable" => &[
-            ("equip_sound", Id, None),
+            (
+                "equip_sound",
+                IdOr("minecraft:item.armor.equip_generic"),
+                None,
+            ),
             ("asset_id", Id, None),
             ("camera_overlay", Id, None),
             ("allowed_entities", Id, None),
-            ("shearing_sound", Id, None),
+            ("shearing_sound", IdOr("minecraft:item.shears.snip"), None),
             ("dispensable", Bool, Some(1.0)),
             ("swappable", Bool, Some(1.0)),
             ("damage_on_hurt", Bool, Some(1.0)),
@@ -131,6 +141,7 @@ fn fields(id: &str) -> &'static [Field] {
         "minecraft:tooltip_display" => &[
             ("hide_tooltip", Bool, Some(0.0)),
             ("hidden_components", Id, None),
+            ("hidden_components", Empty, None),
         ],
         "minecraft:mob_visibility" => &[
             ("targeting_entity_types", Id, None),
@@ -147,16 +158,54 @@ fn fields(id: &str) -> &'static [Field] {
         ],
         "minecraft:consumable" => &[
             ("consume_seconds", Float, Some(1.6)),
-            ("sound", Id, None),
+            ("animation", Name("eat"), None),
+            ("sound", IdOr("minecraft:entity.generic.eat"), None),
             ("has_consume_particles", Bool, Some(1.0)),
+            ("on_consume_effects", Empty, None),
+        ],
+        "minecraft:death_protection" => &[("death_effects", Empty, None)],
+        "minecraft:kinetic_weapon" => &[
+            ("contact_cooldown_ticks", Int, Some(10.0)),
+            ("delay_ticks", Int, Some(0.0)),
+            ("dismount_conditions.max_duration_ticks", Int, None),
+            ("dismount_conditions.min_speed", Float, Some(0.0)),
+            ("dismount_conditions.min_relative_speed", Float, Some(0.0)),
+            ("knockback_conditions.max_duration_ticks", Int, None),
+            ("knockback_conditions.min_speed", Float, Some(0.0)),
+            ("knockback_conditions.min_relative_speed", Float, Some(0.0)),
+            ("damage_conditions.max_duration_ticks", Int, None),
+            ("damage_conditions.min_speed", Float, Some(0.0)),
+            ("damage_conditions.min_relative_speed", Float, Some(0.0)),
+            ("forward_movement", Float, Some(0.0)),
+            ("damage_multiplier", Float, Some(1.0)),
+            ("sound", Id, None),
+            ("hit_sound", Id, None),
         ],
         _ => &[],
     }
 }
 
+/// `ConsumeEffect.CODEC`, the entries of `on_consume_effects` and `death_effects`. The kinds
+/// share no field name but `effects`: a list of effects, or the ids of those to remove.
+// shortcut: a `hidden_effect` keeps the text's form, walk into it when a stack carries one.
+const CONSUME_EFFECT: &[Field] = &[
+    ("[].type", Id, None),
+    ("[].effects", Id, None),
+    ("[].effects[].id", Id, None),
+    ("[].effects[].amplifier", Byte, Some(0.0)),
+    ("[].effects[].duration", Int, Some(0.0)),
+    ("[].effects[].ambient", Bool, Some(0.0)),
+    ("[].effects[].show_particles", Bool, Some(1.0)),
+    ("[].effects[].show_icon", Bool, None),
+    ("[].probability", Float, Some(1.0)),
+    ("[].diameter", Float, Some(16.0)),
+    ("[].directional_particles", Bool, Some(1.0)),
+    ("[].sound", Id, None),
+];
+
 /// Puts component `id`'s value in the form its codec writes. A value the codec refuses keeps
 /// the parts that do not decode.
-pub(super) fn canonicalize(id: &str, value: &mut Tag) {
+pub(crate) fn canonicalize(id: &str, value: &mut Tag) {
     if id == "minecraft:custom_model_data" {
         if let Some(Tag::Compound(mut lists)) = custom_model_data::decode(value) {
             lists.retain(|_, list| !matches!(list, Tag::List(list) if list.is_empty()));
@@ -167,6 +216,18 @@ pub(super) fn canonicalize(id: &str, value: &mut Tag) {
     for (path, kind, default) in fields(id) {
         walk(value, path, *kind, *default);
     }
+    let effects = match id {
+        "minecraft:consumable" => "on_consume_effects",
+        "minecraft:death_protection" => "death_effects",
+        _ => return,
+    };
+    if let Tag::Compound(map) = value
+        && let Some(effects) = map.get_mut(&JavaString::from(effects))
+    {
+        for (path, kind, default) in CONSUME_EFFECT {
+            walk(effects, path, *kind, *default);
+        }
+    }
 }
 
 /// Converts what `path` names under `value`; true when that is `value` itself and it holds
@@ -174,6 +235,12 @@ pub(super) fn canonicalize(id: &str, value: &mut Tag) {
 fn walk(value: &mut Tag, path: &str, kind: Kind, default: Option<f32>) -> bool {
     if path.is_empty() {
         convert(value, kind);
+        if let IdOr(default) | Name(default) = kind {
+            return matches!(value, Tag::String(text) if *text == JavaString::from(default));
+        }
+        if matches!(kind, Empty) {
+            return matches!(value, Tag::List(list) if list.is_empty());
+        }
         return default.is_some_and(|default| match value {
             Tag::Float(bits) => f32::from_bits(*bits) == default,
             // The defaults of the whole numbers are exact in a float.
@@ -212,7 +279,8 @@ fn convert(value: &mut Tag, kind: Kind) {
             .map(|v| Tag::Double(v.double_value().to_bits())),
         Bool => component_bool(value).map(|v| Tag::Byte(i8::from(v))),
         Text => Some(collapsed_text(std::mem::replace(value, Tag::End))),
-        Id => {
+        Name(_) | Empty => None,
+        Id | IdOr(_) => {
             match value {
                 Tag::String(name) => *name = identifier(name),
                 Tag::List(names) => {
@@ -246,4 +314,61 @@ fn identifier(name: &JavaString) -> JavaString {
     format!("{hash}{}", horizon_world::datafix::dynamic::namespaced(id))
         .as_str()
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::item_data::{command_components, decode_components};
+    use crate::items::ItemStack;
+
+    /// `ItemStack.isSameItemSameComponents` compares what the codecs decoded: a field that
+    /// holds its default, another number type and a short id are the same value.
+    #[test]
+    fn values_are_compared_not_their_text() {
+        let stack = |components: &str| {
+            let components = command_components(components).unwrap();
+            let mut stack = ItemStack::new("minecraft:chorus_fruit", 1);
+            (stack.damage, stack.extra) = decode_components(Some(&components));
+            stack
+        };
+        for (short, long) in [
+            (
+                "[consumable={consume_seconds:5.0f}]",
+                r#"[consumable={consume_seconds:5.0f,animation:"eat",sound:"entity.generic.eat",on_consume_effects:[]}]"#,
+            ),
+            (
+                r#"[consumable={on_consume_effects:[{type:"minecraft:teleport_randomly",diameter:300.0f}]}]"#,
+                r#"[consumable={consume_seconds:1.6d,on_consume_effects:[{type:"teleport_randomly",diameter:300s,directional_particles:true}]}]"#,
+            ),
+            (
+                r#"[consumable={on_consume_effects:[{type:"minecraft:teleport_randomly"}]}]"#,
+                r#"[consumable={on_consume_effects:[{type:"teleport_randomly",diameter:16}]}]"#,
+            ),
+            (
+                r#"[death_protection={death_effects:[{type:"minecraft:apply_effects",effects:[{id:"minecraft:speed",duration:100}]}]}]"#,
+                r#"[death_protection={death_effects:[{type:"apply_effects",probability:1,effects:[{id:"speed",duration:100s,amplifier:0b,ambient:false,show_particles:true}]}]}]"#,
+            ),
+            (
+                "[attack_animation={duration:9}]",
+                r#"[attack_animation={type:"whack",duration:9s}]"#,
+            ),
+            (
+                r#"[equippable={slot:"head"}]"#,
+                r#"[equippable={slot:"head",equip_sound:"item.armor.equip_generic",shearing_sound:"item.shears.snip"}]"#,
+            ),
+            (
+                "[kinetic_weapon={damage_conditions:{max_duration_ticks:20}}]",
+                "[kinetic_weapon={contact_cooldown_ticks:10,damage_multiplier:1,damage_conditions:{max_duration_ticks:20s,min_speed:0}}]",
+            ),
+        ] {
+            let (short, long) = (stack(short), stack(long));
+            assert!(
+                short.same_item_same_components(&long),
+                "{short:?} is not {long:?}"
+            );
+        }
+        let eat = stack("[consumable={consume_seconds:5.0f}]");
+        let drink = stack(r#"[consumable={consume_seconds:5.0f,animation:"drink"}]"#);
+        assert!(!eat.same_item_same_components(&drink));
+    }
 }

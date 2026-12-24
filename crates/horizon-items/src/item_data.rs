@@ -4,7 +4,7 @@
 #[path = "item_data/brewing_fuel.rs"]
 pub mod brewing_fuel;
 #[path = "item_data/canonical.rs"]
-mod canonical;
+pub(crate) mod canonical;
 #[path = "item_data/component_values.rs"]
 pub mod component_values;
 #[path = "item_data/cooking_fuel.rs"]
