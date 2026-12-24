@@ -11,7 +11,7 @@
 //! the entities made for `GuiEntity::Kind` are kept per thread and reused, so a
 //! screen drawing the same entity every frame makes it once and allocates
 //! nothing once the buffers have grown.
-use super::{Game, commands::Target};
+use super::{Game, commands::Target, native_mob_draw::PlayerRender};
 use glam::{DVec3, Mat4, Vec3};
 use horizon_client::{hud::HudBatch, mesher::Vertex, mobs::Mob};
 use horizon_core::{
@@ -345,7 +345,15 @@ impl Game<'_> {
                 return;
             }
             if avatar {
-                self.avatar_layers_geometry(mob, true, camera, partial, FULL_BRIGHT, out);
+                let own = self.player_model.as_ref().is_some_and(|m| m.id == mob.id);
+                let name = match own {
+                    true => Some(self.own_profile_name()),
+                    false => self.remote_player_name(mob.id).map(str::to_owned),
+                };
+                let who = name
+                    .as_deref()
+                    .map(|name| PlayerRender { name, local: own });
+                self.avatar_layers_geometry(mob, who, true, camera, partial, FULL_BRIGHT, out);
             } else {
                 self.humanoid_mob_wings_geometry(mob, camera, partial, FULL_BRIGHT, out);
             }

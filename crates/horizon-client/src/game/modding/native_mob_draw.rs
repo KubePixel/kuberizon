@@ -22,10 +22,28 @@ use horizon_core::geometry::Vec3;
 use mod_api::{
     EntityRenderState, EquipmentRender, FirstPersonBody, HiddenParts, HookId, PosedParts,
 };
-use std::cell::RefCell;
+use std::{borrow::Cow, cell::RefCell};
 
 /// A row-major 3x4 pose that moves nothing.
 const IDENTITY_3X4: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+
+/// What a player's `CapeLayer` and `WingsLayer` draw ([`Game::cape_look`]): atlas sprites.
+pub(in crate::game) struct CapeLook<'m> {
+    pub cape: Option<Cow<'m, str>>,
+    pub elytra: Option<String>,
+    pub show_cape: bool,
+    /// A mod chose the cape.
+    pub modded: bool,
+}
+
+impl CapeLook<'_> {
+    /// `WingsLayer.getPlayerElytraTexture`.
+    pub fn wings(&self) -> Option<&str> {
+        let cape = self.cape.as_deref().filter(|_| self.show_cape);
+        let name = self.elytra.as_deref().or(cape)?;
+        Some(horizon_client::item_render::sprite_name(name))
+    }
+}
 
 /// Which of the four mob/player render hooks have at least one listener this frame.
 #[derive(Clone, Copy, Default)]
@@ -344,6 +362,45 @@ impl Game<'_> {
         let id = render_id(mob.id, local, self.own_entity_id());
         FRAME.with_borrow_mut(|frame| frame.canceled.insert(id));
         None
+    }
+    /// What player `mob`'s cape and wings draw this frame (`AvatarRenderState.skin`, `showCape`),
+    /// as the mods' `player_cape_textures` leaves it; `who` is none for one that is no player.
+    pub(in crate::game) fn cape_look<'m>(
+        &self,
+        mob: &'m Mob,
+        who: Option<PlayerRender<'_>>,
+        partial: f32,
+    ) -> CapeLook<'m> {
+        // `isModelPartShown(PlayerModelPart.CAPE)`, the first bit.
+        let mut show_cape = mob.extra.hidden_model_parts & 1 == 0;
+        let own = mob.cape.as_deref();
+        let who = who.filter(|_| mod_api::__private::listened(HookId::PlayerCapeTextures));
+        let Some(who) = who else {
+            return CapeLook {
+                cape: own.map(Cow::Borrowed),
+                elytra: None,
+                show_cape,
+                modded: false,
+            };
+        };
+        let (mut cape, mut elytra) = (own.map(str::to_owned), None);
+        self.native_player_cape_textures(mod_api::__private::PlayerCapeTexturesCall {
+            player: &mob_render(
+                mob,
+                render_id(mob.id, who.local, self.own_entity_id()),
+                partial,
+            ),
+            who: &who,
+            cape: &mut cape,
+            elytra: &mut elytra,
+            show_cape: &mut show_cape,
+        });
+        CapeLook {
+            modded: cape.as_deref() != own,
+            cape: cape.map(Cow::Owned),
+            elytra,
+            show_cape,
+        }
     }
     /// The mods' `player_model_pose` for player `mob` (`who`), asked after its pre hooks didn't
     /// cancel: a scope that draws every model of it (body, armour, cape, the arms its held items

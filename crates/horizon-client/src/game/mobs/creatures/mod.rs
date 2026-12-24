@@ -8710,7 +8710,7 @@ impl Game<'_> {
                 // it); the others have no such check. The cape also not when a mod's
                 // `render_player_pre` hid it.
                 let cape = !invisible && !horizon_client::mobs::render::hides_cape(mob, &hidden);
-                self.avatar_layers_geometry(mob, cape, camera, alpha as f32, packed, out);
+                self.avatar_layers_geometry(mob, who, cape, camera, alpha as f32, packed, out);
                 if is_player
                     && !invisible
                     && let Some((_, name)) = self

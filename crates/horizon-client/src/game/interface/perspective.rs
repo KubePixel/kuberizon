@@ -2,7 +2,11 @@
 //! in front, cycled by F5), the detached camera (`Camera.setup` with
 //! `getMaxZoom`), and the local player drawn as a model: in third person
 //! and in the inventory (`InventoryScreen.extractEntityInInventoryFollowsMouse`).
-use super::{Game, Screen, native_mob_draw::PlayerRender, shoulders::shoulder_variants};
+use super::{
+    Game, Screen,
+    native_mob_draw::{CapeLook, PlayerRender},
+    shoulders::shoulder_variants,
+};
 use crate::game::crossbow::DEFAULT_CROSSBOW_CHARGE_TICKS;
 use horizon_client::{
     blocks::BlockFacts,
@@ -970,10 +974,11 @@ impl Game<'_> {
         // AvatarRenderer.shouldRenderLayers: a spectator draws no layers.
         if horizon_client::mobs::render::layers_shown(m) {
             let chest = self.armor[1].as_ref().map(|s| &*s.item);
+            let look = self.cape_look(m, Some(who), alpha as f32);
             // CapeLayer: no cape on an invisible player (`isInvisible`, whoever looks), nor
             // when a mod's `render_player_pre` hid it.
             if !self.own_invisible() && !horizon_client::mobs::render::hides_cape(m, &hidden) {
-                self.player_cape_geometry(m, chest, camera, alpha as f32, packed, out);
+                self.player_cape_geometry(m, &look, chest, camera, alpha as f32, packed, out);
             }
             if shows(Layer::Ears) {
                 self.player_ears_geometry(m, &name, camera, alpha as f32, packed, out);
@@ -990,7 +995,7 @@ impl Game<'_> {
                 );
             }
             if shows(Layer::Elytra) {
-                self.player_elytra_geometry(m, chest, camera, alpha as f32, packed, out);
+                self.player_elytra_geometry(m, &look, chest, camera, alpha as f32, packed, out);
             }
             self.spin_attack_geometry(m, camera, alpha as f32, packed, out);
             self.shoulder_parrots_geometry(m, camera, alpha as f32, packed, out);
@@ -1140,17 +1145,16 @@ impl Game<'_> {
             }
         });
         let chest = self.armor[1].as_ref().map(|s| &*s.item);
+        let name = self.own_profile_name();
+        let who = PlayerRender {
+            name: &name,
+            local: true,
+        };
+        let look = self.cape_look(&m, Some(who), 1.0);
         if !self.own_invisible() {
-            self.player_cape_geometry(&m, chest, camera, 1.0, 240 | 240 << 8, &mut verts);
+            self.player_cape_geometry(&m, &look, chest, camera, 1.0, 240 | 240 << 8, &mut verts);
         }
-        self.player_ears_geometry(
-            &m,
-            &self.own_profile_name(),
-            camera,
-            1.0,
-            240 | 240 << 8,
-            &mut verts,
-        );
+        self.player_ears_geometry(&m, &name, camera, 1.0, 240 | 240 << 8, &mut verts);
         let picture = horizon_hooks::players::Pass::Picture;
         self.own_layers_geometry(
             &m,
@@ -1165,17 +1169,12 @@ impl Game<'_> {
         // wings' faces show from both sides (the elytra texture is empty on
         // the face that looks at the body).
         let wings_start = verts.len();
-        self.player_elytra_geometry(&m, chest, camera, 1.0, 240 | 240 << 8, &mut verts);
+        self.player_elytra_geometry(&m, &look, chest, camera, 1.0, 240 | 240 << 8, &mut verts);
         let wings = wings_start..verts.len();
         self.shoulder_parrots_geometry(&m, camera, 1.0, 240 | 240 << 8, &mut verts);
         self.held_item_geometry(&m, camera, 1.0, 240 | 240 << 8, false, None, &mut verts);
         self.head_item_geometry(&m, camera, 1.0, 240 | 240 << 8, false, &mut verts);
         // The armour a mod draws with a model of its own, as the world draws it.
-        let name = self.own_profile_name();
-        let who = PlayerRender {
-            name: &name,
-            local: true,
-        };
         self.mod_armor_model_geometry(
             &m,
             Some(&who),
@@ -1253,9 +1252,11 @@ fn has_wings_layer(species: horizon_client::mobs::Species) -> bool {
 
 impl Game<'_> {
     /// `WingsLayer` for a player wearing `chest`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn player_elytra_geometry(
         &self,
         m: &Mob,
+        look: &CapeLook<'_>,
         chest: Option<&str>,
         camera: glam::DVec3,
         partial: f32,
@@ -1272,7 +1273,7 @@ impl Game<'_> {
             base *= t;
         }
         let wearer = Wearer {
-            cape: m.cape.as_deref(),
+            cape: look.wings(),
             baby: false,
             angles: m.extra.elytra.angles(partial),
             crouching: m.extra.crouching,
@@ -1282,9 +1283,12 @@ impl Game<'_> {
     /// `AvatarRenderer`'s layers besides its armour, ears, held items and head item, for an
     /// avatar of the entity list or a screen: `CapeLayer` (left out by `cape`), `WingsLayer`,
     /// `ParrotOnShoulderLayer`, `SpinAttackEffectLayer`, `ArrowLayer` and `BeeStingerLayer`.
+    /// `who` is the player it is, none for a mannequin or one made for a screen.
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::game) fn avatar_layers_geometry(
         &self,
         m: &Mob,
+        who: Option<PlayerRender<'_>>,
         cape: bool,
         camera: glam::DVec3,
         partial: f32,
@@ -1292,10 +1296,11 @@ impl Game<'_> {
         out: &mut Vec<horizon_client_render::render_geometry::Vertex>,
     ) {
         let chest = m.extra.slot_id(horizon_items::equipment::CHEST);
+        let look = self.cape_look(m, who, partial);
         if cape {
-            self.player_cape_geometry(m, chest, camera, partial, light, out);
+            self.player_cape_geometry(m, &look, chest, camera, partial, light, out);
         }
-        self.player_elytra_geometry(m, chest, camera, partial, light, out);
+        self.player_elytra_geometry(m, &look, chest, camera, partial, light, out);
         self.shoulder_parrots_geometry(m, camera, partial, light, out);
         self.spin_attack_geometry(m, camera, partial, light, out);
         self.stuck_in_body_geometry(m, m.id as i32, camera, partial, light, out);
@@ -1488,23 +1493,25 @@ impl Game<'_> {
     }
     /// `CapeLayer` for a player wearing `chest`: no cape under an elytra's
     /// wings, and moved out over a chestplate.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn player_cape_geometry(
         &self,
         m: &Mob,
+        look: &CapeLook<'_>,
         chest: Option<&str>,
         camera: glam::DVec3,
         partial: f32,
         light: u32,
         out: &mut Vec<horizon_client_render::render_geometry::Vertex>,
     ) {
-        let Some(rect) = m
+        let cape = look
             .cape
             .as_deref()
-            .and_then(|c| self.gui.atlas.sprites.get(c))
-        else {
+            .map(horizon_client::item_render::sprite_name);
+        let Some(rect) = cape.and_then(|c| self.gui.atlas.sprites.get(c)) else {
             return;
         };
-        if m.is_invisible() {
+        if m.is_invisible() || !look.show_cape {
             return;
         }
         // CapeLayer.hasLayer: the worn stack's own `equippable` asset.
@@ -1532,6 +1539,7 @@ impl Game<'_> {
         if let Some(Some(t)) = horizon_client::mobs::anim::mod_pose_of(m, |p| p.cape) {
             base *= t;
         }
+        let start = out.len();
         horizon_client::mobs::render::cape(
             m,
             partial,
@@ -1541,6 +1549,9 @@ impl Game<'_> {
             self.res.mob_data(),
             out,
         );
+        if look.modded {
+            horizon_client::mobs::render::mark_oit(&mut out[start..]);
+        }
     }
     /// `Deadmau5EarsLayer` (`AbstractClientPlayer.showExtraEars`): the ears
     /// of a player whose profile name is `deadmau5`, in the player's skin.

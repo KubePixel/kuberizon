@@ -338,6 +338,27 @@ in with `render_first_person_body` (`body.show`, `body.hidden` for the head, bod
 (`showRightItem`, `showLeftItem`, `showArmor`), and canceling `render_hand` and `render_arm` leaves vanilla's
 first-person hands out.
 
+## A player's cape and wings
+
+`player_cape_textures(player, who, cape, elytra, show_cape)` is asked once a frame for each player drawn, and for each
+picture of one on a screen. `cape` is the atlas sprite `CapeLayer` draws, `None` for a player without a cape: set it to a
+texture of yours (`mymod:entity/cape`) or to the id of a dynamic texture (`create_dynamic_texture`), which an animated
+cape updates. The picture has the cape's 64x32 layout at any size, and its see-through pixels blend. `elytra` is the
+texture worn wings draw; `None` leaves them the cape's while `show_cape`, else the elytra's own. `show_cape` is the
+player's Skin Customization.
+
+```rust
+fn player_cape_textures(&self, _: &dyn ClientHost, event: &mut PlayerCapeTexturesEvent<'_>) {
+    if event.who.local {
+        *event.cape = Some("mymod:cape".into());
+        event.show_cape = true;
+    }
+}
+```
+
+To draw a cape of your own shape, keep the name in `event.cape`, set `show_cape` false (and `elytra` to that name, so
+that wings keep it) and draw quads of it in `render_player_post`.
+
 ## Resource-pack entity model animations (EMF API)
 
 When a resource pack (OptiFine CEM, Entity Model Features, Fresh Animations) gives a mob or player an

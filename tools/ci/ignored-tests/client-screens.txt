@@ -1,2 +1,4 @@
 # Mods screens, stock screens and the players look: what client mods draw and read.
 horizon-client game::screen_render_phase_tests::a_mods_screen_over_the_title_draws_its_background_and_foreground lib daily resources
+horizon-client game::native_player_cape_textures_tests::a_mod_gives_a_player_a_cape_and_wings lib daily resources
+horizon-client game::native_player_cape_textures_tests::another_players_hidden_cape_is_not_drawn lib daily resources
