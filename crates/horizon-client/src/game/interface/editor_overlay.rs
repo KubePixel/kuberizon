@@ -92,6 +92,9 @@ impl Game<'_> {
         let book = view
             .as_ref()
             .filter(|_| editor == Some(EditorOverlay::Book));
+        if editor.is_some() {
+            batch.background_end = batch.vertices.len();
+        }
         if sign.is_none_or(|view| self.screen_render_begin(batch, view)) {
             self.draw_sign_editor(batch, sign);
         }
@@ -100,6 +103,9 @@ impl Game<'_> {
         }
         if let Some(view) = &view {
             self.screen_render_end(batch, view);
+        }
+        if editor.is_some() {
+            self.move_screen(batch);
         }
     }
 

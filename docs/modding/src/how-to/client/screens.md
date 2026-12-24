@@ -247,6 +247,19 @@ To animate the game's own items instead (a pickup that pops), `container_item_dr
 item and the carried stack draw, with the item's top-left corner (`at`, a slot box's corner) and whether it is the
 carried stack. Write `scale` to grow or shrink the item, its count and its damage bar about the item's centre,
 and `offset` to move them.
+## Moving the open screen
+
+`screen_offset(screen, offset)` is asked once a frame while a screen draws. The offset (GUI pixels) moves the whole
+screen: panel, slots, items, widgets, tooltips and what mods draw on it. Its full-window background stays, and the mouse
+goes along, so clicks hit what is drawn. Here the inventory slides in from 24 pixels above:
+
+```rust
+fn screen_offset(&self, _: &dyn ClientHost, event: &mut ScreenOffsetEvent<'_>) {
+    if event.screen == "inventory" {
+        event.offset[1] -= 24.0 * (1.0 - self.progress());
+    }
+}
+```
 
 ## Replacing the title splash
 

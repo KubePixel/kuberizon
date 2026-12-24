@@ -36,7 +36,7 @@ pub(crate) mod sprite_modifiers;
 /// pack that replaced it (vanilla's GUI code draws in those units: `blit`
 /// divides by the texture size it is given, sprites by their `gui.scaling`
 /// size). Textures the default resources lack keep their own size.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Rect {
     pub u0: f32,
     pub v0: f32,
@@ -2054,6 +2054,9 @@ pub struct HudBatch {
     pub game_time: f32,
     /// Screen's first vertex: the preceding HUD is part of its blurred background.
     pub blur_at: u32,
+    /// The vertex after the open screen's full-window background, which a screen the mods move
+    /// (`screen_offset`) leaves in place.
+    pub background_end: usize,
     /// Player object profiles encountered while painting text this frame.
     pub inline_profiles: Vec<std::sync::Arc<serde_json::Value>>,
     /// The stock HUD's hotbar origin while that layer is drawing and in its post hooks.
@@ -2168,6 +2171,27 @@ impl Blend {
                 },
             ) => p == q && a == b,
             _ => false,
+        }
+    }
+
+    /// Moves the scissor by `[dx, dy]` GUI pixels of `scale` window pixels.
+    fn translate(&mut self, [dx, dy]: [f32; 2], scale: f32) {
+        match self {
+            Self::GuiFill(_, Some(clip))
+            | Self::PackBlitClipped(_, clip)
+            | Self::ModPipeline {
+                clip: Some(clip), ..
+            } => {
+                let [x0, y0, x1, y1] = clip.map(f32::from_bits);
+                *clip = [x0 + dx, y0 + dy, x1 + dx, y1 + dy].map(f32::to_bits);
+            }
+            Self::Depth(clip) | Self::DepthGlint(clip) | Self::DepthScene { clip, .. } => {
+                let moved = |edge: u32, by: f32| (edge as f32 + by * scale).round().max(0.0) as u32;
+                let [x, y, w, h] = *clip;
+                let (x0, y0) = (moved(x, dx), moved(y, dy));
+                *clip = [x0, y0, moved(x + w, dx) - x0, moved(y + h, dy) - y0];
+            }
+            _ => {}
         }
     }
 
@@ -2334,6 +2358,7 @@ impl HudBatch {
             glint_colour: 0,
             game_time: 0.0,
             blur_at: 0,
+            background_end: 0,
             inline_profiles: Vec::new(),
             stock_hotbar_origin: None,
             pipeline_time: 0.0,
@@ -2362,6 +2387,7 @@ impl HudBatch {
         self.glint_colour = 0;
         self.game_time = 0.0;
         self.blur_at = 0;
+        self.background_end = 0;
         self.inline_profiles.clear();
         self.stock_hotbar_origin = None;
         self.pipeline_time = 0.0;
@@ -2752,6 +2778,93 @@ impl HudBatch {
             self.rect_uv(x, y, w, r.h as f32, r, u32::MAX);
         }
     }
+    /// The first blend run of the vertices from `start` on.
+    fn blends_since(&mut self, start: usize) -> usize {
+        let start = start as u32;
+        let first = self.blends.partition_point(|(range, _)| range.end <= start);
+        // It can start in a run coalesced with the fill immediately before it.
+        if let Some((range, blend)) = self.blends.get_mut(first)
+            && range.start < start
+        {
+            let tail = (start..range.end, *blend);
+            range.end = start;
+            self.blends.insert(first + 1, tail);
+            return first + 1;
+        }
+        first
+    }
+    /// The batch's plain textured quads painted on the CPU: the square of `side` GUI pixels at the
+    /// origin as `pixels` by `pixels` RGBA8 with straight alpha, each sampled at its centre,
+    /// nearest texel. Runs with a blend of their own (a glint) are left out.
+    pub fn painted(&self, atlas: &HudAtlas, side: f32, pixels: u32) -> Vec<u8> {
+        let texels = atlas.pixels();
+        let step = f64::from(side) / f64::from(pixels);
+        let mut out = vec![[0.0f32; 4]; (pixels * pixels) as usize];
+        for (at, tri) in self.vertices.as_chunks::<3>().0.iter().enumerate() {
+            let at = at as u32 * 3;
+            let other = |(range, blend): &(std::ops::Range<u32>, Blend)| {
+                range.contains(&at) && !matches!(blend, Blend::Alpha | Blend::ItemModel(_))
+            };
+            if tri[0].uv[0] >= 2.0 || self.blends.iter().any(other) {
+                continue;
+            }
+            let p = tri.map(|v| v.pos.map(f64::from));
+            // Twice the area on `o`'s side of the edge from `a` to `b`.
+            let edge = |a: [f64; 2], b: [f64; 2], o: [f64; 2]| {
+                (b[0] - a[0]) * (o[1] - a[1]) - (b[1] - a[1]) * (o[0] - a[0])
+            };
+            let area = edge(p[0], p[1], p[2]);
+            if area == 0.0 {
+                continue;
+            }
+            let tint = tri[0].color.to_le_bytes().map(|c| f32::from(c) / 255.0);
+            let span = |axis: usize| {
+                let lo = p.iter().map(|v| v[axis]).fold(f64::MAX, f64::min) / step;
+                let hi = p.iter().map(|v| v[axis]).fold(f64::MIN, f64::max) / step;
+                lo.floor().max(0.0) as u32..(hi.ceil().max(0.0) as u32).min(pixels)
+            };
+            for y in span(1) {
+                for x in span(0) {
+                    let o = [(f64::from(x) + 0.5) * step, (f64::from(y) + 0.5) * step];
+                    // The weight of each corner, from the edge across from it. A pixel on an edge
+                    // two triangles share belongs to the one it is the top or left edge of.
+                    let weights = [(1, 2), (2, 0), (0, 1)].map(|(a, b)| {
+                        let w = edge(p[a], p[b], o) / area;
+                        let [dx, dy] = [0, 1].map(|k| (p[b][k] - p[a][k]) * area.signum());
+                        let owned = dy < 0.0 || (dy == 0.0 && dx > 0.0);
+                        (w > 0.0 || (w == 0.0 && owned)).then_some(w as f32)
+                    });
+                    let [Some(a), Some(b), Some(c)] = weights else {
+                        continue;
+                    };
+                    let [u, v] =
+                        [0, 1].map(|k| a * tri[0].uv[k] + b * tri[1].uv[k] + c * tri[2].uv[k]);
+                    let column = ((u * atlas.width as f32) as u32).min(atlas.width - 1);
+                    let row = ((v * atlas.height as f32) as u32).min(atlas.height - 1);
+                    let texel = &texels[((row * atlas.width + column) * 4) as usize..][..4];
+                    let alpha = f32::from(texel[3]) / 255.0 * tint[3];
+                    let under = &mut out[(y * pixels + x) as usize];
+                    for k in 0..3 {
+                        let color = f32::from(texel[k]) / 255.0 * tint[k];
+                        under[k] = color * alpha + under[k] * (1.0 - alpha);
+                    }
+                    under[3] = alpha + under[3] * (1.0 - alpha);
+                }
+            }
+        }
+        let straight = |[r, g, b, a]: [f32; 4]| {
+            let over = if a > 0.0 { 1.0 / a } else { 0.0 };
+            [r * over, g * over, b * over, a].map(|c| (c * 255.0).round() as u8)
+        };
+        out.into_iter().flat_map(straight).collect()
+    }
+    /// Move the scissors of what was drawn since `start` by `(dx, dy)` GUI pixels.
+    pub(crate) fn translate_blends_since(&mut self, start: usize, dx: f32, dy: f32) {
+        let first = self.blends_since(start);
+        for (_, blend) in &mut self.blends[first..] {
+            blend.translate([dx, dy], self.scale);
+        }
+    }
     /// Clip the quads drawn since `start` to `[x0, x1) x [y0, y1)` (the
     /// GUI scissor): axis-aligned quads are cut with their UVs, others (item
     /// triangles) are clipped as polygons.
@@ -2764,23 +2877,10 @@ impl HudBatch {
         }
     }
     pub fn clip_since(&mut self, start: usize, x0: f32, y0: f32, x1: f32, y1: f32) {
-        let start_vertex = start as u32;
-        let first = self
-            .blends
-            .partition_point(|(range, _)| range.end <= start_vertex);
-        // A scissor can start in a run coalesced with the fill immediately before it.
-        if let Some((range, blend)) = self.blends.get_mut(first)
-            && range.start < start_vertex
-        {
-            let tail = (start_vertex..range.end, *blend);
-            range.end = start_vertex;
-            self.blends.insert(first + 1, tail);
-        }
+        let first = self.blends_since(start);
         let bounds = [x0, y0, x1, y1];
-        for (range, blend) in &mut self.blends[first..] {
-            if range.start >= start_vertex {
-                blend.scissor_core(bounds);
-            }
+        for (_, blend) in &mut self.blends[first..] {
+            blend.scissor_core(bounds);
         }
         let mut blends = self.blends[first..].iter().peekable();
         let mut scissored = |read: usize| {
@@ -7554,6 +7654,37 @@ texture=wide",
             assert_eq!(actual, expected, "blur at {split}");
         }
     }
+    /// A pose translation moves the quads after `start` and the scissors they draw in, GUI pixels
+    /// and window pixels alike, and nothing before.
+    #[test]
+    fn a_translation_moves_the_scissors_too() {
+        let mut batch = HudBatch::scratch([640, 480]);
+        assert_eq!(batch.scale, 2.0);
+        let fill = Blend::GuiFill(
+            GuiFill::Additive,
+            Some([1.0, 2.0, 30.0, 40.0].map(f32::to_bits)),
+        );
+        for _ in 0..2 {
+            batch.rect_uv(10.0, 20.0, 5.0, 5.0, Rect::default(), u32::MAX);
+        }
+        batch.blend_since(0, fill);
+        let start = batch.vertices.len();
+        batch.rect_uv(10.0, 20.0, 5.0, 5.0, Rect::default(), u32::MAX);
+        batch.depth_since(start, [10.0, 20.0, 15.0, 25.0]);
+        batch.translate_since(6, 3.0, -22.0);
+        assert_eq!(batch.vertices[0].pos, [10.0, 20.0]);
+        assert_eq!(batch.vertices[6].pos, [13.0, -2.0]);
+        let moved = [4.0, -20.0, 33.0, 18.0].map(f32::to_bits);
+        assert_eq!(
+            batch.blends,
+            [
+                (0..6, fill),
+                (6..12, Blend::GuiFill(GuiFill::Additive, Some(moved))),
+                // 20..30 by 40..50 of the window, its top four rows now above it.
+                (12..18, Blend::Depth([26, 0, 10, 6])),
+            ]
+        );
+    }
     #[test]
     fn container_origins_use_java_integer_division() {
         // Odd scaled dimensions, odd image sizes and an oversized panel.
@@ -7573,6 +7704,7 @@ texture=wide",
                 glint_colour: 0,
                 game_time: 0.0,
                 blur_at: 0,
+                background_end: 0,
                 inline_profiles: Vec::new(),
                 stock_hotbar_origin: None,
                 pipeline_time: 0.0,
@@ -7620,6 +7752,7 @@ texture=wide",
             glint_colour: 0,
             game_time: 0.0,
             blur_at: 0,
+            background_end: 0,
             inline_profiles: Vec::new(),
             stock_hotbar_origin: None,
             pipeline_time: 0.0,

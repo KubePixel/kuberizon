@@ -231,7 +231,7 @@ impl HudBatch {
         }
     }
 
-    /// Moves every vertex added since `start` by `(dx, dy)` GUI px.
+    /// Moves every vertex added since `start` by `(dx, dy)` GUI px, with the scissors they draw in.
     pub fn translate_since(&mut self, start: usize, dx: f32, dy: f32) {
         if dx == 0.0 && dy == 0.0 {
             return;
@@ -240,6 +240,7 @@ impl HudBatch {
             v.pos[0] += dx;
             v.pos[1] += dy;
         }
+        self.translate_blends_since(start, dx, dy);
     }
 }
 

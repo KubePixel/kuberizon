@@ -827,6 +827,7 @@ impl Game<'_> {
                 ),
             );
         }
+        batch.background_end = batch.vertices.len();
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         // DeathScreen.handleExitToTitleScreen: the TitleConfirmScreen takes the
         // screen over, on the same background.

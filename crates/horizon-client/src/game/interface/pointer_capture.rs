@@ -311,6 +311,9 @@ impl Game<'_> {
             self.captured = false;
             self.capture_mode = None;
         }
+        if !self.internal_grab() {
+            window.set_cursor_visible(!self.captured);
+        }
         // MouseHandler.grabMouse and releaseMouse: the mouse position is
         // the window's centre whenever the pointer's grab state changes, so
         // a screen opened from gameplay starts with the cursor in the middle
@@ -321,10 +324,7 @@ impl Game<'_> {
             size,
             scale,
         ) {
-            self.cursor = pos;
-        }
-        if !self.internal_grab() {
-            window.set_cursor_visible(!self.captured);
+            self.move_cursor(pos);
         }
     }
     /// The game's pointer grab leaves the system pointer where the person at the computer has

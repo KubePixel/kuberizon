@@ -173,6 +173,7 @@ impl Game<'_> {
                 rgba(16, 16, 16, 160),
             );
         }
+        batch.background_end = batch.vertices.len();
     }
     /// `LevelExtractor` / `LevelRenderer`: the world border wall this frame.
     pub(super) fn border_draw(
@@ -228,10 +229,12 @@ impl Game<'_> {
         if let Some(view) = self.screen_render_view(batch) {
             self.screen_render_end(batch, &view);
         }
+        self.move_screen(batch);
     }
     /// `ScreenEvent.Render.Pre` for the open screen: whether it draws.
     /// Background and Foreground are reported by the screen while drawing.
     pub(super) fn draw_screen_with_pre_hook(&self, batch: &mut HudBatch) -> bool {
+        batch.background_end = batch.vertices.len();
         match self.screen_render_view(batch) {
             Some(view) => self.screen_render_begin(batch, &view),
             None => true,
@@ -243,12 +246,66 @@ impl Game<'_> {
         if let Some(view) = self.title_screen_render_view(batch) {
             self.screen_render_end(batch, &view);
         }
+        self.move_screen(batch);
     }
     /// `draw_screen_with_pre_hook` for the title's own screens.
     pub(super) fn draw_title_screen_with_pre_hook(&self, batch: &mut HudBatch) -> bool {
+        batch.background_end = batch.vertices.len();
         match self.title_screen_render_view(batch) {
             Some(view) => self.screen_render_begin(batch, &view),
             None => true,
+        }
+    }
+    /// The pointer is at `at` of the window, in GUI pixels: where that is on the open screen, which
+    /// `screen_offset` may have moved.
+    pub(super) fn move_cursor(&mut self, at: (f32, f32)) {
+        self.cursor = (at.0 - self.screen_offset[0], at.1 - self.screen_offset[1]);
+    }
+    /// Asks the mods how far this frame's screen moves (`screen_offset`), and moves the pointer's
+    /// place on it the other way, so that it stays where it is on the window.
+    pub(super) fn update_screen_offset(&mut self) {
+        let mut offset = [0.0; 2];
+        if mod_api::__private::listened(mod_api::HookId::ScreenOffset)
+            && let Some(screen) = self.movable_screen_id()
+        {
+            self.native_screen_offset(mod_api::__private::ScreenOffsetCall {
+                screen,
+                offset: &mut offset,
+            });
+            offset = offset.map(|v| if v.is_finite() { v } else { 0.0 });
+        }
+        let window = (
+            self.cursor.0 + self.screen_offset[0],
+            self.cursor.1 + self.screen_offset[1],
+        );
+        if offset != self.screen_offset {
+            self.screen_offset = offset;
+            self.move_cursor(window);
+        }
+    }
+    /// The screen drawn between the pre and post hooks this frame, as its `ScreenView.id`: an
+    /// editor, the open screen or the title's own; none with a prompt or a dialog instead.
+    fn movable_screen_id(&self) -> Option<&str> {
+        if self.dialog_open() || self.modal_screen_id().is_some() {
+            return None;
+        }
+        match self.active_editor_overlay() {
+            Some(EditorOverlay::Book) => return Some(self.book.as_ref()?.editor_id()),
+            Some(EditorOverlay::Sign) => return self.sign_overlay_id(),
+            None => {}
+        }
+        if self.screen != Screen::Playing {
+            return Some(self.screen.id());
+        }
+        let title = self.title.as_ref()?;
+        self.title_screen_render_uncovered()
+            .then(|| title.mode.id())
+    }
+    /// Moves the screen drawn since its background by this frame's `screen_offset`.
+    pub(super) fn move_screen(&self, batch: &mut HudBatch) {
+        if self.screen_offset != [0.0; 2] {
+            let [dx, dy] = self.screen_offset;
+            batch.translate_since(batch.background_end, dx, dy);
         }
     }
     /// The open screen as the render hooks see it, once a frame: not while

@@ -91,7 +91,7 @@ impl Game<'_> {
                         self.settings.gui_scale_inputs(),
                     )
                     .scale;
-                    self.cursor = (position.x as f32 / scale, position.y as f32 / scale);
+                    self.move_cursor((position.x as f32 / scale, position.y as f32 / scale));
                 }
                 true
             }

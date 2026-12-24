@@ -913,6 +913,9 @@ pub fn menu_background(
     } else {
         batch.fill(atlas, x, y, w, h, rgba(0, 0, 0, 160));
     }
+    if x <= 0.0 && y <= 0.0 && w >= batch.width && h >= batch.height {
+        batch.background_end = batch.vertices.len();
+    }
 }
 /// Header and footer separators of list screens.
 pub fn separators(

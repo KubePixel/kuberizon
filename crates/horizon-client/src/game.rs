@@ -1099,7 +1099,10 @@ struct Game<'a> {
     right_click_emulation: horizon_client_input::mouse::RightClickEmulation,
     left: bool,
     right: bool,
+    /// The pointer in GUI pixels, in the open screen's own while a mod moves it (`move_cursor`).
     cursor: (f32, f32),
+    /// How far the mods' `screen_offset` moves the open screen this frame, in GUI pixels.
+    screen_offset: [f32; 2],
     /// The cursor icon the window shows (`widgets::take_cursor` each frame).
     cursor_icon: horizon_client::widgets::Cursor,
     captured: bool,
@@ -5160,6 +5163,7 @@ impl Game<'_> {
         batch.game_time = ((self.world.game_time.rem_euclid(24000)) as f32
             + self.clock.fraction() as f32)
             / 24000.0;
+        self.update_screen_offset();
         let (w, h) = (batch.width, batch.height);
         // DialogScreen keeps its previous screen for closing, but only the
         // active screen is rendered by Gui.extractRenderState.
@@ -9997,7 +10001,10 @@ impl Game<'_> {
                             [r.config.width, r.config.height],
                             self.settings.gui_scale_inputs(),
                         );
-                        self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
+                        self.move_cursor((
+                            position.x as f32 / b.scale,
+                            position.y as f32 / b.scale,
+                        ));
                     }
                 }
                 WindowEvent::MouseInput {
@@ -10355,7 +10362,10 @@ impl Game<'_> {
                         let dim = [r.config.width, r.config.height];
                         let b = Self::gui_metrics(dim, self.settings.gui_scale_inputs());
                         let previous = self.cursor;
-                        self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
+                        self.move_cursor((
+                            position.x as f32 / b.scale,
+                            position.y as f32 / b.scale,
+                        ));
                         let editor_active = self.active_editor_overlay().is_some();
                         if !editor_active && self.studio_mouse_dragged(b.width) {
                             return Ok(());
@@ -11688,6 +11698,7 @@ impl<'a> Game<'a> {
             left: false,
             right: false,
             cursor: (0.0, 0.0),
+            screen_offset: [0.0; 2],
             cursor_icon: horizon_client::widgets::Cursor::Arrow,
             captured: false,
             capture_mode: None,
