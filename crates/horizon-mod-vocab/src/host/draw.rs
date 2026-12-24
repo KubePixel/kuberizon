@@ -747,6 +747,20 @@ pub trait BlockEntityDrawContext {
     ) -> bool {
         unimplemented!("BlockEntityDrawContext::draw_sprite_quad")
     }
+    /// [`text`](Self::text) without an outline, over a box of the `0xAARRGGBB` `background`
+    /// (`Font.drawInBatch`'s `backgroundColor`; a name tag's is `0x3F000000`): a font pixel round
+    /// the line, 10 high, a hair behind the glyphs. None at alpha 0; one under a tenth does not
+    /// show. Returns the width of the text, without the box's border.
+    fn text_on(
+        &mut self,
+        text: &Text,
+        at: [f32; 2],
+        color: u32,
+        background: u32,
+        glowing: bool,
+    ) -> Result<f32, TextFormError> {
+        unimplemented!("BlockEntityDrawContext::draw_text_on")
+    }
 }
 /// What `block_screen_effect_draw` draws with, one per hook call: quads in camera space, in
 /// blocks, with `+x` right, `+y` up and the camera at the origin looking down `-z`. It is the

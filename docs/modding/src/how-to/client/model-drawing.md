@@ -494,7 +494,8 @@ blends by alpha.
 with its styles and the frame's light. Its RGB colour is opaque. Glowing text uses full
 light; `Some(0)` is a black outline, not an absent outline. `text` and `text_width`
 return the styled advance rounded up, as vanilla `Font.width` does. Use half that width
-to centre a line. Kept text retains its glyphs, including obfuscated glyph choices,
+to centre a line. `text_on` puts the line on a box of a colour with alpha, as a name tag
+stands on its translucent black (`0x3F000000`). Kept text retains its glyphs, including obfuscated glyph choices,
 until it is drawn again. Resource reload invalidates kept geometry.
 
 Spinning parts use the client's animation clock: level-running texture ticks plus the

@@ -137,7 +137,7 @@ impl Game<'_> {
         outline: Option<u32>,
     ) -> f32 {
         self.pip_bake(draw, transform, |d| {
-            self.native_draw_text(d, text, [0.0, 0.0], color, true, outline)
+            self.native_draw_text(d, text, [0.0, 0.0], color, true, outline, 0)
         })
         .unwrap_or(0.0)
     }

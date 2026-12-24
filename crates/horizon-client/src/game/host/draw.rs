@@ -601,7 +601,26 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
         let text = text.try_into_engine(&())?;
         Ok(self
             .game
-            .native_draw_text(&mut *self.surface, &text, at, color, glowing, outline))
+            .native_draw_text(&mut *self.surface, &text, at, color, glowing, outline, 0))
+    }
+    fn text_on(
+        &mut self,
+        text: &Text,
+        at: [f32; 2],
+        color: u32,
+        background: u32,
+        glowing: bool,
+    ) -> Result<f32, mod_api::text::TextFormError> {
+        let text = text.try_into_engine(&())?;
+        Ok(self.game.native_draw_text(
+            &mut *self.surface,
+            &text,
+            at,
+            color,
+            glowing,
+            None,
+            background,
+        ))
     }
     fn terrain_model(
         &mut self,

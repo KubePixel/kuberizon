@@ -1255,6 +1255,7 @@ impl Game<'_> {
         color: u32,
         glowing: bool,
         outline: Option<u32>,
+        background: u32,
     ) -> f32 {
         let opaque =
             |c: u32| horizon_client::hud::rgba((c >> 16) as u8, (c >> 8) as u8, c as u8, 255);
@@ -1274,6 +1275,8 @@ impl Game<'_> {
                 0,
             ),
         };
+        let background = horizon_client::hud_layout::abgr(background);
+        let front = front + batch.text_background(atlas, 0, at, width, background);
         // Glyphs new to the atlas upload with this frame (`Game::text_patches`).
         self.text_patches.borrow_mut().append(&mut batch.patches);
         let light = if glowing { 240 | 240 << 8 } else { draw.light };
@@ -2827,6 +2830,33 @@ mod tests {
             // Red, as a vertex colour stores it (ABGR), opaque.
             assert!(surface.vertices.iter().all(|v| v.color == 0xFF00_00FF));
             assert!(surface.vertices.iter().all(|v| v.light == 0xF0F0));
+
+            // On a name tag's black at a quarter: PreparedTextBuilder.markBackground's box, first
+            // and 0.01 back, from (-1, -1) to (12, 9) round the line at (0, 0) of the pose.
+            surface.vertices.clear();
+            let mut drawn = GameBlockEntityDrawContext {
+                game,
+                surface: &mut surface,
+            };
+            assert_eq!(
+                drawn.text_on(&plain, [0.0, 0.0], 0xFF0000, 0x3F00_0000, false),
+                Ok(12.0)
+            );
+            let (back, glyphs) = surface.vertices.split_at(4);
+            assert_eq!(glyphs.len(), 8);
+            assert!(back.iter().all(|v| v.color == 0x3F00_0000));
+            assert!(glyphs.iter().all(|v| v.color == 0xFF00_00FF));
+            let mut at: Vec<[f32; 3]> = back.iter().map(|v| v.pos).collect();
+            at.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            assert_eq!(
+                at,
+                [
+                    [9.0, -1.0, -0.01],
+                    [9.0, 9.0, -0.01],
+                    [22.0, -1.0, -0.01],
+                    [22.0, 9.0, -0.01],
+                ]
+            );
 
             // Bold: each glyph again a pixel to the right (Font's bold offset).
             surface.vertices.clear();

@@ -3463,6 +3463,19 @@ impl HudBatch {
             None,
             atlas.text_shaders.has_world(),
         );
+        self.text_background(atlas, start, [x, y], advance, background)
+    }
+    /// The box of `background` (RGBA; none at alpha 0) `Font.prepareText` puts behind a line
+    /// `advance` wide at `[x, y]` whose vertices begin at `start`: before them, 0.01 back
+    /// (`Font.prepareBackground`). Returns its vertices.
+    pub fn text_background(
+        &mut self,
+        atlas: &HudAtlas,
+        start: usize,
+        [x, y]: [f32; 2],
+        advance: f32,
+        background: u32,
+    ) -> usize {
         if background >> 24 == 0 {
             return 0;
         }
@@ -3470,6 +3483,9 @@ impl HudBatch {
         // from a pixel above the line to 9 below its top.
         let glyphs = self.vertices.split_off(start);
         self.fill(atlas, x - 1.0, y - 1.0, advance + 1.0, 10.0, background);
+        for v in &mut self.vertices[start..] {
+            v.depth = -0.01;
+        }
         if atlas.text_shaders.has_world()
             && let Some(effect) = atlas.font.page_white()
         {
