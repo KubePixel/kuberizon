@@ -67,6 +67,8 @@ pub(in crate::game) struct ExecState {
     /// Function IDs in execution order, with the active frame last.
     pub functions: Vec<String>,
     pub prepared_function: Option<super::super::functions::PreparedFunctionCall>,
+    /// The entities this run knows that the level in place does not hold.
+    pub away: std::collections::HashMap<Target, super::away::Away>,
     /// Original input for the active parsed mod command, including any execute prefix.
     pub native_command_input: Option<String>,
     /// The leaf text of the mod command whose `run_mod_command` listeners run
@@ -223,7 +225,7 @@ impl Game<'_> {
     /// EntityAnchorArgument.Anchor.apply.
     pub(super) fn anchor_position(&self, s: &Source) -> [f64; 3] {
         match s.entity {
-            Some(t) if s.eyes => [s.pos[0], s.pos[1] + self.target_eye_height(t), s.pos[2]],
+            Some(t) if s.eyes => [s.pos[0], s.pos[1] + self.command_eye_height(t), s.pos[2]],
             _ => s.pos,
         }
     }
@@ -625,10 +627,10 @@ impl Game<'_> {
                 .into_iter()
                 .filter_map(|t| {
                     // CommandSourceStack.withLevel(entity.level()).
-                    let level = self.target_level(t);
+                    let level = self.command_level(t);
                     Some(Source {
-                        pos: self.target_position(t)?,
-                        rot: self.target_rotation(t),
+                        pos: self.command_position(t)?,
+                        rot: self.command_rotation(t),
                         dimension: level,
                         level: (level != self.dim).then_some(level),
                         ..s
@@ -641,7 +643,7 @@ impl Game<'_> {
                     // withPosition keeps the anchor (only `positioned <pos>`
                     // resets it to the feet).
                     Some(Source {
-                        pos: self.target_position(t)?,
+                        pos: self.command_position(t)?,
                         ..s
                     })
                 })
@@ -673,7 +675,7 @@ impl Game<'_> {
             "rotated" if c.has("as") => targets(self)?
                 .into_iter()
                 .map(|t| Source {
-                    rot: self.target_rotation(t),
+                    rot: self.command_rotation(t),
                     ..s
                 })
                 .collect(),
@@ -689,9 +691,9 @@ impl Game<'_> {
                 targets(self)?
                     .into_iter()
                     .filter_map(|t| {
-                        let p = self.target_position(t)?;
+                        let p = self.command_position(t)?;
                         let y = if eyes {
-                            p[1] + self.target_eye_height(t)
+                            p[1] + self.command_eye_height(t)
                         } else {
                             p[1]
                         };
@@ -752,7 +754,18 @@ impl Game<'_> {
                     ..s
                 }]
             }
-            "on" => self.relation(c, s),
+            "on" => match s.entity {
+                // The relations of an entity are those of its own level.
+                Some(entity) if self.elsewhere(entity) => {
+                    let found = self.in_target_level(entity, |g| g.relation(c, s));
+                    let found = found.unwrap_or_default();
+                    for entity in found.iter().filter_map(|s| s.entity) {
+                        self.note_away(entity);
+                    }
+                    found
+                }
+                _ => self.relation(c, s),
+            },
             "store" => vec![self.store_source(c, s)?],
             _ => return Err(err("command.unknown.command", &[])),
         })

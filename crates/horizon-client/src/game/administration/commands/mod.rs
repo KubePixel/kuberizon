@@ -1,6 +1,7 @@
 //! Command execution (the `execute` side of each vanilla command class):
 //! entity selectors resolved against the game, vanilla feedback and errors.
 mod admin;
+pub(in crate::game) mod away;
 mod clone_payload;
 mod command_host;
 pub(super) mod compute;
@@ -564,6 +565,9 @@ impl Game<'_> {
     }
     /// Entity.getDisplayName.
     pub(super) fn target_name(&self, t: Target) -> Text {
+        if let Some(name) = self.away_name(t) {
+            return name;
+        }
         match t {
             Target::Player => {
                 let name = self.acting_player_name();
@@ -648,17 +652,33 @@ impl Game<'_> {
     }
     /// EntitySelector.findEntities.
     pub(super) fn select(&mut self, s: &Selector) -> Vec<Target> {
+        let found = self.find_entities(s);
+        for &t in &found {
+            self.note_away(t);
+        }
+        found
+    }
+    fn find_entities(&mut self, s: &Selector) -> Vec<Target> {
         if let Some(name) = &s.player_name {
             return self.player_named(name).into_iter().collect();
         }
         if let Some(uuid) = s.uuid {
             // `Level.getEntity`: a dead player's removed body is in no level.
             // (EntityArgument.parse refuses a UUID in a players-only argument.)
-            return self
-                .target_by_uuid(uuid)
-                .filter(|&t| !self.player_body_removed(t))
-                .into_iter()
-                .collect();
+            for dim in std::iter::once(self.dim).chain(self.loaded_dims()) {
+                let back = self.enter_command_level(dim);
+                let found = self.target_by_uuid(uuid);
+                if let Some(back) = back {
+                    self.enter_command_level(back);
+                }
+                if let Some(t) = found {
+                    return Some(t)
+                        .filter(|&t| !self.player_body_removed(t))
+                        .into_iter()
+                        .collect();
+                }
+            }
+            return Vec::new();
         }
         let origin = {
             let p = self.source_position();
@@ -668,6 +688,17 @@ impl Game<'_> {
                 s.pos[2].unwrap_or(p[2]),
             ]
         };
+        // `currentEntity`: the source's entity is tested where it is, with no question of levels.
+        if s.kind == 's'
+            && let Some(t) = self.source_entity()
+            && !t.is_player()
+        {
+            self.note_away(t);
+            if self.elsewhere(t) {
+                let kept = self.in_target_level(t, |g| g.native_selector_kept(s, vec![t], origin));
+                return kept.into_iter().flatten().map(|(t, _)| t).collect();
+            }
+        }
         let mut source_candidates: Vec<Target> = Vec::new();
         match (s.kind, self.command_source) {
             // @s: the executing entity (none for a server source).
@@ -2109,8 +2140,12 @@ impl Game<'_> {
                 // EntityAnchorArgument.Anchor.apply: the feet, or the eyes.
                 let eyes = matches!(ctx.get("facingAnchor"), Some(Arg::Anchor(true)));
                 facing_entity = Some((e, eyes));
-                let eye_height = if eyes { self.target_eye_height(e) } else { 0.0 };
-                self.target_position(e)
+                let eye_height = if eyes {
+                    self.command_eye_height(e)
+                } else {
+                    0.0
+                };
+                self.command_position(e)
                     .map(|p| [p[0], p[1] + eye_height, p[2]])
             }
             _ => None,

@@ -175,7 +175,7 @@ impl Game<'_> {
         };
         let from = match ctx.get("location") {
             Some(Arg::Coords(_)) => self.position_arg(ctx, "location"),
-            _ => by.and_then(|t| self.target_position(t)),
+            _ => by.and_then(|t| self.command_position(t)),
         };
         // Destruction can remove the target before its success message is built.
         let discarded_name = matches!(target, Target::Item(_) | Target::Boat(_) | Target::Cart(_))
@@ -210,6 +210,12 @@ impl Game<'_> {
         cause: Option<Target>,
         from: Option<[f64; 3]>,
     ) -> bool {
+        if self.elsewhere(target) {
+            let hurt = self.in_target_level(target, |g| {
+                g.hurt_target(target, amount, ty, by, cause, from)
+            });
+            return hurt.unwrap_or(false);
+        }
         // Check the world's damage registry before a target-specific path can
         // mutate state or map the source to a DamageKind.
         if self.health_resources.damage.id(ty).is_none() {
@@ -1310,9 +1316,7 @@ impl Game<'_> {
             let mut map = self.motion.attributes.create(&ty)?;
             // What the entity was loaded with, which its live map keeps.
             let live = match t {
-                Target::Mob(id) => {
-                    (self.mobs.iter().find(|m| m.id == id)).map(|m| &m.extra.live)
-                }
+                Target::Mob(id) => (self.mobs.iter().find(|m| m.id == id)).map(|m| &m.extra.live),
                 Target::Stand(id) => {
                     (self.armor_stands.iter().find(|a| a.id == id)).map(|a| &a.live)
                 }
@@ -1527,6 +1531,15 @@ impl Game<'_> {
         if let Target::Guest(_) = target {
             return self.ride_guest(id, ctx, target, name);
         }
+        if self.elsewhere(target) {
+            return self
+                .in_target_level(target, |g| g.ride_in_level(id, ctx, target, name))
+                .unwrap_or(Ok(0));
+        }
+        self.ride_in_level(id, ctx, target, name)
+    }
+    /// `cmd_ride` with the target's own level in place.
+    fn ride_in_level(&mut self, id: &str, ctx: &Context, target: Target, name: Text) -> R<i32> {
         if id == "ride.dismount" {
             let Some(v) = self.passenger_vehicle_target(target) else {
                 return Err(err("commands.ride.not_riding", &[&name.plain()]));

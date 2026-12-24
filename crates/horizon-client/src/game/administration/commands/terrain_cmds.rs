@@ -330,7 +330,7 @@ impl Game<'_> {
             "loot.fish" => self.loot_place_at(centre(block(self)?), None),
             "loot.kill" => {
                 let target = self.entities(ctx, "target", false)?.first().copied();
-                let at = target.and_then(|target| self.target_position(target));
+                let at = target.and_then(|target| self.command_position(target));
                 self.loot_place_at(at.unwrap_or_else(|| self.source_position()), None)
             }
             _ => {

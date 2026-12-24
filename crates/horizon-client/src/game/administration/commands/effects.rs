@@ -96,6 +96,7 @@ impl Game<'_> {
         };
         let mut tracker = Tracker::default();
         for t in self.living_targets(ctx)? {
+            let back = self.enter_target_level(t);
             let changed = match t {
                 Target::Player | Target::Guest(_) => {
                     // `new MobEffectInstance(effect, duration, amplifier, false, particles)`.
@@ -111,6 +112,7 @@ impl Game<'_> {
                         .find(|m| m.id == id && !m.removed)
                         .map(|m| m.kind.id.clone())
                     else {
+                        self.leave_target_level(back);
                         tracker.track(t, false);
                         continue;
                     };
@@ -148,8 +150,12 @@ impl Game<'_> {
                         }
                     }
                 }
-                _ => continue,
+                _ => {
+                    self.leave_target_level(back);
+                    continue;
+                }
             };
+            self.leave_target_level(back);
             tracker.track(t, changed);
         }
         let message = match tracker.changed.as_slice() {
@@ -183,6 +189,7 @@ impl Game<'_> {
         };
         let mut tracker = Tracker::default();
         for t in self.living_targets(ctx)? {
+            let back = self.enter_target_level(t);
             let changed = match (t, effect) {
                 (Target::Player | Target::Guest(_), None) => self
                     .for_player(t, |g| g.remove_player_effects(None))
@@ -204,8 +211,12 @@ impl Game<'_> {
                         }),
                     }
                 }
-                _ => continue,
+                _ => {
+                    self.leave_target_level(back);
+                    continue;
+                }
             };
+            self.leave_target_level(back);
             tracker.track(t, changed);
         }
         let message = match (tracker.changed.as_slice(), effect) {
@@ -273,11 +284,13 @@ impl Game<'_> {
                     }
                 }
                 Target::Mob(mob) => {
+                    let back = self.enter_target_level(t);
                     let held = self
                         .mobs
                         .iter()
                         .find(|m| m.id == mob)
                         .and_then(|m| m.extra.main_hand_id().map(str::to_owned));
+                    self.leave_target_level(back);
                     if single {
                         return Err(match held {
                             None => err(

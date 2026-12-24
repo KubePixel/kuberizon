@@ -675,6 +675,9 @@ impl Game<'_> {
     /// The predicate view of a command target.
     pub(super) fn entity_view_of(&self, t: super::commands::Target) -> EntityView {
         use super::commands::Target;
+        if let Some(view) = self.away_view(t) {
+            return view;
+        }
         match t {
             Target::Player => self.player_entity(),
             Target::Mob(id) => self

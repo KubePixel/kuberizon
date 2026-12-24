@@ -52,6 +52,21 @@ struct SlotCandidate {
     filters: Vec<serde_json::Value>,
     limit: usize,
 }
+impl Slot {
+    /// The entity that is no player whose slot this is.
+    fn entity(&self) -> Option<Target> {
+        Some(match self {
+            Self::Mob(id, _) => Target::Mob(*id),
+            Self::Stand(id, _) => Target::Stand(*id),
+            Self::Dragon(id, _) => Target::Dragon(*id),
+            Self::Frame(id) => Target::Frame(*id),
+            Self::Item(id) => Target::Item(*id),
+            Self::Cart(id, _) => Target::Cart(*id),
+            Self::Contents(slot, _) | Self::ContentItem(slot, ..) => return slot.entity(),
+            _ => return None,
+        })
+    }
+}
 /// Whose slots a command addresses.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::game) enum Owner {
@@ -154,6 +169,12 @@ impl Game<'_> {
     }
     /// The slots a name (or wildcard group) addresses on an owner.
     pub(in crate::game) fn slots_named(&mut self, owner: &Owner, name: &str) -> Vec<Slot> {
+        if let Owner::Entity(t) = *owner
+            && self.elsewhere(t)
+        {
+            let slots = self.in_target_level(t, |g| g.slots_named(owner, name));
+            return slots.unwrap_or_default();
+        }
         if let Owner::Entity(Target::Guest(conn)) = *owner {
             let slots = self.for_player(Target::Guest(conn), |g| {
                 g.slots_named(&Owner::Entity(Target::Player), name)
@@ -469,6 +490,9 @@ impl Game<'_> {
         true
     }
     pub(in crate::game) fn slot_get(&mut self, s: &Slot) -> Option<ItemStack> {
+        if let Some(t) = s.entity().filter(|&t| self.elsewhere(t)) {
+            return self.in_target_level(t, |g| g.slot_get(s)).flatten();
+        }
         match s {
             Slot::Contents(..) => None,
             Slot::ContentItem(parent, component, index) => {
@@ -648,6 +672,10 @@ impl Game<'_> {
         slot: &Slot,
         stack: Option<ItemStack>,
     ) -> bool {
+        if let Some(t) = slot.entity().filter(|&t| self.elsewhere(t)) {
+            let set = self.in_target_level(t, |g| g.slot_set_by_command(slot, stack));
+            return set.unwrap_or(false);
+        }
         let stack = stack.filter(|s| s.count > 0 && &*s.item != "minecraft:air");
         self.equipment_slot_accepts(slot, &stack) && self.slot_set(slot, stack)
     }

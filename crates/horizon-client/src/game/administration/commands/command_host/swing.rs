@@ -9,7 +9,12 @@ impl SwingHost for Game<'_> {
         Ok(entity_ref(self.implied(false)?))
     }
     fn swing_entity(&mut self, entity: EntityRef) -> bool {
-        match target_of(entity) {
+        let t = target_of(entity);
+        if self.elsewhere(t) {
+            let swung = self.in_target_level(t, |g| g.swing_entity(entity));
+            return swung.unwrap_or(false);
+        }
+        match t {
             Target::Player => self.swing_arm(),
             Target::Mob(id) => {
                 if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {

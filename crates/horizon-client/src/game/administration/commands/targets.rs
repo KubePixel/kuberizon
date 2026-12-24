@@ -162,6 +162,9 @@ impl Game<'_> {
         }
     }
     pub(in crate::game) fn target_type(&self, t: Target) -> String {
+        if let Some(kind) = self.away_type(t) {
+            return kind;
+        }
         match t {
             Target::Player | Target::Guest(_) => "minecraft:player".into(),
             Target::Mob(id) => self

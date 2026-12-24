@@ -83,7 +83,7 @@ impl EntityHost for Game<'_> {
         self.target_name(target_of(entity))
     }
     fn entity_position(&self, entity: EntityRef) -> Option<[f64; 3]> {
-        self.target_position(target_of(entity))
+        self.command_position(target_of(entity))
     }
     fn position_arg(&self, ctx: &Context, name: &str) -> Option<[f64; 3]> {
         Game::position_arg(self, ctx, name)

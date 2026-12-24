@@ -223,6 +223,9 @@ impl Game<'_> {
 
     /// `ScoreHolder.getScoreboardName`: the player's name, an entity's UUID.
     pub(super) fn holder_name(&mut self, t: Target) -> Option<String> {
+        if self.elsewhere(t) {
+            return self.in_target_level(t, |g| g.holder_name(t)).flatten();
+        }
         match t {
             Target::Player => Some(self.acting_player_name().to_owned()),
             Target::Guest(conn) => self.command_guest(conn).map(|g| g.name.clone()),
@@ -284,6 +287,9 @@ impl Game<'_> {
     }
     /// `Entity.getTags` (the `Tags` list of the saved entity).
     pub(super) fn tags_of(&self, t: Target) -> Vec<String> {
+        if let Some(tags) = self.away_tags(t) {
+            return tags;
+        }
         let raw = match t {
             Target::Mob(id)
             | Target::Item(id)
@@ -1231,8 +1237,7 @@ impl Env for GameEnv<'_, '_> {
         }?;
         let name = match entity {
             Target::Player => self.g.acting_player_name().to_owned(),
-            Target::Mob(id) | Target::Item(id) => uuid_text(self.g.uuid_for(id)),
-            _ => return None,
+            _ => self.g.holder_name(entity)?,
         };
         let text = feedback_name(self.g.target_name(entity), &name);
         Some((

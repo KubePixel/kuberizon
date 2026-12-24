@@ -1091,6 +1091,11 @@ impl Game<'_> {
     /// Writes `t`'s `Tags`; false when its kind keeps no saved compound to
     /// write them to.
     pub(in crate::game) fn set_entity_tags(&mut self, t: Target, tags: &[String]) -> bool {
+        if self.elsewhere(t) {
+            let set = self.in_target_level(t, |g| g.set_entity_tags(t, tags));
+            self.note_away(t);
+            return set.unwrap_or(false);
+        }
         if let Target::Falling(id) = t {
             let uuid = self.uuid_for(id);
             let Some(i) = self.falling.iter().position(|f| f.id == id) else {
