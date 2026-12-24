@@ -95,6 +95,11 @@ layout or changing its history. From a writable client callback, `host.show_acti
 a styled `Text` above this client's hotbar. It works on servers without operator access and does
 not send a packet.
 
+A client reads its own player's cooldowns with `player_item_cooldown_percent`, `player_has_item_cooldown` and
+`player_item_cooldowns`, as the slot overlay does. `living_kinetic_hit_ticks(living, partial)` is the ticks since a
+spear's charge last hit something (`LivingEntity.getTicksSinceLastKineticHitFeedback`), for the recoil of a spear you draw.
+
+
 ## Viewed levels
 
 A server can open other levels for a client to view besides the one the player is in (`horizon:levels`,

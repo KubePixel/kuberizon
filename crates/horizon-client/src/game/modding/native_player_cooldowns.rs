@@ -18,8 +18,11 @@ use std::sync::Arc;
 impl Game<'_> {
     /// The cooldowns of `player`, where they are kept now: a guest's own
     /// outside their turn, the game's while theirs is swapped in (as
-    /// `player` finds the player).
+    /// `player` finds the player). On a client, its own player's.
     fn native_cooldowns_of(&self, player: PlayerRef) -> Option<&Cooldowns> {
+        if !self.is_logical_server() {
+            return (self.local_player() == Some(player)).then_some(&self.cooldowns);
+        }
         match self.player_handle_read(player)? {
             super::native_server::PlayerRead::Acting { .. } => Some(&self.cooldowns),
             super::native_server::PlayerRead::Guest(g) => Some(
@@ -170,6 +173,29 @@ mod tests {
             assert_eq!(game.item_cooldown_group(&wand), "mymod:wands");
             let unknown = ItemStack::new("mymod:not_an_item", 1);
             assert_eq!(game.item_cooldown_group(&unknown), "mymod:not_an_item");
+        });
+    }
+
+    /// `LocalPlayer.getCooldowns()`: a pearl thrown is on cooldown for 20 ticks on the client.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_reads_its_players_cooldowns() {
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let _server = super::super::native_client_session::tests::logged_client(game);
+            let player = game.local_player().unwrap();
+            let pearl = "minecraft:ender_pearl";
+            assert_eq!(game.player_has_item_cooldown(player, pearl), Some(false));
+            game.cooldowns.add(pearl.into(), 20);
+            assert_eq!(game.player_item_cooldown_percent(player, pearl), Some(1.0));
+            for left in (1..=20).rev() {
+                assert_eq!(game.player_has_item_cooldown(player, pearl), Some(true));
+                let read = game.player_item_cooldowns(player).unwrap();
+                assert_eq!((read[0].group.as_str(), read[0].ticks_left), (pearl, left));
+                game.cooldowns.tick();
+            }
+            assert_eq!(game.player_has_item_cooldown(player, pearl), Some(false));
+            assert_eq!(game.player_item_cooldowns(player), Some(Vec::new()));
+            assert_eq!(game.player_has_item_cooldown(stale(player), pearl), None);
         });
     }
 

@@ -419,16 +419,18 @@ pub trait PlayersBackend {
     /// keeps is refused until the hook ends.
     #[access(WorldOnly)]
     fn player_container_menu(&self, player: PlayerRef) -> Option<MenuRef>;
-    /// Side: server.
+    /// Side: both.
     /// Every group the player waits on and its ticks left, ordered by
-    /// group.
+    /// group. On a client, only its own player's (`LocalPlayer.getCooldowns`), as the client
+    /// counts them; None for the others.
     #[access(WorldOnly)]
     fn player_item_cooldowns(&self, player: PlayerRef) -> Option<Vec<ItemCooldown>>;
-    /// Side: server.
-    /// `ItemCooldowns.isOnCooldown`: whether `group` still has time to run.
+    /// Side: both.
+    /// `ItemCooldowns.isOnCooldown`: whether `group` still has time to run. On a client, only its
+    /// own player's.
     #[access(WorldOnly)]
     fn player_has_item_cooldown(&self, player: PlayerRef, group: &str) -> Option<bool>;
-    /// Side: server.
+    /// Side: both. On a client, only its own player's.
     /// `ItemCooldowns.getCooldownPercent(group, 0)`: what is left of the
     /// group's cooldown, from 1 (just started) to 0 (none).
     #[access(WorldOnly)]
