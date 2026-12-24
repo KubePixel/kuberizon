@@ -127,6 +127,52 @@ mod saved_attribute_modifier_tests {
         assert_eq!(modifiers.len(), 1);
         assert_eq!(float(modifiers[0].get("amount")), Some(2.0));
     }
+    /// `Identifier.parse`: a bare path is `minecraft:`, for the attribute as
+    /// for its modifiers, and `AttributeMap.pack` writes the full name once.
+    #[test]
+    fn an_attribute_without_a_namespace_is_minecrafts() {
+        let raw = horizon_core::nbt::parse_snbt(
+            r#"{id:"minecraft:zombie",Pos:[0.5d,64d,0.5d],Health:200f,attributes:[
+                {id:"max_health",base:200d},
+                {id:"scale",base:3d},
+                {id:"attack_damage",base:4d,modifiers:[
+                    {id:"flat",amount:8d,operation:"add_value"}]}]}"#,
+        )
+        .unwrap()
+        .0;
+        let mut types = types();
+        let zombie = Arc::get_mut(types.get_mut("minecraft:zombie").unwrap()).unwrap();
+        Arc::get_mut(&mut zombie.attributes)
+            .unwrap()
+            .insert("minecraft:scale".to_owned(), 1.0);
+        let m = mob_from_nbt(&raw, &types, 1, None).unwrap();
+        assert_eq!(finalize::value(&m, Attr::MaxHealth), 200.0);
+        assert_eq!(m.health, 200.0);
+        assert_eq!(finalize::value(&m, Attr::AttackDamage), 12.0);
+        assert!(finalize::has_modifier(
+            &m,
+            Attr::AttackDamage,
+            "minecraft:flat"
+        ));
+        let out = mob_to_nbt(&m, [1, 0, 0, 1], Some(&raw), None, |_| None);
+        let Some(Tag::List(list)) = out.get("attributes") else {
+            panic!("no attributes");
+        };
+        let mut saved: Vec<_> = list
+            .iter()
+            .map(|a| (text(a.get("id")).unwrap(), float(a.get("base")).unwrap()))
+            .collect();
+        saved.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            saved,
+            [
+                ("minecraft:attack_damage".to_owned(), 4.0),
+                ("minecraft:max_health".to_owned(), 200.0),
+                ("minecraft:movement_speed".to_owned(), 0.23),
+                ("minecraft:scale".to_owned(), 3.0),
+            ]
+        );
+    }
     #[test]
     fn a_saved_health_above_the_max_health_is_clamped_to_it() {
         let boost = r#"active_effects:[{id:"minecraft:health_boost",amplifier:4b,duration:1000}],"#;

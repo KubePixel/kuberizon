@@ -221,7 +221,7 @@ struct Base<'a> {
 impl Base<'_> {
     fn tag(&self, raw: Option<&Tag>) -> Tag {
         let mut tag = match raw {
-            Some(t @ Tag::Compound(_)) => t.clone(),
+            Some(t @ Tag::Compound(_)) => crate::living_attributes::full_ids(t).into_owned(),
             _ => Tag::Compound(Compound::new()),
         };
         for (key, value) in [
@@ -1826,6 +1826,7 @@ fn mob_from_nbt_at(
     position: Vec3,
     authoritative: bool,
 ) -> Option<Mob> {
+    let tag = &*crate::living_attributes::full_ids(tag);
     let kind = types.get(&self::kind(tag)?)?.clone();
     let [yaw, pitch] = loaded_rotation(tag);
     let mut m = if authoritative {
@@ -3913,6 +3914,7 @@ fn normalize_pitch(pitch: f32) -> f32 {
 }
 
 pub fn armor_stand_from_nbt(tag: &Tag, id: u32) -> Option<ArmorStand> {
+    let tag = &*crate::living_attributes::full_ids(tag);
     let rot = rotation(tag);
     let mut a = ArmorStand::new(id, position(tag)?, rot[0]);
     a.pitch = normalize_pitch(rot[1]);

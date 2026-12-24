@@ -14,6 +14,7 @@ use horizon_items::{
     items::{ItemStack, Items},
 };
 use std::{
+    borrow::Cow,
     convert::Infallible,
     fmt, io,
     sync::{Arc, OnceLock},
@@ -27,6 +28,7 @@ use {
             entity::Catalog,
             live::{Dirty, Identities, LiveAttributes},
         },
+        datafix::dynamic::namespaced,
     },
 };
 
@@ -140,6 +142,62 @@ fn packed_entry(name: &str, instance: &Instance, modifiers: bool) -> Tag {
     Tag::compound(entry)
 }
 
+/// An entity's saved compound with every id of its `attributes` list, and of
+/// their modifiers, in full: the codecs read them with `Identifier.parse`,
+/// which puts `minecraft:` before a bare path (`max_health`).
+pub fn full_ids(entity: &Tag) -> Cow<'_, Tag> {
+    let bare = |t: &Tag| matches!(t.get("id"), Some(Tag::String(id)) if !id.to_string_lossy().contains(':'));
+    let bare_entry =
+        |t: &Tag| bare(t) || matches!(t.get("modifiers"), Some(Tag::List(l)) if l.iter().any(bare));
+    if !matches!(entity.get("attributes"), Some(Tag::List(l)) if l.iter().any(bare_entry)) {
+        return Cow::Borrowed(entity);
+    }
+    fn name(list: Option<&mut Tag>) {
+        let Some(Tag::List(list)) = list else {
+            return;
+        };
+        for entry in list {
+            if let Tag::Compound(entry) = entry {
+                if let Some(id) = text(entry.get(&"id".into())) {
+                    let id = namespaced(&id);
+                    entry.insert("id".into(), string(&id));
+                }
+                name(entry.get_mut(&"modifiers".into()));
+            }
+        }
+    }
+    let mut entity = entity.clone();
+    if let Tag::Compound(map) = &mut entity {
+        name(map.get_mut(&"attributes".into()));
+    }
+    Cow::Owned(entity)
+}
+
+/// One entry of a saved `attributes` list (`AttributeInstance.Packed.CODEC`).
+fn packed(entry: &Tag, name: &str, definition: Definition) -> Packed {
+    let modifiers = match entry.get("modifiers") {
+        Some(Tag::List(l)) => l
+            .iter()
+            .filter_map(|m| {
+                let operation = match text(m.get("operation"))?.as_str() {
+                    "add_value" => Operation::AddValue,
+                    "add_multiplied_base" => Operation::AddMultipliedBase,
+                    "add_multiplied_total" => Operation::AddMultipliedTotal,
+                    _ => return None,
+                };
+                let id = namespaced(&text(m.get("id"))?);
+                Modifier::new(&id, float(m.get("amount"))?, operation).ok()
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let base = float(entry.get("base")).unwrap_or(0.0);
+    Packed {
+        base: loaded_base(name, definition, base),
+        modifiers,
+    }
+}
+
 /// `AttributeMap.apply` of a saved `attributes` list: each known attribute
 /// takes its saved base and permanent modifiers; unknown ones are skipped.
 pub fn apply_saved(attributes: &mut Live, saved: Option<&Tag>) -> Result<()> {
@@ -147,33 +205,12 @@ pub fn apply_saved(attributes: &mut Live, saved: Option<&Tag>) -> Result<()> {
         return Ok(());
     };
     for entry in list {
-        let Some(key) = text(entry.get("id")).and_then(|id| attributes.key(&id)) else {
+        let Some(key) = text(entry.get("id")).and_then(|id| attributes.key(&namespaced(&id)))
+        else {
             continue;
         };
-        let modifiers = match entry.get("modifiers") {
-            Some(Tag::List(l)) => l
-                .iter()
-                .filter_map(|m| {
-                    let operation = match text(m.get("operation"))?.as_str() {
-                        "add_value" => Operation::AddValue,
-                        "add_multiplied_base" => Operation::AddMultipliedBase,
-                        "add_multiplied_total" => Operation::AddMultipliedTotal,
-                        _ => return None,
-                    };
-                    Modifier::new(&text(m.get("id"))?, float(m.get("amount"))?, operation).ok()
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
         let definition = attributes.catalog().attribute(key.attribute()).definition;
-        let packed = Packed {
-            base: loaded_base(
-                key.name(),
-                definition,
-                float(entry.get("base")).unwrap_or(0.0),
-            ),
-            modifiers,
-        };
+        let packed = packed(entry, key.name(), definition);
         let Some(handle) = attributes
             .get_instance(Some(key))
             .map_err(attribute_error)?
