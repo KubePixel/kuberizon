@@ -339,9 +339,16 @@ impl Game<'_> {
                 host.hub
                     .system_message(horizon_client::lan::data::component_nbt(&text.component()));
             }
-            if self.options.dedicated.is_none() {
-                self.system_message(text);
-            }
+            self.server_line(text);
+        }
+    }
+
+    /// `MinecraftServer.sendSystemMessage`: a dedicated server's log, else the host's chat.
+    pub(in crate::game) fn server_line(&mut self, text: horizon_client::text::Text) {
+        if self.options.dedicated.is_some() {
+            crate::game::dedicated::log("INFO", &format!("System chat: {}", text.plain()));
+        } else {
+            self.system_message(text);
         }
     }
 }
@@ -363,6 +370,34 @@ mod sleep_status_tests {
                 g.sleeping = true;
             })
             .unwrap();
+    }
+
+    /// What the server tells itself is a line of a dedicated server's console: the
+    /// advancement of a guest (`PlayerList.broadcastSystemMessage`) and the report of a sprint
+    /// that ran out (`finishTickSprint`).
+    #[test]
+    #[ignore = "daily"]
+    fn a_dedicated_server_logs_advancements_and_sprint_reports() {
+        crate::game::native_guest_turn_tests::with_guests(|game| {
+            game.options.dedicated = Some(Vec::new());
+            game.adv
+                .announced
+                .push(horizon_client::text::Text::literal("Bot0 made it"));
+            let lines = crate::game::dedicated::capture_log(|| {
+                game.announce_guest_advancements();
+                game.finish_sprint(&horizon_client::clock::SprintReport {
+                    ticks_per_second: 400,
+                    milliseconds_per_tick: "2.50".into(),
+                });
+            });
+            assert_eq!(lines[0], "System chat: Bot0 made it");
+            assert_eq!(lines.len(), 2, "{lines:?}");
+            assert!(lines[1].starts_with("System chat: "), "{lines:?}");
+            assert!(
+                lines[1].contains("400") && lines[1].contains("2.50"),
+                "{lines:?}"
+            );
+        });
     }
 
     /// `ServerLevel.announceSleepStatus` stays quiet on single player's server

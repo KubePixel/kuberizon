@@ -1283,6 +1283,20 @@ impl Game<'_> {
         self.with_residency_tick(|game| game.tick_server_body(paused))
     }
 
+    /// `ServerTickRateManager.finishTickSprint`: the server's `sendSuccess`.
+    pub(super) fn finish_sprint(&mut self, report: &horizon_client::clock::SprintReport) {
+        self.console_broadcast = Some(true);
+        let outer = self.chat_capture.replace(Vec::new());
+        self.sprint_report(report);
+        let lines = std::mem::replace(&mut self.chat_capture, outer);
+        for line in lines.into_iter().flatten() {
+            self.server_line(line);
+        }
+        self.console_broadcast = None;
+        self.send_admin_feedback(None);
+        self.admin_feedback.clear();
+    }
+
     fn tick_server_body(&mut self, paused: bool) -> Result<()> {
         // `tickRateManager.tick()` once per server tick, before any level
         // (each `ServerLevel.tick` only reads `runsNormally`), and the native
@@ -1291,12 +1305,7 @@ impl Game<'_> {
         let running = if !paused && !self.agent.hold_server {
             self.clock.check_sprint_completion();
             if let Some(report) = self.clock.take_sprint_report() {
-                // ServerTickRateManager.finishTickSprint: the server's sendSuccess.
-                self.console_broadcast = Some(true);
-                self.sprint_report(&report);
-                self.console_broadcast = None;
-                self.send_admin_feedback(None);
-                self.admin_feedback.clear();
+                self.finish_sprint(&report);
                 // Then onTickRateChanged, its mods outside the server's broadcast.
                 self.on_tick_rate_changed();
             }
