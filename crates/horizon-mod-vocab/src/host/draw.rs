@@ -495,8 +495,8 @@ pub trait BlockEntityDrawContext {
     /// from its front), textured with the `uv` rectangle (u0, v0, u1, v1 in
     /// texels of 16 per side) of `sprite` (`mymod:entity/screen`,
     /// `mymod:block/casing`, `block/stone`) times the 0xRRGGBB `tint`
-    /// (0xFFFFFF for none). False for an unknown sprite: a `block/` texture is one until a model
-    /// names it (`models/block/*.json` of a block, or one listed in `standalone_models`).
+    /// (0xFFFFFF for none). False for an unknown sprite. A `minecraft:` name works with its
+    /// namespace or without.
     fn quad(&mut self, sprite: &str, corners: [[f32; 3]; 4], uv: [f32; 4], tint: u32) -> bool {
         unimplemented!("BlockEntityDrawContext::draw_quad")
     }
@@ -692,6 +692,60 @@ pub trait BlockEntityDrawContext {
     ) -> Option<[[f32; 3]; 2]> {
         let _ = (stack, display);
         None
+    }
+    /// Draws `stack` as [`item`](Self::item) does, as `holder` holds it
+    /// (`ItemModelResolver.updateForLiving`): a bow drawn, a crossbow charged, a rod cast, a horn
+    /// or a drink in use look as they do in the holder's hand, and random models take the
+    /// holder's own seed. False, drawing nothing, for an empty stack, one with no model or a
+    /// holder this client does not see. Client-side.
+    fn item_held(
+        &mut self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        holder: ItemHolder,
+    ) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_item_held")
+    }
+    /// The quads [`item`](Self::item) (no owner, seed 0), or [`item_held`](Self::item_held) with
+    /// a `holder`, would draw `stack` with, in their order: the model's, the display transform
+    /// applied, in blocks around the pose's origin. Special models (a shield, a head) and the
+    /// ones mods draw are there too. Move some and draw each with
+    /// [`item_quad`](Self::item_quad). Empty when the item would not draw. Draws nothing.
+    /// Client-side.
+    fn item_quads(
+        &self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        holder: Option<ItemHolder>,
+    ) -> Vec<ItemModelQuad> {
+        unimplemented!("BlockEntityDrawContext::draw_item_quads")
+    }
+    /// Draws one item quad under `draw`'s pose as an item's own quads draw: shaded by the way it
+    /// faces, lit by `draw.light` raised to its own, from its front only, with its glint. False
+    /// for an unknown sprite or a corner that is not finite.
+    fn item_quad(&mut self, quad: &ItemModelQuad) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_item_quad")
+    }
+    /// Draws a quad of any texture the packs have (`particle/flame`, `mymod:particle/glow`,
+    /// `item/apple`; up to 1024x512, an animated one playing) with `corners` and `uv` as
+    /// [`quad`](Self::quad) takes them, times `argb` (`0xAARRGGBB`), blended as `blend` says:
+    /// every texel counts, however faint, it writes no depth, both its sides show, and it is lit
+    /// by `draw.light` without directional shading (`set_light(0xF0F0)` for a glow). With `depth`
+    /// what is nearer hides it (`RenderTypes.breezeWind`); without, it draws over everything
+    /// there, after the quads that have it (`RenderPipelines.GUI_TEXTURED`). These quads draw after
+    /// the hand's items, or after the entities and before the translucent terrain. On a screen,
+    /// and in the hand under a shader pack, both blends draw by alpha and with the depth test.
+    /// False for an unknown sprite.
+    fn sprite_quad(
+        &mut self,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        uv: [f32; 4],
+        argb: u32,
+        blend: SpriteBlend,
+        depth: bool,
+    ) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_sprite_quad")
     }
 }
 /// What `block_screen_effect_draw` draws with, one per hook call: quads in camera space, in

@@ -456,6 +456,38 @@ before it keep loading.
 (`ItemStackRenderState.getModelBoundingBox`): deeper than 1/16 along z for a 3D model, the scale a
 renderer picks for block items; its minimum y lifts a flat item off a surface.
 
+## An item in a hand you draw yourself
+
+`BlockEntityDrawContext::item` draws a stack nobody holds: a bow is at rest, a crossbow loaded only by its stack.
+`item_held` draws it as its holder holds it, so its model sees the bow drawn, the crossbow charged, the rod cast, the
+horn or drink in use:
+
+```rust,ignore
+let holder = ItemHolder::new(player, Hand::Main);
+event.draw.item_held(&stack, ItemDisplayContext::FirstPersonRightHand, holder);
+// An animation of your own: the bow looks 15 ticks drawn whatever the player does.
+event.draw.item_held(&stack, ItemDisplayContext::FirstPersonRightHand, holder.ticks_using(15));
+```
+
+To move parts of an item, take its quads, change their corners and draw each: `item_quads(stack, display, holder)`
+gives them as the item would draw them (sprite, UV in texels, tint, least light, glint), and `item_quad` draws one with
+an item's own shading:
+
+```rust,ignore
+for mut quad in event.draw.item_quads(&bucket, display, Some(holder)) {
+    if quad.sprite == "item/water_bucket" {
+        for corner in &mut quad.corners { corner[1] += slosh; }
+    }
+    event.draw.item_quad(&quad);
+}
+```
+
+`quad` cuts its texture out at half alpha. For a glow, a smoke puff or a fade use `sprite_quad(sprite, corners, uv,
+argb, blend, depth)`: `SpriteBlend::Alpha` lays it over by its alpha, `SpriteBlend::Additive` adds its light, and
+`depth: false` draws it over what is in front of it. Both take any texture the packs have up to 1024x512, items and
+particles too, with or without `minecraft:`. On a screen, and in the hand under a shader pack, a sprite quad always
+blends by alpha.
+
 ## Text and animation in block entities
 
 `BlockEntityDrawContext::text` draws a component under the current pose in font pixels,

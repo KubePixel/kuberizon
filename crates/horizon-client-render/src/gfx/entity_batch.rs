@@ -18,8 +18,10 @@ use horizon_shader_api::stages::RAY_ENTITY_QUAD;
 /// (translucent, emissive, eyes and breeze wind entity models). Off, the tag is
 /// ignored and they stay in the first one, in their order.
 /// Sorted still-fluid geometry follows, then the two native world-canvas text materials,
-/// NORMAL and POLYGON_OFFSET. Material storage order is independent of their draw stages.
-const MATERIALS: usize = 16;
+/// NORMAL and POLYGON_OFFSET, the native terrain models, and a mod's sprite quads
+/// (`BlockEntityDrawContext::sprite_quad`), those with the depth test first.
+/// Material storage order is independent of their draw stages.
+const MATERIALS: usize = 18;
 pub const TERRAIN_MODEL_SOLID_OVERLAY: u32 = 42;
 pub const TERRAIN_MODEL_CUTOUT_OVERLAY: u32 = 43;
 pub const TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY: u32 = 44;
@@ -27,15 +29,28 @@ pub const TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY: u32 = 44;
 /// (`additive_translucent`): fog tints its colour as vanilla's particle shader does, which the
 /// other additive geometry does not take.
 pub const ADDITIVE_PARTICLE_OVERLAY: u32 = 45;
-/// Native terrain-array UV/payloads must never enter a shared-atlas shader-pack pass.
-pub fn is_native_terrain(layer: u32) -> bool {
+/// The overlays of a mod's sprite quads (`BlockEntityDrawContext::sprite_quad`), alpha blended or
+/// added (`BlendFunction(SRC_ALPHA, ONE)`): no alpha cutout, no depth writes, both sides.
+pub const SPRITE_ALPHA_OVERLAY: u32 = 46;
+pub const SPRITE_ADDITIVE_OVERLAY: u32 = 47;
+/// The same drawn over whatever is there, without a depth test.
+pub const SPRITE_ALPHA_ON_TOP_OVERLAY: u32 = 48;
+pub const SPRITE_ADDITIVE_ON_TOP_OVERLAY: u32 = 49;
+/// Quads Horizon's own pipelines draw under a shader pack and with improved transparency too:
+/// native terrain-array UV/payloads must never enter a shared-atlas shader-pack pass, and a mod's
+/// sprite quads have a blend and a depth test no pack program has.
+pub fn is_native_only(layer: u32) -> bool {
     matches!(
         layer & 0xffff,
         FLUID_OVERLAY
             | TERRAIN_MODEL_SOLID_OVERLAY
             | TERRAIN_MODEL_CUTOUT_OVERLAY
             | TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY
-    )
+    ) || is_sprite_quad(layer)
+}
+/// A mod's `BlockEntityDrawContext::sprite_quad`.
+pub fn is_sprite_quad(layer: u32) -> bool {
+    (SPRITE_ALPHA_OVERLAY..=SPRITE_ADDITIVE_ON_TOP_OVERLAY).contains(&(layer & 0xffff))
 }
 /// Sorted depth-writing still fluid, sampling terrain sprite arrays rather than the shared atlas.
 pub const FLUID_OVERLAY: u32 = 41;
@@ -54,7 +69,7 @@ pub const DISSOLVE_OVERLAY: u32 = 38;
 /// (`OIT_ENTITY`): improved transparency draws them in its stages.
 pub fn mark_oit(quads: &mut [Vertex]) {
     for vertex in quads {
-        if !is_native_terrain(vertex.layer) {
+        if !is_native_only(vertex.layer) {
             vertex.layer |= OIT_ENTITY;
         }
     }
@@ -119,8 +134,8 @@ pub(super) fn ordinary_vertices_at_cuts(
     walked
 }
 
-const OVERLAY_MATERIAL: [u8; 45] = {
-    let mut table = [0u8; 45];
+const OVERLAY_MATERIAL: [u8; 50] = {
+    let mut table = [0u8; 50];
     table[11] = 2;
     table[12] = 3;
     table[WATER_MASK_OVERLAY as usize] = 4;
@@ -136,6 +151,10 @@ const OVERLAY_MATERIAL: [u8; 45] = {
     table[TERRAIN_MODEL_SOLID_OVERLAY as usize] = 13;
     table[TERRAIN_MODEL_CUTOUT_OVERLAY as usize] = 14;
     table[TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY as usize] = 15;
+    table[SPRITE_ALPHA_OVERLAY as usize] = 16;
+    table[SPRITE_ADDITIVE_OVERLAY as usize] = 16;
+    table[SPRITE_ALPHA_ON_TOP_OVERLAY as usize] = 17;
+    table[SPRITE_ADDITIVE_ON_TOP_OVERLAY as usize] = 17;
     table
 };
 
@@ -152,11 +171,7 @@ fn quad_distance_sq(q: &[Vertex; 4]) -> f32 {
 #[inline]
 pub(in crate::gfx) fn material(layer: u32, oit: bool) -> usize {
     let overlay = (layer & 0xffff) as usize;
-    if oit
-        && layer & OIT_ENTITY != 0
-        && !(FLUID_OVERLAY as usize..=TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY as usize)
-            .contains(&overlay)
-    {
+    if oit && layer & OIT_ENTITY != 0 && !is_native_only(layer) {
         return 9;
     }
     if overlay < OVERLAY_MATERIAL.len() {
@@ -167,13 +182,19 @@ pub(in crate::gfx) fn material(layer: u32, oit: bool) -> usize {
 }
 
 /// Runs of the hand's quads by the pipeline that draws them: the entity one's, then the still
-/// fluid's (`BlockEntityDrawContext::fluid_box` in a first-person `held_item_draw`).
+/// fluid's (`BlockEntityDrawContext::fluid_box` in a first-person `held_item_draw`), then a mod's
+/// sprite quads with and without the depth test.
 /// shortcut: a hand's fluid quads draw in the order given, sort them as the world's once two
 /// translucent boxes in one hand overlap.
-fn hand_runs(hand: &[Vertex], runs: &mut [Vec<std::ops::Range<u32>>; 2]) {
+pub(super) fn hand_runs(hand: &[Vertex], runs: &mut [Vec<std::ops::Range<u32>>; 4]) {
     runs.iter_mut().for_each(Vec::clear);
     for (quad, vertices) in (0u32..).zip(hand.as_chunks::<4>().0) {
-        let runs = &mut runs[usize::from(vertices[0].layer & 0xffff == FLUID_OVERLAY)];
+        let runs = &mut runs[match material(vertices[0].layer, false) {
+            10 => 1,
+            16 => 2,
+            17 => 3,
+            _ => 0,
+        }];
         match runs.last_mut() {
             Some(run) if run.end == quad => run.end += 1,
             _ => runs.push(quad..quad + 1),
@@ -183,8 +204,8 @@ fn hand_runs(hand: &[Vertex], runs: &mut [Vec<std::ops::Range<u32>>; 2]) {
 
 #[derive(Default)]
 pub(super) struct EntityBatch {
-    /// The hand's quads (`hand_runs`): the entity material's, then its still-fluid boxes.
-    pub(super) hand_runs: [Vec<std::ops::Range<u32>>; 2],
+    /// The hand's quads by pipeline (`hand_runs`).
+    pub(super) hand_runs: [Vec<std::ops::Range<u32>>; 4],
     // Runs of consecutive quads of one material (first quad, quad count): a
     // model's quads share one, so whole runs are copied at once. Cleared each
     // frame, keeping their storage.
@@ -591,7 +612,10 @@ mod tests {
             &quad(0, 12.0),
             true,
         );
-        assert_eq!(counts, [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 2, 1, 1]);
+        assert_eq!(
+            counts,
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 0, 0]
+        );
         let xs: Vec<_> = batch.combined.iter().step_by(4).map(|v| v.pos[0]).collect();
         assert_eq!(
             xs,
@@ -640,7 +664,7 @@ mod tests {
         let mut batch = EntityBatch::default();
         assert_eq!(
             batch.update(&entities, &additive, &quad(0, 9.0), &quad(0, 10.0), true),
-            [1, 1, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0]
+            [1, 1, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 0, 0]
         );
         let positions: Vec<_> = batch.combined.iter().step_by(4).map(|v| v.pos[0]).collect();
         assert_eq!(
@@ -726,13 +750,20 @@ mod tests {
         };
         let mut runs = Default::default();
         hand_runs(&[quad(0), quad(32)].concat(), &mut runs);
-        assert_eq!(runs, [vec![0..2], vec![]]);
+        assert_eq!(runs, [vec![0..2], vec![], vec![], vec![]]);
         let fluid = FLUID_OVERLAY | 3 << 16;
         let hand = [quad(0), quad(fluid), quad(fluid), quad(32), quad(fluid)].concat();
         hand_runs(&hand, &mut runs);
-        assert_eq!(runs, [vec![0..1, 3..4], vec![1..3, 4..5]]);
+        assert_eq!(runs, [vec![0..1, 3..4], vec![1..3, 4..5], vec![], vec![]]);
+        // A mod's sprite quads: with the depth test, then those drawn over everything.
+        let hand = [quad(46), quad(49), quad(47), quad(0), quad(48)].concat();
+        hand_runs(&hand, &mut runs);
+        assert_eq!(
+            runs,
+            [vec![3..4], vec![], vec![0..1, 2..3], vec![1..2, 4..5]]
+        );
         hand_runs(&[], &mut runs);
-        assert_eq!(runs, [vec![], vec![]]);
+        assert!(runs.iter().all(Vec::is_empty));
     }
 
     #[test]
@@ -752,6 +783,8 @@ mod tests {
                 TERRAIN_MODEL_CUTOUT_OVERLAY => return 14,
                 TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY => return 15,
                 FLUID_OVERLAY => return 10,
+                SPRITE_ALPHA_OVERLAY | SPRITE_ADDITIVE_OVERLAY => return 16,
+                SPRITE_ALPHA_ON_TOP_OVERLAY | SPRITE_ADDITIVE_ON_TOP_OVERLAY => return 17,
                 _ => {}
             }
             if oit && layer & OIT_ENTITY != 0 {
@@ -835,12 +868,18 @@ mod tests {
         let mut batch = EntityBatch::default();
         // Off: the tag changes nothing, the quads keep their place.
         let counts = batch.update(&entities, &[], &[], &[], false);
-        assert_eq!(counts, [4, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            counts,
+            [4, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
         let xs: Vec<f32> = batch.combined.iter().step_by(4).map(|v| v.pos[0]).collect();
         assert_eq!(xs, [0.0, 1.0, 2.0, 4.0, 3.0]);
         // On: the tagged quads come last, in order.
         let counts = batch.update(&entities, &[], &[], &[], true);
-        assert_eq!(counts, [2, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            counts,
+            [2, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
         let xs: Vec<f32> = batch.combined.iter().step_by(4).map(|v| v.pos[0]).collect();
         assert_eq!(xs, [0.0, 2.0, 3.0, 1.0, 4.0]);
     }

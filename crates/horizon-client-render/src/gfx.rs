@@ -194,6 +194,23 @@ struct EntityPipelineOptions<'a> {
     write_mask: wgpu::ColorWrites,
 }
 
+/// A mod's sprite quads (`BlockEntityDrawContext::sprite_quad`): premultiplied by
+/// `fs_sprite_quad`, both sides, no depth writes.
+fn sprite_quad_options(compare: wgpu::CompareFunction) -> EntityPipelineOptions<'static> {
+    EntityPipelineOptions {
+        label: "Mod sprite quads",
+        cull_mode: None,
+        depth_write: false,
+        compare,
+        bias: Default::default(),
+        blend: wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING,
+        clouds: false,
+        vertex: "vs_entity",
+        fragment: "fs_sprite_quad",
+        write_mask: wgpu::ColorWrites::ALL,
+    }
+}
+
 /// Constructs the entity shader pipelines shared by the renderer and its pixel tests.
 fn entity_pipeline_factory<'a>(
     kept: &'a reuse::On<'a>,
@@ -301,11 +318,12 @@ use cull::occlusion_culling_requested;
 use entity_batch::EntityBatch;
 pub use entity_batch::{
     ADDITIVE_PARTICLE_OVERLAY, DISSOLVE_OVERLAY, DRAGON_RAYS_OVERLAY, ENERGY_SWIRL_OVERLAY,
-    FLUID_OVERLAY, OIT_ENTITY, SHADOW_OVERLAY, TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY,
-    TERRAIN_MODEL_CUTOUT_OVERLAY, TERRAIN_MODEL_SOLID_OVERLAY, TEXT_POLYGON_OFFSET_OVERLAY,
-    TRANSLUCENT_GLINT_ITEM_OVERLAY, TRANSLUCENT_ITEM_OVERLAY, TRANSLUCENT_PARTICLE_OVERLAY,
-    WATER_MASK_OVERLAY, WORLD_TEXT_OVERLAY, WORLD_TEXT_POLYGON_OFFSET_OVERLAY, is_native_terrain,
-    mark_oit,
+    FLUID_OVERLAY, OIT_ENTITY, SHADOW_OVERLAY, SPRITE_ADDITIVE_ON_TOP_OVERLAY,
+    SPRITE_ADDITIVE_OVERLAY, SPRITE_ALPHA_ON_TOP_OVERLAY, SPRITE_ALPHA_OVERLAY,
+    TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY, TERRAIN_MODEL_CUTOUT_OVERLAY, TERRAIN_MODEL_SOLID_OVERLAY,
+    TEXT_POLYGON_OFFSET_OVERLAY, TRANSLUCENT_GLINT_ITEM_OVERLAY, TRANSLUCENT_ITEM_OVERLAY,
+    TRANSLUCENT_PARTICLE_OVERLAY, WATER_MASK_OVERLAY, WORLD_TEXT_OVERLAY,
+    WORLD_TEXT_POLYGON_OFFSET_OVERLAY, is_native_only, is_sprite_quad, mark_oit,
 };
 use external::{shadow_box, shadow_runs, sort_shadow_sections};
 pub use frustum::{Cull, Frusta, JoinedFrusta, ShadowCull};
@@ -1877,7 +1895,7 @@ pub struct Renderer {
     /// The debug crosshair and the first-person hand in `overlay_format`, where it isn't the
     /// frame's.
     overlay_crosshair: Option<wgpu::RenderPipeline>,
-    overlay_hand: Option<[wgpu::RenderPipeline; 2]>,
+    overlay_hand: Option<[wgpu::RenderPipeline; 4]>,
     debug_line_buffer: wgpu::Buffer,
     debug_line_capacity: u64,
     /// The terrain resources with the debug crosshair's projection
@@ -1906,6 +1924,8 @@ pub struct Renderer {
     crumbling_pipeline: wgpu::RenderPipeline,
     shadow_blob_pipeline: wgpu::RenderPipeline,
     translucent_item_pipeline: wgpu::RenderPipeline,
+    /// A mod's sprite quads with the depth test, then without.
+    sprite_quad_pipelines: [wgpu::RenderPipeline; 2],
     /// `RenderPipelines.WATER_MASK`: depth writes only, no colour.
     water_mask_pipeline: wgpu::RenderPipeline,
     cloud_pipeline: wgpu::RenderPipeline,
@@ -4305,6 +4325,13 @@ impl Renderer {
             alpha_blend,
             true,
         );
+        // A mod's sprite quads, with the depth test and without: `fs_sprite_quad` premultiplies,
+        // and an added quad's alpha is 0, so one blend does both in the order they came.
+        let sprite_quad_pipelines = [
+            wgpu::CompareFunction::GreaterEqual,
+            wgpu::CompareFunction::Always,
+        ]
+        .map(|compare| entity_pipeline_with(sprite_quad_options(compare)));
         // RenderPipelines.TEXT_SEE_THROUGH: translucent, no depth test or
         // writes, culled like every world text pipeline (TEXT_SNIPPET keeps
         // RenderPipeline.Builder's default): a name tag or text display hides
@@ -4369,7 +4396,7 @@ impl Renderer {
         );
         // The hand as `entity_pipeline` draws it, in the overlays' format.
         let overlay_hand = (overlay_format != frame_format || linear_light).then(|| {
-            let entity = entity_pipeline_factory(
+            let overlay_with = entity_pipeline_factory(
                 &kept,
                 &entity_layout,
                 &cloud_layout,
@@ -4377,7 +4404,8 @@ impl Renderer {
                 &entity_vertex,
                 overlay_format,
                 false,
-            )(EntityPipelineOptions {
+            );
+            let entity = overlay_with(EntityPipelineOptions {
                 label: "First-person hand",
                 cull_mode: None,
                 depth_write: true,
@@ -4396,7 +4424,12 @@ impl Renderer {
                 (overlay_format, false),
                 &sprite_constants,
             );
-            [entity, fluid]
+            let [sprites, on_top] = [
+                wgpu::CompareFunction::GreaterEqual,
+                wgpu::CompareFunction::Always,
+            ]
+            .map(|compare| overlay_with(sprite_quad_options(compare)));
+            [entity, fluid, sprites, on_top]
         });
         let static_entity_pipeline =
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -5212,6 +5245,7 @@ impl Renderer {
             crumbling_pipeline,
             shadow_blob_pipeline,
             translucent_item_pipeline,
+            sprite_quad_pipelines,
             water_mask_pipeline,
             cloud_pipeline,
             cloud_mesh: Default::default(),
@@ -5452,22 +5486,30 @@ impl Renderer {
             capture_result: None,
         })
     }
-    /// The first-person hand's quads, from vertex `first` of the entity buffer: its items with
-    /// `entity`, then the still-fluid boxes a mod drew with `fluid`.
+    /// The hand's pipelines on the frame's own format, in `EntityBatch::hand_runs` order.
+    fn hand_pipelines(&self) -> [&wgpu::RenderPipeline; 4] {
+        let [sprites, on_top] = &self.sprite_quad_pipelines;
+        [&self.entity_pipeline, &self.fluid_pipeline, sprites, on_top]
+    }
+    /// The first-person hand's quads, from vertex `first` of the entity buffer: its items, then
+    /// the still-fluid boxes and the sprite quads a mod drew, by `EntityBatch::hand_runs`.
     fn draw_hand(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        entity: &wgpu::RenderPipeline,
-        fluid: &wgpu::RenderPipeline,
+        pipelines: [&wgpu::RenderPipeline; 4],
         first: i32,
     ) {
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
-        let [items, boxes] = &self.entity_batch.hand_runs;
-        for (runs, pipeline, group) in [
-            (items, entity, &self.hand_group),
-            (boxes, fluid, &self.hand_fluid_group),
-        ] {
+        let groups = [
+            &self.hand_group,
+            &self.hand_fluid_group,
+            &self.hand_group,
+            &self.hand_group,
+        ];
+        for ((runs, pipeline), group) in
+            (self.entity_batch.hand_runs.iter().zip(pipelines)).zip(groups)
+        {
             if runs.is_empty() {
                 continue;
             }
@@ -10583,6 +10625,8 @@ impl Renderer {
             native_solid_quads,
             native_cutout_quads,
             native_cutout_mipped_quads,
+            sprite_quads,
+            sprite_on_top_quads,
         ] = self.entity_batch.update(
             entities,
             frame.additive,
@@ -10618,7 +10662,9 @@ impl Renderer {
             + world_text_offset_quads
             + native_solid_quads
             + native_cutout_quads
-            + native_cutout_mipped_quads;
+            + native_cutout_mipped_quads
+            + sprite_quads
+            + sprite_on_top_quads;
         laps.lap("r_draw_lists");
         // Where the tail of materials the classic and the improved passes
         // both draw ends: the shadows, particles and items count back from it.
@@ -10629,7 +10675,9 @@ impl Renderer {
             - world_text_offset_quads
             - native_solid_quads
             - native_cutout_quads
-            - native_cutout_mipped_quads;
+            - native_cutout_mipped_quads
+            - sprite_quads
+            - sprite_on_top_quads;
         let native_clouds = self.executor.is_none_or(|c| !c.hides_clouds);
         let cloud_quads = if let Some(input) = frame.clouds.as_ref().filter(|_| native_clouds) {
             let (rebuilt, uniform) =
@@ -12702,8 +12750,12 @@ impl Renderer {
             // Native terrain models use the block sprite arrays with their own
             // alpha/mipmap policies and ordinary opaque depth. Storage follows
             // the existing materials without moving their indices or frame tails.
-            let mut first =
-                world_quads - native_solid_quads - native_cutout_quads - native_cutout_mipped_quads;
+            let mut first = world_quads
+                - native_solid_quads
+                - native_cutout_quads
+                - native_cutout_mipped_quads
+                - sprite_quads
+                - sprite_on_top_quads;
             for (i, count) in [
                 native_solid_quads,
                 native_cutout_quads,
@@ -12744,6 +12796,26 @@ impl Renderer {
                     0..1,
                 );
                 pass.set_bind_group(0, &self.group, &[]);
+            }
+            // A mod's sprite quads, over the entities and fluids drawn so far and before terrain
+            // transparency. They never join the improved-transparency queues either.
+            let first = world_quads - sprite_quads - sprite_on_top_quads;
+            for (pipeline, first, count) in [
+                (&self.sprite_quad_pipelines[0], first, sprite_quads),
+                (
+                    &self.sprite_quad_pipelines[1],
+                    first + sprite_quads,
+                    sprite_on_top_quads,
+                ),
+            ] {
+                if count > 0 {
+                    pass.stage(self.own_timing.as_mut(), "mod sprite quads");
+                    pass.set_pipeline(pipeline);
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                    pass.draw_indexed(0..count * 6, (first * 4) as i32, 0..1);
+                    pass.set_bind_group(0, &self.group, &[]);
+                }
             }
             // A solid block's crack is classic whatever the setting (`DESTROY_TYPES`, solid phase).
             if crumbling_quads > 0 {
@@ -13271,8 +13343,7 @@ impl Renderer {
                 pass.draw(0..3, 0..1);
                 self.draw_hand(
                     &mut pass,
-                    &self.entity_pipeline,
-                    &self.fluid_pipeline,
+                    self.hand_pipelines(),
                     ((world_quads + additive_quads) * 4) as i32,
                 );
             }
@@ -14053,11 +14124,11 @@ impl Renderer {
                 )),
                 ..Default::default()
             });
-            let (entity, fluid) = match &self.overlay_hand {
-                Some([entity, fluid]) => (entity, fluid),
-                None => (&self.entity_pipeline, &self.fluid_pipeline),
+            let pipelines = match &self.overlay_hand {
+                Some(pipelines) => pipelines.each_ref(),
+                None => self.hand_pipelines(),
             };
-            self.draw_hand(&mut pass, entity, fluid, overlay.first_hand_vertex);
+            self.draw_hand(&mut pass, pipelines, overlay.first_hand_vertex);
         }
         // A native mod's turn after the hand, on the real frame only.
         if overlay.real && world && native_render::hand_drawn_hooked() {
@@ -15322,7 +15393,10 @@ mod tests {
         let mut batch = super::EntityBatch::default();
         let counts = batch.update(&entities, &quad(3, 5), &quad(0, 6), &quad(0, 8), false);
         let vertices = &batch.combined;
-        assert_eq!(counts, [4, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            counts,
+            [4, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
         assert_eq!(
             vertices
                 .as_chunks::<4>()

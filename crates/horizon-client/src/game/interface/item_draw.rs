@@ -522,20 +522,12 @@ impl Game<'_> {
         if let (Some((slot, ticks)), Some(stack)) = (self.using, stack)
             && self.stack_in(slot) == Some(stack)
         {
-            let view = item_render::stack_view(stack);
-            let mut duration = use_duration(self.pack.item_renderer.models.components_view(&view));
-            self.native_use_duration(stack, &mut duration);
             owner.using_this_item = true;
-            owner.use_duration = duration;
+            owner.use_duration = self.drawn_use_duration(stack);
             // getUseItemRemainingTicks: the duration the use started with,
             // as LivingEntityUseItemEvent.Start and .Tick left it (`game/items/item_use.rs`).
             owner.use_item_remaining_ticks = self.use_duration - ticks as i32;
-            owner.crossbow_charge_duration = self
-                .player
-                .as_ref()
-                .map_or(DEFAULT_CROSSBOW_CHARGE_TICKS, |p| {
-                    self.crossbow_charge_preview(stack, &p.random)
-                });
+            owner.crossbow_charge_duration = self.held_crossbow_charge(stack);
         }
         owner.fishing_cast_with_this_item = stack
             .zip(self.cast_rod())
@@ -544,6 +536,21 @@ impl Game<'_> {
             stack.is_some() && self.inventory.get(self.selected).and_then(Option::as_ref) == stack;
         owner.is_carried = owner.is_selected;
         owner
+    }
+    /// `stack.getUseDuration(owner)`, as its item model asks it.
+    pub(super) fn drawn_use_duration(&self, stack: &ItemStack) -> i32 {
+        let view = item_render::stack_view(stack);
+        let mut duration = use_duration(self.pack.item_renderer.models.components_view(&view));
+        self.native_use_duration(stack, &mut duration);
+        duration
+    }
+    /// `CrossbowItem.getChargeDuration(stack, player)`, as its item model asks it.
+    pub(super) fn held_crossbow_charge(&self, stack: &ItemStack) -> i32 {
+        self.player
+            .as_ref()
+            .map_or(DEFAULT_CROSSBOW_CHARGE_TICKS, |p| {
+                self.crossbow_charge_preview(stack, &p.random)
+            })
     }
     /// `ItemModelResolver.updateForTopItem`.
     pub(super) fn resolve_item(

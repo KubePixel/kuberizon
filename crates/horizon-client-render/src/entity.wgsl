@@ -350,6 +350,22 @@ fn entity_color(in: Out, front: bool) -> vec4<f32> {
     return vec4(mix(color.rgb, globals.fog_color.rgb, f * globals.fog_color.a), color.a);
 }
 
+// A mod's sprite quads (`BlockEntityDrawContext::sprite_quad`), premultiplied for a blend of
+// (one, 1 - alpha): blended by alpha, or added (47 and 49, `BlendFunction(SRC_ALPHA, ONE)`), whose
+// alpha is 0 so nothing under them darkens. Fog tints the first and takes the second's light away.
+@fragment fn fs_sprite_quad(in: Out) -> @location(0) vec4<f32> {
+    let color = textureSample(atlas, atlas_sampler, in.uv) * in.color * in.light_color;
+    let fog = max(linear_fog(in.fog_distance.x, globals.fog.x, globals.fog.y),
+                  linear_fog(in.fog_distance.y, globals.fog.z, globals.fog.w)) * globals.fog_color.a;
+    let added = in.overlay == 47u || in.overlay == 49u;
+    let seen = select(mix(color.rgb, globals.fog_color.rgb, fog), color.rgb * (1.0 - fog), added);
+    var stored = frame_stored(vec4(seen, 1.0)).rgb;
+    if HDR_WRITE_LIGHT && globals.hdr_light.w != 0.0 {
+        stored = hdr_written(seen, hdr_entity_mark(in), globals.hdr_settings);
+    }
+    return vec4(stored * color.a, select(color.a, 0.0, added));
+}
+
 // rendertype_outline.fsh: the vertex colour (the team colour; outline vertices carry no
 // normal, so no cardinal light) wherever the texture is not fully clear.
 // rendertype_entity_shadow.fsh: the shadow texture times the vertex colour,

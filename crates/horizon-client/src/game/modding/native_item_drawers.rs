@@ -60,7 +60,8 @@ fn item_quads(vertices: &[Vertex]) -> impl Iterator<Item = ItemQuad> + '_ {
             foil: Foil::None,
             light: [((quad[0].light >> 8 & 0xFF) / 16) as u8, 0],
             cull_back: false,
-            translucent: false,
+            // The item sinks know no sprite quad's blend: both kinds draw by their alpha.
+            translucent: horizon_client::gfx::is_sprite_quad(quad[0].layer),
             oit: false,
         }
     })

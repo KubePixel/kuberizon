@@ -298,6 +298,24 @@ fn render_with_core(
         wgpu::BlendState::ALPHA_BLENDING,
         wgpu::ColorWrites::ALL,
     );
+    // As the renderer draws a hand: its items, then a mod's sprite quads.
+    let [sprites, on_top] = [
+        wgpu::CompareFunction::GreaterEqual,
+        wgpu::CompareFunction::Always,
+    ]
+    .map(|compare| {
+        entity_pipeline_factory(
+            &kept,
+            &layout,
+            &layout,
+            &shader,
+            &buffers,
+            wgpu::TextureFormat::Rgba8Unorm,
+            false,
+        )(sprite_quad_options(compare))
+    });
+    let mut runs = Default::default();
+    entity_batch::hand_runs(vertices, &mut runs);
     let vertex = frame
         .device
         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -387,10 +405,88 @@ fn render_with_core(
         if let Some(models) = models {
             models.draw(&mut pass, &pipeline, &frame.group);
         } else {
-            pass.draw_indexed(0..indices.len() as u32, 0, 0..1);
+            for (runs, pipeline) in runs.iter().zip([&pipeline, &pipeline, &sprites, &on_top]) {
+                pass.set_pipeline(pipeline);
+                for run in runs {
+                    pass.draw_indexed(run.start * 6..run.end * 6, 0, 0..1);
+                }
+            }
         }
     }
     readback(&frame, encoder)
+}
+
+/// `BlockEntityDrawContext::sprite_quad` over a grey wall, `BlendFunction(SRC_ALPHA, ONE)` and
+/// `BlendFunction.TRANSLUCENT`'s numbers, with a texel no cutout lets through, and with and
+/// without the depth test behind the wall.
+#[test]
+#[ignore = "daily"]
+fn a_mods_sprite_quads_glow_blend_and_draw_over() {
+    // The wall's depth is 0.5; reversed depth: nearer is greater.
+    let quad = |layer: u32, z: f32, [a, r, g, b]: [u8; 4]| {
+        [[-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0], [1.0, 1.0]].map(|[x, y]| Vertex {
+            pos: [x, y, z],
+            uv: [0.5; 2],
+            layer,
+            color: u32::from_le_bytes([r, g, b, a]),
+            light: 0,
+            normal: [0; 4],
+            glint_uv: [0.0; 2],
+        })
+    };
+    let shown = |quads: &[[Vertex; 4]]| {
+        let image = render(
+            quads.as_flattened(),
+            [1, 1],
+            &[255; 4],
+            Mat4::IDENTITY,
+            false,
+        )
+        .unwrap();
+        <[u8; 4]>::try_from(&image[..4]).unwrap()
+    };
+    let near = |a: [u8; 4], b: [u8; 3]| {
+        assert!((0..3).all(|i| a[i].abs_diff(b[i]) <= 1), "{a:?} {b:?}");
+    };
+    // The test lightmap is (128, 192, 255) everywhere.
+    let wall = quad(0, 0.5, [255, 200, 100, 100]);
+    let (lit_wall, glow) = ([100, 75, 100], [60, 255, 160, 80]);
+    near(shown(&[wall]), lit_wall);
+    // glow (128, 120, 80) * 60 / 255, added: brighter in every channel, never darker.
+    let lit = [100 + 30, 75 + 28, 100 + 19];
+    near(
+        shown(&[quad(SPRITE_ADDITIVE_OVERLAY, 0.7, glow), wall]),
+        lit,
+    );
+    // The same blended: 60 / 255 of the way from the wall to it.
+    let mixed = [
+        100.0 + 28.0 * 60.0 / 255.0,
+        75.0 + 45.0 * 60.0 / 255.0,
+        100.0 - 20.0 * 60.0 / 255.0,
+    ]
+    .map(|c: f32| c.round() as u8);
+    near(shown(&[quad(SPRITE_ALPHA_OVERLAY, 0.7, glow), wall]), mixed);
+    // Behind the wall: hidden with the depth test, over it without.
+    near(
+        shown(&[quad(SPRITE_ADDITIVE_OVERLAY, 0.3, glow), wall]),
+        lit_wall,
+    );
+    near(
+        shown(&[quad(SPRITE_ADDITIVE_ON_TOP_OVERLAY, 0.3, glow), wall]),
+        lit,
+    );
+    near(
+        shown(&[quad(SPRITE_ALPHA_ON_TOP_OVERLAY, 0.3, glow), wall]),
+        mixed,
+    );
+    // Alpha 10: under every cutout's 0.1, and still there.
+    near(
+        shown(&[
+            quad(SPRITE_ADDITIVE_OVERLAY, 0.7, [10, 255, 255, 255]),
+            wall,
+        ]),
+        [105, 83, 110],
+    );
 }
 
 /// `ModelFeatureRenderer.prepareModel`: both CPU and posed runs bind the selected

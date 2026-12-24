@@ -529,6 +529,57 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
         let display = display.try_into_engine(self.game.items()).ok()?;
         self.game.native_draw_item_bounds(&stack, display)
     }
+    fn item_held(
+        &mut self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        holder: ItemHolder,
+    ) -> bool {
+        let Ok(stack) = crate::game::api_values::stack_value(stack) else {
+            return false;
+        };
+        let Ok(display) = display.try_into_engine(self.game.items()) else {
+            return false;
+        };
+        self.game
+            .native_draw_item_held(&mut *self.surface, &stack, display, holder)
+    }
+    fn item_quads(
+        &self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        holder: Option<ItemHolder>,
+    ) -> Vec<ItemModelQuad> {
+        let Ok(stack) = crate::game::api_values::stack_value(stack) else {
+            return Vec::new();
+        };
+        let Ok(display) = display.try_into_engine(self.game.items()) else {
+            return Vec::new();
+        };
+        self.game.native_draw_item_quads(&stack, display, holder)
+    }
+    fn item_quad(&mut self, quad: &ItemModelQuad) -> bool {
+        self.game.native_draw_item_quad(&mut *self.surface, quad)
+    }
+    fn sprite_quad(
+        &mut self,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        uv: [f32; 4],
+        argb: u32,
+        blend: SpriteBlend,
+        depth: bool,
+    ) -> bool {
+        self.game.native_draw_sprite_quad(
+            &mut *self.surface,
+            sprite,
+            corners,
+            uv,
+            argb,
+            blend,
+            depth,
+        )
+    }
     fn spin(&mut self, axis: [f32; 3], pivot: [f32; 3], degrees_per_tick: f32, phase: f32) {
         self.game
             .native_draw_spin(&mut *self.surface, axis, pivot, degrees_per_tick, phase)

@@ -561,29 +561,7 @@ impl Game<'_> {
             if &**item == "minecraft:crossbow" && mob.extra.flag2 {
                 stack.data_mut().charged = vec![ItemStack::new("minecraft:arrow", 1)];
             }
-            let mut owner = super::item_draw::owner_at(
-                [mob.position.x, mob.position.y, mob.position.z],
-                mob.body_yaw,
-                &mob.kind.id,
-            );
-            owner.fishing_cast_with_this_item = if local_player {
-                self.cast_rod().is_some() && self.main_hand_rod() != off_hand
-            } else {
-                let active = self.remote_hooks.iter().filter(|h| h.owner_fishing);
-                fishing_cast_item(
-                    mob.id,
-                    active.map(|hook| hook.owner),
-                    mob.extra.main_hand_id() == Some("minecraft:fishing_rod"),
-                    off_hand,
-                )
-            };
-            owner.main_arm_left = mob.main_arm_left();
-            if off_hand == mob.extra.using_off_hand && mob.extra.using_item > 0 {
-                owner.using_this_item = true;
-                owner.use_duration = 72_000;
-                owner.use_item_remaining_ticks = 72_000 - mob.extra.using_item;
-                owner.crossbow_charge_duration = 25;
-            }
+            let owner = self.mob_item_owner(mob, off_hand, local_player);
             use horizon_assets::item_model::DisplayContext as Context;
             // PandaHoldsItemLayer, FoxHeldItemLayer and DolphinCarryingItemLayer
             // show the item as it lies on the ground.
@@ -646,6 +624,39 @@ impl Game<'_> {
             render::tint_vertices(&mut out[start..], tint);
             render::tint_vertices(&mut out[start..], drawn.tint);
         }
+    }
+    /// `mob` as the `ItemOwner` of what one of its hands holds; `local_player` is this client's
+    /// own player's model.
+    pub(in crate::game) fn mob_item_owner(
+        &self,
+        mob: &Mob,
+        off_hand: bool,
+        local_player: bool,
+    ) -> horizon_assets::item_model::OwnerState {
+        let mut owner = super::item_draw::owner_at(
+            [mob.position.x, mob.position.y, mob.position.z],
+            mob.body_yaw,
+            &mob.kind.id,
+        );
+        owner.fishing_cast_with_this_item = if local_player {
+            self.cast_rod().is_some() && self.main_hand_rod() != off_hand
+        } else {
+            let active = self.remote_hooks.iter().filter(|h| h.owner_fishing);
+            fishing_cast_item(
+                mob.id,
+                active.map(|hook| hook.owner),
+                mob.extra.main_hand_id() == Some("minecraft:fishing_rod"),
+                off_hand,
+            )
+        };
+        owner.main_arm_left = mob.main_arm_left();
+        if off_hand == mob.extra.using_off_hand && mob.extra.using_item > 0 {
+            owner.using_this_item = true;
+            owner.use_duration = 72_000;
+            owner.use_item_remaining_ticks = 72_000 - mob.extra.using_item;
+            owner.crossbow_charge_duration = 25;
+        }
+        owner
     }
     /// `CustomHeadLayer.submit` up to the worn item: the renderer's `Transforms`, and the pose
     /// after its scale, `root().translateAndRotate` and `translateToHead` (the sulfur cube's

@@ -12,6 +12,7 @@ use horizon_assets::{
     item_model::DisplayContext,
     model::{Direction, Material},
 };
+use horizon_client::item_render::sprite_name;
 use horizon_client::{
     block_entity_render::{TEXT_OVER_OUTLINE, diffuse, diffuse_lights, vertex_light},
     containers::{BlockEntity, ModRevision},
@@ -608,25 +609,24 @@ impl BlockEntityDraw {
             v.glint_uv = v.uv;
         }
     }
+    /// Whether a quad with these drawn corners and unit UVs fits the draw.
+    pub(super) fn takes(&self, at: [Vec3; 4], uv: [[f32; 2]; 4]) -> bool {
+        super::draw_boundary::quad_allowed(
+            at.map(|p| p.to_array()),
+            uv,
+            self.vertices.len(),
+            super::draw_boundary::MAX_DRAW_VERTICES,
+        )
+    }
     /// A quad of `corners` (blocks, under the pose) with unit UVs, shaded as
     /// vanilla's block entity models are (`Lighting`'s two lights).
     fn quad(&mut self, corners: [[f32; 3]; 4], uv: [[f32; 2]; 4], sprite: Rect, tint: u32) {
         let pose = self.pose();
         let at = corners.map(|c| pose.transform_point3(Vec3::from_array(c)));
-        if !super::draw_boundary::quad_allowed(
-            at.map(|p| p.to_array()),
-            uv,
-            self.vertices.len(),
-            super::draw_boundary::MAX_DRAW_VERTICES,
-        ) {
+        if !self.takes(at, uv) {
             return;
         }
-        let normal = (at[1] - at[0]).cross(at[2] - at[0]).normalize_or_zero();
-        let normal = if normal == Vec3::ZERO {
-            (at[2] - at[1]).cross(at[3] - at[1]).normalize_or(Vec3::Y)
-        } else {
-            normal
-        };
+        let normal = quad_normal(at);
         // A turning part is lit where it turns to (`place_turning` turns the
         // normal, the shader lights it, as `draw_block`'s faces are lit);
         // a part standing still keeps its light in its colour.
@@ -652,6 +652,16 @@ impl BlockEntityDraw {
                 glint_uv: [0.0, 0.0],
             });
         }
+    }
+}
+
+/// The way a quad faces, whichever of its corners meet.
+pub(super) fn quad_normal(at: [Vec3; 4]) -> Vec3 {
+    let normal = (at[1] - at[0]).cross(at[2] - at[0]).normalize_or_zero();
+    if normal == Vec3::ZERO {
+        (at[2] - at[1]).cross(at[3] - at[1]).normalize_or(Vec3::Y)
+    } else {
+        normal
     }
 }
 
@@ -1047,10 +1057,11 @@ impl Game<'_> {
         if canceled {
             out.drain(start..added);
         } else if mod_api::__private::listened(mod_api::HookId::SkullDraw)
-            && let Some((kind, own_skin, pose)) =
-                self.res.block_entity_render().placed_skull(state)
+            && let Some((kind, own_skin, pose)) = self.res.block_entity_render().placed_skull(state)
         {
-            let skin = (kind == "player").then(|| self.skull_skin_at(pos)).flatten();
+            let skin = (kind == "player")
+                .then(|| self.skull_skin_at(pos))
+                .flatten();
             let skull = super::native_hooks::DrawnSkull {
                 kind,
                 skin: skin.as_deref().unwrap_or(own_skin),
@@ -1205,7 +1216,7 @@ impl Game<'_> {
         uv: [f32; 4],
         tint: u32,
     ) -> bool {
-        let Some(rect) = self.gui.atlas.sprites.get(sprite).copied() else {
+        let Some(rect) = self.gui.atlas.sprites.get(sprite_name(sprite)).copied() else {
             return false;
         };
         let [u0, v0, u1, v1] = uv.map(|t| t / 16.0);
@@ -1325,7 +1336,13 @@ impl Game<'_> {
         let start = draw.vertices.len();
         for (direction, face) in Direction::ALL.into_iter().zip(faces) {
             let Some(face) = face else { continue };
-            let Some(rect) = self.gui.atlas.sprites.get(face.sprite).copied() else {
+            let Some(rect) = self
+                .gui
+                .atlas
+                .sprites
+                .get(sprite_name(face.sprite))
+                .copied()
+            else {
                 all = false;
                 continue;
             };
@@ -1490,7 +1507,7 @@ impl Game<'_> {
         sprite: &str,
         tint: u32,
     ) -> bool {
-        let Some(rect) = self.gui.atlas.sprites.get(sprite).copied() else {
+        let Some(rect) = self.gui.atlas.sprites.get(sprite_name(sprite)).copied() else {
             return false;
         };
         let start = draw.vertices.len();
@@ -3006,16 +3023,21 @@ mod tests {
             let mut drawn = GameBlockEntityDrawContext::new(game, &mut surface);
             assert!(drawn.breaking_block(stone, &[], 3));
             let (model, crack) = surface.vertices.split_at(block);
-            let pos = |vs: &[Vertex]| vs.iter().map(|v| (v.pos, v.uv, v.color)).collect::<Vec<_>>();
-            assert_eq!(pos(model), pos(&plain.vertices), "the block as `block` draws it");
+            let pos = |vs: &[Vertex]| {
+                vs.iter()
+                    .map(|v| (v.pos, v.uv, v.color))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                pos(model),
+                pos(&plain.vertices),
+                "the block as `block` draws it"
+            );
             assert_eq!(crack.len(), block, "a crack quad over each face");
             let r = game.gui.atlas.sprites["block/destroy_stage_3"];
             for v in crack {
                 assert_eq!(v.layer, 11, "the solid destroy-stage pass");
-                assert_eq!(
-                    v.light,
-                    horizon_client::breaking::stage_light([r.u0, r.v0])
-                );
+                assert_eq!(v.light, horizon_client::breaking::stage_light([r.u0, r.v0]));
                 assert_eq!(v.glint_uv, [r.u1 - r.u0, r.v1 - r.v0]);
                 assert!(
                     model.iter().any(|m| m.pos == v.pos),

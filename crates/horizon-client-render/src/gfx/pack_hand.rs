@@ -258,12 +258,16 @@ fn split(hand: &[Vertex], items: &[(u32, i32)]) -> Split {
     out
 }
 
-/// A held item's quad drawn from a translucent sheet (`item_render`: its overlay layer).
+/// A held item's quad drawn from a translucent sheet (`item_render`: its overlay layer), or a
+/// mod's sprite quad.
+/// shortcut: the pack's program blends an added sprite quad by its alpha, with the depth test;
+/// give them a pass after it when a pack's hand shows a mod's glow too dark.
 fn translucent_quad(quad: &[Vertex]) -> bool {
-    matches!(
-        quad[0].layer & 0xffff,
-        super::TRANSLUCENT_ITEM_OVERLAY | super::TRANSLUCENT_GLINT_ITEM_OVERLAY
-    )
+    super::is_sprite_quad(quad[0].layer)
+        || matches!(
+            quad[0].layer & 0xffff,
+            super::TRANSLUCENT_ITEM_OVERLAY | super::TRANSLUCENT_GLINT_ITEM_OVERLAY
+        )
 }
 
 /// `HzDraw` of a hand run: `renderStage` the solid or translucent hand's, `blockEntityId` -1 as

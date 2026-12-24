@@ -1,0 +1,5 @@
+# Items drawn as held, quad by quad, and blended sprite quads (gap/client3).
+horizon-client game::native_item_quads::tests::an_item_drawn_for_its_holder_looks_as_it_is_used lib daily resources
+horizon-client game::native_item_quads::tests::an_items_quads_are_read_moved_and_drawn_one_by_one lib daily resources
+horizon-client game::native_item_quads::tests::a_quad_takes_any_texture_and_its_blend lib daily resources
+horizon-client-render gfx::entity_pixel_test::a_mods_sprite_quads_glow_blend_and_draw_over lib daily resources # Software Vulkan required.

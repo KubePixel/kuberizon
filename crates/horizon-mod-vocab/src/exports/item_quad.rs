@@ -1,1 +1,1 @@
-pub use client::item_quad::ItemQuad;
+pub use client::item_quad::{ItemHolder, ItemModelQuad, ItemQuad, SpriteBlend};
