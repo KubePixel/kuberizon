@@ -502,7 +502,7 @@ impl Game<'_> {
             self.native_right_click_empty(Hand::Main);
         }
         // A successful Item.use always drops the hand (LocalPlayer.itemUsed).
-        if self.remote_use_item(Hand::Main) {
+        if self.use_turn(Hand::Main, |g| g.remote_use_item(Hand::Main)) {
             self.heights.item_used(Hand::Main);
             return;
         }
@@ -516,18 +516,21 @@ impl Game<'_> {
             }
             return;
         }
-        let off_target = if self.remote_use_targets_entity() {
-            self.remote_use_entity(Hand::Off)
-        } else {
-            self.remote_use_block(Hand::Off)
-        };
+        let entity = self.remote_use_targets_entity();
+        let off_target = self.use_turn(Hand::Off, |g| {
+            if entity {
+                g.remote_use_entity(Hand::Off)
+            } else {
+                g.remote_use_block(Hand::Off)
+            }
+        });
         if off_target {
             return;
         }
         if miss && self.offhand.is_none() {
             self.native_right_click_empty(Hand::Off);
         }
-        if self.remote_use_item(Hand::Off) {
+        if self.use_turn(Hand::Off, |g| g.remote_use_item(Hand::Off)) {
             self.heights.item_used(Hand::Off);
         }
     }

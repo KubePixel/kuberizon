@@ -22,6 +22,7 @@ impl Game<'_> {
             .remote_pick_block_pos(&pick)
             .is_some_and(|pos| !self.border.contains(f64::from(pos[0]), f64::from(pos[2])))
         {
+            self.use_failed = true;
             return true;
         }
         // A boat, minecart, item frame, armor stand or painting: the server uses it
@@ -211,6 +212,7 @@ impl Game<'_> {
                 .border
                 .contains(f64::from(hit.pos[0]), f64::from(hit.pos[2]))
             {
+                self.use_failed = true;
                 return true;
             }
             use mod_api::InteractionResult as Answer;
@@ -399,6 +401,7 @@ impl Game<'_> {
                 if answer == Answer::Success {
                     self.with_hand(hand, Game::swing_arm);
                 }
+                self.use_failed = answer == Answer::Fail;
                 return answer.consumes_action() || answer == Answer::Fail;
             }
             // Only a predicted placement (predict_place) marks a cell whose
@@ -411,6 +414,7 @@ impl Game<'_> {
                 if answer == Answer::Success {
                     self.with_hand(hand, Game::swing_arm);
                 }
+                self.use_failed = answer == Answer::Fail;
                 return answer.consumes_action() || answer == Answer::Fail;
             }
             if shelf_reacts {
@@ -461,7 +465,8 @@ impl Game<'_> {
                 // Either way no UseItem follows, so the server does not spawn
                 // a second mob from the fluid ray. ItemStack.useOn's adventure
                 // predicate was checked before selecting this phase.
-                if self.spawn_egg_allowed(stack) {
+                self.use_failed = !self.spawn_egg_allowed(stack);
+                if !self.use_failed {
                     self.with_hand(hand, Game::swing_arm);
                 }
                 return true;
@@ -471,7 +476,8 @@ impl Game<'_> {
                     "minecraft:flint_and_steel" | "minecraft:fire_charge"
                 )
             }) {
-                if self.predict_fire_starter(stack, &hit, hand, seq) {
+                self.use_failed = !self.predict_fire_starter(stack, &hit, hand, seq);
+                if !self.use_failed {
                     self.with_hand(hand, Game::swing_arm);
                 }
                 return true;
@@ -505,7 +511,8 @@ impl Game<'_> {
             {
                 // EndCrystalItem.useOn consumes the click whether it fits or fails:
                 // SUCCESS spends the crystal and swings this hand, a FAIL does neither.
-                if self.end_crystal_fits(&hit) {
+                self.use_failed = !self.end_crystal_fits(&hit);
+                if !self.use_failed {
                     self.with_hand(hand, Game::consume_held);
                     self.with_hand(hand, Game::swing_arm);
                 }
@@ -556,6 +563,9 @@ impl Game<'_> {
                 }
                 if placed.is_some() {
                     self.with_hand(hand, Game::swing_arm);
+                } else {
+                    // A consumable that is being eaten answers CONSUME.
+                    self.use_failed = !reacts && self.using.is_none();
                 }
                 // BlockItem.place returns FAIL when placement is rejected:
                 // stop this click without trying the item or the other hand.

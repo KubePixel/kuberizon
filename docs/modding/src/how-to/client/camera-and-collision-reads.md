@@ -99,6 +99,8 @@ A client reads its own player's cooldowns with `player_item_cooldown_percent`, `
 `player_item_cooldowns`, as the slot overlay does. `living_kinetic_hit_ticks(living, partial)` is the ticks since a
 spear's charge last hit something (`LivingEntity.getTicksSinceLastKineticHitFeedback`), for the recoil of a spear you draw.
 
+`client_item_used(hand, result)` tells of a use of this client's player that acted: once a click, with the hand whose
+result ended `Minecraft.startUseItem` (`Success` or `Consume`), and not for a refused or ignored one.
 
 ## Viewed levels
 

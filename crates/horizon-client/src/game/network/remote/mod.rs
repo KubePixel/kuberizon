@@ -2097,10 +2097,12 @@ struct RemoteUseWorld<'g, 'a>(&'g mut Game<'a>, mod_api::InteractionAttempt);
 
 impl horizon_client::interaction_input::TargetUseWorld for RemoteUseWorld<'_, '_> {
     fn use_entity(&mut self) -> bool {
-        self.0.remote_use_entity(Hand::Main)
+        self.0
+            .use_turn(Hand::Main, |g| g.remote_use_entity(Hand::Main))
     }
     fn use_block(&mut self) -> bool {
-        self.0.remote_use_block(Hand::Main)
+        self.0
+            .use_turn(Hand::Main, |g| g.remote_use_block(Hand::Main))
     }
     fn use_item(&mut self) {
         self.0.remote_use_hands(self.1);
@@ -2603,6 +2605,8 @@ mod attachment_query_tests;
 mod agent_click_position_tests;
 #[cfg(test)]
 mod border_use_tests;
+#[cfg(test)]
+mod client_menu_events_tests;
 #[cfg(test)]
 mod death_screen_hold_tests;
 #[cfg(test)]
