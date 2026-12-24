@@ -129,6 +129,53 @@ fn a_mod_draws_on_a_placed_head() {
     });
 }
 
+/// `GuiGraphicsExtractor.item` read back: a flat item is its texture, texel for texel; a block is
+/// its lit model, clear in the corners; and nothing for no item or no size.
+#[test]
+#[ignore = "daily"]
+fn a_mod_reads_an_items_picture() {
+    with_layers(|game, _| {
+        let stack =
+            |id| mod_api::ItemStack::new(mod_api::__private::item_key(id).unwrap(), 1).unwrap();
+        let root = std::env::var("HORIZON_TEST_RESOURCES").unwrap();
+        let file = format!("{root}/assets/minecraft/textures/item/diamond.png");
+        let (_, _, texture) =
+            horizon_client::hud::decode_bytes(&std::fs::read(file).unwrap()).unwrap();
+        let host: &dyn ClientRenderClientHost = &*game;
+        let diamond = host.item_pixels(&stack("minecraft:diamond"), 16).unwrap();
+        assert_eq!(diamond.len(), 16 * 16 * 4);
+        let texel = |pixels: &[u8], at: usize| <[u8; 4]>::try_from(&pixels[at * 4..][..4]).unwrap();
+        for at in 0..256 {
+            let (drawn, wanted) = (texel(&diamond, at), texel(&texture, at));
+            assert_eq!(drawn[3], wanted[3], "{at}");
+            if wanted[3] != 0 {
+                for c in 0..3 {
+                    assert!(
+                        drawn[c].abs_diff(wanted[c]) <= 1,
+                        "{at}: {drawn:?} {wanted:?}"
+                    );
+                }
+            }
+        }
+        // Twice the size, every texel is four pixels.
+        let double = host.item_pixels(&stack("minecraft:diamond"), 32).unwrap();
+        for at in 0..1024 {
+            let small = at / 64 * 16 + at % 32 / 2;
+            assert_eq!(texel(&double, at), texel(&diamond, small), "{at}");
+        }
+        let stone = host.item_pixels(&stack("minecraft:stone"), 32).unwrap();
+        assert_eq!(texel(&stone, 0)[3], 0, "the corner");
+        // `Lighting.Entry.ITEMS_3D`: the top is lighter than the right side.
+        let light = |x: usize, y: usize| u32::from(texel(&stone, y * 32 + x)[0]);
+        let side = |x: usize| (18..22).map(|y| light(x, y)).sum::<u32>();
+        assert_eq!(texel(&stone, 16 * 32 + 16)[3], 255);
+        assert!((14..18).map(|x| light(x, 7)).sum::<u32>() > side(24));
+        for size in [0, 257] {
+            assert_eq!(host.item_pixels(&stack("minecraft:stone"), size), None);
+        }
+    });
+}
+
 /// A downloaded skin answers its own image; a bundled one the atlas's texels, which are the
 /// resource pack's file. An unknown sprite has none.
 #[test]

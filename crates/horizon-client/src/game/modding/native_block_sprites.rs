@@ -211,6 +211,19 @@ impl Game<'_> {
             self.profile_head_skin(&profile)
         })
     }
+    /// For a client mod: the GUI picture of `stack`, `size` pixels a side, RGBA8.
+    pub(super) fn item_pixels(
+        &self,
+        stack: &horizon_client::items::ItemStack,
+        size: u32,
+    ) -> Option<Vec<u8>> {
+        if !(1..=256).contains(&size) {
+            return None;
+        }
+        let mut batch = horizon_client::hud::HudBatch::scratch([320, 240]);
+        self.draw_item_model(&mut batch, stack, 0.0, 0.0);
+        (!batch.vertices.is_empty()).then(|| batch.painted(&self.gui.atlas, 16.0, size))
+    }
     /// `PlayerHeadSpecialRenderer`'s skin for `profile`, steve for none.
     pub(in crate::game) fn profile_head_skin(&self, profile: &serde_json::Value) -> String {
         use horizon_client::item_render::SpecialHost;

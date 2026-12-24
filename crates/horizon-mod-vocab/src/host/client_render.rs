@@ -279,4 +279,13 @@ pub trait ClientRenderClientHost {
     /// profile's default until then, steve without a profile. None for any other item.
     #[access(WorldOnly)]
     fn head_item_skin(&self, stack: &ItemStack) -> Option<String>;
+    /// Side: client.
+    /// The picture of `stack` as a slot draws it (`GuiGraphicsExtractor.item`), read back: `size`
+    /// by `size` RGBA8 pixels, rows top to bottom, straight alpha, for a mod that takes an item's
+    /// colours. The model with its tints and GUI light, cut to the slot; no glint, count or
+    /// damage bar. 16 gives a flat item's own texels at vanilla's resolution. None for an empty
+    /// stack or a `size` outside 1 to 256. It is drawn on the CPU and can copy a whole atlas: ask
+    /// once for each item, not each frame.
+    #[access(WorldOnly)]
+    fn item_pixels(&self, stack: &ItemStack, size: u32) -> Option<Vec<u8>>;
 }
