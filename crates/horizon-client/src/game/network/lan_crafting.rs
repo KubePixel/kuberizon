@@ -71,17 +71,26 @@ const OFFHAND: usize = 40;
 
 /// The guest's inventory, armor, off hand, selection and carried stack into `menu`.
 pub(super) fn load_player(menu: &mut Menu, g: &Guest) {
-    for i in 0..36 {
-        menu.set_player_item(i, g.inventory[i].clone());
-    }
-    for (k, slot) in ARMOR.into_iter().enumerate() {
-        menu.set_player_item(slot, g.armor[k].clone());
-    }
-    menu.set_player_item(OFFHAND, g.offhand.clone());
+    load_items(menu, &g.inventory, &g.armor, &g.offhand);
     menu.selected = g.selected;
     menu.creative = g.creative();
     menu.levels = g.xp_level;
     menu.carried = g.carried.clone();
+}
+
+pub(super) fn load_items(
+    menu: &mut Menu,
+    inventory: &[Option<ItemStack>],
+    armor: &[Option<ItemStack>; 4],
+    offhand: &Option<ItemStack>,
+) {
+    for i in 0..36 {
+        menu.set_player_item(i, inventory[i].clone());
+    }
+    for (k, slot) in ARMOR.into_iter().enumerate() {
+        menu.set_player_item(slot, armor[k].clone());
+    }
+    menu.set_player_item(OFFHAND, offhand.clone());
 }
 
 /// The vanilla menu engine's kind for a guest's menu over block entity `entity`, with the

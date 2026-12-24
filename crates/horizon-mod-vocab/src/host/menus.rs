@@ -94,8 +94,9 @@ pub trait MenusClientHost {
 #[doc(hidden)]
 #[horizon_mod_api_macros::host_area]
 pub trait MenusBackend {
-    /// Side: server.
-    /// Container id (0 for the player's inventory menu).
+    /// Side: both.
+    /// `AbstractContainerMenu.containerId` (0 for the player's inventory menu): the same number on
+    /// the server and on the client the menu is shown to, so a client can name it to its server.
     #[access(WorldOnly)]
     fn menu_container_id(&self, menu: MenuRef) -> Option<i32>;
     /// Side: both.

@@ -413,7 +413,10 @@ pub trait PlayersBackend {
     /// Side: both.
     /// A player's current supported menu. Refuses crafting tables, merchants,
     /// workstations, lecterns, mounts and menus with hidden slots; also refuses
-    /// clients, stale players and players whose state is swapped out.
+    /// stale players, players whose state is swapped out and, on a client, every
+    /// player but the local one. Inside a player's own hooks (`player_container_open`)
+    /// it is the menu they have now, to read: closing it or writing to the storage it
+    /// keeps is refused until the hook ends.
     #[access(WorldOnly)]
     fn player_container_menu(&self, player: PlayerRef) -> Option<MenuRef>;
     /// Side: server.

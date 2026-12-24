@@ -210,12 +210,18 @@ impl Game<'_> {
         let Some(host) = self.lan.as_ref() else {
             return false;
         };
-        let Some(menu) = host.hub.guest(conn).and_then(|g| g.menu.as_ref()).filter(|m| {
-            m.window == window && m.slots == horizon_client::lan::menu::Slots::Native
-        }) else {
+        let Some(menu) = host
+            .hub
+            .guest(conn)
+            .and_then(|g| g.menu.as_ref())
+            .filter(|m| m.window == window && m.slots == horizon_client::lan::menu::Slots::Native)
+        else {
             return false;
         };
-        if !menu.mod_type.is_some_and(|t| usize::from(id) < t.data_slots) {
+        if !menu
+            .mod_type
+            .is_some_and(|t| usize::from(id) < t.data_slots)
+        {
             return false;
         }
         host.hub.send_to(
@@ -491,7 +497,7 @@ mod tests {
         impl Hooks for Watch {
             fn player_container_open(
                 &self,
-                _host: &mut dyn ServerHost,
+                host: &mut dyn ServerHost,
                 event: &mut PlayerContainerOpenEvent<'_>,
             ) {
                 // Both packets must precede the callback, not just the open's return.
@@ -508,6 +514,28 @@ mod tests {
                 assert!(packets.iter().any(|packet| {
                     matches!(packet, C::ContainerSetContent(p) if p.container == open)
                 }));
+                // `player.containerMenu` is the new menu, over the player's own items, though
+                // their state is swapped in. A mount's has no handle.
+                let menu = host.player(event.player).unwrap().container_menu(host);
+                if event.menu == MOUNT_MENU {
+                    assert_eq!(menu, None);
+                } else {
+                    let menu = menu.unwrap();
+                    let containers = event.menu.as_bytes()[event.menu.len() - 1] - b'0';
+                    assert_eq!(menu.container_id(host), Some(open));
+                    assert_eq!(menu.kind(host), Some(Some(event.menu.to_string())));
+                    let first = usize::from(containers) * 9;
+                    assert_eq!(menu.slot_count(host), Some(first + 36));
+                    assert_eq!(menu.slot(host, 0), Some(None));
+                    let stone = menu.slot(host, first).unwrap().unwrap();
+                    assert_eq!(
+                        (stone.item(), stone.count()),
+                        (mod_api::__private::item_key("minecraft:stone").unwrap(), 3)
+                    );
+                    assert_eq!(menu.slot_gives(host, first), Some(true));
+                    assert_eq!(menu.carried(host), Some(None));
+                    assert!(!menu.close_container(host), "not while the hook runs");
+                }
                 self.events
                     .lock()
                     .unwrap()
@@ -538,6 +566,10 @@ mod tests {
         crate::game::api_values::install_parts(&mods).unwrap();
         with_game(|game| {
             *packets.lock().unwrap() = Some(watched_guest(game));
+            let guests = &mut game.lan.as_mut().unwrap().hub.guests;
+            guests.update(0, |g| {
+                g.inventory[9] = Some(ItemStack::new("minecraft:stone", 3));
+            });
             let case = std::env::var("HORIZON_CONTAINER_BOUNDARY_CASE").unwrap();
             // Own inventory and unsuccessful construction have no open boundary.
             game.lan_guest_packet(1, S::ContainerClose(play::ContainerClose { container: 0 }));

@@ -1659,8 +1659,9 @@ fn client_menu_reads_follow_packets_and_lifetimes() {
         }))
         .unwrap();
         assert_eq!(game.menu_carried(menu).unwrap().unwrap().count, 3);
-        // The inventory menu has no MenuType.
+        // The inventory menu has no MenuType, and is `containerId` 0.
         assert_eq!(game.menu_kind(menu), Some(None));
+        assert_eq!(menu.container_id(game), Some(0));
         let crafting_id = game
             .remote
             .as_ref()
@@ -1691,6 +1692,8 @@ fn client_menu_reads_follow_packets_and_lifetimes() {
             game.menu_kind(crafting),
             Some(Some("minecraft:crafting".into()))
         );
+        assert_eq!(menu.container_id(game), None, "the closed menu's handle");
+        assert_eq!(crafting.container_id(game), Some(7));
         game.handle_packet(C::ContainerSetSlot(play::ContainerSetSlot {
             container: 7,
             state: 0,

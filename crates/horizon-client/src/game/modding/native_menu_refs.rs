@@ -1,7 +1,8 @@
 //! Handles to supported menus: shared reads, server storage and client clicks.
 use super::{
     Game,
-    lan_crafting::{load_player, machine_menu},
+    lan_crafting::{load_items, load_player, machine_menu},
+    native_server::PlayerRead,
 };
 use horizon_client::{
     containers::BlockEntity,
@@ -16,6 +17,15 @@ use mod_api::__private::game::*;
 use mod_api::{
     DragKind, EntityRef, MenuClick, MenuRef, MenuSlotBacking, MouseButton, PlayerRef, SwapWith,
 };
+
+/// What `Game::menu_player_items` finds.
+struct MenuPlayerItems<'a> {
+    inventory: &'a [Option<ItemStack>],
+    armor: &'a [Option<ItemStack>; 4],
+    offhand: &'a Option<ItemStack>,
+    ender_items: &'a [Option<ItemStack>],
+    carried: &'a Option<ItemStack>,
+}
 
 impl Game<'_> {
     /// Submit clicks on the local player's live menu through normal prediction
@@ -76,6 +86,9 @@ impl Game<'_> {
         let Some(conn) = self.native_menu_guest(menu).map(|guest| guest.conn) else {
             return false;
         };
+        if self.lan_acting == Some(conn) {
+            return false;
+        }
         self.guest_close_menus_and_tell(conn);
         true
     }
@@ -88,8 +101,7 @@ impl Game<'_> {
         if !self.is_logical_server() {
             return false;
         }
-        let Some(super::native_server::PlayerRead::Guest(guest)) = self.player_handle_read(player)
-        else {
+        let Some(PlayerRead::Guest(guest)) = self.player_handle_read(player) else {
             return false;
         };
         let conn = guest.conn;
@@ -253,12 +265,17 @@ impl Game<'_> {
         ))
     }
 
+    /// The record of player `player`, who may be the one whose state is swapped in: the record
+    /// then holds their menu, but the outer player's items (`menu_player_items`).
+    fn menu_player(&self, player: PlayerRef) -> Option<&Guest> {
+        match self.player_handle_read(player)? {
+            PlayerRead::Guest(guest) => Some(guest),
+            PlayerRead::Acting { .. } => self.lan.as_ref()?.hub.guest(self.lan_acting?),
+        }
+    }
+
     fn native_menu_guest(&self, menu: MenuRef) -> Option<&Guest> {
-        let super::native_server::PlayerRead::Guest(guest) =
-            self.player_handle_read(menu.fields().player)?
-        else {
-            return None;
-        };
+        let guest = self.menu_player(menu.fields().player)?;
         let host = self.lan.as_ref()?;
         (host.hub.holder_guest(guest.uuid, self.dim.id())?.conn == guest.conn).then_some(())?;
         (guest.menu_generation == menu.fields().generation).then_some(())?;
@@ -272,10 +289,35 @@ impl Game<'_> {
                 || play.is_some_and(|p| {
                     p.merchant.is_some() || p.lectern.is_some() || p.mount_window.is_some()
                 })
+                // A player's own turn holds `play`; the menu the mods heard open names those.
+                || (self.lan_acting == Some(guest.conn)
+                    && menus.is_some_and(|m| m.menu_heard.is_some()))
             {
                 return None;
             }
             Some(guest)
+        }
+    }
+
+    /// `guest`'s inventory, armour, offhand, ender chest and cursor: in the game itself while
+    /// their state is swapped in.
+    fn menu_player_items<'a>(&'a self, guest: &'a Guest) -> MenuPlayerItems<'a> {
+        if self.lan_acting == Some(guest.conn) {
+            MenuPlayerItems {
+                inventory: &self.inventory,
+                armor: &self.armor,
+                offhand: &self.offhand,
+                ender_items: &self.ender_items,
+                carried: &self.carried,
+            }
+        } else {
+            MenuPlayerItems {
+                inventory: &guest.inventory,
+                armor: &guest.armor,
+                offhand: &guest.offhand,
+                ender_items: &guest.ender_items,
+                carried: &guest.carried,
+            }
         }
     }
 
@@ -287,10 +329,7 @@ impl Game<'_> {
                 .local_client_menu()
                 .filter(|menu| menu.fields().player == player);
         }
-        let super::native_server::PlayerRead::Guest(guest) = self.player_handle_read(player)?
-        else {
-            return None;
-        };
+        let guest = self.menu_player(player)?;
         let menu = mod_api::__private::game::menu_ref(
             player,
             guest.menu.as_ref().map_or(0, |m| m.window),
@@ -302,7 +341,11 @@ impl Game<'_> {
 
     /// Container id (0 for the player's inventory menu).
     pub(super) fn menu_container_id(&self, menu: MenuRef) -> Option<i32> {
-        self.native_menu_guest(menu)?;
+        if self.remote.is_some() {
+            self.native_client_menu_name(menu)?;
+        } else {
+            self.native_menu_guest(menu)?;
+        }
         Some(menu.fields().window)
     }
 
@@ -407,17 +450,18 @@ impl Game<'_> {
         }
         let backing = self.menu_slot_backing(menu, slot)?;
         let guest = self.native_menu_guest(menu)?;
+        let items = self.menu_player_items(guest);
         Some(match backing {
             MenuSlotBacking::BlockEntity { .. } | MenuSlotBacking::Entity { .. } => {
                 let world = self.native_level_world(self.level(&guest.dimension)?)?;
                 guest.menu.as_ref()?.slots.get(world, guest, slot)
             }
-            MenuSlotBacking::Player(n @ 0..36) => guest.inventory.get(n)?.clone(),
-            MenuSlotBacking::Player(n @ 36..40) => guest.armor[39 - n].clone(),
-            MenuSlotBacking::Player(_) => guest.offhand.clone(),
+            MenuSlotBacking::Player(n @ 0..36) => items.inventory.get(n)?.clone(),
+            MenuSlotBacking::Player(n @ 36..40) => items.armor[39 - n].clone(),
+            MenuSlotBacking::Player(_) => items.offhand.clone(),
             MenuSlotBacking::CraftGrid(n) => guest.craft_grid.get(n)?.clone(),
             MenuSlotBacking::CraftResult => guest.craft_result.clone(),
-            MenuSlotBacking::Ender(n) => guest.ender_items.get(n)?.clone(),
+            MenuSlotBacking::Ender(n) => items.ender_items.get(n)?.clone(),
             MenuSlotBacking::Native(n) => guest.native_menu.get(n)?.clone(),
             // The place's mirror, refreshed after each click and each tick.
             MenuSlotBacking::Place(_) => guest.native_menu.get(slot)?.clone(),
@@ -500,6 +544,11 @@ impl Game<'_> {
         }
         (slot < rules.slot_count()).then_some(())?;
         load_player(&mut rules, guest);
+        if self.lan_acting == Some(guest.conn) {
+            let items = self.menu_player_items(guest);
+            load_items(&mut rules, items.inventory, items.armor, items.offhand);
+            rules.carried = items.carried.clone();
+        }
         for (k, off) in disabled.iter().flatten().enumerate() {
             rules.data[k] = i32::from(*off);
         }
@@ -507,13 +556,17 @@ impl Game<'_> {
     }
 
     /// The game's own storage menu slot `slot` shows, for a write: the ender chest's, the
-    /// crafting grid's or a mod's chest menu's slot, kept on the guest. None for any other.
+    /// crafting grid's or a mod's chest menu's slot, kept on the guest. None for any other, and
+    /// for the player whose state is swapped in, whose menus no transaction can put back.
     pub(super) fn native_menu_storage(
         &mut self,
         menu: MenuRef,
         slot: usize,
     ) -> Option<&mut Option<ItemStack>> {
         let backing = self.menu_slot_backing(menu, slot)?;
+        if self.lan_acting == Some(self.native_menu_guest(menu)?.conn) {
+            return None;
+        }
         let guests = &mut self.lan.as_mut()?.hub.guests;
         let index = guests.iter().position(|g| {
             g.placed
@@ -534,7 +587,8 @@ impl Game<'_> {
             self.native_client_menu_name(menu)?;
             return Some(self.carried.clone());
         }
-        Some(self.native_menu_guest(menu)?.carried.clone())
+        let guest = self.native_menu_guest(menu)?;
+        Some(self.menu_player_items(guest).carried.clone())
     }
 }
 fn client_click_ops(
