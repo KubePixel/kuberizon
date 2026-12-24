@@ -7,7 +7,7 @@ use horizon_client::{
     containers::BlockEntity,
     items::ItemStack,
     mobs::{
-        Mob, Who,
+        Mob,
         spawner::SpawnerSpawn,
         trial_spawner::{
             TRIAL_OMEN_TICKS_PER_LEVEL, TrialEvent, TrialPlayer, TrialSpawner, TrialSpawnerExt,
@@ -68,13 +68,24 @@ impl TrialSpawnerLevel for GameLevel<'_, '_> {
     }
     fn entity_block(&self, uuid: Uuid) -> Option<[i32; 3]> {
         let (id, _) = self.game.persist.uuids.iter().find(|(_, u)| **u == uuid)?;
-        let m = self.game.mobs.iter().find(|m| m.id == *id)?;
+        let Some(m) = self.game.mobs.iter().find(|m| m.id == *id) else {
+            let at = self
+                .game
+                .target_position(self.game.target_with_uuid(uuid)?)?;
+            return Some(at.map(|v| v.floor() as i32));
+        };
         (!m.removed && m.alive())
             .then(|| [m.position.x, m.position.y, m.position.z].map(|v| v.floor() as i32))
     }
     fn entity_box(&self, uuid: Uuid) -> Option<([f64; 3], f32)> {
         let (id, _) = self.game.persist.uuids.iter().find(|(_, u)| **u == uuid)?;
-        let m = self.game.mobs.iter().find(|m| m.id == *id)?;
+        let Some(m) = self.game.mobs.iter().find(|m| m.id == *id) else {
+            let target = self.game.target_with_uuid(uuid)?;
+            let height = (self.game)
+                .registered_entity_dimensions(&self.game.target_type(target))
+                .map_or(1.0, |[_, height]| height);
+            return Some((self.game.target_position(target)?, height));
+        };
         let b = m.bounds();
         (!m.removed && m.alive()).then(|| {
             (
@@ -206,7 +217,10 @@ impl Game<'_> {
             let mut spawn = |l: &GameLevel, rng: &mut LevelRandom, r: &SpawnerSpawn| {
                 let added = l.game.plan_spawner_mob(l, r, source, &mut planned, rng)?;
                 let uuid = match planned.last_mut() {
-                    Some(Planned::Loaded(Tag::Compound(tag), _, _)) => {
+                    Some(
+                        Planned::Loaded(Tag::Compound(tag), ..)
+                        | Planned::Other(Tag::Compound(tag), _),
+                    ) => {
                         let tag_uuid =
                             horizon_client::entity_nbt::uuid(&Tag::Compound(tag.clone()));
                         tag_uuid.unwrap_or_else(|| {
@@ -299,8 +313,7 @@ impl Game<'_> {
                 // Written with the state above.
                 TrialEvent::OminousSet(_) => {}
                 TrialEvent::EntityPlace(uuid, at) => {
-                    let who = by_uuid.get(&uuid).map(|id| Who::Mob(*id));
-                    self.post_block_game_event("minecraft:entity_place", at, who, None);
+                    self.post_spawner_place(by_uuid.get(&uuid).copied(), at);
                 }
                 TrialEvent::TrialOmen(uuid) => self.bad_omen_to_trial_omen(uuid),
                 TrialEvent::Discard(uuid) => {
@@ -314,6 +327,11 @@ impl Game<'_> {
                             m.removed = true;
                             (Some(at), dropped)
                         } else {
+                            if let Some(id) = id.map(|(id, _)| *id)
+                                && let Some(entity) = self.entity(id)
+                            {
+                                self.entity_discard(entity);
+                            }
                             (None, Vec::new())
                         }
                     };

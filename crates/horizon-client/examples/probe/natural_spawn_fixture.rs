@@ -377,6 +377,9 @@ impl SpawnerLevel for World<'_> {
     fn entity_exists(&self, id: &str) -> bool {
         self.s.types.types.contains_key(id) || self.s.entity_types.contains(id)
     }
+    fn entity_dimensions(&self, _: &str) -> Option<[f32; 2]> {
+        None
+    }
     fn count_entities(&self, id: &str, bounds: Aabb) -> usize {
         self.entities
             .borrow()

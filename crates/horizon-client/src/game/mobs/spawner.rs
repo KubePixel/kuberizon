@@ -36,6 +36,8 @@ pub(super) enum Planned {
     /// A mob loaded from the spawn data (with its passengers) and its
     /// `equipment`; the provisional id its events carry.
     Loaded(Tag, Option<Tag>, u32),
+    /// Any other entity loaded from the spawn data, with its passengers.
+    Other(Tag, u32),
 }
 
 /// What the spawner code keeps between ticks.
@@ -151,7 +153,6 @@ impl Game<'_> {
         self.apply_spawner_events(key, events, &ids, cart)
     }
     /// Creates the mobs a spawner tick planned; their provisional ids
-    /// (counting down from u32::MAX) map to the mobs' ids.
     /// (counting down from `u32::MAX`) map to the mobs' ids.
     pub(super) fn add_planned(
         &mut self,
@@ -163,6 +164,7 @@ impl Game<'_> {
         let mut finalized: Vec<Mob> = Vec::new();
         let mut gears: Vec<Option<Tag>> = Vec::new();
         let mut loads: Vec<(Tag, Option<Tag>, u32)> = Vec::new();
+        let mut others: Vec<(Tag, u32)> = Vec::new();
         for plan in planned {
             match plan {
                 Planned::Finalized(mob, equipment) => {
@@ -170,6 +172,7 @@ impl Game<'_> {
                     gears.push(equipment);
                 }
                 Planned::Loaded(tag, equipment, key) => loads.push((tag, equipment, key)),
+                Planned::Other(tag, key) => others.push((tag, key)),
             }
         }
         // Real ids for finalizeSpawn's provisional mobs, in spawn order, the
@@ -200,6 +203,14 @@ impl Game<'_> {
                 ids.insert(key, id);
             }
         }
+        for (tag, key) in others {
+            let from = self.mobs.len();
+            let target = self.spawn_entity_from_nbt(tag);
+            self.native_mobs_joined(from, false);
+            if let Some(id) = target.and_then(|t| self.resident_target_id(t)) {
+                ids.insert(key, id);
+            }
+        }
         ids
     }
     /// The spawner's `loadEntityRecursive` and `tryAddFreshEntityWithPassengers`:
@@ -212,14 +223,14 @@ impl Game<'_> {
         planned: &mut Vec<Planned>,
         random: &mut horizon_core::random::LegacyRandom,
     ) -> Option<SpawnerAdded> {
-        let kind = self.res.mob_types().get(r.id)?.clone();
+        let kind = self.res.mob_types().get(r.id).cloned();
         let [x, y, z] = r.position;
         let at = Vec3::new(x, y, z);
-        let (bounds, key) = if r.finalize {
+        let (bounds, key) = if let (true, Some(kind)) = (r.finalize, &kind) {
             // The mob a listened position check created, else a new one.
             let mut mob = l
                 .take_checked(r.id, r.position, r.yaw)
-                .unwrap_or_else(|| Mob::new(l.provisional_id(), kind, at, r.yaw));
+                .unwrap_or_else(|| Mob::new(l.provisional_id(), kind.clone(), at, r.yaw));
             let reason = if r.trial {
                 SpawnReason::TrialSpawner
             } else {
@@ -290,6 +301,24 @@ impl Game<'_> {
             // EntityType.loadEntityRecursive applies the spawner's placement
             // callback to every passenger as well as the root.
             super::commands::place_summoned(&mut tag, r.position);
+            if kind.is_none() {
+                // `EntityType.create`: the player's type makes no entity.
+                if r.id == "minecraft:player" {
+                    return None;
+                }
+                let [w, h] = self
+                    .registered_entity_dimensions(r.id)
+                    .unwrap_or([1.0, 1.0]);
+                let bounds = horizon_client::mobs::spawn_selection::spawn_box(x, y, z, w, h);
+                let id = l.provisional_id();
+                planned.push(Planned::Other(tag, id));
+                l.pending_ids.borrow_mut().push((r.id.to_owned(), bounds));
+                return Some(SpawnerAdded {
+                    id,
+                    bounds,
+                    mob: false,
+                });
+            }
             let mob = horizon_client::entity_nbt::mob_from_nbt(
                 &tag,
                 self.res.mob_types(),
@@ -337,8 +366,7 @@ impl Game<'_> {
                 }
                 SpawnerEvent::LevelEvent(id) => self.level_event_at(id, pos, 0),
                 SpawnerEvent::EntityPlace(mob, at) => {
-                    let who = ids.get(&mob).map(|id| Who::Mob(*id));
-                    self.post_block_game_event("minecraft:entity_place", at, who, None);
+                    self.post_spawner_place(ids.get(&mob).copied(), at);
                 }
                 SpawnerEvent::SpawnAnim(mob) => {
                     if let Some(id) = ids.get(&mob) {
@@ -348,6 +376,17 @@ impl Game<'_> {
             }
         }
         Ok(())
+    }
+    /// `level.gameEvent(entity, ENTITY_PLACE, pos)` for the entity a spawner added.
+    pub(super) fn post_spawner_place(&mut self, id: Option<u32>, at: [i32; 3]) {
+        const EVENT: &str = "minecraft:entity_place";
+        match id {
+            Some(id) if !self.mobs.iter().any(|m| m.id == id) => {
+                let context = self.entity_event_context(id, None);
+                self.post_game_event(EVENT, at.map(|v| f64::from(v) + 0.5), context);
+            }
+            id => self.post_block_game_event(EVENT, at, id.map(Who::Mob), None),
+        }
     }
     /// `sendBlockUpdated`: the clients load the new update tag (the client
     /// copy's delay follows it, its display mob is made again).
@@ -746,6 +785,66 @@ mod tests {
             game.tick_spawner(key).unwrap();
             assert!((200..800).contains(&delay(game)), "{}", delay(game));
             assert_ne!(game.world.random.next_long(), before.next_long());
+        });
+    }
+
+    /// `BaseSpawner.serverTick` loads any entity type; only a `Mob` has its spawn rules, its
+    /// obstruction and its finalizeSpawn asked. The delay runs `Delay` ticks, then one spawn
+    /// each `MinSpawnDelay + 1`. `MaxNearbyEntities` counts the boxes that overlap the
+    /// spawner's block: a marker's point on its floor or its top does not, an armor stand's
+    /// box does.
+    #[test]
+    #[ignore = "daily"]
+    fn a_spawner_makes_entities_that_are_no_mobs() {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.options.dedicated = Some(Vec::new());
+            game.build_registries();
+            game.load_entity_types();
+            for kind in ["marker", "armor_stand"] {
+                game.world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+                );
+                game.player = Some(
+                    horizon_client::motion::PlayerMotion::new(
+                        game.motion,
+                        Vec3::new(2.5, 64.0, 2.5),
+                    )
+                    .unwrap(),
+                );
+                let key = (8, 64, 12);
+                let tag = horizon_core::nbt::parse_snbt(&format!(
+                    r#"{{MaxNearbyEntities:1,RequiredPlayerRange:256,SpawnCount:1,SpawnRange:0,
+                    MinSpawnDelay:20,MaxSpawnDelay:20,Delay:5,
+                    SpawnData:{{entity:{{id:"minecraft:{kind}",Tags:["r4a"]}}}}}}"#
+                ))
+                .unwrap()
+                .0;
+                game.world
+                    .block_entities
+                    .insert(key, BlockEntity::Spawner(Box::new(Spawner::load(&tag))));
+                let made = |game: &Game<'_>| {
+                    (game.level_candidates().into_iter())
+                        .filter(|&t| game.target_type(t) == format!("minecraft:{kind}"))
+                        .map(|t| game.target_position(t).unwrap())
+                        .collect::<Vec<_>>()
+                };
+                for (ticks, count) in [(5, 0), (1, 1), (20, 1), (1, 2), (42, 4)] {
+                    for _ in 0..ticks {
+                        game.tick_spawner(key).unwrap();
+                    }
+                    if kind == "marker" || count < 2 {
+                        assert_eq!(made(game).len(), count, "{kind} after {ticks}");
+                    }
+                }
+                let at = made(game);
+                assert!(at.iter().all(|p| p[0] == 8.5 && p[2] == 12.5), "{at:?}");
+                let overlapping = at.iter().filter(|p| p[1] < 65.0).count();
+                if kind == "armor_stand" {
+                    assert!(overlapping <= 1, "{at:?}");
+                }
+                assert!(game.mobs.is_empty());
+            }
         });
     }
 }

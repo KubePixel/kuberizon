@@ -21,7 +21,7 @@ impl Game<'_> {
     /// chest boat or a minecart with a chest still drops what it holds, and
     /// a boat its lead, as vanilla's `remove` does. False for a player, a dragon part,
     /// or a stale handle.
-    pub(super) fn entity_discard(&mut self, entity: EntityRef) -> bool {
+    pub(in crate::game) fn entity_discard(&mut self, entity: EntityRef) -> bool {
         self.entity_remove(entity, RemovalReason::Discarded)
     }
     /// Removes the entity for `reason` (`Entity.remove`): `Discarded`, as

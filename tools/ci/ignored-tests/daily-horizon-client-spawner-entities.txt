@@ -1,0 +1,1 @@
+horizon-client game::spawner::tests::a_spawner_makes_entities_that_are_no_mobs lib daily resources

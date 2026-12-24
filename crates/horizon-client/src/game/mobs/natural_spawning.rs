@@ -1149,6 +1149,9 @@ impl horizon_client::mobs::spawner::SpawnerLevel for GameLevel<'_, '_> {
     fn entity_exists(&self, id: &str) -> bool {
         self.game.res.mob_types().contains_key(id) || self.game.entity_type_exists(id)
     }
+    fn entity_dimensions(&self, id: &str) -> Option<[f32; 2]> {
+        self.game.registered_entity_dimensions(id)
+    }
     fn count_entities(&self, id: &str, bounds: Aabb) -> usize {
         let mobs = self
             .mobs_near(bounds)
@@ -1160,7 +1163,23 @@ impl horizon_client::mobs::spawner::SpawnerLevel for GameLevel<'_, '_> {
             .iter()
             .filter(|(k, b)| k == id && b.intersects(bounds))
             .count();
-        mobs + pending
+        if self.game.res.mob_types().contains_key(id) {
+            return mobs + pending;
+        }
+        let [w, h] = self.entity_dimensions(id).unwrap_or([1.0, 1.0]);
+        let others = (self.game.level_candidates().into_iter())
+            .filter(|&t| self.game.target_type(t) == id)
+            .filter_map(|t| {
+                self.game.selector_target_bounds(t).or_else(|| {
+                    let [x, y, z] = self.game.target_position(t)?;
+                    Some(horizon_client::mobs::spawn_selection::spawn_box(
+                        x, y, z, w, h,
+                    ))
+                })
+            })
+            .filter(|b| b.intersects(bounds))
+            .count();
+        others + pending
     }
 }
 /// Every entity type with a spawn cost in some biome, each once.

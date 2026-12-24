@@ -246,6 +246,8 @@ pub trait SpawnerLevel: NaturalLevel {
     fn spawner_blocks_work(&self) -> bool;
     /// `EntityType.byString`: the entity type exists.
     fn entity_exists(&self, id: &str) -> bool;
+    /// `EntityType.getDimensions` of a registered type that is not a mob.
+    fn entity_dimensions(&self, id: &str) -> Option<[f32; 2]>;
     /// Entities of the exact class of `id` whose box meets `bounds`.
     fn count_entities(&self, id: &str, bounds: Aabb) -> usize;
 }
@@ -507,8 +509,11 @@ impl SpawnerExt for Spawner {
             let kind = l.mob_type(&id);
             let (species, width, height, category) = match kind {
                 Some((s, w, h, c)) => (Some(s), w, h, c),
-                // Entity types Horizon cannot create: a unit box, misc.
-                None => (None, 1.0, 1.0, Category::Misc),
+                // Any other entity: its registered box, misc.
+                None => {
+                    let [w, h] = l.entity_dimensions(&id).unwrap_or([1.0, 1.0]);
+                    (None, w, h, Category::Misc)
+                }
             };
             let spawn_box = match species {
                 Some(s) => spawn_selection::spawn_aabb(s, at[0], at[1], at[2], width, height),
@@ -534,11 +539,6 @@ impl SpawnerExt for Spawner {
             {
                 continue;
             }
-            // loadEntityRecursive: a type the game cannot create delays.
-            let Some(s) = species else {
-                self.delay(random, events);
-                return;
-            };
             let around = Aabb::new(
                 Vec3::new(f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2])),
                 Vec3::new(
@@ -557,6 +557,26 @@ impl SpawnerExt for Spawner {
                 return;
             }
             let yaw = random.next_float() * 360.0;
+            // An entity that is no mob has no spawn rules of its own to pass.
+            let Some(s) = species else {
+                let request = SpawnerSpawn {
+                    entity: &data.entity,
+                    id: &id,
+                    position: at,
+                    yaw,
+                    finalize: false,
+                    equipment: None,
+                    trial: false,
+                };
+                let Some(result) = spawn(l, random, &request) else {
+                    self.delay(random, events);
+                    return;
+                };
+                events.push(SpawnerEvent::LevelEvent(2004));
+                events.push(SpawnerEvent::EntityPlace(result.id, block));
+                delay = true;
+                continue;
+            };
             // The entity's own position (Entity.setPos, which a shulker snaps
             // to its block) for its box and its block.
             let placed = entity_position(s, at);
