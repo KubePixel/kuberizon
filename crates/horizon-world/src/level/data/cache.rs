@@ -24,7 +24,7 @@ use std::{
 };
 
 const MAGIC: &[u8; 8] = b"HZBEHAV\0";
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 const FILE_NAME: &str = "behaviours-v3.bin";
 const REGISTRY_MAGIC: &[u8; 8] = b"HZREGIS\0";
 const REGISTRY_VERSION: u32 = 1;
@@ -121,8 +121,9 @@ struct Block {
     max_weight: i32,
     link: Option<u16>,
     link2: Option<u16>,
-    support_tag: Option<Vec<u64>>,
-    support_tag2: Option<Vec<u64>>,
+    /// The tags' names: the restored block shares the restored tag's set.
+    support_tag: Option<String>,
+    support_tag2: Option<String>,
     feature: Option<String>,
     grow_probability: f64,
     growth_direction: u8,
@@ -492,7 +493,7 @@ impl Snapshot {
         let tags = behaviours
             .all_tags
             .iter()
-            .map(|(key, value)| (key.clone(), value.0.clone()))
+            .map(|(key, value)| (key.clone(), value.words()))
             .collect();
         let facts = behaviours
             .facts
@@ -529,6 +530,10 @@ impl Snapshot {
             f.supports_sugar_cane_adjacently,
             f.bubble_column_can_occupy,
         ];
+        let tag_name = |set: &Arc<BlockSet>| {
+            let mut tags = behaviours.all_tags.iter();
+            tags.find_map(|(name, tag)| Arc::ptr_eq(tag, set).then(|| name.clone()))
+        };
         let blocks = behaviours
             .blocks
             .iter()
@@ -547,8 +552,8 @@ impl Snapshot {
                 max_weight: block.max_weight,
                 link: block.link.map(|v| v.0),
                 link2: block.link2.map(|v| v.0),
-                support_tag: block.support_tag.as_ref().map(|v| v.0.clone()),
-                support_tag2: block.support_tag2.as_ref().map(|v| v.0.clone()),
+                support_tag: block.support_tag.as_ref().and_then(tag_name),
+                support_tag2: block.support_tag2.as_ref().and_then(tag_name),
                 feature: block.feature.as_ref().map(|v| v.to_string()),
                 grow_probability: block.grow_probability,
                 growth_direction: direction_index(block.growth_direction),
@@ -605,7 +610,7 @@ impl Snapshot {
         let all_tags: HashMap<String, Arc<BlockSet>> = self
             .tags
             .into_iter()
-            .map(|(key, value)| (key, Arc::new(BlockSet(value))))
+            .map(|(key, value)| (key, Arc::new(BlockSet::from_words(value))))
             .collect();
         let tags = Tags::resolve(&all_tags);
         let hot_tags = HotTags::resolve(&all_tags);
@@ -701,8 +706,8 @@ impl Snapshot {
                     max_weight: wire.max_weight,
                     link: wire.link.map(BlockId),
                     link2: wire.link2.map(BlockId),
-                    support_tag: wire.support_tag.map(|v| Arc::new(BlockSet(v))),
-                    support_tag2: wire.support_tag2.map(|v| Arc::new(BlockSet(v))),
+                    support_tag: wire.support_tag.and_then(|v| all_tags.get(&v).cloned()),
+                    support_tag2: wire.support_tag2.and_then(|v| all_tags.get(&v).cloned()),
                     feature: wire.feature.map(Arc::from),
                     grow_probability: wire.grow_probability,
                     growth_direction: direction(wire.growth_direction)?,
@@ -1132,6 +1137,26 @@ mod tests {
                 assert!(predicate(stone, b.tag("test:arbitrary")));
             }
         }
+    }
+
+    /// A block's own tag is the restored table's, so a world's packs reach it there too.
+    #[test]
+    fn a_restored_blocks_support_tag_follows_the_worlds_members() {
+        let Some(root) = fixture() else {
+            return;
+        };
+        let registry = super::super::load_registry(&root.0).unwrap();
+        let fresh = super::super::load_uncached(&registry, &root.0).unwrap();
+        let dir = root.0.join("cache");
+        write(&dir, &registry, &root.0, &fresh).unwrap();
+        let cached = load_from(&dir, &registry, &root.0).expect("cache hit");
+        let id = |name| cached.table.block_by_name(name).unwrap();
+        let (stem, sponge) = (id("minecraft:melon_stem"), id("minecraft:sponge"));
+        let support = cached.block_data(stem).support_tag.as_ref().unwrap();
+        assert!(support.contains(id("minecraft:farmland")) && !support.contains(sponge));
+        let members = ["minecraft:sponge".to_owned()];
+        cached.set_block_tags(|tag| (tag == "minecraft:supports_melon_stem").then_some(&members));
+        assert!(support.contains(sponge) && !support.contains(id("minecraft:farmland")));
     }
 
     /// A folder's sources are hashed once while they stay as they are; a

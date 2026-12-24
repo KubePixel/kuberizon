@@ -80,3 +80,77 @@ fn infiniburn_refresh_updates_active_and_parked_worlds() {
         }
     });
 }
+
+/// A pack's `data/minecraft/tags/block` file reaches the shared behaviour tables, and leaves
+/// them with the world.
+#[test]
+#[ignore = "daily"]
+fn a_world_packs_addition_to_a_vanilla_block_tag_reaches_the_block_behaviours() {
+    with_game(|game| {
+        let blocks = &game.res.behaviours().table;
+        let base = &game.res.items().block_tags;
+        // The two loaders agree before any pack, so installing the base changes nothing.
+        for (tag, members) in base {
+            let Some(set) = game.res.behaviours().tag(tag) else {
+                continue;
+            };
+            for id in 0..blocks.block_count() {
+                let block = horizon_world::level::BlockId(id as _);
+                assert_eq!(
+                    set.contains(block),
+                    members.contains(&*blocks.info(block).name),
+                    "{tag} {}",
+                    blocks.info(block).name
+                );
+            }
+        }
+
+        let scratch = tempfile::tempdir().unwrap();
+        let world = scratch.path();
+        let tags = world.join("datapacks/soil/data/minecraft/tags/block");
+        std::fs::create_dir_all(&tags).unwrap();
+        std::fs::write(
+            world.join("datapacks/soil/pack.mcmeta"),
+            r#"{"pack":{"description":"fixture"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            tags.join("supports_vegetation.json"),
+            r#"{"values":["minecraft:sponge"]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            world.join("datapacks.json"),
+            r#"{"enabled":["file/soil"],"disabled":[]}"#,
+        )
+        .unwrap();
+        game.world_root = world.to_owned();
+        let root = game.options.resources.clone();
+        let stack = super::functions::pack_stack(
+            world,
+            &root,
+            &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
+            &Default::default(),
+            false,
+            &[],
+            &[],
+        );
+        let holds = |game: &super::Game<'_>, block: &str| {
+            let behaviours = game.res.behaviours();
+            let block = behaviours.table.block_by_name(block).unwrap();
+            behaviours.tags.supports_vegetation.contains(block)
+        };
+        assert!(!holds(game, "minecraft:sponge"));
+        game.open_world_tables(&stack, &root).unwrap();
+        game.enter_opened_dim(Dim::Overworld);
+        let with_pack = ["minecraft:sponge", "minecraft:grass_block"].map(|b| holds(game, b));
+        game.world_tables = None;
+        game.refresh_infiniburn();
+        assert_eq!(with_pack, [true, true]);
+        assert!(
+            !holds(game, "minecraft:sponge"),
+            "the next world has no pack"
+        );
+        assert!(holds(game, "minecraft:grass_block"));
+    });
+}

@@ -1,11 +1,11 @@
-//! Fire sources are resolved when a World receives its dimension facts or new tags.
+//! Fire sources, and the block tags the behaviours read, are resolved when a World receives its
+//! dimension facts or new tags.
 use super::*;
 use horizon_world::level::data::BlockSet;
 
 impl Game<'_> {
-    /// World data-pack reloads rebuild `Items.block_tags`, not the shared `Behaviours`
-    /// tables. Both server and client therefore resolve from the items snapshot they play
-    /// with, translating block names through the shared state table only at resolution.
+    /// Both server and client resolve from the items snapshot they play with, translating block
+    /// names through the shared state table only at resolution.
     pub(super) fn resolve_level_infiniburn(
         &self,
         facts: &horizon_world::dimension_type::DimensionFacts,
@@ -25,7 +25,17 @@ impl Game<'_> {
         Arc::new(set)
     }
 
+    /// The behaviours' block tags become the open world's: its packs' members, or the server's.
+    fn install_block_tags(&self) {
+        let world = &self.items().block_tags;
+        let base = &self.res.items().block_tags;
+        self.res
+            .behaviours()
+            .set_block_tags(|tag| world.get(tag).or_else(|| base.get(tag)));
+    }
+
     pub(super) fn refresh_infiniburn(&mut self) {
+        self.install_block_tags();
         self.world.infiniburn = Some(self.resolve_level_infiniburn(self.dimension_type()));
         let parked: Vec<_> = self
             .levels

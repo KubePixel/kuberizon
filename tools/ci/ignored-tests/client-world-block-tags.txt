@@ -1,0 +1,1 @@
+horizon-client game::infiniburn_tests::a_world_packs_addition_to_a_vanilla_block_tag_reaches_the_block_behaviours lib daily resources

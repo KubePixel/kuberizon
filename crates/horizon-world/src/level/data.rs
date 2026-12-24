@@ -14,7 +14,15 @@ use crate::{
 pub(crate) use cache::keyed as keyed_snapshots;
 use horizon_core::geometry::{Aabb, Direction, ShapeOp, Vec3, VoxelShape};
 use serde_json::Value;
-use std::{collections::HashMap, fs, io, path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    fs, io,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
+};
 #[path = "data/cache.rs"]
 mod cache;
 pub(super) use cache::set_dir as set_cache_dir;
@@ -159,23 +167,39 @@ pub struct FluidTags {
     pub bubble_column_can_occupy: u8,
 }
 
-/// A set of blocks (a resolved block tag).
-#[derive(Clone, Debug, Default)]
-pub struct BlockSet(Vec<u64>);
+/// A set of blocks (a resolved block tag). Atomic words, so that a world's packs can change a
+/// tag every behaviour already holds ([`super::Behaviours::set_block_tags`]); a relaxed load
+/// costs what a plain one does.
+#[derive(Debug, Default)]
+pub struct BlockSet(Vec<AtomicU64>);
 impl BlockSet {
     pub fn with_capacity(blocks: usize) -> Self {
-        Self(vec![0; blocks.div_ceil(64)])
+        Self::from_words(vec![0; blocks.div_ceil(64)])
+    }
+    fn from_words(words: Vec<u64>) -> Self {
+        Self(words.into_iter().map(AtomicU64::new).collect())
+    }
+    fn words(&self) -> Vec<u64> {
+        self.0.iter().map(|w| w.load(Relaxed)).collect()
+    }
+    /// Take `other`'s blocks; both are sized for the same block table.
+    pub(super) fn copy_from(&self, other: &Self) {
+        for (i, word) in self.0.iter().enumerate() {
+            word.store(other.0.get(i).map_or(0, |w| w.load(Relaxed)), Relaxed);
+        }
     }
     pub fn insert(&mut self, block: BlockId) {
         let i = block.0 as usize;
         if i / 64 >= self.0.len() {
-            self.0.resize(i / 64 + 1, 0);
+            self.0.resize_with(i / 64 + 1, Default::default);
         }
-        self.0[i / 64] |= 1 << (i % 64);
+        *self.0[i / 64].get_mut() |= 1 << (i % 64);
     }
     pub fn contains(&self, block: BlockId) -> bool {
         let i = block.0 as usize;
-        self.0.get(i / 64).is_some_and(|w| w & (1 << (i % 64)) != 0)
+        self.0
+            .get(i / 64)
+            .is_some_and(|w| w.load(Relaxed) & (1 << (i % 64)) != 0)
     }
 }
 

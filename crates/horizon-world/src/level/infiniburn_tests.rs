@@ -56,11 +56,11 @@ fn custom_and_missing_dimension_infiniburn() {
     let mut facts = DimensionFacts::overworld().clone();
     facts.infiniburn = "#mymod:eternal_flame".into();
 
-    let set = w.b().tag("mymod:eternal_flame").unwrap().clone();
+    let set = w.b().tag("mymod:eternal_flame").unwrap();
 
     assert!(burns(&mut w, &facts, None, "stone"));
-    assert!(burns(&mut w, &facts, Some(&set), "stone"));
-    assert!(!burns(&mut w, &facts, Some(&set), "netherrack"));
+    assert!(burns(&mut w, &facts, Some(set), "stone"));
+    assert!(!burns(&mut w, &facts, Some(set), "netherrack"));
     facts.infiniburn = "#mymod:missing".into();
 
     assert!(!burns(&mut w, &facts, None, "netherrack"));
@@ -77,12 +77,8 @@ fn refreshed_and_builtin_dimension_infiniburn() {
     let empty = data::BlockSet::default();
     assert!(!burns(&mut w, facts, Some(&empty), "stone"));
     let reloaded = tagged_fixture(true);
-    let refreshed = reloaded
-        .behaviours
-        .tag("mymod:eternal_flame")
-        .unwrap()
-        .clone();
-    assert!(burns(&mut w, facts, Some(&refreshed), "stone"));
+    let refreshed = reloaded.behaviours.tag("mymod:eternal_flame").unwrap();
+    assert!(burns(&mut w, facts, Some(refreshed), "stone"));
     let facts = DimensionFacts::overworld();
     assert!(burns(&mut w, facts, None, "netherrack"));
     assert!(burns(&mut w, facts, None, "magma_block"));

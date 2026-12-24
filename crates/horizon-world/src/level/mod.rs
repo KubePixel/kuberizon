@@ -1562,6 +1562,26 @@ impl Behaviours {
     pub fn tag(&self, name: &str) -> Option<&data::BlockSet> {
         self.all_tags.get(name).map(|s| &**s)
     }
+    /// Give every block tag of these tables the open world's members (`TagLoader` binds a tag to
+    /// what the enabled packs make of it, vanilla's own tags too). `members` names a tag's blocks;
+    /// a tag it does not know keeps what it has.
+    pub fn set_block_tags<'a, M: IntoIterator<Item = &'a String>>(
+        &self,
+        members: impl Fn(&str) -> Option<M>,
+    ) {
+        for (name, set) in &self.all_tags {
+            let Some(members) = members(name) else {
+                continue;
+            };
+            let mut world = data::BlockSet::with_capacity(self.table.block_count());
+            for block in members {
+                if let Some(block) = self.table.block_by_name(block) {
+                    world.insert(block);
+                }
+            }
+            set.copy_from(&world);
+        }
+    }
     pub fn fluid(&self, state: BlockStateId) -> FluidState {
         self.facts(state).fluid
     }

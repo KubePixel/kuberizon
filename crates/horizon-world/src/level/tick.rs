@@ -2228,6 +2228,10 @@ mod fire_tick_tests;
 mod block_maps_tests;
 
 #[cfg(test)]
+#[path = "block_tags_tests.rs"]
+mod block_tags_tests;
+
+#[cfg(test)]
 mod first_stage_tests {
     use super::first_stage;
 
