@@ -62,6 +62,7 @@ fn turn(look: GuiEntityLook, centre: [f32; 2]) -> (f32, f32, f32, f32) {
             (body, body + x_angle * 20.0, -y_angle * 20.0, y_angle * 20.0)
         }
         GuiEntityLook::Turned { yaw, pitch } => (180.0 + yaw, 180.0 + yaw, pitch, 0.0),
+        GuiEntityLook::Tilted { yaw, pitch, tilt } => (180.0 + yaw, 180.0 + yaw, pitch, tilt),
         // A look a later API adds is drawn facing the viewer until the game knows it.
         _ => (180.0, 180.0, 0.0, 0.0),
     }
@@ -439,6 +440,12 @@ mod tests {
             [0.0; 2],
         );
         assert_eq!(fixed, (210.0, 210.0, 10.0, 0.0));
+        let tilted = GuiEntityLook::Tilted {
+            yaw: 30.0,
+            pitch: 10.0,
+            tilt: -10.0,
+        };
+        assert_eq!(turn(tilted, [0.0; 2]), (210.0, 210.0, 10.0, -10.0));
     }
 
     /// A quad of four vertices at depth `z` with `normal`, towards the viewer

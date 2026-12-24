@@ -46,7 +46,16 @@ fn asks() -> Vec<(GuiEntity, GuiEntityView, Result<(), GuiEntityError>)> {
         ),
         (
             GuiEntity::existing(EntityRef::new(epoch, 42)),
-            GuiEntityView::new(rect, 25.0, 0.0, GuiEntityLook::At([0.0, 0.0])),
+            GuiEntityView::new(
+                rect,
+                25.0,
+                0.0,
+                GuiEntityLook::Tilted {
+                    yaw: 20.0,
+                    pitch: 5.0,
+                    tilt: -10.0,
+                },
+            ),
             Ok(()),
         ),
         (

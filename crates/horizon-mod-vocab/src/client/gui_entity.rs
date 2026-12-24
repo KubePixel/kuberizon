@@ -68,6 +68,17 @@ pub enum GuiEntityLook {
         /// The head's pitch, degrees.
         pitch: f32,
     },
+    /// [`Turned`](Self::Turned) with the whole entity leaned over: `tilt` degrees about the
+    /// screen's horizontal, positive shows it from below, negative from above
+    /// (`rotationXDegrees` after vanilla's half turn, `cameraOrientation`).
+    Tilted {
+        /// The body's turn, degrees.
+        yaw: f32,
+        /// The head's pitch, degrees.
+        pitch: f32,
+        /// The whole entity's lean, degrees.
+        tilt: f32,
+    },
 }
 
 /// Where and how big a [`GuiEntity`] is drawn.
@@ -138,6 +149,9 @@ impl GuiEntityView {
         let look = match self.look {
             GuiEntityLook::At(p) => p.iter().all(|v| v.is_finite()),
             GuiEntityLook::Turned { yaw, pitch } => yaw.is_finite() && pitch.is_finite(),
+            GuiEntityLook::Tilted { yaw, pitch, tilt } => {
+                [yaw, pitch, tilt].iter().all(|v| v.is_finite())
+            }
         };
         let [x0, y0, x1, y1] = self.rect;
         let finite = [x0, y0, x1, y1, self.size, self.offset_y]

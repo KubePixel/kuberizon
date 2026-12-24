@@ -38,6 +38,8 @@ have grown, except one copy of an existing entity a frame (vanilla's `createRend
 - **Turned.** `GuiEntityLook::At(point)` turns the body and head toward `point` with vanilla's
   `atan((centre - point) / 40)` angles and tilts the entity with the vertical one. `GuiEntityLook::Turned { yaw, pitch }`
   turns the body `yaw` degrees from facing the viewer and pitches the head; add to `yaw` each frame to spin it.
+  `GuiEntityLook::Tilted { yaw, pitch, tilt }` also leans the whole entity: `tilt` degrees
+  above 0 show it from below, below 0 from above.
 - **Placed.** The entity's middle is at the box's centre, `size` GUI pixels a block, moved down by `offset_y`
   blocks, and what lies outside the box is cut off.
 - **Drawn as in the world.** A mod's renderer for the type ([entity renderers](entity-renderers.md)) draws in place of
