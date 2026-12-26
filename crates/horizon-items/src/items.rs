@@ -1968,19 +1968,22 @@ impl Items {
         held: Option<&ItemStack>,
         random: &mut R,
     ) -> Vec<ItemStack> {
-        self.entity_drops_with(entity, killed_by_player, held, random, None, None, false)
+        let name = entity.trim_start_matches("minecraft:");
+        let table = format!("minecraft:entities/{name}");
+        self.entity_drops_with(&table, killed_by_player, held, random, None, None, false)
     }
+    /// [`Self::entity_drops`] of the loot table `table`, an entity's own or its type's.
     /// Command output retains emitted empty positions when replacing slots.
     pub fn entity_drops_for_command<R: RandomSource>(
         &self,
-        entity: &str,
+        table: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         random: &mut R,
         keep_empty: bool,
     ) -> Vec<ItemStack> {
         self.entity_drops_with(
-            entity,
+            table,
             killed_by_player,
             held,
             random,
@@ -1994,7 +1997,7 @@ impl Items {
     /// reads the attacker's level.
     pub fn entity_drops_asked<R: RandomSource>(
         &self,
-        entity: &str,
+        table: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         random: &mut R,
@@ -2007,7 +2010,7 @@ impl Items {
             (level.borrow_mut())(random, id, read).max(0) as u32
         };
         self.entity_drops_with(
-            entity,
+            table,
             killed_by_player,
             held,
             random,
@@ -2020,7 +2023,7 @@ impl Items {
     #[allow(clippy::too_many_arguments)]
     pub fn entity_drops_with_target<R: RandomSource>(
         &self,
-        entity: &str,
+        table: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         target: &horizon_world::loot::LootEntity,
@@ -2029,7 +2032,7 @@ impl Items {
         keep_empty: bool,
     ) -> Vec<ItemStack> {
         self.entity_drops_with(
-            entity,
+            table,
             killed_by_player,
             held,
             random,
@@ -2042,7 +2045,7 @@ impl Items {
     #[allow(clippy::too_many_arguments)]
     pub fn entity_drops_asked_with_target<R: RandomSource>(
         &self,
-        entity: &str,
+        table: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         target: &horizon_world::loot::LootEntity,
@@ -2057,7 +2060,7 @@ impl Items {
             (level.borrow_mut())(random, id, read).max(0) as u32
         };
         self.entity_drops_with(
-            entity,
+            table,
             killed_by_player,
             held,
             random,
@@ -2068,7 +2071,7 @@ impl Items {
     }
     fn entity_drops_with<R: RandomSource>(
         &self,
-        entity: &str,
+        id: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         random: &mut R,
@@ -2076,8 +2079,7 @@ impl Items {
         target: Option<EntityTarget<'_>>,
         keep_empty: bool,
     ) -> Vec<ItemStack> {
-        let name = entity.trim_start_matches("minecraft:");
-        let Some(table) = self.loot.get(&format!("minecraft:entities/{name}")) else {
+        let Some(table) = self.loot.get(id) else {
             return vec![];
         };
         let empty = horizon_world::chunk::BlockProperties::new();
@@ -2099,7 +2101,7 @@ impl Items {
             dynamic: &[],
             visited: Default::default(),
         };
-        ctx.evaluate_named_root(table, random, &format!("minecraft:entities/{name}"))
+        ctx.evaluate_named_root(table, random, id)
     }
 }
 impl<R: RandomSource> LootContext<'_, R> {
@@ -3599,7 +3601,7 @@ mod tests {
                 assert_eq!(named_rng.next_long(), continuation);
                 let mut entity_rng = LegacyRandom::new(seed);
                 let entity = items.entity_drops_for_command(
-                    "minecraft:pig",
+                    "minecraft:entities/pig",
                     false,
                     None,
                     &mut entity_rng,
@@ -4013,7 +4015,7 @@ mod tests {
                 let expected =
                     items.entity_drops("minecraft:test", by_player, Some(&held), &mut old);
                 let actual = items.entity_drops_with_target(
-                    "minecraft:test",
+                    "minecraft:entities/test",
                     by_player,
                     Some(&held),
                     &target,
@@ -4058,7 +4060,7 @@ mod tests {
                 target.sheep = Some((color.into(), sheared));
                 let mut random = LegacyRandom::new(36);
                 let actual = items.entity_drops_with_target(
-                    "minecraft:sheep",
+                    "minecraft:entities/sheep",
                     true,
                     None,
                     &target,

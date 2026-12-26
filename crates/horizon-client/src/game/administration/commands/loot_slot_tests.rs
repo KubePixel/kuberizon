@@ -443,6 +443,39 @@ fn attribute_reads_a_mobs_own_armor() {
     });
 }
 
+/// `LootCommand.dropKillLoot` rolls `getLootTable()`, a mob's own `DeathLootTable` first, and
+/// names it.
+#[test]
+#[ignore = "daily"]
+fn loot_kill_rolls_the_mobs_own_table() {
+    const GOLD: &str = r#"{"type":"minecraft:entity","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:gold_ingot"}]}]}"#;
+    with_game(|game| {
+        let world = tempfile::tempdir().unwrap();
+        open_pack(game, world.path(), &[("gap/loot_table/gold", GOLD)]);
+        for (tag, own, wants) in [
+            (
+                "own",
+                ",DeathLootTable:\"gap:gold\"",
+                ["gold_ingot", "gap:gold"],
+            ),
+            ("none", ",DeathLootTable:\"gap:none\"", ["", "gap:none"]),
+            ("type", "", ["", "minecraft:entities/zombie"]),
+        ] {
+            assert!(game.run_command(&format!(
+                r#"summon zombie 8 200 8 {{Tags:["{tag}"],NoAI:1b,NoGravity:1b{own}}}"#
+            )));
+            let (ok, said) = run(
+                game,
+                &format!("loot spawn 8 200 12 kill @e[tag={tag},limit=1]"),
+            );
+            assert!(ok || tag != "own", "{tag}: {said}");
+            for want in wants {
+                assert!(said.contains(want), "{tag}: {said}");
+            }
+        }
+    });
+}
+
 /// `LootCommand`: `mine <pos>` with no tool mines with an empty hand (`ItemStack.EMPTY`), whoever runs it;
 /// `mainhand` reads the source's hand (`getSourceHandItem`); a source that is not a living entity gets
 /// `commands.drop.no_held_items`, and one without an entity `permissions.requires.entity`.

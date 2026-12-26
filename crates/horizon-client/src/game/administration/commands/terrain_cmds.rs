@@ -429,10 +429,20 @@ impl Game<'_> {
                     return Ok(0);
                 };
                 let ty = self.target_type(t);
-                // `EntityType.getDefaultLootTable`, in the type's namespace.
-                let (namespace, path) = ty.split_once(':').unwrap_or(("minecraft", ty.as_str()));
-                let table = format!("{namespace}:entities/{path}");
-                if t == Target::Player || !world_items!(self).has_loot_table(&table) {
+                // `Mob.getLootTable`: its own `DeathLootTable` first.
+                let own = match t {
+                    Target::Mob(id) => (self.mobs.iter().find(|m| m.id == id))
+                        .and_then(|m| m.extra.death_loot_table.clone()),
+                    _ => None,
+                };
+                let named = own.is_some();
+                let table = own.unwrap_or_else(|| {
+                    // `EntityType.getDefaultLootTable`, in the type's namespace.
+                    let (namespace, path) =
+                        ty.split_once(':').unwrap_or(("minecraft", ty.as_str()));
+                    format!("{namespace}:entities/{path}")
+                });
+                if t == Target::Player || !named && !world_items!(self).has_loot_table(&table) {
                     return Err(err(
                         "commands.drop.no_loot_table.entity",
                         &[&self.target_name(t).plain()],
@@ -464,7 +474,6 @@ impl Game<'_> {
                 };
                 rolled.3 = by_player.then(|| self.native_acting_id());
                 let drops = self.roll_kill_loot(crate::game::loot_rolls::KillRoll {
-                    kind: &ty,
                     table: &table,
                     target: t,
                     killer: self

@@ -68,8 +68,7 @@ impl DeathRolls for ListenedRolls<'_, '_, '_> {
 
 /// `/loot ... kill`'s roll (`LootCommand.dropKillLoot`).
 pub(in crate::game) struct KillRoll<'a> {
-    /// The target's type and its table.
-    pub(in crate::game) kind: &'a str,
+    /// The target's own table or its type's.
     pub(in crate::game) table: &'a str,
     pub(in crate::game) target: Target,
     /// `LootContextParams.ATTACKING_ENTITY`: the command's source.
@@ -99,7 +98,6 @@ impl Game<'_> {
     /// vanilla's, whose source names nobody, so the attacker is the command's.
     pub(in crate::game) fn roll_kill_loot(&mut self, kill: KillRoll<'_>) -> Vec<ItemStack> {
         let KillRoll {
-            kind,
             table,
             target,
             killer,
@@ -141,16 +139,16 @@ impl Game<'_> {
                     let random = self.rand_sequences.get(&id, self.level.seed);
                     if let Some(target) = live_target {
                         items.entity_drops_with_target(
-                            kind, by_player, held, target, &matcher, random, keep_empty,
+                            table, by_player, held, target, &matcher, random, keep_empty,
                         )
                     } else {
-                        items.entity_drops_for_command(kind, by_player, held, random, keep_empty)
+                        items.entity_drops_for_command(table, by_player, held, random, keep_empty)
                     }
                 }
                 None => {
                     if let Some(target) = live_target {
                         items.entity_drops_with_target(
-                            kind,
+                            table,
                             by_player,
                             held,
                             target,
@@ -160,7 +158,7 @@ impl Game<'_> {
                         )
                     } else {
                         items.entity_drops_for_command(
-                            kind,
+                            table,
                             by_player,
                             held,
                             &mut self.world.random,
@@ -190,10 +188,10 @@ impl Game<'_> {
                 |random, ask| {
                     if let Some(target) = live_target {
                         items.entity_drops_asked_with_target(
-                            kind, by_player, held, target, &matcher, random, ask, keep_empty,
+                            table, by_player, held, target, &matcher, random, ask, keep_empty,
                         )
                     } else {
-                        items.entity_drops_asked(kind, by_player, held, random, ask, keep_empty)
+                        items.entity_drops_asked(table, by_player, held, random, ask, keep_empty)
                     }
                 },
             ),
@@ -203,10 +201,10 @@ impl Game<'_> {
                 |random, ask| {
                     if let Some(target) = live_target {
                         items.entity_drops_asked_with_target(
-                            kind, by_player, held, target, &matcher, random, ask, keep_empty,
+                            table, by_player, held, target, &matcher, random, ask, keep_empty,
                         )
                     } else {
-                        items.entity_drops_asked(kind, by_player, held, random, ask, keep_empty)
+                        items.entity_drops_asked(table, by_player, held, random, ask, keep_empty)
                     }
                 },
             ),

@@ -4,3 +4,4 @@ horizon-client game::advancements::item_component_predicate_tests::a_data_files_
 horizon-client game::commands::terrain_cmds::loot_slot_tests::a_mobs_loot_reads_its_nbt lib daily resources
 horizon-client game::commands::terrain_cmds::loot_slot_tests::commands_reach_the_inventory_a_mob_carries lib daily resources
 horizon-client game::commands::terrain_cmds::loot_slot_tests::attribute_reads_a_mobs_own_armor lib daily resources
+horizon-client game::commands::terrain_cmds::loot_slot_tests::loot_kill_rolls_the_mobs_own_table lib daily resources
