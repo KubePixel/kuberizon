@@ -20,6 +20,8 @@ impl Game<'_> {
         if self.title.is_some()
             || self.saved_for_exit
             || self.pending_save.is_some()
+            // The system may not wait: the save goes first.
+            || horizon_threads::stop_requests() > 0
             || !mod_api::__private::listened(mod_api::HookId::WorldLeaving)
             || since.elapsed() >= LONGEST
         {
@@ -99,6 +101,14 @@ mod tests {
                 game.resume_leaving().unwrap();
                 assert!(game.leaving.is_none() && game.pending_save.is_some());
                 assert_eq!(state.lock().unwrap().1.len(), 3);
+
+                // A replay takes the world's place: nobody is asked, not even about a world held
+                // before, and nothing closes the world a second time.
+                game.pending_save = None;
+                assert!(game.leaving_held(false));
+                game.close_world_now().unwrap();
+                assert!(game.leaving.is_none() && game.pending_save.is_some());
+                assert_eq!(state.lock().unwrap().1.len(), 4);
             });
         });
     }

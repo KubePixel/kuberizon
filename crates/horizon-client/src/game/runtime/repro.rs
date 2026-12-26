@@ -1031,7 +1031,7 @@ impl Game<'_> {
         let folder = format!("{}-replay-{}", slug(&name), stamp());
         copy_tree(&world, &saves_dir().join(&folder))?;
         if self.title.is_none() {
-            self.close_world()?;
+            self.close_world_now()?;
         }
         self.repro.pending_replay = Some(PendingReplay {
             reply,

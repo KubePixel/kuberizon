@@ -444,8 +444,7 @@ impl Game<'_> {
                 event_loop.exit();
                 return;
             }
-        }
-        if self.leaving.is_some()
+        } else if self.leaving.is_some()
             && let Err(error) = self.resume_leaving()
         {
             self.error = Some(error);
@@ -1020,6 +1019,38 @@ mod tests {
                     *log.lock().unwrap(),
                     [("confirm", true), ("duplicate", false), ("stopping", false)]
                 );
+            });
+        });
+    }
+
+    /// A mod that quits the game and holds the world is asked once between two frames, not twice.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_holding_a_queued_quit_is_asked_once_a_frame() {
+        use mod_api::{ClientHost, Hooks, ModEntry, WorldLeavingEvent};
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct Holder(Arc<AtomicU32>);
+        #[mod_api::__subscriptions]
+        impl Hooks for Holder {
+            fn world_leaving(&self, _: &mut dyn ClientHost, event: &mut WorldLeavingEvent) {
+                assert!(event.quit);
+                self.0.fetch_add(1, Ordering::Relaxed);
+                event.hold = true;
+            }
+        }
+
+        let asked = Arc::new(AtomicU32::new(0));
+        let mods = vec![ModEntry::new("holder", Box::new(Holder(asked.clone())))].into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                assert!((game as &dyn ClientHost).request_client_quit());
+                let event_loop = TestLoop::default();
+                for frame in 1..=3 {
+                    game.idle(&event_loop);
+                    assert_eq!(asked.load(Ordering::Relaxed), frame);
+                }
+                assert!(game.pending_save.is_none() && !event_loop.exit_requested.get());
             });
         });
     }

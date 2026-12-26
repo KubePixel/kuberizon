@@ -660,7 +660,7 @@ impl Game<'_> {
                 driver: Box::new(driver),
                 origin,
             });
-            if let Err(error) = self.close_world() {
+            if let Err(error) = self.close_world_now() {
                 log::error!("Replay {recording:?}: could not leave the world: {error}");
                 self.displace_pending_replay(ReplayError::Unavailable);
             }

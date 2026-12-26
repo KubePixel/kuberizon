@@ -309,6 +309,14 @@ impl Game<'_> {
         if !self.replay.playing() && self.leaving_held(false) {
             return Ok(());
         }
+        self.close_world_now()
+    }
+
+    /// `close_world` without asking the mods (`world_leaving`): what takes the world's place already
+    /// waits for the title, and a close put off would end it.
+    pub(super) fn close_world_now(&mut self) -> Result<()> {
+        // A quit the mods hold still quits.
+        self.leaving = self.leaving.filter(|&(_, quit)| quit);
         self.interrupt_export_for_world_exit("export interrupted because the world closed");
         self.destroying.clear();
         // Pause-menu and death-screen exits use the normal world-close action.

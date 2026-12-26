@@ -911,7 +911,7 @@ impl Game<'_> {
             }
             self.displace_pending_replay(mod_api::ReplayError::WorldBusy);
             self.pending_entry = Some(PendingWorldEntry::StudioReplay(PathBuf::from(path)));
-            if let Err(error) = self.close_world() {
+            if let Err(error) = self.close_world_now() {
                 self.pending_entry = None;
                 return Err(error);
             }
@@ -1062,7 +1062,7 @@ impl Game<'_> {
                 title.mode = horizon_client::title::Mode::Main;
             }
         } else if self.integrated.is_none() && self.lan.is_none() {
-            let _ = self.close_world();
+            let _ = self.close_world_now();
             if let Some(title) = self.title.as_mut() {
                 title.mode = horizon_client::title::Mode::Main;
             }
