@@ -1091,6 +1091,11 @@ impl Game<'_> {
         for p in players.iter_mut().filter(|p| faces.contains(&p.uuid)) {
             p.skin = self.face_skin(p.uuid, &p.skin);
         }
+        if mod_api::__private::listened(mod_api::HookId::TabListName) {
+            for p in players.iter_mut().filter(|p| faces.contains(&p.uuid)) {
+                self.rename_in_tab_list(p);
+            }
+        }
         let mut latency_width = tab_list::LATENCY_WIDTH;
         self.native_tab_list_latency_width(&mut latency_width);
         let draw_latency = mod_api::__private::listened(mod_api::HookId::TabListLatencyDraw);

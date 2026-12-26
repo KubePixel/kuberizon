@@ -21,6 +21,53 @@ type Rows = Arc<Mutex<Vec<(u128, String, i32, [i32; 4])>>>;
 
 struct NumericPing(Rows);
 
+/// A star before Alice's name.
+struct Badge;
+#[mod_api::__subscriptions]
+impl Hooks for Badge {
+    fn tab_list_name(&self, _: &dyn ClientHost, event: &mut mod_api::TabListNameEvent<'_>) {
+        if event.player == 1 {
+            assert_eq!(event.name, "Alice");
+            let name = event.display.clone();
+            *event.display = mod_api::Text::literal("* ").append(name);
+        }
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_puts_a_badge_before_a_name_in_the_player_list() {
+    with_client_game(|game| {
+        let (client, _server) = Pipe::pair();
+        game.connect_local(client, "BadgeFixture").unwrap();
+        game.screen = crate::game::Screen::Playing;
+        game.keys.press(KeyCode::Tab, Source::Keyboard);
+        let named = |uuid, name: &str| play::PlayerInfo {
+            uuid,
+            name: Some(name.into()),
+            listed: Some(true),
+            ..Default::default()
+        };
+        game.handle_packet(C::PlayerInfoUpdate(play::PlayerInfoUpdate {
+            actions: 1 | 8,
+            entries: vec![named(2, "Zara"), named(1, "Alice")],
+        }))
+        .unwrap();
+        let glyphs = |game: &mut Game<'_>| draw(game).vertices.len();
+        let plain = glyphs(game);
+        mod_platform::testing::with_mods(
+            vec![ModEntry::new("badge", Box::new(Badge))].into(),
+            || {
+                // The star, with its shadow: two quads more. Zara keeps the name.
+                assert_eq!(glyphs(game), plain + 12);
+                // The next frame starts from the game's name again.
+                assert_eq!(glyphs(game), plain + 12);
+            },
+        );
+        assert_eq!(glyphs(game), plain);
+    });
+}
+
 fn color(latency: i32) -> u32 {
     0xff36_8000 | latency as u32
 }

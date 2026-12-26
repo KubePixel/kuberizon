@@ -1,0 +1,3 @@
+# A daily test of the names mods show in the player list (interface/scoreboard/tab_latency_tests.rs). It needs HORIZON_TEST_RESOURCES.
+# PACKAGE TEST TARGET daily REASON
+horizon-client game::interface::scoreboard::tab_latency_tests::a_mod_puts_a_badge_before_a_name_in_the_player_list lib daily resources
