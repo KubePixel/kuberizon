@@ -10,6 +10,12 @@ impl OptionsUi {
     pub fn resource_packs_open(&self) -> bool {
         self.page() == Page::Packs && self.data_pack_dir.is_none()
     }
+    /// The folder of Create World's Data Packs screen, while that one is open.
+    pub fn data_pack_dir(&self) -> Option<std::path::PathBuf> {
+        (self.page() == Page::Packs)
+            .then(|| self.data_pack_dir.clone())
+            .flatten()
+    }
     /// `PackSelectionScreen.onFilesDrop`: whether a pack screen, Resource Packs or Create
     /// World's Data Packs, is open to ask `pack.dropConfirm` about this drop.
     pub fn drop_pack(

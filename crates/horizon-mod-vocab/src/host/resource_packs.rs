@@ -1,5 +1,6 @@
 //! Host method declarations; access defaults and game forwarders are generated.
 #![allow(unused_variables)]
+use std::path::PathBuf;
 
 /// The client host's methods of the `resource_packs` area, implemented by the game and reached through [`crate::ClientHost`].
 #[horizon_mod_api_macros::host_area]
@@ -33,4 +34,13 @@ pub trait ResourcePacksClientHost {
     #[access(ClientSetup)]
     #[default_on_unavailable]
     fn set_selected_resource_packs(&self, ids: &[String]) -> bool;
+    /// Side: client.
+    /// The folder of the pack screen that is up (`PackSelectionScreen.packDir`), where a pack put
+    /// down shows in its list: `resourcepacks/` for Resource Packs, the new world's temporary
+    /// folder for Create World's Data Packs. None with no pack screen up.
+    ///
+    /// Not on wasm: a path in the game's file system, which a wasm mod has none of.
+    #[access(ClientSetup)]
+    #[default_on_unavailable]
+    fn pack_screen_dir(&self) -> Option<PathBuf>;
 }

@@ -35,11 +35,22 @@ impl Game<'_> {
         asked
     }
 
-    /// The Resource Packs screen, or a mod's screen opened over it.
+    pub(in crate::game) fn pack_screen_dir(&self) -> Option<std::path::PathBuf> {
+        if self.resource_pack_screen_up() {
+            return Some(super::packs::packs_dir());
+        }
+        self.options_up()
+            .then(|| self.ui.options.data_pack_dir())
+            .flatten()
+    }
+
+    /// The options screens, or a mod's screen opened over them.
+    fn options_up(&self) -> bool {
+        self.screen == Screen::Options || self.native_mod_screen_parent == Some(Screen::Options)
+    }
+
     fn resource_pack_screen_up(&self) -> bool {
-        self.ui.options.resource_packs_open()
-            && (self.screen == Screen::Options
-                || self.native_mod_screen_parent == Some(Screen::Options))
+        self.options_up() && self.ui.options.resource_packs_open()
     }
 
     pub(in crate::game) fn drain_resource_pack_request(&mut self) {
@@ -68,14 +79,15 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::packs::packs_dir;
     use crate::game::{
-        Game,
+        Game, Screen,
         native_entity_refs::tests::{run_fresh_cases, with_client_game},
     };
     use horizon_client::options_ui::Page;
 
     fn write(pack: &str, text: &str) {
-        let dir = super::super::packs::packs_dir().join(pack);
+        let dir = packs_dir().join(pack);
         std::fs::create_dir_all(dir.join("assets/demo")).unwrap();
         let meta = br#"{"pack":{"description":"test","pack_format":97}}"#;
         std::fs::write(dir.join("pack.mcmeta"), meta).unwrap();
@@ -129,7 +141,9 @@ mod tests {
             assert_eq!(reloaded(game), "new");
 
             // Over the open screen both wait for it, and make one reload.
+            assert_eq!(game.pack_screen_dir(), None);
             game.open_options_at(true, Page::Packs);
+            assert_eq!(game.pack_screen_dir(), Some(packs_dir()));
             assert!(game.set_selected_resource_packs(&ids(&["file/high", "file/low"])));
             assert!(game.reload_resource_packs());
             game.drain_resource_pack_request();
@@ -149,6 +163,15 @@ mod tests {
             assert!(game.pack_reload.is_none());
             leave_screen(game);
             assert_eq!(reloaded(game), "again");
+
+            let new_world = std::env::current_dir().unwrap().join("mcworld-1");
+            let resources = game.vanilla_root();
+            let options = &mut game.ui.options;
+            options.open_data_packs(new_world.clone(), Vec::new(), resources, Vec::new());
+            game.screen = Screen::Options;
+            assert_eq!(game.pack_screen_dir(), Some(new_world));
+            game.screen = Screen::Playing;
+            assert_eq!(game.pack_screen_dir(), None);
         });
     }
 }
