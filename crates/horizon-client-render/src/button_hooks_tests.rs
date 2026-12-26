@@ -169,3 +169,23 @@ fn a_button_in_a_draw_list_is_posed_too() {
         assert_eq!(moved[0], [plain[0][0] + 7.0, plain[0][1]]);
     });
 }
+
+/// A button of a draw list tells the pointer over it from the keyboard's focus on it.
+#[test]
+fn a_button_in_a_draw_list_tells_hover_from_focus() {
+    use crate::screen_draw::{Measure, focusable_button};
+    with_bouncy(|atlas, wish| {
+        let (m, label) = (Measure(&atlas.font), Text::literal("Done"));
+        for (hovered, focused) in [(true, false), (false, true), (false, false)] {
+            let mut list = Vec::new();
+            let state = (hovered, focused);
+            focusable_button(&mut list, &m, &label, [10, 20, 100, 20], true, state, 0);
+            let drawn = wish.lock().unwrap().drawn.pop().unwrap();
+            assert_eq!(drawn.3, [true, hovered, focused]);
+            // `isHoveredOrFocused` picks the sprite.
+            let highlighted = format!("{list:?}").contains("button_highlighted");
+            assert_eq!(highlighted, hovered || focused);
+        }
+        end_frame();
+    });
+}

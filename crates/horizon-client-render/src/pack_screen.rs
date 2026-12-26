@@ -1664,16 +1664,13 @@ impl PackScreen {
                     true,
                 );
             }
-            d::button(
+            d::focusable_button(
                 out,
                 m,
                 label,
-                bx,
-                by,
-                150,
-                20,
+                [bx, by, 150, 20],
                 true,
-                hover || self.focus == Focus::Button(i),
+                (hover, self.focus == Focus::Button(i)),
                 now_ms,
             );
             if i == 0 {

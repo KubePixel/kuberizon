@@ -578,7 +578,28 @@ pub fn button(
     w: i32,
     h: i32,
     active: bool,
-    highlighted: bool,
+    hovered: bool,
+    now_ms: i64,
+) {
+    focusable_button(
+        out,
+        m,
+        label,
+        [x, y, w, h],
+        active,
+        (hovered, false),
+        now_ms,
+    );
+}
+/// [`button`] that can hold the keyboard's focus: `state` is whether the pointer is on it and
+/// whether it is focused (`isHovered`, `isFocused`).
+pub fn focusable_button(
+    out: &mut Vec<Draw>,
+    m: &Measure,
+    label: &Text,
+    [x, y, w, h]: [i32; 4],
+    active: bool,
+    (hovered, focused): (bool, bool),
     now_ms: i64,
 ) {
     // Its narration: hovered is the mouse over it (`isHovered`), which the
@@ -591,7 +612,7 @@ pub fn button(
         )
     });
     let rect = [x, y, w, h].map(|v| v as f32);
-    let look = crate::button_hooks::button_look(&label.plain(), rect, active, highlighted, false);
+    let look = crate::button_hooks::button_look(&label.plain(), rect, active, hovered, focused);
     let posed = look.hidden || look.pose.is_some();
     if posed {
         out.push(Draw::PushPose {
