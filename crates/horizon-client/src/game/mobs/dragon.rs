@@ -1584,6 +1584,18 @@ impl Game<'_> {
             self.fight.players = self.fight_has_players();
         }
         if !self.arena_loaded() {
+            // `EnderDragon.aiStep` asks for its own chunk, not for the island.
+            // shortcut: the fight's own dragon waits for the island, whose heights its flight
+            // nodes keep; let it fly when those are read again.
+            self.assign_dragon_and_crystal_ids();
+            let ticking = self.entity_ticking_area();
+            let ticks = self.dragon.as_ref().is_some_and(|d| {
+                let (x, z) = (d.position.x.floor() as i32, d.position.z.floor() as i32);
+                ticking(x, z) && self.world.loaded(x, z)
+            });
+            if ticks && !self.is_fight_dragon() {
+                self.tick_dragon();
+            }
             return;
         }
         // The spikes' crystals are not placed here: `EndSpikeFeature.placeSpike`

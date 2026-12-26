@@ -91,6 +91,34 @@ fn crystals_after_vanilla_fight(killed: bool) -> usize {
     game.crystals.len()
 }
 
+/// `EnderDragon.aiStep` runs wherever the dragon's chunk ticks: one far from an island nobody
+/// has loaded flies and its hurt cooldown runs out, one whose chunk does not tick stays.
+#[test]
+#[ignore = "daily"]
+fn a_dragon_far_from_the_island_ticks_with_its_own_chunk() {
+    for ticking in [true, false] {
+        let mut resources = None;
+        let mut game = end_game(&mut resources);
+        game.player =
+            Some(PlayerMotion::new(game.motion, Vec3::new(1000.5, 125.0, 990.5)).unwrap());
+        game.load_ticking_neighbourhood(62, 62);
+        let chunk = if ticking { (62, 62) } else { (0, 0) };
+        game.tickets.update(Some(crate::ticket_levels::Sources {
+            forced: vec![chunk],
+            ..Default::default()
+        }));
+        let mut dragon = Dragon::new(Vec3::new(1000.5, 125.0, 1000.5), 0.0, 1);
+        dragon.invulnerable = 20;
+        game.dragon.replace(dragon);
+        for _ in 0..20 {
+            game.tick_fight();
+        }
+        let d = game.dragon.as_ref().unwrap();
+        let moved = d.position != Vec3::new(1000.5, 125.0, 1000.5);
+        assert_eq!((moved, d.invulnerable == 0), (ticking, ticking));
+    }
+}
+
 #[test]
 #[ignore = "daily"]
 fn a_vanilla_end_gets_no_spike_crystals_back() {

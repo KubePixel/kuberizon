@@ -6,3 +6,4 @@ horizon-client game::commands::terrain_cmds::loot_slot_tests::commands_reach_the
 horizon-client game::commands::terrain_cmds::loot_slot_tests::attribute_reads_a_mobs_own_armor lib daily resources
 horizon-client game::commands::terrain_cmds::loot_slot_tests::loot_kill_rolls_the_mobs_own_table lib daily resources
 horizon-client game::commands::away::tests::a_stored_result_reaches_an_entity_of_another_level lib daily resources
+horizon-client game::dragon::spike_crystal_tests::a_dragon_far_from_the_island_ticks_with_its_own_chunk lib daily resources
