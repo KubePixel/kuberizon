@@ -100,6 +100,11 @@ pub struct Manifest {
     /// vanilla stays fenced (`content::check_namespace`).
     #[serde(default)]
     pub data_overrides: Vec<String>,
+    /// Files of the game's `config/` folder that are the mod's besides those named after its id,
+    /// such as the one the Java mod it is a port of keeps (`skins.json`): names, not paths. One
+    /// that another loaded mod's id owns, or that two mods list, stays closed to the others.
+    #[serde(default)]
+    pub config_files: Vec<String>,
     /// Other native mods whose hooks must be available before this one.
     #[serde(default)]
     pub dependencies: std::collections::BTreeMap<String, Dependency>,
@@ -156,6 +161,8 @@ pub struct PortedFrom {
 pub const INJECT_REMOVED: &str = "[[inject]] was removed (#19576): listen through a typed hook in mod_api, \
      or change the function with [[native.mixin]]; remove the [[inject]] tables";
 
+/// The most `config_files` a manifest may list.
+pub const MAX_CONFIG_FILES: usize = 16;
 /// The most `[properties]` keys a manifest may declare.
 pub const MAX_PROPERTIES: usize = 64;
 /// The most `[properties]` bytes: keys and strings by length, 8 per number, 1 per boolean.
@@ -708,6 +715,23 @@ impl Manifest {
             }
             if *ns == m.id || m.namespaces[..i].contains(ns) {
                 return Err(format!("{MANIFEST}: namespace {ns} is listed twice"));
+            }
+        }
+        if m.config_files.len() > MAX_CONFIG_FILES {
+            return Err(format!(
+                "{MANIFEST}: config_files lists at most {MAX_CONFIG_FILES} files"
+            ));
+        }
+        for (i, file) in m.config_files.iter().enumerate() {
+            let named = !file.contains('/') && plain_path(file) && !file.starts_with('.');
+            if !named || !file.contains('.') || file.starts_with("horizon") {
+                return Err(format!(
+                    "{MANIFEST}: config_files entry {file:?} is not the name of a file of config/ \
+                     with an extension"
+                ));
+            }
+            if m.config_files[..i].contains(file) {
+                return Err(format!("{MANIFEST}: config_files lists {file} twice"));
             }
         }
         for (field, list) in [
@@ -2088,6 +2112,25 @@ capabilities = ["registries"]
                 assert!(with(bad).unwrap_err().contains(field), "{field} {bad}");
             }
         }
+    }
+
+    #[test]
+    fn config_files_are_names_of_files_in_config() {
+        let with = |list: &str| Manifest::parse(&format!("{EXAMPLE}config_files = [{list}]\n"));
+        assert!(Manifest::parse(EXAMPLE).unwrap().config_files.is_empty());
+        let m = with("\"skins.json\", \"Skins-client.toml\"").unwrap();
+        assert_eq!(m.config_files, ["skins.json", "Skins-client.toml"]);
+        for bad in [
+            "", "skins", "..", "../options.txt", "a/b.json", "a\\\\b.json", "C:x.json", ".x.json",
+            "nul.txt", "a.json.", "horizon.toml",
+        ] {
+            let e = with(&format!("\"{bad}\"")).unwrap_err();
+            assert!(e.contains("config_files entry"), "{bad}: {e}");
+        }
+        let e = with("\"a.json\", \"a.json\"").unwrap_err();
+        assert!(e.contains("twice"), "{e}");
+        let many = (0..17).map(|i| format!("\"{i}.json\"")).collect::<Vec<_>>();
+        assert!(with(&many.join(",")).unwrap_err().contains("at most 16"));
     }
 
     #[test]

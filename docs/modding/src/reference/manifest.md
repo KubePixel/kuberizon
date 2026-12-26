@@ -169,6 +169,17 @@ own licence string; `id`, `version` and `license` are not empty and at most 256 
 page, an `http://` or `https://` link of at most 2048 characters. All four are required, and an unknown key inside
 the table refuses the manifest. Launchers older than this key refuse a manifest that carries it.
 
+Top-level `config_files` lists files of the game's `config/` folder that are the mod's although its id does not name
+them, such as the one the Java mod it is a port of keeps, so a player's settings carry over:
+
+```toml
+config_files = ["totem-settings.json"]
+```
+
+At most 16 names of files with an extension, no folders and none starting with `horizon`. The mod reads and writes them
+through `config_files()` like its own; a name that another loaded mod's id owns, or that two loaded mods list, is
+refused with a warning in the log. Launchers older than this key refuse a manifest that carries it.
+
 Load rules name other mods without linking against them (NeoForge's `INCOMPATIBLE`, `DISCOURAGED` and
 `ordering = "BEFORE"`). The game checks them alongside ordinary dependencies for the selected content and loaded code:
 

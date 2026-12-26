@@ -21,6 +21,42 @@ struct GameConfigFiles {
 static CONFIG_FILES: GameConfigFiles = GameConfigFiles { bulk: false };
 static DATA_FILES: GameConfigFiles = GameConfigFiles { bulk: true };
 
+/// The `config_files` the loaded mods' manifests list, by name, each with the one mod it is.
+static LISTED: std::sync::RwLock<BTreeMap<String, String>> =
+    std::sync::RwLock::new(BTreeMap::new());
+
+/// The files each mod keeps besides those its id names, from every loaded mod's id and
+/// `config_files`: not one another loaded mod's id owns, nor one two mods list.
+fn listed<'a>(mods: &[(&'a str, &'a [String])]) -> BTreeMap<String, String> {
+    let mut listed = BTreeMap::new();
+    for &(id, files) in mods {
+        for file in files {
+            let same = |other: &String| other.eq_ignore_ascii_case(file);
+            let owned = |other: &str| ConfigPath::new(file).is_ok_and(|path| path.owned_by(other));
+            let taken = mods
+                .iter()
+                .find(|(other, theirs)| *other != id && (owned(other) || theirs.iter().any(same)));
+            match taken {
+                Some((other, _)) => {
+                    log::warn!("Horizon: config/{file} of mod {id} is also {other}'s: not opened");
+                }
+                None => drop(listed.insert(file.clone(), id.to_owned())),
+            }
+        }
+    }
+    listed
+}
+
+/// Takes the `config_files` of the packages the game loaded, before any mod runs.
+pub(in crate::game) fn install_listed(mods: &super::mods::ModsState) {
+    let native = mods.native.packages().iter().map(|p| &p.manifest);
+    let mods: Vec<_> = native
+        .chain(mods.selected.iter().map(|p| &p.package.manifest))
+        .map(|m| (m.id.as_str(), m.config_files.as_slice()))
+        .collect();
+    *LISTED.write().unwrap_or_else(|e| e.into_inner()) = listed(&mods);
+}
+
 /// A root selected by the game, never supplied by a mod. Bulk roots bind the
 /// mod's directory implicitly; config keeps its established shared spelling.
 struct FileRoot {
@@ -46,7 +82,8 @@ impl Game<'_> {
     /// `options.txt` (beside `server.properties` on a dedicated server):
     /// its folder `config/<mod id>/` and the files beside it named
     /// `<mod id>.<ext>`, `<mod id>-<rest>` or `<mod id>_<digits>.<ext>`, as
-    /// Fabric and NeoForge mods keep theirs. The service is bound to the mod whose hook or part is
+    /// Fabric and NeoForge mods keep theirs, and the ones its manifest lists
+    /// in `config_files`. The service is bound to the mod whose hook or part is
     /// running, so a mod never names its id and can't reach another mod's
     /// files; a world's `serverconfig/` is read only through
     /// `config_loading`.
@@ -105,7 +142,13 @@ fn resolve_for(
     let stem = path.as_str().split(['/', '.']).next().unwrap_or("");
     let stem = stem.to_ascii_lowercase().replace('-', "_");
     let other = stem != mod_id && Game::is_loaded(&stem);
-    if !root.bulk && (!path.owned_by(mod_id) || other) {
+    let given = || {
+        let listed = LISTED.read().unwrap_or_else(|e| e.into_inner());
+        listed
+            .get(path.as_str())
+            .is_some_and(|owner| owner == mod_id)
+    };
+    if !root.bulk && (!path.owned_by(mod_id) || other) && !given() {
         return Err(ConfigFileError::NotOwned);
     }
     let mut directory = if root.unlinked {
@@ -737,6 +780,45 @@ mod tests {
                 read(root, &path("animated-mojang-logo.json")),
                 Err(ConfigFileError::NotOwned)
             )
+        });
+    }
+
+    /// `config_files` of the manifests: a listed file is its mod's alone, and one that another
+    /// mod's id owns or that two mods list is nobody's by being listed.
+    #[test]
+    fn a_mod_keeps_the_files_its_manifest_lists() {
+        let names = |files: &[&str]| -> Vec<String> { files.iter().map(|&f| f.into()).collect() };
+        let layers = names(&["skins_list.json", "taken.json", "two.json"]);
+        let other = names(&["TWO.json"]);
+        let mods = [
+            ("list_layers", layers.as_slice()),
+            ("list_other", other.as_slice()),
+            ("taken", &[]),
+        ];
+        let listed = listed(&mods);
+        assert_eq!(
+            listed.into_iter().collect::<Vec<_>>(),
+            [("skins_list.json".to_owned(), "list_layers".to_owned())]
+        );
+        // The names are this test's own: the table is the process's.
+        LISTED
+            .write()
+            .unwrap()
+            .insert("skins_list.json".into(), "list_layers".into());
+        let root = Root::new("listed");
+        let root = &root.0;
+        let file = path("skins_list.json");
+        as_mod("list_layers", || {
+            write(root, &file, b"{}").unwrap();
+            assert_eq!(read(root, &file).unwrap(), b"{}");
+            for refused in ["skins_list.json/x.json", "skins_list.toml", "taken.json"] {
+                let e = write(root, &path(refused), b"");
+                assert_eq!(e, Err(ConfigFileError::NotOwned), "{refused}");
+            }
+        });
+        assert_eq!(fs::read(root.path.join("skins_list.json")).unwrap(), b"{}");
+        as_mod("list_other", || {
+            assert_eq!(read(root, &file), Err(ConfigFileError::NotOwned))
         });
     }
 
