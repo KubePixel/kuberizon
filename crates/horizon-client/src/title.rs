@@ -533,12 +533,12 @@ pub struct Title {
     reopen_data_packs: bool,
 }
 pub(crate) struct Button {
-    x: f32,
-    y: f32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
     w: f32,
     label: String,
-    enabled: bool,
-    id: u8,
+    pub(crate) enabled: bool,
+    pub(crate) id: u8,
     agent_id: Option<&'static str>,
     icon: Option<(&'static str, f32)>,
     /// `SpriteIconButton.TextAndIcon`: the icon at the right end, the text

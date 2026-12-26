@@ -1,6 +1,6 @@
 use super::*;
 impl Title {
-    pub(super) fn buttons(&self, w: f32, h: f32) -> Vec<Button> {
+    pub(crate) fn buttons(&self, w: f32, h: f32) -> Vec<Button> {
         // The game rules draw and press their own.
         if self.rules.borrow().is_some() {
             return Vec::new();
@@ -170,7 +170,7 @@ impl Title {
                         h - 28.0,
                         71.0,
                         &lang::get_or("selectWorld.delete", "Delete"),
-                        selected.is_some(),
+                        world.is_some_and(crate::list_hooks::can_delete_world),
                         14,
                     )
                     .identified("delete"),

@@ -85,6 +85,43 @@ pub(crate) fn swap_servers(servers: &mut [ServerEntry], from: usize, to: usize) 
     !canceled
 }
 
+/// Hook point for native mods (`world_selected`, vanilla's
+/// `SelectWorldScreen.updateButtonStatus`).
+#[inline(never)]
+pub fn native_world_selected(call: mod_api::__private::WorldSelectedCall<'_>) {
+    mod_api::dispatch_world_selected(call);
+}
+
+/// Whether Delete is active with `world` selected.
+pub(crate) fn can_delete_world(world: &WorldEntry) -> bool {
+    let mut can_delete = true;
+    native_world_selected(mod_api::__private::WorldSelectedCall {
+        level_id: &world.folder,
+        name: &world.name,
+        can_delete: &mut can_delete,
+    });
+    can_delete
+}
+
+/// Hook point for native mods (`server_selected`, vanilla's
+/// `JoinMultiplayerScreen.onSelectedChange`).
+#[inline(never)]
+pub fn native_server_selected(call: mod_api::__private::ServerSelectedCall<'_>) {
+    mod_api::dispatch_server_selected(call);
+}
+
+/// Whether Delete is active with the saved server of row `index` selected.
+pub(crate) fn can_delete_server(index: usize, server: &ServerEntry) -> bool {
+    let mut can_delete = true;
+    native_server_selected(mod_api::__private::ServerSelectedCall {
+        index: index as u32,
+        name: &server.name,
+        address: &server.ip,
+        can_delete: &mut can_delete,
+    });
+    can_delete
+}
+
 #[cfg(test)]
 #[path = "list_hooks_tests.rs"]
 mod tests;

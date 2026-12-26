@@ -4,7 +4,8 @@ use crate::title::{Mode, Title};
 use horizon_core::nbt::Tag;
 use horizon_protocol::servers::{self, ServerEntry};
 use mod_api::{
-    Flow, Hooks, ModEntry, ServerListOrderEvent, ServerListSwapEvent, WorldListOrderEvent,
+    Flow, Hooks, ModEntry, ServerListOrderEvent, ServerListSwapEvent, ServerSelectedEvent,
+    WorldListOrderEvent, WorldSelectedEvent,
 };
 use std::sync::{Arc, Mutex};
 
@@ -14,6 +15,7 @@ struct Favorites {
     asked: Vec<Vec<String>>,
     servers: Vec<&'static str>,
     swaps: Vec<(u32, String, u32, String)>,
+    selected: Vec<String>,
 }
 struct Lists(Arc<Mutex<Favorites>>);
 #[mod_api::__subscriptions]
@@ -35,6 +37,17 @@ impl Hooks for Lists {
             .order
             .retain(|&i| state.servers.contains(&names[i as usize].as_str()));
         event.order.extend([99, 0, 0]);
+    }
+    fn world_selected(&self, event: &mut WorldSelectedEvent<'_>) {
+        let mut state = self.0.lock().unwrap();
+        state.selected.push(event.level_id.into());
+        event.can_delete = !state.worlds.contains(&event.level_id);
+    }
+    fn server_selected(&self, event: &mut ServerSelectedEvent<'_>) {
+        let mut state = self.0.lock().unwrap();
+        let server = format!("{} {} {}", event.index, event.name, event.address);
+        state.selected.push(server);
+        event.can_delete = !state.servers.contains(&event.name);
     }
     /// A favorite does not cross into the others.
     fn server_list_swap(&self, event: &mut ServerListSwapEvent<'_>) -> Flow {
@@ -149,5 +162,56 @@ fn a_mod_keeps_its_favorite_servers_first() {
         assert_eq!(saved(), "dbca");
         assert!(screen.move_selected(false, &saves));
         assert_eq!(saved(), "dbca", "a controller's move is refused too");
+    });
+}
+
+/// The Delete buttons are 14 on Select World and 44 on Multiplayer.
+#[test]
+fn a_mod_greys_out_delete_for_its_favorites() {
+    const SIZE: (f32, f32) = (427.0, 240.0);
+    let dir = tempfile::tempdir().unwrap();
+    let mut title = title(dir.path());
+    let saves = dir.path().join("saves");
+    let list = [
+        ServerEntry::new("s", "1.2.3.4"),
+        ServerEntry::new("t", "5.6.7.8"),
+    ];
+    servers::save(&servers_file(&saves), &list).unwrap();
+    with_lists(|state| {
+        state.lock().unwrap().worlds = vec!["b"];
+        state.lock().unwrap().servers = vec!["t"];
+        title.enter_singleplayer();
+        let mut world = |row| {
+            let Mode::Select { selected, .. } = &mut title.mode else {
+                unreachable!()
+            };
+            *selected = row;
+            let buttons = title.buttons(SIZE.0, SIZE.1);
+            buttons.iter().find(|b| b.id == 14).unwrap().enabled
+        };
+        assert!(!world(None));
+        assert!(state.lock().unwrap().selected.is_empty());
+        // `b` is listed first.
+        assert!(!world(Some(0)));
+        assert!(world(Some(1)));
+        assert_eq!(state.lock().unwrap().selected, ["b", "a"]);
+
+        let mut screen = Screen::list(&saves);
+        let mut server = |row| {
+            let Screen::List { selected, .. } = &mut screen else {
+                unreachable!()
+            };
+            *selected = row;
+            let buttons = screen.buttons(SIZE.0, SIZE.1);
+            buttons.iter().find(|b| b.5 == 44).unwrap().4
+        };
+        state.lock().unwrap().selected.clear();
+        assert!(!server(None));
+        assert!(!server(Some(0)));
+        assert!(server(Some(1)));
+        assert_eq!(
+            state.lock().unwrap().selected,
+            ["0 t 5.6.7.8", "1 s 1.2.3.4"]
+        );
     });
 }

@@ -425,6 +425,10 @@ leave the decision to the next listener or Horizon. The first replacement
 wins. This affects only the frame: mods cannot cancel, complete, or reschedule
 the save through this hook. The default widget screen ID remains `saving`.
 
+`world_selected` and `server_selected` tell which row is selected, however the player got there, and hold
+`can_delete`: write false to grey out Delete for a world or server you protect. They are asked several times a
+frame, so keep them short.
+
 ## Scrolling the game's lists
 
 Three client hooks let a mod scroll the lists of the stock screens its own way: the Options pages, Select

@@ -950,7 +950,11 @@ impl Screen {
                         h - 28.0,
                         74.0,
                         &label("selectServer.delete", "Delete"),
-                        saved,
+                        selected
+                            .and_then(|i| Some((i, servers.get(i)?)))
+                            .is_some_and(|(i, server)| {
+                                crate::list_hooks::can_delete_server(i, server)
+                            }),
                         44,
                     ),
                     b(
