@@ -162,7 +162,8 @@ pub enum Screen {
         icons: Icons,
         /// Worlds announced on the local network, listed after the servers.
         lan: Scanner,
-        scroll: crate::ui::Scroll,
+        /// In a cell: a mod may move the list as it is drawn (`Scroll::frame`).
+        scroll: std::cell::Cell<crate::ui::Scroll>,
         /// The saved server held by a press that selected it, which the
         /// pointer drags to another place in the list (Horizon's; vanilla
         /// moves servers only with Shift+arrows and the icon's arrows).
@@ -850,7 +851,6 @@ impl Screen {
         let Self::List {
             servers,
             pings,
-            lan,
             scroll,
             ..
         } = self
@@ -858,13 +858,7 @@ impl Screen {
             return;
         };
         let size = (batch.width.ceil(), batch.height.ceil());
-        let (top, bottom, _) = list_area(size.0, size.1);
-        let mut scroll = *scroll;
-        scroll.clamp(
-            top,
-            bottom,
-            content_height(servers.len(), lan.games().len()),
-        );
+        let scroll = scroll.get();
         let pings = pings.lock().unwrap();
         let mut lines = match ping_tooltip(servers, &pings, size, scroll.amount, cursor) {
             Some(text) => vec![text],
@@ -898,7 +892,7 @@ impl Screen {
             pings,
             icons,
             lan: Scanner::start(),
-            scroll: crate::ui::Scroll::default(),
+            scroll: Default::default(),
             held: None,
         }
     }
@@ -1329,8 +1323,10 @@ impl Screen {
                 let games = lan.games();
                 let (top, bottom, left) = list_area(w, h);
                 let content = content_height(servers.len(), games.len());
-                let mut scroll = *scroll;
-                scroll.clamp(top, bottom, content);
+                let list_scroll = scroll;
+                let mut scroll = list_scroll.get();
+                scroll.frame(top, bottom, content);
+                list_scroll.set(scroll);
                 // AbstractSelectionList.extractWidgetRenderState: background,
                 // the rows clipped to the list, separators, scrollbar.
                 crate::ui::list_background(batch, atlas, top, bottom, false);
@@ -1596,7 +1592,7 @@ impl Screen {
                     top,
                     bottom,
                     content,
-                    scroll.amount,
+                    scroll,
                 );
             }
             Self::Edit {
@@ -1932,6 +1928,7 @@ impl Screen {
                 let games = lan.games().len();
                 let (top, bottom, left) = list_area(w, h);
                 let content = content_height(servers.len(), games);
+                let scroll = scroll.get_mut();
                 if scroll.press((x, y), left + ROW_WIDTH + 8.0, top, bottom, content) {
                     return Outcome::None;
                 }
@@ -2168,6 +2165,7 @@ impl Screen {
             let (top, bottom, _) = list_area(size.0.ceil(), size.1.ceil());
             let content = content_height(servers.len(), lan.games().len());
             let (row_top, view) = (2.0 + row as f32 * ROW_HEIGHT, bottom - top);
+            let scroll = scroll.get_mut();
             if row_top < scroll.amount {
                 scroll.amount = row_top;
             } else if row_top + ROW_HEIGHT > scroll.amount + view {
@@ -2188,6 +2186,7 @@ impl Screen {
             let (top, bottom, _) = list_area(size.0.ceil(), size.1.ceil());
             if cursor.1 >= top && cursor.1 < bottom {
                 let content = content_height(servers.len(), lan.games().len());
+                let scroll = scroll.get_mut();
                 scroll.wheel(delta, ROW_HEIGHT / 2.0, top, bottom, content);
             }
         }
@@ -2208,6 +2207,7 @@ impl Screen {
             let (w, h) = (size.0.ceil(), size.1.ceil());
             let (top, bottom, left) = list_area(w, h);
             let games = lan.games().len();
+            let scroll = scroll.get_mut();
             scroll.drag(y, top, bottom, content_height(servers.len(), games));
             if let Some(held) = held
                 && let Some(Row::Server(to)) =
@@ -2242,7 +2242,7 @@ impl Screen {
             ..
         } = self
         {
-            scroll.release();
+            scroll.get_mut().release();
             if held.take().is_some_and(|h| h.moved) {
                 save_servers(&servers_file(saves), servers);
             }
@@ -2332,7 +2332,7 @@ impl Screen {
             return Vec::new();
         }
         let (top, bottom, _) = list_area(w.ceil(), h.ceil());
-        let mut scroll = *scroll;
+        let mut scroll = scroll.get();
         scroll.clamp(
             top,
             bottom,

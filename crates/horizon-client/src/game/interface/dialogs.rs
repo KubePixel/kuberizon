@@ -526,7 +526,7 @@ impl Game<'_> {
         };
         let atlas = &self.gui.atlas;
         let [ax, ay, aw, ah] = layout.area;
-        open.scroll.clamp(ay, ay + ah, layout.content);
+        open.scroll.frame(ay, ay + ah, layout.content);
         // DialogScreen: titled by its dialog; a new dialog is a new screen.
         widgets::begin_screen(|| {
             let title = open.dialog.title.plain();
@@ -777,7 +777,7 @@ impl Game<'_> {
                 ay,
                 ay + ah,
                 layout.content,
-                open.scroll.amount,
+                open.scroll,
             );
         }
         if warn_hover {

@@ -994,8 +994,9 @@ pub(crate) fn scrollbar_thumb(
         return None;
     }
     let bar = scroller_height(height, content).floor();
-    let y = top + ((scroll / (content - height)) * (height - bar)).floor();
-    Some((y, bar))
+    // `scrollBarY`: from the whole pixels scrolled, never above the list.
+    let y = top + ((scroll.trunc() / (content - height)) * (height - bar)).floor();
+    Some((y.max(top), bar))
 }
 
 /// `AbstractScrollArea`'s scrolling of a list `top..bottom` holding `content`
@@ -1005,8 +1006,31 @@ pub struct Scroll {
     pub amount: f32,
     /// The pointer's last y while the scrollbar is held (`scrolling`).
     held: Option<f32>,
+    /// The number mods know the list by, 0 for none (`scroll_hooks`).
+    area: u64,
+}
+impl From<f32> for Scroll {
+    /// A list scrolled this far that mods hear nothing of.
+    fn from(amount: f32) -> Self {
+        Self {
+            amount,
+            ..Self::default()
+        }
+    }
 }
 impl Scroll {
+    /// The amount of a list that keeps its own, with its number (`scroll_hooks::frame`).
+    pub(crate) fn of(amount: f32, area: u64) -> Self {
+        Self {
+            area,
+            ..amount.into()
+        }
+    }
+    /// The list is about to be drawn: keeps the amount within the content, or where a mod moved it.
+    pub fn frame(&mut self, top: f32, bottom: f32, content: f32) {
+        let max = Self::max(top, bottom, content);
+        self.amount = crate::scroll_hooks::frame(&mut self.area, self.amount, max);
+    }
     fn max(top: f32, bottom: f32, content: f32) -> f32 {
         (content - (bottom - top)).max(0.0)
     }
@@ -1016,8 +1040,8 @@ impl Scroll {
     }
     /// `mouseScrolled`: `rate` pixels per wheel step.
     pub fn wheel(&mut self, delta: f32, rate: f32, top: f32, bottom: f32, content: f32) {
-        self.amount -= delta * rate;
-        self.clamp(top, bottom, content);
+        let (target, max) = (self.amount - delta * rate, Self::max(top, bottom, content));
+        self.amount = crate::scroll_hooks::wheeled(self.area, self.amount, target, max);
     }
     /// `updateScrolling`: a press on the scrollbar column at `bar_x` (when
     /// there is something to scroll) holds it.
@@ -1068,12 +1092,13 @@ pub fn scrollbar(
     top: f32,
     bottom: f32,
     content: f32,
-    scroll: f32,
+    scroll: impl Into<Scroll>,
 ) {
+    let scroll = scroll.into();
     if content > bottom - top {
         crate::widgets::scroll_area(
             [0.0, top, x + 6.0, bottom - top],
-            scroll,
+            scroll.amount,
             content - (bottom - top),
         );
     }
@@ -1088,12 +1113,15 @@ pub fn scrollbar_sprites(
     top: f32,
     bottom: f32,
     content: f32,
-    scroll: f32,
+    scroll: impl Into<Scroll>,
 ) {
-    let Some((y, bar)) = scrollbar_thumb(top, bottom, content, scroll) else {
+    let Scroll { amount, area, .. } = scroll.into();
+    let Some(thumb) = scrollbar_thumb(top, bottom, content, amount) else {
         return;
     };
     let height = bottom - top;
+    let (y, bar) =
+        crate::scroll_hooks::scroller(area, amount, content - height, (top, bottom), thumb);
     nine_slice(
         batch,
         atlas,

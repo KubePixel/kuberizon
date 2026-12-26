@@ -209,6 +209,8 @@ struct List {
     focused: bool,
     /// The pointer's last y while the scrollbar is held (`scrolling`).
     held: Option<f64>,
+    /// The number mods know the list by (`scroll_hooks`).
+    area: u64,
 }
 impl List {
     fn new(selected_side: bool, height: i32) -> Self {
@@ -223,6 +225,7 @@ impl List {
             selected: None,
             focused: false,
             held: None,
+            area: 0,
         }
     }
     fn bottom(&self) -> i32 {
@@ -1004,13 +1007,27 @@ impl PackScreen {
             l.held = None;
         }
     }
+    /// The lists are about to be drawn: the mods may move them (`scroll_area_frame`).
+    pub fn scroll_frame(&mut self) {
+        for l in &mut self.lists {
+            let max = l.max_scroll() as f32;
+            let scroll = crate::scroll_hooks::frame(&mut l.area, l.scroll as f32, max);
+            if scroll != l.scroll as f32 {
+                l.scroll = scroll.into();
+                l.reposition();
+            }
+        }
+    }
     pub fn scroll(&mut self, x: f64, y: f64, amount: f64) {
         if self.confirm.is_some() || self.search.contains(x, y) {
             return;
         }
         for l in &mut self.lists {
             if l.is_over(x, y) {
-                l.set_scroll(l.scroll - amount * 18.0);
+                let (now, max) = (l.scroll as f32, l.max_scroll() as f32);
+                let target = (l.scroll - amount * 18.0) as f32;
+                l.scroll = crate::scroll_hooks::wheeled(l.area, now, target, max).into();
+                l.reposition();
                 return;
             }
         }
@@ -1890,6 +1907,14 @@ impl PackScreen {
             }
             let sh = l.scroller_thumb();
             let sy = (l.scroll as i32 * (l.height - sh) / l.max_scroll() + l.y).max(l.y);
+            let (sy, sh) = crate::scroll_hooks::scroller(
+                l.area,
+                l.scroll as f32,
+                l.max_scroll() as f32,
+                (l.y as f32, l.bottom() as f32),
+                (sy as f32, sh as f32),
+            );
+            let (sy, sh) = (sy.round() as i32, sh.round() as i32);
             d::sprite(
                 out,
                 "widget/scroller_background",

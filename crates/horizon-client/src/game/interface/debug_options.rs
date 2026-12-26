@@ -223,7 +223,7 @@ impl Game<'_> {
             .as_mut()
             .unwrap()
             .scroll
-            .clamp(top, bottom, content);
+            .frame(top, bottom, content);
         // The list's background and separators, then its clipped rows and scrollbar.
         ui::list_background(batch, atlas, top, bottom, in_world);
         ui::separators(batch, atlas, top, bottom, in_world);
@@ -284,7 +284,7 @@ impl Game<'_> {
             top,
             bottom,
             content,
-            s.scroll.amount.trunc(),
+            s.scroll,
         );
         // The header: title, search box, warning.
         let title = Text::translate("debug.options.title", &[]);

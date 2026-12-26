@@ -492,7 +492,7 @@ impl RulesScreen {
         }
         let rows = self.rows();
         let content = ROW * rows.len() as f32 + 4.0;
-        self.scroll.clamp(HEADER, h - FOOTER, content);
+        self.scroll.frame(HEADER, h - FOOTER, content);
         // RuleList: the in-world list background, its entries clipped to it,
         // then the separators and scrollbar.
         ui::list_background(batch, atlas, HEADER, h - FOOTER, self.in_world);
@@ -615,7 +615,7 @@ impl RulesScreen {
             HEADER,
             h - FOOTER,
             content,
-            self.scroll.amount.trunc(),
+            self.scroll,
         );
         // The header: the title centred over the search box.
         let title = Text::translate("editGamerule.title", &[]);

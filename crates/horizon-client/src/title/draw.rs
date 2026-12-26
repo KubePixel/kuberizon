@@ -234,7 +234,7 @@ impl Title {
                 }
                 let (top, bottom, left, content) = self.world_list(worlds, (w, h));
                 let mut scroll = self.scroll.get();
-                scroll.clamp(top, bottom, content);
+                scroll.frame(top, bottom, content);
                 self.scroll.set(scroll);
                 let offset = scroll.amount.trunc();
                 // AbstractSelectionList: background, rows clipped to the
@@ -386,7 +386,7 @@ impl Title {
                     top,
                     bottom,
                     content,
-                    scroll.amount,
+                    scroll,
                 );
             }
             Mode::Create {

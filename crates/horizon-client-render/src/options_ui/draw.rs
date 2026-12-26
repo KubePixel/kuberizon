@@ -129,7 +129,7 @@ impl OptionsUi {
             if page == Page::Pvp {
                 self.wide_extras = wide_extras(s, |t| atlas.font.width(t));
             }
-            let layout = self.built_layout(s, w, h);
+            let layout = self.scroll_frame(s, w, h);
             let (_, top, bottom, _) = layout.parts();
             self.size = (w, h);
             ui::menu_background(batch, atlas, 0.0, 0.0, w, h, in_world);
@@ -204,6 +204,7 @@ impl OptionsUi {
                     draws
                 } else {
                     let screen = self.packs(atlas, size);
+                    screen.scroll_frame();
                     let mut draws = screen.draw(&m, mouse, blink, crate::hud_overlays::now_ms());
                     screen.bind_icons(&mut draws, atlas, &mut batch.patches);
                     draws
@@ -497,7 +498,8 @@ impl OptionsUi {
         if list {
             ui::separators(batch, atlas, top, bottom, in_world);
             let sx = self.scrollbar_x(w);
-            ui::scrollbar(batch, atlas, sx, top, bottom, content, self.scroll);
+            let scroll = ui::Scroll::of(self.scroll, self.scroll_area.0);
+            ui::scrollbar(batch, atlas, sx, top, bottom, content, scroll);
             // AbstractScrollArea.extractScrollbar: over a scrollable bar, the
             // hand, or the vertical resize while it is dragged.
             if ui::scrollbar_thumb(top, bottom, content, self.scroll).is_some()

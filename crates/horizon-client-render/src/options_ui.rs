@@ -1960,6 +1960,8 @@ pub struct OptionsUi {
     /// The page's layout at `layout_key`: shared by the drawing, the hit
     /// tests and the scroll, so all three read the same rectangles.
     layout_cache: Option<((f32, f32, u64, u32), std::sync::Arc<OptionsLayout>)>,
+    /// The number mods know the page's list by (`scroll_hooks`), and the page it is of.
+    scroll_area: (u64, Option<Page>),
     /// How many layouts were made (the caching test).
     #[cfg(test)]
     layouts_built: u32,
@@ -2040,6 +2042,7 @@ impl Default for OptionsUi {
             wide_extras: Vec::new(),
             rev: 0,
             layout_cache: None,
+            scroll_area: (0, None),
             #[cfg(test)]
             layouts_built: 0,
         }
@@ -3111,7 +3114,7 @@ impl OptionsUi {
     }
     /// A section heading of a list (`Row::Header`, `Row::Heading`), at `y`.
     fn heading_row(&self, out: &mut Vec<Widget>, label: Text, y: &mut f32, w: f32, top: f32) {
-        let padding = if *y + self.scroll <= top + 2.0 {
+        let padding = if *y + self.scroll.trunc() <= top + 2.0 {
             0.0
         } else {
             18.0
@@ -3688,8 +3691,12 @@ impl OptionsUi {
     pub fn scroll(&mut self, s: &Settings, size: (f32, f32), amount: f32) {
         let layout = self.built_layout(s, size.0, size.1);
         let (_, top, bottom, content) = layout.parts();
-        self.scroll -= amount * 18.0;
-        self.clamp_scroll(top, bottom, content);
+        self.scroll = crate::scroll_hooks::wheeled(
+            self.scroll_area.0,
+            self.scroll,
+            self.scroll - amount * 18.0,
+            (content - (bottom - top)).max(0.0),
+        );
         self.relayout();
     }
     /// `CycleButton.cycleValue` on an option, then what the option changes:
@@ -7711,6 +7718,45 @@ mod tests {
                 assert_eq!(ui.scroll, 0.0, "{page:?}");
             }
         }
+    }
+
+    /// A mod holds a page's list past its top and between pixels (`scroll_area_frame`): the rows
+    /// follow at whole pixels, and another page is another list.
+    #[test]
+    fn a_mod_moves_the_rows_of_an_options_page() {
+        use mod_api::{Hooks, ModEntry, ScrollAreaFrameEvent};
+        use std::sync::{Arc, Mutex};
+        type Seen = Arc<Mutex<(f32, Vec<u64>)>>;
+        struct Hold(Seen);
+        #[mod_api::__subscriptions]
+        impl Hooks for Hold {
+            fn scroll_area_frame(&self, event: &mut ScrollAreaFrameEvent) {
+                let mut seen = self.0.lock().unwrap();
+                seen.1.push(event.area);
+                event.scroll = seen.0;
+            }
+        }
+        let seen: Seen = Arc::default();
+        let mods = vec![ModEntry::new("hold", Box::new(Hold(seen.clone())))].into();
+        mod_platform::testing::with_mods(mods, || {
+            let s = Settings::default();
+            let mut ui = OptionsUi::default();
+            ui.show(Page::KeyBinds);
+            let rows = |ui: &mut OptionsUi, to: f32| {
+                seen.lock().unwrap().0 = to;
+                let layout = ui.scroll_frame(&s, 480.0, 240.0);
+                let ys = layout.parts().0.iter().filter(|w| w.list).map(|w| w.y);
+                ys.collect::<Vec<_>>()
+            };
+            let still = rows(&mut ui, 0.0);
+            let moved = |by: f32| still.iter().map(|y| y + by).collect::<Vec<_>>();
+            assert_eq!(rows(&mut ui, -10.0), moved(10.0));
+            assert_eq!(rows(&mut ui, 7.6), moved(-7.0));
+            ui.show(Page::Sound);
+            rows(&mut ui, 0.0);
+            let areas = &seen.lock().unwrap().1;
+            assert!(areas[..3].iter().all(|a| *a == areas[0]) && areas[3] != areas[0]);
+        });
     }
 
     #[test]

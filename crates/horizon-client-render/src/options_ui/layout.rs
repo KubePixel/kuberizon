@@ -41,6 +41,27 @@ impl OptionsUi {
             self.relayout();
         }
     }
+    /// A frame of the page's list: its layout once the mods moved the list (`scroll_area_frame`).
+    pub(super) fn scroll_frame(
+        &mut self,
+        s: &Settings,
+        w: f32,
+        h: f32,
+    ) -> std::sync::Arc<OptionsLayout> {
+        let page = Some(self.page());
+        if self.scroll_area.1 != page {
+            self.scroll_area = (0, page);
+        }
+        let layout = self.built_layout(s, w, h);
+        let (_, top, bottom, content) = layout.parts();
+        if bottom <= top {
+            return layout;
+        }
+        let max = (content - (bottom - top)).max(0.0);
+        self.scroll = crate::scroll_hooks::frame(&mut self.scroll_area.0, self.scroll, max);
+        // The same layout when the list did not move.
+        self.built_layout(s, w, h)
+    }
     /// The page's layout at `(w, h)`: made on the first read after an open, a
     /// resize or a revision change, then read as is.
     pub(super) fn built_layout(
@@ -288,7 +309,7 @@ impl OptionsUi {
                     });
                 }
                 let list_start = out.len();
-                let mut y = top + 2.0 - self.scroll;
+                let mut y = top + 2.0 - self.scroll.trunc();
                 let mut last_category = "";
                 for (name, category) in mappings {
                     if category != last_category {
@@ -474,7 +495,7 @@ impl OptionsUi {
                         rows.end(&mut out, y);
                     }
                 }
-                content = y + self.scroll - top + 2.0;
+                content = y + self.scroll.trunc() - top + 2.0;
                 out[list_start..].iter_mut().for_each(|w| w.list = true);
                 out.push(button(
                     cx - 154.0,
@@ -515,7 +536,7 @@ impl OptionsUi {
                     self.scroll = (i as f32 * 18.0 + 9.0 - (bottom - top) / 2.0).max(0.0);
                 }
                 let list_start = out.len();
-                let mut y = top + 2.0 - self.scroll;
+                let mut y = top + 2.0 - self.scroll.trunc();
                 for l in &self.languages {
                     if !query.is_empty()
                         && !l.label().to_lowercase().contains(&query)
@@ -540,7 +561,7 @@ impl OptionsUi {
                     y += 18.0;
                     rows.end(&mut out, y);
                 }
-                content = y + self.scroll - top + 2.0;
+                content = y + self.scroll.trunc() - top + 2.0;
                 out[list_start..].iter_mut().for_each(|w| w.list = true);
                 out.push(Widget {
                     x: 0.0,
@@ -588,7 +609,7 @@ impl OptionsUi {
                     row: 0,
                 });
                 let list_start = out.len();
-                let mut y = top + 2.0 - self.scroll;
+                let mut y = top + 2.0 - self.scroll.trunc();
                 for row in self.list_rows(s) {
                     rows.begin(&out, y);
                     match row {
@@ -641,7 +662,7 @@ impl OptionsUi {
                     }
                     rows.end(&mut out, y);
                 }
-                content = y + self.scroll - top + 2.0;
+                content = y + self.scroll.trunc() - top + 2.0;
                 out[list_start..].iter_mut().for_each(|w| w.list = true);
                 let folder = match page {
                     Page::Accessibility => {
@@ -659,11 +680,15 @@ impl OptionsUi {
         }
         // Layout may change the offset (language centering), or the list may
         // shrink after a resize/search. Correct the rows in this same frame.
-        let previous_scroll = self.scroll;
-        self.clamp_scroll(top, bottom, content);
+        let previous_scroll = self.scroll.trunc();
+        // A mod may hold the list past its end; the next frame settles it (`scroll_frame`).
+        if self.scroll_area.0 == 0 || content <= bottom - top {
+            self.clamp_scroll(top, bottom, content);
+        }
+        let scroll = self.scroll.trunc();
         for widget in &mut out {
             if widget.list {
-                widget.y += previous_scroll - self.scroll;
+                widget.y += previous_scroll - scroll;
             }
             if let WKind::Button {
                 act: Act::Cycle(Opt::RotateWithMinecarts),
@@ -677,7 +702,7 @@ impl OptionsUi {
         self.row_bands = rows
             .bands
             .into_iter()
-            .map(|band| band.map(|y| y + previous_scroll - self.scroll))
+            .map(|band| band.map(|y| y + previous_scroll - scroll))
             .collect();
         (out, top, bottom, content)
     }

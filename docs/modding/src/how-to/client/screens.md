@@ -425,6 +425,36 @@ leave the decision to the next listener or Horizon. The first replacement
 wins. This affects only the frame: mods cannot cancel, complete, or reschedule
 the save through this hook. The default widget screen ID remains `saving`.
 
+## Scrolling the game's lists
+
+Three client hooks let a mod scroll the lists of the stock screens its own way: the Options pages, Select
+World, Multiplayer, the pack lists, the game rules, the debug options, the statistics and server dialogs.
+`event.area` numbers the list, the same each frame while it is open.
+
+- `scroll_area_scrolled`: the wheel asks to scroll to `target`. Write None to keep the list where it is
+  and spend the step yourself.
+- `scroll_area_frame`: once a frame before the rows are placed, with `scroll`, its `max` and the `delta`
+  since the last frame in ticks of 50 ms. Write `scroll` to move the list. It arrives inside the list and may
+  leave past either end: remember how far, and bring it back over the next frames.
+- `scroll_area_scroller`: the `y` and `height` the scroller is about to be drawn at.
+
+```rust,ignore
+fn scroll_area_scrolled(&self, event: &mut ScrollAreaScrolledEvent<'_>) {
+    if let Some(target) = event.target.take() {
+        self.speeds.lock().unwrap().insert(event.area, (target - event.scroll) / 2.0);
+    }
+}
+
+fn scroll_area_frame(&self, event: &mut ScrollAreaFrameEvent) {
+    if let Some(speed) = self.speeds.lock().unwrap().get_mut(&event.area) {
+        event.scroll = (event.scroll + *speed * event.delta).clamp(0.0, event.max);
+        *speed *= 0.6_f32.powf(event.delta);
+    }
+}
+```
+
+With no listener the lists scroll as vanilla's do and nothing is asked.
+
 ## Taking a screenshot
 
 `ClientHost::request_screenshot()` takes a screenshot as the screenshot key (F2) does. The next

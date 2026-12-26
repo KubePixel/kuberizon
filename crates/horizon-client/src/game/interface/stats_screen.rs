@@ -494,7 +494,7 @@ impl Game<'_> {
         // The list.
         let (row_h, rows) = self.stats_rows();
         let content = row_h * rows as f32 + 4.0;
-        self.stats_ui.scroll.clamp(top, bottom, content);
+        self.stats_ui.scroll.frame(top, bottom, content);
         let left = ((w - 280.0) / 2.0).floor();
         let scroll = self.stats_ui.scroll.amount;
         let row_y = |i: usize| top + 4.0 + i as f32 * row_h - scroll;
@@ -687,7 +687,7 @@ impl Game<'_> {
             top,
             bottom,
             content,
-            self.stats_ui.scroll.amount,
+            self.stats_ui.scroll,
         );
         self.draw_stats_footer(batch, w, h);
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Foreground);
