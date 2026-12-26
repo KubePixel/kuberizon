@@ -2075,6 +2075,10 @@ mod tests {
                     LoadingOverlayQuad::new(logo, [0.0, 4.0, 8.0, 2.0], [32.0, 88.0, 256.0, 64.0]);
                 quad.argb = 0x80FF_2040;
                 event.quads.push(quad);
+                let mut splash = LoadingOverlayQuad::new(logo, [0.0; 4], [0.0, 0.0, 320.0, 240.0]);
+                splash.src = [0.0, 0.0, 8.0, 8.0];
+                splash.behind = true;
+                event.quads.push(splash);
                 if frame == 0 {
                     event
                         .quads
@@ -2127,6 +2131,15 @@ mod tests {
             };
 
             let held = draw(&mut loading);
+            // The splash is right over the background, and the bar over it.
+            let whole = |quad: &[horizon_client::hud::HudVertex]| {
+                let at = |pos| quad.iter().any(|v| v.pos == pos);
+                at([0.0, 0.0]) && at([320.0, 240.0])
+            };
+            let drawn: Vec<_> = held.vertices.rchunks_exact(6).map(whole).collect();
+            let splash = drawn.iter().position(|whole| *whole).unwrap();
+            assert!(splash > 1, "the bar and the picture are over it");
+            assert!(drawn[splash + 1], "the background is under it");
             let quad = &held.vertices[held.vertices.len() - 6..];
             let min = |f: fn(&horizon_client::hud::HudVertex) -> f32| {
                 quad.iter().map(f).fold(f32::INFINITY, f32::min)

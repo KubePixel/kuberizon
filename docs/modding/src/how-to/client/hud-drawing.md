@@ -226,6 +226,8 @@ fn loading_overlay_render(&self, event: &mut LoadingOverlayRenderEvent<'_>) {
 }
 ```
 
+A quad with `behind` set is drawn right over the background instead, under the logo and the bar: a splash picture.
+
 Hide the stock logo with `loading_overlay_style`. Set `hold` in every frame that must not be the last; while a mod
 holds the overlay at startup the title screen under it gets no input. `progress` moves the bar elsewhere, and samples pushed to
 `sounds` play from that frame on.

@@ -24,8 +24,12 @@ impl Game<'_> {
         let mut style = level_loading::stock_style(dark);
         Self::native_loading_overlay_style(frame.phase, frame.progress, &mut style);
         let start = batch.vertices.len();
-        level_loading::draw_loading_overlay_with_style(batch, atlas, line, frame.progress, &style);
-        frame.draw_quads(batch, atlas);
+        let behind = |batch: &mut HudBatch| frame.draw_quads(batch, atlas, true);
+        let progress = frame.progress;
+        level_loading::draw_loading_overlay_with_style(
+            batch, atlas, line, progress, &style, behind,
+        );
+        frame.draw_quads(batch, atlas, false);
         fade_vertices(&mut batch.vertices[start..], frame.alpha);
     }
 }

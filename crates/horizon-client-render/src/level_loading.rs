@@ -476,7 +476,7 @@ pub fn draw_loading_overlay(
     progress: f32,
     dark: bool,
 ) {
-    draw_loading_overlay_with_style(batch, atlas, line, progress, &stock_style(dark));
+    draw_loading_overlay_with_style(batch, atlas, line, progress, &stock_style(dark), |_| ());
 }
 
 /// The stock overlay's style, its colors in public ARGB.
@@ -490,16 +490,19 @@ const fn swap_red_blue(color: u32) -> u32 {
 }
 
 /// `LoadingOverlay.extractRenderState`: background, two logo halves, the
-/// progress bar at 83.25% of the height, then the stage text above it.
+/// progress bar at 83.25% of the height, then the stage text above it. `behind` draws between the
+/// background and the logo.
 pub fn draw_loading_overlay_with_style(
     batch: &mut HudBatch,
     atlas: &HudAtlas,
     line: &str,
     progress: f32,
     style: &LoadingOverlayStyle,
+    behind: impl FnOnce(&mut HudBatch),
 ) {
     let (w, h) = (batch.width, batch.height);
     batch.fill(atlas, 0.0, 0.0, w, h, swap_red_blue(style.background));
+    behind(batch);
     let (x, y, half_width, logo_height) = logo_layout(w, h);
     if !matches!(&style.logo, LoadingOverlayLogo::Hidden)
         && let Some(r) = atlas.sprites.get(MOJANG_STUDIOS_LOGO).copied()
@@ -635,7 +638,7 @@ fn styled_loading_overlay_blends_both_logo_halves_on_gpu() {
         darken: 0xC0FF_80C8,
         lighten: 0x80A0_C85A,
     };
-    draw_loading_overlay_with_style(&mut styled, &atlas, "", 0.5, &style);
+    draw_loading_overlay_with_style(&mut styled, &atlas, "", 0.5, &style, |_| ());
     let pixels = render_hud(&styled, &atlas, size).expect("styled overlay software Vulkan draw");
     // Each pass scales the color delta by texel RGB, texel alpha, and delta alpha.
     // Red darkens to zero on both halves before the lighten pass can add to it.
@@ -661,7 +664,7 @@ fn styled_loading_overlay_blends_both_logo_halves_on_gpu() {
     let mut style = stock_style(false);
     style.logo = LoadingOverlayLogo::Tint(u32::MAX);
     let mut blended = HudBatch::scratch(size);
-    draw_loading_overlay_with_style(&mut blended, &atlas, "", 0.5, &style);
+    draw_loading_overlay_with_style(&mut blended, &atlas, "", 0.5, &style, |_| ());
     let pixels = render_hud(&blended, &atlas, size).expect("alpha logo software Vulkan draw");
     assert_pixel(&pixels, 100, 120, [219, 75, 55, 255]);
     assert_pixel(&pixels, 220, 120, [100, 200, 250, 255]);

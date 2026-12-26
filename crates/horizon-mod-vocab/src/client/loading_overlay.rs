@@ -79,6 +79,8 @@ pub struct LoadingOverlayQuad {
     pub dst: [f32; 4],
     /// The colour every texel is multiplied by, ARGB: `0x80FFFFFF` draws it half transparent.
     pub argb: u32,
+    /// Draw it right over the background, under the logo and the bar, instead of over them.
+    pub behind: bool,
 }
 
 impl LoadingOverlayQuad {
@@ -89,6 +91,7 @@ impl LoadingOverlayQuad {
             src,
             dst,
             argb: u32::MAX,
+            behind: false,
         }
     }
 }

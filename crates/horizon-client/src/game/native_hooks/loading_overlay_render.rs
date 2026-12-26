@@ -41,8 +41,9 @@ impl LoadingOverlayFrame {
         frame
     }
 
-    pub(in crate::game) fn draw_quads(&self, batch: &mut HudBatch, atlas: &HudAtlas) {
-        for quad in &self.quads {
+    /// Draws its quads over the overlay, or those for `behind` the logo and the bar.
+    pub(in crate::game) fn draw_quads(&self, batch: &mut HudBatch, atlas: &HudAtlas, behind: bool) {
+        for quad in self.quads.iter().filter(|quad| quad.behind == behind) {
             if quad.src.iter().chain(&quad.dst).all(|v| v.is_finite()) {
                 let [a, r, g, b] = quad.argb.to_be_bytes();
                 batch.picture_part(

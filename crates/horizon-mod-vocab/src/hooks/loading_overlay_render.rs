@@ -3,8 +3,9 @@
 pub trait Hooks {
     /// A frame of the branded loading overlay (`LoadingOverlay.extractRenderState`) is about to be
     /// drawn, for a mod that animates it. `size` is the GUI's width and height in GUI pixels.
-    /// Push to `quads` parts of the mod's own textures: they are drawn over the logo and the bar,
-    /// in order, before any resource reload has ended and with no level or host yet. Write
+    /// Push to `quads` parts of the mod's own textures: they are drawn over the logo and the bar
+    /// (one with `behind` set under them, over the background), in order, before any resource
+    /// reload has ended and with no level or host yet. Write
     /// `progress` (0 to 1) to move the bar elsewhere, as pinning `currentProgress` does.
     ///
     /// Set `hold` in each frame that must not be the last: at `Startup` the overlay stays over the
