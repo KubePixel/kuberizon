@@ -25,4 +25,8 @@ impl Game<'_> {
         }
         self.audio.muffle(amount, lowpass, ticks, exempt)
     }
+    /// `ClientHost::set_reverb`: the output's one reverb.
+    pub(in crate::game) fn set_reverb(&mut self, reverb: Option<mod_api::SoundReverb>) -> bool {
+        self.native_window() && self.audio.set_reverb(reverb)
+    }
 }

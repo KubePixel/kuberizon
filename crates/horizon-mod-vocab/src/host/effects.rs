@@ -19,6 +19,18 @@ pub trait EffectsClientHost {
     #[access(ClientSetup)]
     fn muffle_sounds(&mut self, amount: f32, lowpass: f32, ticks: u32, exempt: &[&str]) -> bool;
     /// Side: client.
+    /// Puts one reverb on the sound output (OpenAL's one EAX reverb slot that every source sends
+    /// to), or takes it away with `None`: a cave that rings, a hall. Every sound feeds it, music and
+    /// the interface's clicks included, through the one filter `send_gain` and `send_gain_hf` are;
+    /// only a mod's own voices (`push_voice`) stay dry. It stays until another call changes it, and one
+    /// mod's takes the place of another's: call again with new values as often as each tick, they
+    /// glide over about 20 ms and don't click, and `None` when the player leaves the place or the
+    /// world. What has gone in rings on when the send closes; `None` fades it all away. A reverb
+    /// is worked out only while one is set. `muffle_sounds` dulls it with the rest. False, with
+    /// nothing changed, on a server and for a value outside `SoundReverb`'s ranges.
+    #[access(ClientSetup)]
+    fn set_reverb(&mut self, reverb: Option<SoundReverb>) -> bool;
+    /// Side: client.
     /// A small local vanilla particle; caller should rate-limit emission.
     #[access(WorldOnly)]
     fn flame_particle(&mut self, at: [f64; 3], soul: bool);
@@ -203,4 +215,13 @@ pub trait EffectsClientBackend {
     /// for a pitch that isn't a number above 0, for a sound that is already over, and on a server.
     #[access(ClientSetup)]
     fn sound_set_pitch(&self, sound: SoundRef, pitch: f32) -> bool;
+    /// Side: client.
+    /// Muffles this one sound, as a wall between it and the player does (`AL_FILTER_LOWPASS` as its
+    /// source's direct filter): all of it times `gain`, and its treble (5000 Hz) times `gain_hf`
+    /// too, each 0 to 1; 1 and 1 leave it clear again. A new value glides in over about 20 ms, so one
+    /// each tick doesn't click; asked with the play, the sound starts with it. What the sound
+    /// feeds into a mod's reverb (`ClientHost::set_reverb`) isn't filtered by it. False for a value
+    /// outside 0 to 1, for a sound that is already over, and on a server.
+    #[access(ClientSetup)]
+    fn sound_set_low_pass(&self, sound: SoundRef, gain: f32, gain_hf: f32) -> bool;
 }

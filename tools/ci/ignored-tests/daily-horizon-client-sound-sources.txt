@@ -2,3 +2,5 @@
 horizon-client game::native_local_sounds::tests::a_client_mod_pauses_and_stops_a_sound_source lib daily resources
 # Cauldron, beehive and water bottle sounds keep their vanilla caller's source (#20960).
 horizon-client game::fluid_sound_source_tests::bucket_and_bottle_sounds_play_on_their_callers_source lib daily resources
+# A client mod's low-pass, volume, place and pause of its own sound use prepared resources.
+horizon-client game::native_local_sounds::tests::a_client_mods_sound_starts_as_it_was_asked_to lib daily resources

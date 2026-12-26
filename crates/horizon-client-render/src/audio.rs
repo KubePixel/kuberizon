@@ -22,6 +22,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+mod effects;
+
 /// An OpenAL source's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
@@ -55,6 +57,8 @@ struct Channel {
     /// Fed by a client mod's stream (`Audio::play_mod_stream`) that isn't over: running out of
     /// samples holds it, silent, rather than stopping it.
     streaming: bool,
+    /// A client mod's low-pass on it (`Audio::set_mod_sound_low_pass`), none while it is open.
+    low_pass: Option<effects::LowPass>,
 }
 /// The cutoff of the muffle's low-pass at full strength: the world heard through ringing ears.
 const MUFFLED_CUTOFF: f32 = 300.0;
@@ -125,6 +129,13 @@ struct Mixer {
     mod_audio: Vec<ModAudioSource>,
     /// A mod's muffle of the sounds it does not exempt.
     muffle: Muffle,
+    /// The reverb a client mod set (`Audio::set_reverb`), none while no mod uses one.
+    reverb: Option<Box<effects::Reverb>>,
+    /// What goes into the reverb this buffer, and one filtered or sent channel as recorded; reused.
+    send: Vec<f32>,
+    raw: Vec<[f32; 2]>,
+    /// The output's rate, once it has asked for a buffer.
+    rate: u32,
     limiter_peak: f32,
     /// The output device the stream was opened on (`Library.currentDeviceName`).
     #[cfg(feature = "audio")]
@@ -614,6 +625,8 @@ pub struct Audio {
     muffle: Option<MuffleFade>,
     /// Whether the mixer's muffle bus should be released once its glide finishes.
     muffle_release_pending: bool,
+    /// Whether the mixer's reverb should be released once it has faded away.
+    reverb_ending: bool,
     /// `SoundEngine.lastSeenDevices`: the system default output last seen.
     #[cfg(feature = "audio")]
     default_seen: Option<String>,
@@ -837,6 +850,7 @@ impl Backend for MixerBackend {
                 started: None,
                 unmuffled: false,
                 streaming: false,
+                low_pass: None,
             },
         );
         Some(id)
@@ -866,6 +880,18 @@ impl Backend for MixerBackend {
     }
     fn set_unmuffled(&mut self, channel: ChannelId, unmuffled: bool) {
         self.with(channel, |c| c.unmuffled = unmuffled);
+    }
+    fn set_low_pass(&mut self, channel: ChannelId, low_pass: [f32; 2]) {
+        self.with(channel, |c| {
+            if c.samples.is_none() {
+                // Nothing heard yet: it starts filtered.
+                c.low_pass = Some(effects::LowPass::new(low_pass));
+            } else {
+                c.low_pass
+                    .get_or_insert_with(|| effects::LowPass::new([1.0; 2]))
+                    .set(low_pass);
+            }
+        });
     }
     fn configure_channel(
         &mut self,
@@ -1232,8 +1258,19 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
         return;
     }
     let muffling = mixer.muffle.active();
-    // Idle fast path: no active sources or muffle -> skip trig, scanning, and per-frame limiter.
-    if mixer.channels.is_empty() && mixer.mod_audio.is_empty() && !muffling {
+    mixer.rate = rate;
+    if let Some(reverb) = mixer.reverb.as_mut()
+        && reverb.rate != rate
+    {
+        **reverb = reverb.at_rate(rate);
+    }
+    // Idle fast path: no active sources, muffle or ringing reverb -> skip trig, scanning, and
+    // per-frame limiter.
+    if mixer.channels.is_empty()
+        && mixer.mod_audio.is_empty()
+        && !muffling
+        && mixer.reverb.as_ref().is_none_or(|r| r.idle())
+    {
         mixer.muffle.current = [0.0; 2];
         mixer.muffle.stages = [[0.0; 2]; 2];
         if mixer.limiter_peak > 1.0 {
@@ -1298,6 +1335,12 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
     let listener_yaw = mixer.listener_yaw;
     let listener_pitch = mixer.listener_pitch;
     let cameras = &mixer.cameras;
+    let reverb = mixer.reverb.as_deref_mut();
+    let send = &mut mixer.send;
+    if reverb.is_some() {
+        send.clear();
+        send.resize(buffer_frames, 0.0);
+    }
     for c in mixer.channels.values_mut() {
         let Channel {
             samples,
@@ -1311,6 +1354,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
             relative,
             world,
             unmuffled,
+            low_pass,
             ..
         } = c;
         if *state != State::Playing {
@@ -1337,12 +1381,13 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
             ]
         };
         let length_sq = |d: [f64; 3]| d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-        let (gain, [left, right]) = if !shared {
+        // The last: how far off the reverb hears it, squared; nowhere in another world.
+        let (gain, [left, right], heard) = if !shared {
             if !*relative && primary_world != *world {
-                (0.0, [0.0, 0.0])
+                (0.0, [0.0, 0.0], None)
             } else if direct {
                 let gain = ch_gain.clamp(0.0, 1.0);
-                (gain, [gain, gain])
+                (gain, [gain, gain], Some(0.0))
             } else {
                 let d = if *relative { at } else { away(listener_pos) };
                 let d_sqr = length_sq(d);
@@ -1351,7 +1396,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
                     max <= 0.0 || (!*relative && d_sqr >= max_d * max_d)
                 });
                 if zero {
-                    (0.0, [0.0, 0.0])
+                    (0.0, [0.0, 0.0], Some(d_sqr))
                 } else {
                     let distance = d_sqr.sqrt() as f32;
                     let gain = ch_gain.clamp(0.0, 1.0) * distance_gain(*linear, distance);
@@ -1367,7 +1412,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
                             distance,
                         )
                     };
-                    (gain, [left * gain, right * gain])
+                    (gain, [left * gain, right * gain], Some(d_sqr))
                 }
             }
         } else {
@@ -1385,7 +1430,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
             };
             if direct {
                 let gain = ch_gain.clamp(0.0, 1.0);
-                (gain, [gain, gain])
+                (gain, [gain, gain], Some(0.0))
             } else {
                 let d = if *relative { at } else { away(listener) };
                 let d_sqr = length_sq(d);
@@ -1394,7 +1439,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
                     max <= 0.0 || (!*relative && d_sqr >= max_d * max_d)
                 });
                 if zero {
-                    (0.0, [0.0, 0.0])
+                    (0.0, [0.0, 0.0], Some(d_sqr))
                 } else {
                     let distance = d_sqr.sqrt() as f32;
                     let gain = ch_gain.clamp(0.0, 1.0) * distance_gain(*linear, distance);
@@ -1411,9 +1456,15 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
                     let middle = (left + right) * 0.5;
                     left = middle + (left - middle) * 0.5;
                     right = middle + (right - middle) * 0.5;
-                    (gain, [left * gain, right * gain])
+                    (gain, [left * gain, right * gain], Some(d_sqr))
                 }
             }
+        };
+        let wet = match (&reverb, heard) {
+            (Some(reverb), Some(d_sqr)) => {
+                ch_gain.clamp(0.0, 1.0) * reverb.heard_from(d_sqr.sqrt() as f32, *linear)
+            }
+            _ => 0.0,
         };
         let step = f64::from(*source_rate) / f64::from(rate) * f64::from(pitch.max(0.0));
         let frames = samples.len() / source_channels;
@@ -1422,15 +1473,55 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
         } else {
             gain == 0.0
         };
-        if inaudible {
+        if inaudible && wet == 0.0 {
             advance_inaudible(position, state, *looping, frames, buffer_frames, step);
             continue;
+        }
+        if low_pass.as_ref().is_some_and(|filter| filter.open()) {
+            *low_pass = None;
         }
         let out: &mut [f32] = if muffling && !*unmuffled {
             &mut bus
         } else {
             &mut *data
         };
+        if wet != 0.0 || low_pass.is_some() {
+            // As recorded first: the reverb takes it before its own filter, panning and fade.
+            let raw = &mut mixer.raw;
+            raw.clear();
+            raw.resize(buffer_frames, [0.0; 2]);
+            mix_channel(
+                position,
+                state,
+                *looping,
+                samples,
+                source_channels,
+                frames,
+                raw.as_flattened_mut(),
+                2,
+                1.0,
+                1.0,
+                1.0,
+                step,
+            );
+            if wet != 0.0 {
+                for (send, [l, r]) in send.iter_mut().zip(&*raw) {
+                    *send += (l + r) * 0.5 * wet;
+                }
+            }
+            if let Some(filter) = low_pass {
+                filter.run(raw, rate);
+            }
+            for (frame, [l, r]) in out.chunks_mut(channels).zip(&*raw) {
+                if channels >= 2 {
+                    frame[0] += l * left;
+                    frame[1] += r * right;
+                } else {
+                    frame[0] += (l + r) * 0.5 * gain;
+                }
+            }
+            continue;
+        }
         mix_channel(
             position,
             state,
@@ -1452,6 +1543,11 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
         if c.streaming && c.state == State::Stopped && c.samples.is_some() {
             c.state = State::Playing;
         }
+    }
+    if let Some(reverb) = reverb {
+        // A mod's muffle dulls the reverb with the rest.
+        let out: &mut [f32] = if muffling { &mut bus } else { &mut *data };
+        reverb.run(send, out, channels);
     }
     if muffling {
         mixer.muffle.apply(&bus, data, channels, rate);
@@ -1920,6 +2016,7 @@ impl Audio {
             preview: Default::default(),
             muffle: None,
             muffle_release_pending: false,
+            reverb_ending: false,
             #[cfg(feature = "audio")]
             default_seen: if live { default_output_name() } else { None },
             #[cfg(feature = "audio")]
@@ -2092,6 +2189,7 @@ impl Audio {
             preview: Default::default(),
             muffle: None,
             muffle_release_pending: false,
+            reverb_ending: false,
             // The device belongs to the first player's output, which looks after it.
             #[cfg(feature = "audio")]
             default_seen: self.default_seen.clone(),
@@ -2301,6 +2399,38 @@ impl Audio {
         } else if self.muffle_release_pending {
             self.try_release_muffle_bus();
         }
+        if self.reverb_ending {
+            // Dropped out of the lock.
+            let over = self.backend.mixer.lock().ok().and_then(|mut m| {
+                let over = !self.backend.live || m.reverb.as_ref().is_some_and(|r| r.over());
+                over.then(|| m.reverb.take())
+            });
+            self.reverb_ending = over.is_none();
+        }
+    }
+    /// A client mod's reverb (`ClientHost::set_reverb`): the one every sound feeds, until another
+    /// takes its place or none ends it. The output's, as the muffle is, so in splitscreen every
+    /// player hears it. False, changing nothing, for a value out of EFX's range.
+    pub fn set_reverb(&mut self, reverb: Option<mod_api::SoundReverb>) -> bool {
+        if reverb.is_some_and(|r| !effects::valid(&r)) {
+            return false;
+        }
+        let Ok(mut m) = self.backend.mixer.lock() else {
+            return false;
+        };
+        self.reverb_ending = reverb.is_none() && m.reverb.is_some();
+        if let Some(current) = m.reverb.as_mut() {
+            current.set(reverb);
+        } else if let Some(reverb) = reverb {
+            let rate = if m.rate == 0 { 48_000 } else { m.rate };
+            // Its buffers are made out of the lock: the output's callback doesn't wait for them.
+            drop(m);
+            let new = Box::new(effects::Reverb::new(rate, reverb));
+            if let Ok(mut m) = self.backend.mixer.lock() {
+                m.reverb = Some(new);
+            }
+        }
+        true
     }
     /// A mod's muffle (`native_muffle_sounds`): `amount` (0 to 1) of every sound's volume taken
     /// away and `lowpass` (0 to 1) dulling it, from untouched to a 300 Hz low-pass, fading in a
@@ -2479,6 +2609,24 @@ impl Audio {
     /// A client mod's sound (`ClientHost::play_local_sound`), as its `SoundPlay` gives it,
     /// starting `after` sound-engine ticks from now (`SoundEngine.playDelayed`) or at once.
     pub fn play_mod_sound(&mut self, sound: &mod_api::SoundPlay, after: u32) -> InstanceId {
+        let id = self.add_mod_sound(sound);
+        self.start_mod_sound(id, after);
+        id
+    }
+    /// Starts a mod's sound added before, so that what was asked of it meanwhile is there from
+    /// its first sample.
+    pub fn start_mod_sound(&mut self, id: InstanceId, after: u32) {
+        if after == 0 {
+            self.play_id(id);
+        } else {
+            self.sync_volumes();
+            self.engine.play_delayed(id, after as i32);
+        }
+        // A stream has its first chunk at once.
+        self.feed_mod_streams();
+    }
+    /// `play_mod_sound`, not started yet (`start_mod_sound`).
+    pub fn add_mod_sound(&mut self, sound: &mod_api::SoundPlay) -> InstanceId {
         let seed = self.random.next_long();
         if let Some(capture) = self.capture.as_mut().filter(|_| !sound.relative) {
             capture.push(CapturedSound {
@@ -2499,14 +2647,7 @@ impl Audio {
         // still there when a fade raises it.
         instance.ticking = crate::sound_engine::Ticking::Mod { fade: None };
         instance.can_start_silent = true;
-        if after == 0 {
-            self.play_instance(instance, false).0
-        } else {
-            self.sync_volumes();
-            let id = self.engine.add(instance, false);
-            self.engine.play_delayed(id, after as i32);
-            id
-        }
+        self.engine.add(instance, false)
     }
     /// Where a client mod's sound (`SoundRef`) is.
     pub fn mod_sound_state(&self, id: InstanceId) -> mod_api::SoundState {
@@ -2538,7 +2679,20 @@ impl Audio {
         start: u64,
         after: u32,
     ) -> InstanceId {
-        self.play_mod_samples(sound, (samples, rate, channels), start, after, None)
+        let id = self.add_mod_pcm(sound, samples, rate, channels, start);
+        self.start_mod_sound(id, after);
+        id
+    }
+    /// `play_mod_pcm`, not started yet (`start_mod_sound`).
+    pub fn add_mod_pcm(
+        &mut self,
+        sound: &mod_api::SoundPlay,
+        samples: Arc<Vec<f32>>,
+        rate: u32,
+        channels: u16,
+        start: u64,
+    ) -> InstanceId {
+        self.add_mod_samples(sound, (samples, rate, channels), start, None)
     }
     /// A client mod's streamed audio (`ClientHost::play_local_stream`): played as
     /// `play_mod_pcm`'s samples, but `stream` feeds its channel chunk by chunk at each tick
@@ -2551,10 +2705,20 @@ impl Audio {
         channels: u16,
         after: u32,
     ) -> InstanceId {
-        let samples = (Arc::new(Vec::new()), rate, channels);
-        let id = self.play_mod_samples(sound, samples, 0, after, Some(stream));
-        self.feed_mod_streams();
+        let id = self.add_mod_stream(sound, stream, rate, channels);
+        self.start_mod_sound(id, after);
         id
+    }
+    /// `play_mod_stream`, not started yet (`start_mod_sound`).
+    pub fn add_mod_stream(
+        &mut self,
+        sound: &mod_api::SoundPlay,
+        stream: Arc<dyn mod_api::PcmStream>,
+        rate: u32,
+        channels: u16,
+    ) -> InstanceId {
+        let samples = (Arc::new(Vec::new()), rate, channels);
+        self.add_mod_samples(sound, samples, 0, Some(stream))
     }
     /// Asks client mods' streams for what their channels need to stay about half a second
     /// ahead of what is heard, dropping what was heard. A stream that answers nothing (or
@@ -2623,12 +2787,11 @@ impl Audio {
             }
         }
     }
-    fn play_mod_samples(
+    fn add_mod_samples(
         &mut self,
         sound: &mod_api::SoundPlay,
         samples: (Arc<Vec<f32>>, u32, u16),
         start: u64,
-        after: u32,
         stream: Option<Arc<dyn mod_api::PcmStream>>,
     ) -> InstanceId {
         self.backend.mod_pcm_next += 1;
@@ -2667,18 +2830,10 @@ impl Audio {
             sentinel: crate::sound_events::Sentinel::None,
         });
         instance.chosen = true;
-        let id = if after == 0 {
-            self.play_instance(instance, false).0
-        } else {
-            self.sync_volumes();
-            let id = self.engine.add(instance, false);
-            self.engine.play_delayed(id, after as i32);
-            id
-        };
+        let id = self.engine.add(instance, false);
         if let Some(pcm) = self.backend.mod_pcm.get_mut(&location) {
             pcm.instance = Some(id);
         }
-        self.forget_mod_pcm();
         id
     }
     /// Lets go of client mods' samples whose instance is over (a playing channel keeps its own).
@@ -2702,6 +2857,10 @@ impl Audio {
         if let Some(instance) = self.engine.instance_mut(id) {
             instance.pitch = pitch;
         }
+    }
+    /// A client mod's `SoundRef::set_low_pass`: `[gain, gain_hf]`, kept for a loop's repeats.
+    pub fn set_mod_sound_low_pass(&mut self, id: InstanceId, low_pass: [f32; 2]) {
+        self.engine.set_low_pass(id, low_pass, &mut self.backend);
     }
     /// `SoundManager.playDelayed` of an instance the caller made: it starts
     /// `ticks` sound-engine ticks from now.

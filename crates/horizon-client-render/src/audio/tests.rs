@@ -386,6 +386,7 @@ fn channel(samples: Vec<f32>, linear: Option<f32>, at: [f32; 3], looping: bool) 
         started: None,
         unmuffled: false,
         streaming: false,
+        low_pass: None,
     }
 }
 
@@ -1696,4 +1697,340 @@ fn muffle_bus_is_released_on_a_later_tick_once_the_glide_finishes() {
         assert!(m.muffle.bus.is_empty());
         assert_eq!(m.muffle.bus.capacity(), 0);
     }
+}
+
+/// EFX's low-pass on one sound, `gain` 0.5 and `gain_hf` 0.25: half the bass, and at 5000 Hz a
+/// quarter of that. Between and past them the levels are the second-order high shelf's with that
+/// gain at 5000 Hz and slope 1, worked out from its transfer function outside this code.
+#[test]
+fn a_low_pass_takes_gain_of_the_bass_and_gain_hf_of_the_treble() {
+    let heard = |hz: f32, low_pass: Option<[f32; 2]>| {
+        let mut m = Mixer::default();
+        let mut c = channel(sine(hz), None, [0.0, 0.0, 2.0], true);
+        c.low_pass = low_pass.map(effects::LowPass::new);
+        m.channels.insert(1, c);
+        listen(&mut m, 0.1);
+        rms(&listen(&mut m, 0.2))
+    };
+    for (hz, expected) in [
+        (100.0, 0.5),
+        (1000.0, 0.4946),
+        (2500.0, 0.3638),
+        (5000.0, 0.125),
+        (10_000.0, 0.0396),
+        (20_000.0, 0.0313),
+    ] {
+        let level = heard(hz, Some([0.5, 0.25])) / heard(hz, None);
+        println!("low-pass 0.5, 0.25 at {hz} Hz: {level:.4} (expected {expected})");
+        assert!((level - expected).abs() < 0.002, "{hz} Hz: {level}");
+    }
+    // Open, it is the sound itself.
+    assert_eq!(heard(3000.0, Some([1.0; 2])), heard(3000.0, None));
+}
+
+/// The largest second difference of a signal: a tone's own is small, a step's is the step.
+fn roughness(left: &[f32]) -> f32 {
+    left.windows(3)
+        .map(|w| (w[0] - 2.0 * w[1] + w[2]).abs())
+        .fold(0.0, f32::max)
+}
+fn left(out: &[f32]) -> Vec<f32> {
+    out.iter().step_by(2).copied().collect()
+}
+
+/// A low-pass and a reverb moved every tick (50 ms) from one end to the other glide: the output
+/// never steps. The same jump at once is a hundred times rougher.
+#[test]
+fn a_low_pass_and_a_reverb_moved_each_tick_do_not_click() {
+    // Longer than the test: the mixer leaves a loop's last sample out, a step of its own.
+    let tone = || channel(sine(200.0).repeat(2), None, [0.0, 0.0, 2.0], true);
+    let jump = [[1.0, 1.0], [0.2, 0.1]];
+    let mut m = Mixer::default();
+    let mut c = tone();
+    c.low_pass = Some(effects::LowPass::new(jump[0]));
+    m.channels.insert(1, c);
+    let mut out = listen(&mut m, 0.1);
+    for tick in 0..20 {
+        // An open one is let go, as `set_low_pass` finds it.
+        let filter = &mut m.channels.get_mut(&1).unwrap().low_pass;
+        filter
+            .get_or_insert_with(|| effects::LowPass::new([1.0; 2]))
+            .set(jump[(tick + 1) % 2]);
+        out.extend(listen(&mut m, 0.05));
+    }
+    let glided = roughness(&left(&out));
+    let mut step = left(&listen(
+        &mut {
+            Mixer {
+                channels: [(1, tone())].into_iter().collect(),
+                ..Mixer::default()
+            }
+        },
+        0.1,
+    ));
+    let quarter = 48_000 / 200 * 5 / 4;
+    step[quarter..].iter_mut().for_each(|s| *s *= 0.2);
+    let stepped = roughness(&step);
+    println!("low-pass moved each tick: {glided:.6}, at once: {stepped:.6}");
+    assert!(glided < stepped / 100.0);
+
+    let mut m = Mixer::default();
+    m.channels.insert(1, tone());
+    let small = reverb(mod_api::SoundReverb::default(), |r| {
+        r.decay_time = 0.3;
+        r.density = 0.0;
+        r.diffusion = 0.0;
+        r.reflections_delay = 0.2;
+        r.send_gain = 0.1;
+        r.send_gain_hf = 0.1;
+        r.gain = 0.1
+    });
+    let large = reverb(mod_api::SoundReverb::default(), |r| {
+        r.decay_time = 15.0;
+        r.gain = 1.0;
+        r.late_reverb_gain = 0.4
+    });
+    m.reverb = Some(Box::new(effects::Reverb::new(48_000, small)));
+    let mut out = listen(&mut m, 0.1);
+    for tick in 0..20 {
+        let next = if tick % 2 == 0 { large } else { small };
+        m.reverb.as_mut().unwrap().set(Some(next));
+        out.extend(listen(&mut m, 0.05));
+    }
+    m.reverb.as_mut().unwrap().set(None);
+    out.extend(listen(&mut m, 0.2));
+    let glided = roughness(&left(&out));
+    println!("reverb moved each tick: {glided:.6}");
+    assert!(glided < stepped / 100.0);
+}
+
+/// `base` with some of its settings changed.
+fn reverb(
+    mut base: mod_api::SoundReverb,
+    change: impl FnOnce(&mut mod_api::SoundReverb),
+) -> mod_api::SoundReverb {
+    change(&mut base);
+    base
+}
+
+/// What a reverb gives back of one full-scale sample, both ears, `seconds` long.
+fn impulse(settings: mod_api::SoundReverb, seconds: f32) -> Vec<[f32; 2]> {
+    let mut reverb = effects::Reverb::new(48_000, settings);
+    // Its levels are up before the impulse: a constant the sum of nothing.
+    let mut out = vec![0.0; 2 * 48_000];
+    let mut wake = vec![0.0; 48_000];
+    wake[0] = 1e-5;
+    reverb.run(&wake, &mut out, 2);
+    let mut input = vec![0.0; (seconds * 48_000.0) as usize];
+    input[0] = 1.0;
+    let mut out = vec![0.0; 2 * input.len()];
+    reverb.run(&input, &mut out, 2);
+    out.as_chunks::<2>().0.to_vec()
+}
+fn energy(frames: &[[f32; 2]]) -> f64 {
+    frames.iter().flatten().map(|s| f64::from(*s).powi(2)).sum()
+}
+
+/// The reflections and the late reverb come when and as loud as their settings say: nothing before
+/// `reflections_delay`, the late reverb `late_reverb_delay` later, and each one's whole energy its
+/// gain times the effect's, squared, whatever the decay time.
+#[test]
+fn a_reverbs_parts_arrive_on_time_with_the_energy_of_their_gains() {
+    let base = reverb(mod_api::SoundReverb::default(), |r| {
+        r.gain = 0.5;
+        r.gain_hf = 1.0;
+        r.decay_hf_ratio = 1.0;
+        r.decay_hf_limit = false;
+        r.reflections_gain = 0.0;
+        r.reflections_delay = 0.1;
+        r.late_reverb_gain = 0.0;
+        r.late_reverb_delay = 0.05
+    });
+    let first = |frames: &[[f32; 2]]| {
+        let at = frames
+            .iter()
+            .position(|f| f[0].abs().max(f[1].abs()) > 1e-4);
+        at.unwrap() as f64 / 48_000.0
+    };
+    let early = impulse(reverb(base, |r| r.reflections_gain = 0.8), 1.0);
+    println!(
+        "reflections: from {:.4} s, energy {:.4}",
+        first(&early),
+        energy(&early)
+    );
+    assert!((first(&early) - 0.1).abs() < 1e-3);
+    assert!((energy(&early) / 0.16 - 1.0).abs() < 0.05);
+    for decay_time in [0.3, 1.5, 6.0, 15.0] {
+        for density in [0.0, 1.0] {
+            let settings = reverb(base, |r| {
+                r.late_reverb_gain = 0.8;
+                r.decay_time = decay_time;
+                r.density = density
+            });
+            let late = impulse(settings, decay_time * 1.2 + 0.5);
+            let (from, whole) = (first(&late), energy(&late));
+            println!(
+                "late reverb, decay {decay_time} s, density {density}: from {from:.4} s, energy {whole:.4}"
+            );
+            assert!((from - 0.15).abs() < 1e-3, "{from}");
+            // Within 1 dB of (0.5 * 0.8)^2.
+            assert!((whole / 0.16).log10().abs() < 0.1, "{whole}");
+        }
+    }
+}
+
+/// Seconds a band around `hz` takes to fall by 60 dB, from the slope of its energy in 50 ms
+/// windows between `from` and `to` seconds.
+fn decay_time(frames: &[[f32; 2]], hz: f64, from: f64, to: f64) -> f64 {
+    let window = 2400;
+    let points: Vec<(f64, f64)> = frames
+        .chunks_exact(window)
+        .enumerate()
+        .map(|(i, frames)| {
+            let mut sum = 0.0;
+            for (ear, k) in (0..2).flat_map(|ear| (-6..=6).map(move |k| (ear, k))) {
+                let w = std::f64::consts::TAU * (hz + 20.0 * f64::from(k)) / 48_000.0;
+                let (mut re, mut im) = (0.0, 0.0);
+                for (n, frame) in frames.iter().enumerate() {
+                    // A Hann window: the bass, far louder in the end, must not leak in.
+                    let hann = (std::f64::consts::PI * n as f64 / window as f64)
+                        .sin()
+                        .powi(2);
+                    let x = f64::from(frame[ear]) * hann;
+                    re += x * (w * n as f64).cos();
+                    im += x * (w * n as f64).sin();
+                }
+                sum += re * re + im * im;
+            }
+            (
+                (i as f64 + 0.5) * window as f64 / 48_000.0,
+                10.0 * sum.log10(),
+            )
+        })
+        .filter(|(t, _)| (from..to).contains(t))
+        .collect();
+    let n = points.len() as f64;
+    let (mt, md) = points
+        .iter()
+        .fold((0.0, 0.0), |a, p| (a.0 + p.0 / n, a.1 + p.1 / n));
+    let slope = points.iter().map(|(t, d)| (t - mt) * (d - md)).sum::<f64>()
+        / points.iter().map(|(t, _)| (t - mt).powi(2)).sum::<f64>();
+    -60.0 / slope
+}
+
+/// A reverb falls by 60 dB in its decay time, its treble in `decay_hf_ratio` of that or, with the
+/// limit, in what the air leaves it: 0.99 a block at 343.3 blocks a second is 2.00 s.
+#[test]
+fn a_reverb_decays_in_its_time_and_its_treble_in_its_own() {
+    let settings = reverb(mod_api::SoundReverb::default(), |r| {
+        r.decay_time = 1.5;
+        r.decay_hf_ratio = 0.5;
+        r.reflections_gain = 0.0;
+        r.decay_hf_limit = false
+    });
+    let near = |what: &str, found: f64, expected: f64| {
+        println!("{what}: {found:.3} s (expected {expected:.3})");
+        assert!((found / expected - 1.0).abs() < 0.1, "{what}: {found}");
+    };
+    let heard = impulse(settings, 2.0);
+    near(
+        "decay of 1.5 s at 250 Hz",
+        decay_time(&heard, 250.0, 0.2, 1.4),
+        1.5,
+    );
+    near(
+        "half of it at 5000 Hz",
+        decay_time(&heard, 5000.0, 0.2, 0.8),
+        0.75,
+    );
+    // A longer treble than the rest rings longer, and still dies away.
+    let heard = impulse(reverb(settings, |r| r.decay_hf_ratio = 2.0), 6.0);
+    near(
+        "twice it at 5000 Hz",
+        decay_time(&heard, 5000.0, 0.3, 2.5),
+        3.0,
+    );
+    assert!(energy(&heard[5 * 48_000..]) < energy(&heard[..48_000]) * 1e-3);
+    let heard = impulse(
+        reverb(settings, |r| {
+            r.decay_time = 15.0;
+            r.decay_hf_ratio = 0.7;
+            r.decay_hf_limit = true;
+            r.air_absorption_gain_hf = 0.99
+        }),
+        8.0,
+    );
+    near(
+        "decay of 15 s at 250 Hz",
+        decay_time(&heard, 250.0, 0.5, 8.0),
+        15.0,
+    );
+    near(
+        "the air's limit at 5000 Hz",
+        decay_time(&heard, 5000.0, 0.3, 2.0),
+        2.002,
+    );
+}
+
+/// A mod's reverb through the mixer: a closed send leaves the output as it is without one, an
+/// ended one fades away, is let go and leaves the output untouched, and a mod's muffle dulls the
+/// ringing with the rest.
+#[test]
+fn a_mods_reverb_comes_and_goes_and_leaves_the_sounds_themselves_alone() {
+    let audio = || {
+        let audio = live_audio();
+        let tone = channel(sine(6000.0), None, [2.0, 0.0, 1.0], true);
+        audio.backend.mixer.lock().unwrap().channels.insert(1, tone);
+        audio
+    };
+    let hear = |audio: &Audio, seconds| listen(&mut audio.backend.mixer.lock().unwrap(), seconds);
+    let (mut rung, plain) = (audio(), audio());
+    let cave = reverb(mod_api::SoundReverb::default(), |r| r.gain = 1.0);
+    assert!(!rung.set_reverb(Some(reverb(cave, |r| { r.gain = 1.1 }))));
+    assert!(!rung.set_reverb(Some(reverb(cave, |r| { r.decay_time = f32::NAN }))));
+    assert!(
+        rung.backend.mixer.lock().unwrap().reverb.is_none(),
+        "refused"
+    );
+    assert!(rung.set_reverb(Some(reverb(cave, |r| { r.send_gain = 0.0 }))));
+    assert_eq!(hear(&rung, 0.2), hear(&plain, 0.2));
+    assert!(rung.set_reverb(Some(cave)));
+    hear(&rung, 1.0);
+    hear(&plain, 1.0);
+    let (wet, dry) = (rms(&hear(&rung, 0.5)), rms(&hear(&plain, 0.5)));
+    println!("6000 Hz with the reverb {wet:.4}, without {dry:.4}");
+    assert!(wet > dry * 1.2);
+    // The tone stopped: with no channel left it still rings.
+    let tone = rung
+        .backend
+        .mixer
+        .lock()
+        .unwrap()
+        .channels
+        .remove(&1)
+        .unwrap();
+    assert!(rms(&hear(&rung, 0.2)) > dry * 0.2);
+    rung.backend.mixer.lock().unwrap().channels.insert(1, tone);
+    assert!(rung.muffle(0.0, 1.0, 1000, &[]));
+    hear(&rung, 0.3);
+    assert!(rms(&hear(&rung, 0.2)) < wet * 0.05, "muffled");
+    assert!(rung.muffle(0.0, 0.0, 0, &[]));
+    hear(&rung, 0.5);
+
+    assert!(rung.set_reverb(None));
+    hear(&rung, 0.3);
+    rung.tick(false, &TickContext::default());
+    let mut m = rung.backend.mixer.lock().unwrap();
+    assert!(m.reverb.is_none(), "let go");
+    m.channels.get_mut(&1).unwrap().position = 0.0;
+    plain
+        .backend
+        .mixer
+        .lock()
+        .unwrap()
+        .channels
+        .get_mut(&1)
+        .unwrap()
+        .position = 0.0;
+    assert_eq!(listen(&mut m, 0.1), hear(&plain, 0.1));
 }

@@ -734,6 +734,69 @@ pub enum SoundState {
     Stopped,
 }
 
+/// The reverb of `ClientHost::set_reverb`, in the terms and ranges of OpenAL's EAX reverb
+/// (`AL_EFFECT_EAXREVERB`). [`SoundReverb::default`] has that effect's defaults: change what differs.
+/// Every gain is linear (1 leaves the level as it is), and "treble" is 5000 Hz.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct SoundReverb {
+    /// The whole reverb's level, 0 to 1.
+    pub gain: f32,
+    /// Its treble's level under the rest, 0 to 1.
+    pub gain_hf: f32,
+    /// How many resonances the late reverb has, 0 to 1: fewer sound more coloured, as a small or
+    /// bare room does.
+    pub density: f32,
+    /// How fast its echoes run together, 0 (each one heard) to 1.
+    pub diffusion: f32,
+    /// Seconds for the late reverb to fall by 60 dB, 0.1 to 20.
+    pub decay_time: f32,
+    /// The treble's decay time over `decay_time`, 0.1 to 2.
+    pub decay_hf_ratio: f32,
+    /// Whether the treble never lasts longer than `air_absorption_gain_hf` lets it.
+    pub decay_hf_limit: bool,
+    /// The first reflections' level, 0 to 3.16.
+    pub reflections_gain: f32,
+    /// Seconds between the sound and its first reflection, 0 to 0.3.
+    pub reflections_delay: f32,
+    /// The late reverb's level, 0 to 10: the energy of all of it, whatever its decay time.
+    pub late_reverb_gain: f32,
+    /// Seconds between the first reflection and the late reverb, 0 to 0.1.
+    pub late_reverb_delay: f32,
+    /// What a block of air leaves of the treble, 0.892 to 1.
+    pub air_absorption_gain_hf: f32,
+    /// How a sound's reverb fades with its distance, 0 (it doesn't, the default) to 10; 1 fades it
+    /// to nothing at the sound's own range, as the sound itself.
+    pub room_rolloff: f32,
+    /// How much of each sound goes into the reverb (the send's `AL_LOWPASS_GAIN`), 0 to 1. The
+    /// sound itself is unchanged, and what rings already rings on.
+    pub send_gain: f32,
+    /// How much of its treble does (the send's `AL_LOWPASS_GAINHF`), 0 to 1.
+    pub send_gain_hf: f32,
+}
+impl Default for SoundReverb {
+    fn default() -> Self {
+        Self {
+            gain: 0.32,
+            gain_hf: 0.89,
+            density: 1.0,
+            diffusion: 1.0,
+            decay_time: 1.49,
+            decay_hf_ratio: 0.83,
+            decay_hf_limit: true,
+            reflections_gain: 0.05,
+            reflections_delay: 0.007,
+            late_reverb_gain: 1.26,
+            late_reverb_delay: 0.011,
+            air_absorption_gain_hf: 0.994,
+            room_rolloff: 0.0,
+            send_gain: 1.0,
+            send_gain_hf: 1.0,
+        }
+    }
+}
+
 /// A file-backed standalone model baked on every resource load.
 // exhaustive: mods build every form with a struct literal and the game matches them without a wildcard
 #[derive(Clone, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]

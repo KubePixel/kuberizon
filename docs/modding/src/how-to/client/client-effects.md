@@ -119,6 +119,28 @@ A new call replaces the current muffle; `ticks` of 0 ends it immediately. The ef
 
 Play the accompanying sound through `ClientHost::play_local_sound` with a `SoundPlay`.
 
+## A muffled sound and a room that rings
+
+`SoundRef::set_low_pass(host, gain, gain_hf)` muffles one sound a mod plays, as a wall in front of it does: `gain` is
+what is left of all of it and `gain_hf` what is left of its treble (5000 Hz) on top, each from 0 to 1. `1.0, 1.0` clears
+it. Asked right after the play, the sound starts muffled.
+
+`ClientHost::set_reverb(Some(reverb))` puts one reverb on the whole sound output, and `None` takes it away. `SoundReverb`
+has the terms and ranges of OpenAL's EAX reverb, and its default is that effect's:
+
+```rust
+let mut cave = mod_api::SoundReverb::default();
+cave.decay_time = 6.0;
+cave.late_reverb_gain = 0.6;
+cave.send_gain = 0.4; // how much of every sound goes in
+host.set_reverb(Some(cave));
+```
+
+Both can be called every tick with new values: they glide over about 20 ms and don't click. The reverb takes in every
+sound, music and clicks included, as it was before its own low-pass and its fade with distance (`room_rolloff` at 1 fades
+it too). There is one reverb for the whole client: the last mod to call sets it. Take it away when the player leaves the
+world. With neither in use the mixer does no more work than before.
+
 ## Hearing a block event on the client
 
 `Hooks::client_block_triggered` hears each block event the server sends once the client has run it

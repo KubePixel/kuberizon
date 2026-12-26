@@ -21,6 +21,7 @@ enum Change {
     Fade { volume: f32, ticks: u32 },
     Position([f64; 3]),
     Pitch(f32),
+    LowPass([f32; 2]),
 }
 impl Change {
     /// It ends the sound when applied: a stop, or a fade to 0 at once.
@@ -28,7 +29,7 @@ impl Change {
         match self {
             Change::Stop => true,
             Change::Fade { volume, ticks } => ticks == 0 && volume <= 0.0,
-            Change::Position(_) | Change::Pitch(_) => false,
+            Change::Position(_) | Change::Pitch(_) | Change::LowPass(_) => false,
         }
     }
 }
@@ -135,7 +136,8 @@ impl Game<'_> {
     /// and fades, and forgets the instances the engine let go. A play stopped (or faded to 0 at
     /// once) before this update never reaches the engine. Pauses and stops of whole sources
     /// apply first: a sound asked for with them starts after the stop, and on a paused source
-    /// it starts paused or not at all (`SoundEngine::pause_source`). Called from the audio
+    /// it starts paused or not at all (`SoundEngine::pause_source`). What is asked of a sound
+    /// with its play is there from its first sample. Called from the audio
     /// update (`tick_sound_engine`), before the engine's own tick.
     pub(super) fn apply_mod_sounds(&mut self) {
         for (source, change) in self.mod_sounds.sources.get_mut().drain(..) {
@@ -152,6 +154,7 @@ impl Game<'_> {
             .filter(|(_, change)| change.stops())
             .map(|&(id, _)| id)
             .collect();
+        let mut starting = Vec::new();
         for (id, sound, after) in sounds.queued.get_mut().drain(..) {
             let pcm = sounds.pcm.get_mut().remove(&id);
             let stream = sounds.streams.get_mut().remove(&id);
@@ -159,9 +162,9 @@ impl Game<'_> {
                 continue;
             }
             let instance = match (stream, pcm) {
-                (Some((stream, rate, channels)), _) => self
-                    .audio
-                    .play_mod_stream(&sound, stream, rate, channels, after),
+                (Some((stream, rate, channels)), _) => {
+                    self.audio.add_mod_stream(&sound, stream, rate, channels)
+                }
                 (None, Some((samples, rate, channels, start))) => {
                     log::debug!(
                         "Horizon: a client mod plays {} samples at {rate} Hz ({}), from frame {start}",
@@ -169,11 +172,12 @@ impl Game<'_> {
                         sound.identifier
                     );
                     self.audio
-                        .play_mod_pcm(&sound, samples, rate, channels, start, after)
+                        .add_mod_pcm(&sound, samples, rate, channels, start)
                 }
-                (None, None) => self.audio.play_mod_sound(&sound, after),
+                (None, None) => self.audio.add_mod_sound(&sound),
             };
             sounds.started.insert(id, instance);
+            starting.push((instance, after));
         }
         for (id, change) in sounds.changes.get_mut().drain(..) {
             let Some(&instance) = sounds.started.get(&id) else {
@@ -186,10 +190,14 @@ impl Game<'_> {
                 }
                 Change::Position(at) => self.audio.move_mod_sound(instance, at),
                 Change::Pitch(pitch) => self.audio.set_mod_sound_pitch(instance, pitch),
+                Change::LowPass(low_pass) => self.audio.set_mod_sound_low_pass(instance, low_pass),
             }
             if change.stops() {
                 sounds.started.remove(&id);
             }
+        }
+        for (instance, after) in starting {
+            self.audio.start_mod_sound(instance, after);
         }
         let audio = &self.audio;
         sounds
@@ -271,6 +279,13 @@ impl Game<'_> {
             return false;
         }
         self.change_mod_sound(sound, Change::Pitch(pitch))
+    }
+    /// For a client mod: from the next audio update, its sound goes through a low-pass, `gain` of
+    /// all of it and `gain_hf` of its treble, each 0 to 1. False, changing nothing, for a value
+    /// outside that, a sound that is already over, and on a server.
+    pub(super) fn sound_set_low_pass(&self, sound: SoundRef, gain: f32, gain_hf: f32) -> bool {
+        [gain, gain_hf].iter().all(|g| (0.0..=1.0).contains(g))
+            && self.change_mod_sound(sound, Change::LowPass([gain, gain_hf]))
     }
     fn change_mod_sound(&self, sound: SoundRef, change: Change) -> bool {
         match self.sound_state(sound) {
@@ -518,6 +533,44 @@ mod tests {
                 game.play_local_stream(&drone, stream.clone(), 48_000, 1, 0)
                     .is_none()
             );
+        });
+    }
+
+    /// What a client mod asks of its sound with the play is there when the engine starts it, and
+    /// values out of range, a sound that is over and a server are refused.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_mods_sound_starts_as_it_was_asked_to() {
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            // No output, but an engine that starts what it is given.
+            game.audio.engine.loaded = true;
+            let tone = SoundPlay::ui("mymod:tone").looping(0);
+            let sound = game
+                .play_local_pcm(&tone, &[1000; 4800], 48_000, 1, 0, 0)
+                .unwrap();
+            for [gain, gain_hf] in [[-0.1, 1.0], [1.0, 1.1], [f32::NAN, 1.0]] {
+                assert!(!game.sound_set_low_pass(sound, gain, gain_hf));
+            }
+            assert!(game.sound_set_low_pass(sound, 0.5, 0.25));
+            game.tick_sound_engine();
+            let id = game.mod_sounds.started[&sound.fields().id];
+            let instance = game.audio.engine.instance(id).unwrap();
+            assert_eq!(instance.low_pass, Some([0.5, 0.25]));
+            assert_eq!(game.sound_state(sound), Some(SoundState::Playing));
+
+            assert!(game.sound_stop(sound));
+            game.tick_sound_engine();
+            assert!(!game.sound_set_low_pass(sound, 1.0, 1.0), "over");
+
+            let mut reverb = mod_api::SoundReverb::default();
+            assert!(game.set_reverb(Some(reverb)));
+            reverb.decay_time = 21.0;
+            assert!(!game.set_reverb(Some(reverb)));
+            assert!(game.set_reverb(None));
+            reverb.decay_time = 1.0;
+            game.options.execution_role =
+                super::super::execution_role::ExecutionRole::DedicatedServer;
+            assert!(!game.set_reverb(Some(reverb)));
         });
     }
 

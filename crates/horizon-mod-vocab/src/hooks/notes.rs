@@ -1227,12 +1227,17 @@ computed at the call:
   does. A `SoundPlay` at volume 0 faded up fades in, and a later fade replaces one in progress. While the game is
   paused the fade waits, as vanilla's tickable sounds do (`SoundEngine.tick(paused)`): an interface or music sound
   keeps playing at the volume it had (`pauseAllExcept(MUSIC, UI)`), and any other sound pauses with the game.
+- `sound.set_low_pass(host, gain, gain_hf)` takes `gain` of the whole sound and `gain_hf` of its treble (above about
+  5 kHz), each 0 to 1, as OpenAL's `AL_FILTER_LOWPASS` does; 1 and 1 takes it off.
 
-`stop` and `fade` answer false, changing nothing, once the sound is over. Once it ends, is stopped or faded out, or is
+Every one of these answers false, changing nothing, once the sound is over. Once it ends, is stopped or faded out, or is
 cleared (leaving or changing levels stops every sound), the handle reads `Stopped` and its writes do nothing. It stays
 valid across a change of output device, which reopens the output on the same mixer and keeps the sounds playing.
 Dropping or overwriting the handle doesn't stop the sound: keep a looping sound's handle while it plays (stop it before
 starting another in its place), or nothing can stop it until the player leaves the level.
+
+`ClientHost::set_reverb(Some(SoundReverb))` adds one reverb to what the client's sounds play, by OpenAL's EAX reverb
+parameters, and `None` takes it away. It may be set each tick: it moves without a click.
 
 `ClientHost::sound_events()` lists every sound event the client's resources have (`SoundManager.getAvailableSounds`).
 `audio_devices()` lists the output devices by name (`SoundEngine.getAvailableSoundDevices`), and `audio_device()` names

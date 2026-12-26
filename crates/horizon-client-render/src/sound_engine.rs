@@ -264,6 +264,8 @@ pub struct SoundInstance {
     /// out), so `resolve` keeps it. Every other instance resolves again at each
     /// play, as vanilla's `getOrResolve` does.
     pub chosen: bool,
+    /// A client mod's low-pass on it, `[gain, gain_hf]`: each start's channel takes it.
+    pub low_pass: Option<[f32; 2]>,
 }
 impl SoundInstance {
     #[allow(clippy::too_many_arguments)]
@@ -298,6 +300,7 @@ impl SoundInstance {
             sound: None,
             event: None,
             chosen: false,
+            low_pass: None,
         }
     }
     /// `new SimpleSoundInstance(sound, source, volume, pitch, random, x, y, z)`.
@@ -1044,6 +1047,8 @@ pub trait Backend {
     /// Whether the channel plays clearly through a mod's muffle (`Audio::muffle`): its sound
     /// event is one the mod exempted. A backend without a muffle ignores it.
     fn set_unmuffled(&mut self, _channel: ChannelId, _unmuffled: bool) {}
+    /// A client mod's low-pass (`SoundRef::set_low_pass`), `[gain, gain_hf]`: `AL_DIRECT_FILTER`.
+    fn set_low_pass(&mut self, _channel: ChannelId, _low_pass: [f32; 2]) {}
     /// Pause a channel of a source a client mod paused (`SoundEngine::pause_source`): a playing
     /// one pauses, and one whose sound has not started yet starts paused when it does, where
     /// `pause` (`alSourcePause`) leaves an initial source to start playing. `unpause` lets it go.
@@ -1652,6 +1657,9 @@ impl SoundEngine {
             relative,
             unmuffled,
         );
+        if let Some(low_pass) = self.instances[&id].low_pass {
+            backend.set_low_pass(channel, low_pass);
+        }
         // Its source is paused (`pause_source`): it starts paused, keeping its channel, and
         // silently, as at no volume: the music manager shows no Now Playing toast for a track
         // nobody hears.
@@ -1976,6 +1984,15 @@ impl SoundEngine {
                     backend.unpause(c);
                 }
             }
+        }
+    }
+    /// A client mod's `SoundRef::set_low_pass`: at once, and at each later start of the sound.
+    pub fn set_low_pass(&mut self, id: InstanceId, low_pass: [f32; 2], backend: &mut impl Backend) {
+        if let Some(instance) = self.instances.get_mut(&id) {
+            instance.low_pass = Some(low_pass);
+        }
+        if let Some(channel) = self.channel(id) {
+            backend.set_low_pass(channel, low_pass);
         }
     }
     /// Channels in use (static, streaming).
