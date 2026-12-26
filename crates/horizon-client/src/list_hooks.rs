@@ -128,6 +128,36 @@ pub fn native_server_edited(call: mod_api::__private::ServerEditedCall<'_>) {
     mod_api::dispatch_server_edited(call);
 }
 
+/// Hook point for native mods (`world_opening`, vanilla's
+/// `WorldOpenFlows.openWorldCheckVersionCompatibility`).
+#[inline(never)]
+pub fn native_world_opening(call: mod_api::__private::WorldOpeningCall<'_>) {
+    mod_api::dispatch_world_opening(call);
+}
+
+/// Whether a mod wants a backup of `world`, in `dir`, before it opens. `asked`: vanilla asks.
+pub(crate) fn wants_backup(world: &WorldEntry, dir: &std::path::Path, asked: bool) -> bool {
+    if !mod_api::__private::listened(HookId::WorldOpening) {
+        return false;
+    }
+    let mut backup = asked;
+    native_world_opening(mod_api::__private::WorldOpeningCall {
+        level_id: &world.folder,
+        name: &world.name,
+        version: &world.version,
+        older: crate::save::needs_world_upgrade(dir),
+        backup: &mut backup,
+    });
+    backup && !asked
+}
+
+/// Hook point for native mods (`world_created`, vanilla's
+/// `WorldOpenFlows.createLevelFromExistingSettings`).
+#[inline(never)]
+pub fn native_world_created(call: mod_api::__private::WorldCreatedCall<'_>) {
+    mod_api::dispatch_world_created(call);
+}
+
 #[cfg(test)]
 #[path = "list_hooks_tests.rs"]
 mod tests;

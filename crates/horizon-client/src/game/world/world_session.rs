@@ -199,6 +199,13 @@ impl Game<'_> {
                 log::warn!("Horizon: data packs for {folder}: {e}");
             }
         }
+        if let Some(options) = create {
+            let call = mod_api::__private::WorldCreatedCall {
+                level_id: folder,
+                recreated_from: options.recreated_from.as_deref(),
+            };
+            horizon_client::list_hooks::native_world_created(call);
+        }
         // IntegratedServer.initServer's line, which other launchers read in `latest.log` to
         // offer the world again.
         horizon_client::logging::write_as(

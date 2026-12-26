@@ -65,6 +65,8 @@ pub struct WorldOptions {
     pub pack_dir: Option<std::path::PathBuf>,
     /// Additional repository sources retained for this creation configuration.
     pub additional_data_packs: std::sync::Arc<[std::sync::Arc<crate::datapack::DataPack>]>,
+    /// The folder of the world Re-Create started from (`world_created`).
+    pub recreated_from: Option<String>,
     /// Alt is held (`CycleButton.DEFAULT_ALT_LIST_SELECTOR`): the world type
     /// button cycles the extended list, with Debug Mode.
     pub alt_down: bool,
@@ -126,6 +128,7 @@ impl Default for WorldOptions {
             data_packs: vec!["vanilla".into()],
             pack_dir: None,
             additional_data_packs: std::sync::Arc::from([]),
+            recreated_from: None,
             alt_down: false,
         }
     }
@@ -224,6 +227,7 @@ impl WorldOptions {
             ),
             data_packs,
             pack_dir,
+            recreated_from: dir.file_name().map(|f| f.to_string_lossy().into_owned()),
             ..Self::default()
         }
     }

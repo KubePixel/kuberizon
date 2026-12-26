@@ -511,7 +511,9 @@ impl Title {
                 }
             }
             Mode::BackupBeforeUpgrade {
-                downgrade, stem, ..
+                world,
+                downgrade,
+                stem,
             } => {
                 crate::ui::menu_background(batch, atlas, 0.0, 0.0, w, h, false);
                 phases(crate::screen_draw::RenderPhase::Background, batch);
@@ -536,6 +538,18 @@ impl Title {
                         lang::get_or(
                             "selectWorld.backupWarning.experimental",
                             "This world uses experimental settings that could stop working at any time. We cannot guarantee it will load or work. Here be dragons!",
+                        ),
+                        u32::MAX,
+                    ),
+                    (None, Some(StemIssue::Older)) => (
+                        lang::get_or(
+                            "selectWorld.backupQuestion.snapshot",
+                            "Do you really want to load this world?",
+                        ),
+                        translate(
+                            "selectWorld.backupWarning.snapshot",
+                            "This world was last played in version %s; you are on version %s. Please make a backup in case you experience world corruptions.",
+                            &[&world.version, &crate::save::VERSION_NAME],
                         ),
                         u32::MAX,
                     ),

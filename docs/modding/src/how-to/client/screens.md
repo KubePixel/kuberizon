@@ -430,6 +430,10 @@ the save through this hook. The default widget screen ID remains `saving`.
 frame, so keep them short. `server_edited` gives a server's old and new name and address, to carry over what
 you keep under them.
 
+`world_opening` fires as a saved world is opened, with the version that saved it: write `backup` to have the
+player asked for a backup first. `world_created` fires for a world made in Create New World, with the one
+Re-Create started from.
+
 ## Scrolling the game's lists
 
 Three client hooks let a mod scroll the lists of the stock screens its own way: the Options pages, Select

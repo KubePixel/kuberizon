@@ -1,11 +1,11 @@
 //! The title's list hooks on real lists of worlds and servers.
 use crate::multiplayer::{Outcome, Screen, servers_file};
-use crate::title::{Mode, Title};
+use crate::title::{Action, Mode, Title};
 use horizon_core::nbt::Tag;
 use horizon_protocol::servers::{self, ServerEntry};
 use mod_api::{
     Flow, Hooks, ModEntry, ServerEditedEvent, ServerListOrderEvent, ServerListSwapEvent,
-    ServerSelectedEvent, WorldListOrderEvent, WorldSelectedEvent,
+    ServerSelectedEvent, WorldListOrderEvent, WorldOpeningEvent, WorldSelectedEvent,
 };
 use std::sync::{Arc, Mutex};
 
@@ -17,6 +17,7 @@ struct Favorites {
     swaps: Vec<(u32, String, u32, String)>,
     selected: Vec<String>,
     edited: Vec<[String; 4]>,
+    opened: Vec<String>,
 }
 struct Lists(Arc<Mutex<Favorites>>);
 #[mod_api::__subscriptions]
@@ -57,6 +58,12 @@ impl Hooks for Lists {
         );
         let edit = [old.0, old.1, new.0, new.1].map(str::to_owned);
         self.0.lock().unwrap().edited.push(edit);
+    }
+    fn world_opening(&self, event: &mut WorldOpeningEvent<'_>) {
+        let mut state = self.0.lock().unwrap();
+        let world = format!("{} {:?} {}", event.level_id, event.version, event.older);
+        state.opened.push(world);
+        event.backup = event.older;
     }
     /// A favorite does not cross into the others.
     fn server_list_swap(&self, event: &mut ServerListSwapEvent<'_>) -> Flow {
@@ -255,5 +262,56 @@ fn a_mod_hears_a_server_being_renamed() {
         done(43, (" renamed ", "5.6.7.8"));
         let edit = ["s", "1.2.3.4", "renamed", "5.6.7.8"].map(str::to_owned);
         assert_eq!(state.lock().unwrap().edited, [edit]);
+    });
+}
+
+/// Play Selected World is button 10, the prompt's second answer 41, Re-Create 15.
+#[test]
+fn a_mod_asks_for_a_backup_of_an_older_world() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut title = title(dir.path());
+    let save = |name: &str, data_version: i32| {
+        let version = Tag::compound([
+            ("Name", Tag::String("26.2".into())),
+            ("Id", Tag::Int(data_version)),
+        ]);
+        let data = Tag::compound([
+            ("LevelName", Tag::String(name.into())),
+            ("LastPlayed", Tag::Long(9000)),
+            ("DataVersion", Tag::Int(data_version)),
+            ("Version", version),
+        ]);
+        let file = dir.path().join("saves").join(name).join("level.dat");
+        crate::save::write_dat(&file, Tag::compound([("Data", data)])).unwrap();
+    };
+    let now = horizon_core::version::DATA_VERSION;
+    let press = |title: &mut Title, id: u8| {
+        let size = (427.0, 240.0);
+        let buttons = title.buttons(size.0, size.1);
+        let b = buttons.iter().find(|b| b.id == id && b.enabled).unwrap();
+        title.click(b.x + 1.0, b.y + 1.0, size).0
+    };
+    let play = |title: &mut Title, name: &str| {
+        title.enter_singleplayer();
+        let Mode::Select { worlds, selected } = &mut title.mode else {
+            unreachable!()
+        };
+        *selected = worlds.iter().position(|w| w.folder == name);
+        assert!(selected.is_some());
+        press(title, 10)
+    };
+    save("a", now - 1);
+    save("b", now);
+    assert!(
+        matches!(play(&mut title, "a"), Action::Play { .. }),
+        "vanilla does not ask"
+    );
+    with_lists(|state| {
+        assert!(matches!(play(&mut title, "b"), Action::Play { folder } if folder == "b"));
+        assert!(matches!(play(&mut title, "a"), Action::None));
+        assert_eq!(title.mode.id(), "world_backup_confirm");
+        assert!(matches!(press(&mut title, 41), Action::Play { folder } if folder == "a"));
+        let opened = [r#"b "26.2" false"#, r#"a "26.2" true"#];
+        assert_eq!(state.lock().unwrap().opened, opened);
     });
 }

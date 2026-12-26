@@ -175,6 +175,9 @@ pub enum StemIssue {
     Customized,
     /// A `worldGenSettingsLifecycle` that is not stable.
     Experimental,
+    /// `BackupStatus.UPGRADE_TO_SNAPSHOT`, which a release never asks by itself: a mod did
+    /// (`world_opening`).
+    Older,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1653,7 +1656,17 @@ impl Title {
             });
             return Action::None;
         }
-        if crate::save::needs_file_fixes(&self.saves.join(&world.folder)) {
+        let dir = self.saves.join(&world.folder);
+        let asked = world.should_backup();
+        if crate::list_hooks::wants_backup(&world, &dir, asked) {
+            self.set_mode(Mode::BackupBeforeUpgrade {
+                world,
+                downgrade: None,
+                stem: Some(StemIssue::Older),
+            });
+            return Action::None;
+        }
+        if crate::save::needs_file_fixes(&dir) {
             self.set_mode(Mode::BackupBeforeUpgrade {
                 world,
                 downgrade: None,
@@ -2085,8 +2098,14 @@ impl Title {
                 ]),
             ),
             // BackupConfirmScreen narrates its title, the question.
-            Mode::BackupBeforeUpgrade { downgrade, .. } => {
+            Mode::BackupBeforeUpgrade {
+                downgrade, stem, ..
+            } => {
                 let question = match downgrade {
+                    None if *stem == Some(StemIssue::Older) => get(
+                        "selectWorld.backupQuestion.snapshot",
+                        "Do you really want to load this world?",
+                    ),
                     Some(_) => get(
                         "selectWorld.backupQuestion.downgrade",
                         "Downgrading a world is not supported",
@@ -2671,12 +2690,13 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             }
             (Mode::BackupBeforeUpgrade { world, stem, .. }, Some(40)) => {
                 let world = world.clone();
-                self.backup_then_open = Some(stem.is_some());
+                self.backup_then_open = Some(stem.is_some_and(|s| s != StemIssue::Older));
                 self.start_backup(world);
                 Action::None
             }
             (Mode::BackupBeforeUpgrade { world, stem, .. }, Some(41)) => {
-                let (world, stem_asked) = (world.clone(), stem.is_some());
+                let stem_asked = stem.is_some_and(|s| s != StemIssue::Older);
+                let world = world.clone();
                 self.after_prompt(world, stem_asked)
             }
             // A native mod's request (`request_world`): Yes runs Play's checks, No goes back.
