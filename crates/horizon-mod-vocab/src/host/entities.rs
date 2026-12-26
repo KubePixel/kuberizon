@@ -717,6 +717,15 @@ pub trait EntitiesBackend {
     /// them, another kind and a stale handle.
     #[access(WorldOnly)]
     fn entity_move_distance(&self, entity: EntityRef) -> Option<f32>;
+    /// Side: both.
+    /// The scoreboard team the entity is on (`Entity.getTeam`: a player by name, any other by
+    /// UUID) with its settings and members: two entities whose teams have the same name are allied
+    /// (`Entity.isAlliedTo`), `allow_friendly_fire` says whether they may hurt each other. On a
+    /// client, from the teams its server sent, for its own player and every entity it shows. A tamed
+    /// pet on no team is on its owner's (`TamableAnimal.getTeam`), while the owner is there. None
+    /// for no team, or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_team(&self, entity: EntityRef) -> Option<TeamInfo>;
 }
 /// The handles' writes of the `entities` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

@@ -2,3 +2,5 @@
 horizon-client game::native_player_attack::tests::a_client_mod_reads_and_sets_its_players_charge lib daily resources
 # predict_attack
 horizon-client game::native_player_attack::tests::a_predicted_attack_moves_its_attacker_and_sends_nothing lib daily resources
+# Client reads of teams and owners.
+horizon-client game::remote::entity_reads_tests::a_client_reads_teams_and_a_pets_owner lib daily resources

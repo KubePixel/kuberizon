@@ -1449,8 +1449,11 @@ impl Game<'_> {
     /// The owner's UUID (`OwnableEntity.getOwnerReference`): None for a wild
     /// mob, a kind that can't be tamed, or a stale handle. API @API:living_refs@.
     pub(super) fn living_owner(&self, living: LivingRef) -> Option<u128> {
-        let owner = self.native_tamable(living)?.extra.owner?;
-        Some(horizon_client::lan::playerdata::ints_uuid(owner))
+        let Target::Mob(id) = self.native_living_view_target(living)? else {
+            return None;
+        };
+        let mob = self.mobs.iter().find(|m| m.id == id && m.is_tamable())?;
+        Some(horizon_client::lan::playerdata::ints_uuid(mob.extra.owner?))
     }
     /// The mob a handle names, when it is a `TamableAnimal` or an `AbstractHorse`.
     fn native_tamable(&self, living: LivingRef) -> Option<&Mob> {

@@ -225,9 +225,10 @@ pub trait LivingBackend {
     /// can't be tamed or a stale handle. API @API:living_refs@.
     #[access(WorldOnly)]
     fn living_is_tamed(&self, living: LivingRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// The owner's UUID (`OwnableEntity.getOwnerReference`): None for a wild
-    /// mob, a kind that can't be tamed, or a stale handle. API @API:living_refs@.
+    /// mob, a kind that can't be tamed, or a stale handle. On a client, a wolf's, a cat's or a
+    /// parrot's; the server does not send a horse's. API @API:living_refs@.
     #[access(WorldOnly)]
     fn living_owner(&self, living: LivingRef) -> Option<u128>;
     /// Side: both.

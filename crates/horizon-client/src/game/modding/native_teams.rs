@@ -1,8 +1,9 @@
 //! Scoreboard teams for server mods (`/team add|join|leave|remove|modify color`).
 use super::Game;
-use horizon_client::scoreboard::Visibility;
+use super::commands::Target;
+use horizon_client::scoreboard::{Team, Visibility};
 use mod_api::__private::game::{Fields, team_ref};
-use mod_api::{ScoreHolder, TeamColor, TeamError, TeamInfo, TeamRef, TeamVisibility};
+use mod_api::{EntityRef, ScoreHolder, TeamColor, TeamError, TeamInfo, TeamRef, TeamVisibility};
 
 /// Whether the scoreboard's save keeps `text` as it is: the disk writer empties an NBT string whose modified
 /// UTF-8 form (U+0000 as two bytes, a character past the basic plane as a surrogate pair of three bytes each)
@@ -65,7 +66,8 @@ impl Game<'_> {
         let key = match holder {
             ScoreHolder::Player(player) => self.player_name(*player)?,
             ScoreHolder::Entity(entity) => {
-                horizon_protocol::crypto::uuid_string(self.entity_uuid(*entity)?)
+                let target = self.native_entity_target(*entity)?;
+                self.holder_name(target)?
             }
             ScoreHolder::Name(name) => name.clone(),
             _ => return None,
@@ -73,6 +75,19 @@ impl Game<'_> {
         (!key.is_empty() && saves_intact(&key)).then_some(key)
     }
 
+    /// `Entity.getTeam`, on both sides.
+    pub(super) fn entity_team(&self, entity: EntityRef) -> Option<TeamInfo> {
+        let board = &self.score.board;
+        match self.native_entity_read_target(entity)? {
+            Target::Player => match &self.remote {
+                Some(remote) => board.players_team(&remote.profile_name),
+                None => self.player_team(),
+            },
+            Target::Guest(conn) => board.players_team(&self.command_guest(conn)?.name),
+            _ => self.mob_team(entity.id()),
+        }
+        .map(info)
+    }
     /// `Scoreboard.getPlayerTeam`: the team of that name, or None.
     pub(super) fn team(&self, name: &str) -> Option<TeamRef> {
         if self.remote.is_some() {
@@ -185,25 +200,28 @@ impl Game<'_> {
         if self.remote.is_some() || self.native_lifecycle.epoch()? != team.fields().epoch {
             return None;
         }
-        let t = self.score.board.team(team.fields().name)?;
-        let visibility = |v: Visibility| match v {
-            Visibility::Always => TeamVisibility::Always,
-            Visibility::Never => TeamVisibility::Never,
-            Visibility::HideForOtherTeams => TeamVisibility::HideForOtherTeams,
-            Visibility::HideForOwnTeam => TeamVisibility::HideForOwnTeam,
-        };
-        Some(TeamInfo {
-            name: t.name.clone(),
-            color: t
-                .color
-                .as_deref()
-                .and_then(|name| COLORS.into_iter().find(|&c| color_name(c) == name)),
-            allow_friendly_fire: t.allow_friendly_fire,
-            see_friendly_invisibles: t.see_friendly_invisibles,
-            name_tag_visibility: visibility(t.nametag_visibility),
-            death_message_visibility: visibility(t.death_message_visibility),
-            members: t.players.iter().cloned().collect(),
-        })
+        self.score.board.team(team.fields().name).map(info)
+    }
+}
+
+fn info(t: &Team) -> TeamInfo {
+    let visibility = |v: Visibility| match v {
+        Visibility::Always => TeamVisibility::Always,
+        Visibility::Never => TeamVisibility::Never,
+        Visibility::HideForOtherTeams => TeamVisibility::HideForOtherTeams,
+        Visibility::HideForOwnTeam => TeamVisibility::HideForOwnTeam,
+    };
+    TeamInfo {
+        name: t.name.clone(),
+        color: t
+            .color
+            .as_deref()
+            .and_then(|name| COLORS.into_iter().find(|&c| color_name(c) == name)),
+        allow_friendly_fire: t.allow_friendly_fire,
+        see_friendly_invisibles: t.see_friendly_invisibles,
+        name_tag_visibility: visibility(t.nametag_visibility),
+        death_message_visibility: visibility(t.death_message_visibility),
+        members: t.players.iter().cloned().collect(),
     }
 }
 
@@ -276,6 +294,16 @@ mod tests {
                 game.team_join(red.clone(), ScoreHolder::Player(a)),
                 Ok(false),
                 "a player is keyed by name"
+            );
+            let team = game.entity_team(a.entity()).unwrap();
+            assert_eq!(
+                (team.name.as_str(), team.allow_friendly_fire),
+                ("red", true)
+            );
+            assert_eq!(
+                game.holder_team(ScoreHolder::Entity(a.entity())),
+                Some(red.clone()),
+                "by name as an entity too"
             );
             for bad in ["", &"h".repeat(32_768)] {
                 assert_eq!(

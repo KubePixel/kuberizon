@@ -109,6 +109,9 @@ result ended `Minecraft.startUseItem` (`Success` or `Consume`), and not for a re
 When your server half strikes with `player.attack`, call `host.predict_attack(target)` beside the packet you send: it is
 what `Player.attack` does to the attacker's own copy (the sprint and speed lost to extra knockback, the charge back to 0).
 
+`entity.team(host)` is the scoreboard team of any entity a client shows (same name: allied; `allow_friendly_fire`), and
+`living.owner(host)` a wolf's, cat's or parrot's owner, to leave friends out of the targets you pick.
+
 ## Viewed levels
 
 A server can open other levels for a client to view besides the one the player is in (`horizon:levels`,

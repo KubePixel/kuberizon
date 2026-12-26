@@ -741,6 +741,12 @@ impl Game<'_> {
                 .owner
         };
         let root = root_owner(owner, pet_owner);
+        // On a client, its own player goes by the profile it logged in with.
+        if let Some(remote) = &self.remote
+            && remote.profile == ints_uuid(root)
+        {
+            return Some(remote.profile_name.clone());
+        }
         Some(match self.target_by_uuid(ints_uuid(root))? {
             Target::Player => self.acting_player_name().to_owned(),
             Target::Guest(conn) => self.command_guest(conn)?.name.clone(),

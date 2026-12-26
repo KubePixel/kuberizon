@@ -352,3 +352,64 @@ fn a_mod_changes_what_stops_the_ridden_mount() {
         assert!((walk(game, 0.8) - 7.8).abs() < 1.0e-9);
     });
 }
+
+/// `Entity.getTeam` and `TamableAnimal.getOwner` from what the server sent: this client's player
+/// and another one by name, a pig by its UUID, a wolf's owner from its synced data.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_teams_and_a_pets_owner() {
+    use horizon_protocol::entity_data::{Value, serializer};
+    joined(|game| {
+        for (id, kind) in [
+            (50, "minecraft:pig"),
+            (51, "minecraft:pig"),
+            (52, "minecraft:wolf"),
+        ] {
+            add(game, id, kind, 0);
+        }
+        let remote = game.remote.as_mut().unwrap();
+        (remote.profile, remote.profile_name) = (42, "reader".into());
+        remote.level_players.insert(51, 51);
+        remote.level_player_names.insert(51, "alice".into());
+        let pig = horizon_protocol::crypto::uuid_string(50);
+        let text = || horizon_core::nbt::Tag::String("red".into());
+        game.handle_packet(C::SetPlayerTeam(play::SetPlayerTeam {
+            name: "red".into(),
+            method: 0,
+            parameters: Some(play::TeamParameters {
+                display_name: text(),
+                prefix: text(),
+                suffix: text(),
+                name_tag_visibility: 0,
+                collision_rule: 0,
+                color: None,
+                options: 2,
+            }),
+            players: vec!["reader".into(), "alice".into(), pig],
+        }))
+        .unwrap();
+        for (id, team) in [(ME, true), (50, true), (51, true), (52, false)] {
+            let read = game.entity_team(game.entity(id as u32).unwrap());
+            let read = read.map(|team| (team.name, team.allow_friendly_fire));
+            assert_eq!(read, team.then(|| ("red".to_owned(), false)), "{id}");
+        }
+        let wolf = game.living(game.entity(52).unwrap()).unwrap();
+        assert_eq!(game.living_owner(wolf), None);
+        let me = game.remote.as_ref().unwrap().profile;
+        game.handle_packet(C::SetEntityData(play::SetEntityData {
+            id: 52,
+            values: vec![
+                (18, serializer::BYTE, Value::Byte(4)),
+                (
+                    19,
+                    serializer::OPTIONAL_LIVING_ENTITY_REFERENCE,
+                    Value::OptUuid(Some(me)),
+                ),
+            ],
+        }))
+        .unwrap();
+        assert_eq!(game.living_owner(wolf), Some(me));
+        let team = game.entity_team(wolf.entity()).unwrap();
+        assert_eq!(team.name, "red", "a pet is on its owner's team");
+    });
+}
