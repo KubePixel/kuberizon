@@ -994,7 +994,7 @@ impl Dragon {
             damage = f32::MAX;
         }
         // LivingEntity.hurtServer: within the cooldown only what exceeds the last hit.
-        let window = self.invulnerable > 10;
+        let window = self.invulnerable > 10 && !level.bypasses_cooldown(source.damage_type);
         container.record_should_cause_side_effects(!window);
         let mut dealt = if window {
             if damage <= self.last_hurt {

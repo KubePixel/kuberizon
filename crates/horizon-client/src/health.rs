@@ -307,6 +307,15 @@ impl<'a> DamageLevel<'a> {
     pub fn tags(&self) -> Option<&'a crate::items::Items> {
         self.tags
     }
+    /// `DamageTypeTags.BYPASSES_COOLDOWN` as the world's packs define it (empty in vanilla).
+    pub fn bypasses_cooldown(&self, damage_type: &str) -> bool {
+        self.tags
+            .and_then(|items| {
+                let tags = &items.enchantments.damage_tags;
+                tags.get("minecraft:bypasses_cooldown")
+            })
+            .is_some_and(|types| types.contains(damage_type))
+    }
     /// The cached block parser context, if available.
     pub fn block_registries(&self) -> Option<&crate::command::args::Registries> {
         self.block_registries

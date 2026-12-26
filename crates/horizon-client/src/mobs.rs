@@ -4283,7 +4283,9 @@ impl Mob {
         // with `lastHurt` by this incoming amount, before armor and Resistance,
         // and `actuallyHurt` gets only what it adds.
         let incoming = amount;
-        let cooldown = self.invulnerable as f32 > 10.0;
+        let cooldown = self.invulnerable as f32 > 10.0
+            && !level
+                .bypasses_cooldown(crate::health::mob_source(&source, level.attack()).damage_type);
         if cooldown {
             if incoming <= self.last_hurt {
                 return false;
@@ -7244,6 +7246,27 @@ mod hurt_cooldown_incoming_tests {
         assert_eq!((m.health, m.invulnerable, m.last_hurt), (40.0, 20, 2.0));
         assert!(!m.damage(level, 1.5, Damage::of(DamageKind::Generic)));
         assert_eq!(m.last_hurt, 2.0);
+    }
+
+    /// `LivingEntity.hurtServer`: a type a pack puts in `#bypasses_cooldown` hits in full
+    /// within the cooldown, any other only by what it adds to the last hit.
+    #[test]
+    fn a_damage_type_that_bypasses_the_cooldown_hits_at_once() {
+        let mut enchantments = crate::enchant::Enchantments::default();
+        enchantments.damage_tags.insert(
+            "minecraft:bypasses_cooldown".to_owned(),
+            ["minecraft:arrow".to_owned()].into(),
+        );
+        let mut items = crate::items::Items::empty();
+        items.enchantments = Arc::new(enchantments);
+        let mut test_level = crate::health::TestLevel::new(0);
+        let level = &mut test_level.level_with(&items);
+        let mut m = mob(Species::Pig);
+        assert!(m.damage(level, 10.0, Damage::of(DamageKind::MobAttack)));
+        assert!(!m.damage(level, 10.0, Damage::of(DamageKind::SonicBoom)));
+        assert_eq!(m.health, 30.0);
+        assert!(m.damage(level, 10.0, Damage::of(DamageKind::Arrow)));
+        assert_eq!((m.health, m.invulnerable, m.last_hurt), (20.0, 20, 10.0));
     }
 
     #[test]
