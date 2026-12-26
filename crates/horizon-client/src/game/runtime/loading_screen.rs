@@ -79,6 +79,8 @@ pub(super) struct Loading {
     pub(super) ui_at: Option<Instant>,
     pub(super) title_drawn: bool,
     pub(super) menu: startup_menu::StartupMenu,
+    /// Opened early by a mod's sound in the loading overlay; the game goes on with it.
+    pub(super) audio: Option<Audio>,
     pub(super) error: Option<Box<dyn std::error::Error>>,
 }
 /// How long the handoff waits for the first title frame before building the
@@ -87,11 +89,13 @@ pub(super) const TITLE_FRAME_WAIT: Duration = Duration::from_secs(1);
 impl Loading {
     /// The world renderer is built on the main thread, so building it before
     /// the title is on the screen holds the title back by that build. Wait for
-    /// one title frame first, unless a world is waiting to open.
+    /// one title frame first, unless a world is waiting to open. A mod that holds the loading
+    /// overlay holds it back too: its animation would stop for that build.
     pub(super) fn ready_for_handoff(&self) -> bool {
-        self.title_drawn
-            || self.menu.pending.is_some()
-            || self.ui_at.is_none_or(|at| at.elapsed() >= TITLE_FRAME_WAIT)
+        !packs::overlay_held(self.menu.overlay_held)
+            && (self.title_drawn
+                || self.menu.pending.is_some()
+                || self.ui_at.is_none_or(|at| at.elapsed() >= TITLE_FRAME_WAIT))
     }
     pub(super) fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
@@ -316,7 +320,11 @@ impl Loading {
         );
         if let Some(renderer) = &mut self.renderer {
             match renderer.render(&frame) {
-                Ok(true) if self.gui.is_some() && self.menu.pending.is_none() => {
+                Ok(true)
+                    if self.gui.is_some()
+                        && self.menu.pending.is_none()
+                        && self.menu.overlay_held.is_none() =>
+                {
                     self.title_drawn = true;
                 }
                 Ok(_) => {}
@@ -384,7 +392,14 @@ impl Loading {
         );
         let renderer_ms = renderer_at.elapsed().as_millis();
         // Audio is created on the main thread, after the core is ready.
-        let audio = if !options.execution_role.is_client() {
+        let audio = if let Some(mut audio) = self.audio.take() {
+            let source = &loaded.pack.source;
+            audio.set_resources(
+                source,
+                horizon_client::sound_events::SoundRegistry::load(source),
+            );
+            audio
+        } else if !options.execution_role.is_client() {
             Audio::silent(&loaded.pack.source)
         } else {
             Audio::with_device(&loaded.pack.source, &self.settings.sound_device)

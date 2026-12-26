@@ -2541,6 +2541,10 @@ impl Audio {
     /// (`SoundRegistry::load`, which a pack reload runs off the render thread).
     pub fn reload_with(&mut self, root: &ResourceSource, registry: SoundRegistry) {
         self.stop_all();
+        self.set_resources(root, registry);
+    }
+    /// The sounds of `root` from now on; what plays goes on.
+    pub fn set_resources(&mut self, root: &ResourceSource, registry: SoundRegistry) {
         self.engine.registry = registry;
         self.backend.root = root.to_owned();
         // A queued decode retains its old resource generation and cache. Dropping

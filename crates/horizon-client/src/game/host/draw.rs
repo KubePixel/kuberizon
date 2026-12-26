@@ -32,14 +32,10 @@ impl<'a, 'g> GameDrawContext<'a, 'g> {
     /// Multiplies the alpha of every vertex the widget draw since `start` added by the
     /// widget alpha (`AbstractWidget.getAlpha` applied to its sprite and text colours).
     fn fade_since(&mut self, start: usize) {
-        if self.widget_alpha >= 1.0 {
-            return;
-        }
-        for vertex in &mut self.surface.vertices[start..] {
-            let [r, g, b, a] = vertex.color.to_le_bytes();
-            let a = (f32::from(a) * self.widget_alpha).round() as u8;
-            vertex.color = u32::from_le_bytes([r, g, b, a]);
-        }
+        crate::game::native_hooks::fade_vertices(
+            &mut self.surface.vertices[start..],
+            self.widget_alpha,
+        );
     }
 
     fn translated_at(&self, [x, y]: [f32; 2]) -> [f32; 2] {

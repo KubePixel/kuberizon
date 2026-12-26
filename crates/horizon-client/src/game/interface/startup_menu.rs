@@ -2,6 +2,7 @@
 //! atlas/panorama; transfers the actual screen and queued entry to Game.
 use super::event_loop::EventLoopCtl;
 use super::key_focus::{self, Act};
+use super::native_hooks::LoadingOverlayFrame;
 use super::*;
 use horizon_client::{
     clipboard::{self, AppendSelection, SystemClipboard},
@@ -50,6 +51,11 @@ pub(super) struct StartupMenu {
     /// the screen it leaves (`Screen.clearFocus`).
     focus_screen: u64,
     pub pending: Option<PendingWorldEntry>,
+    /// Mods that draw in the loading overlay (`loading_overlay_render`) are still asked whether
+    /// it covers the title, until a frame none of them holds.
+    overlay_asked: bool,
+    /// The last frame one of them held it.
+    pub overlay_held: Option<Instant>,
     pub reload_packs: bool,
     /// Browse mods' worker (`mod_browser`).
     mod_jobs: super::mod_browser::Jobs,
@@ -93,6 +99,7 @@ impl StartupMenu {
         };
         let mut menu = Self {
             pending,
+            overlay_asked: mod_api::__private::listened(mod_api::HookId::LoadingOverlayRender),
             ..Default::default()
         };
         menu.root = options.resources.clone();
@@ -1126,6 +1133,19 @@ impl Loading {
         if let WindowEvent::KeyboardInput { event, .. } = &event {
             self.menu_narrator_hotkey(event);
         }
+        // `LoadingOverlay` takes the input of the screen beneath.
+        if self.menu.overlay_held.is_some()
+            && !matches!(
+                event,
+                WindowEvent::CloseRequested
+                    | WindowEvent::Resized(_)
+                    | WindowEvent::RedrawRequested
+                    | WindowEvent::ModifiersChanged(_)
+                    | WindowEvent::Focused(_)
+            )
+        {
+            return Ok(());
+        }
         // The real mouse takes the pointer back from the keyboard's focus.
         let synthetic = self.menu.key_synthetic;
         if !synthetic {
@@ -1381,17 +1401,31 @@ impl Loading {
                 title.focused_button = None;
             }
         }
-        if self.menu.pending.is_some() {
-            Game::draw_native_loading_overlay(
-                batch,
-                &gui.atlas,
-                self.progress.line(),
-                self.progress.fraction(),
-                self.settings.file.bool("darkMojangStudiosBackground"),
+        let entering = self.menu.pending.is_some();
+        let mut overlay = (entering || self.menu.overlay_asked).then(|| {
+            LoadingOverlayFrame::ask(
                 mod_api::LoadingOverlayPhase::Startup,
-            );
-            let (bars, lines) = super::startup_progress::shown();
-            horizon_client::level_loading::draw_mod_progress(batch, &gui.atlas, &bars, &lines);
+                batch,
+                self.progress.fraction(),
+            )
+        });
+        if let Some(shown) = &mut overlay {
+            shown.play_at_startup(&mut self.audio, &self.settings, &self.vanilla_root);
+            self.menu.overlay_asked = shown.hold;
+            let was_held = std::mem::take(&mut self.menu.overlay_held).is_some();
+            if shown.hold {
+                self.menu.overlay_held = Some(Instant::now());
+            } else if was_held {
+                // The title frame's wait starts here (`ready_for_handoff`).
+                self.ui_at = Some(Instant::now());
+            }
+        }
+        let overlay = overlay.filter(|shown| entering || shown.hold);
+        if overlay
+            .as_ref()
+            .is_some_and(|shown| entering || shown.alpha >= 1.0)
+        {
+            // Nothing of the screen beneath shows.
         } else if let Some((win, frame)) = &mut self.menu.win {
             let now = Instant::now();
             // 20 ticks a second: the startup menu runs no tick rate.
@@ -1457,8 +1491,21 @@ impl Loading {
                 None, // A ClientHost is not available until the game takes over.
             );
         }
+        if let Some(shown) = &overlay {
+            Game::draw_native_loading_overlay(
+                batch,
+                &gui.atlas,
+                self.progress.line(),
+                self.settings.file.bool("darkMojangStudiosBackground"),
+                shown,
+            );
+            if shown.alpha >= 1.0 {
+                let (bars, lines) = super::startup_progress::shown();
+                horizon_client::level_loading::draw_mod_progress(batch, &gui.atlas, &bars, &lines);
+            }
+        }
         if let Some(focus) = self.menu.key_focus
-            && self.menu.pending.is_none()
+            && overlay.is_none()
             && self.menu.win.is_none()
         {
             key_focus::draw_outline(&gui.atlas, batch, focus);
@@ -1764,6 +1811,7 @@ mod tests {
             ui_at: None,
             title_drawn: false,
             menu: StartupMenu::default(),
+            audio: None,
             error: None,
         }
     }
@@ -2000,6 +2048,144 @@ mod tests {
         loading.title_drawn = false;
         loading.ui_at = Instant::now().checked_sub(Duration::from_secs(2));
         assert!(loading.ready_for_handoff());
+    }
+
+    /// A mod's loading overlay at startup: its picture and samples, held over the title with its
+    /// input, faded out over it, then gone for good.
+    #[test]
+    fn a_mod_holds_the_startup_overlay_draws_and_plays_in_it() {
+        use horizon_client::sound_engine::Sounds;
+        use mod_api::{
+            Hooks, LoadingOverlayPhase, LoadingOverlayQuad, LoadingOverlayRenderEvent,
+            LoadingOverlaySound, ModEntry, SoundPlay,
+        };
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct Logo(Arc<AtomicU32>);
+        #[mod_api::__subscriptions]
+        impl Hooks for Logo {
+            fn loading_overlay_render(&self, event: &mut LoadingOverlayRenderEvent<'_>) {
+                assert_eq!(event.phase, LoadingOverlayPhase::Startup);
+                assert_eq!(event.size, [320.0, 240.0]);
+                let frame = self.0.fetch_add(1, Ordering::SeqCst);
+                event.hold = frame < 2;
+                event.progress = 0.9;
+                let logo = "logo:textures/gui/frame_1.png";
+                let mut quad =
+                    LoadingOverlayQuad::new(logo, [0.0, 4.0, 8.0, 2.0], [32.0, 88.0, 256.0, 64.0]);
+                quad.argb = 0x80FF_2040;
+                event.quads.push(quad);
+                if frame == 0 {
+                    event
+                        .quads
+                        .push(LoadingOverlayQuad::new("logo:gui/none", [0.0; 4], [0.0; 4]));
+                    let play = SoundPlay::ui("logo:start");
+                    let tone = LoadingOverlaySound::new(play.clone(), vec![8192; 4800], 48_000, 1);
+                    let bad = LoadingOverlaySound::new(play, vec![8192; 4800], 1, 1);
+                    event.sounds.extend([tone, bad]);
+                }
+                if frame == 1 {
+                    event.alpha = 0.5;
+                }
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        for (path, side) in [
+            ("logo/textures/gui/frame_1", 8),
+            ("minecraft/textures/gui/sprites/x", 1),
+        ] {
+            let path = dir.path().join(format!("assets/{path}.png"));
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let mut png = png::Encoder::new(std::fs::File::create(path).unwrap(), side, side);
+            png.set_color(png::ColorType::Rgba);
+            let mut png = png.write_header().unwrap();
+            png.write_image_data(&vec![255; (side * side * 4) as usize])
+                .unwrap();
+        }
+        let source = horizon_assets::resource_source::ResourceSource::directory(dir.path().into());
+        let asked = Arc::new(AtomicU32::new(0));
+        let mods = vec![ModEntry::new("logo", Box::new(Logo(asked.clone())))].into();
+        mod_platform::testing::with_mods(mods, || {
+            let (_send, receiver) = std::sync::mpsc::channel();
+            let mut loading = loading(receiver);
+            loading.menu.overlay_asked =
+                mod_api::__private::listened(mod_api::HookId::LoadingOverlayRender);
+            loading.menu.title = Some(Title::new(dir.path().join("saves"), dir.path(), ""));
+            let mut bundle = gui(dir.path());
+            bundle.atlas = HudAtlas::build(&source).unwrap();
+            loading.gui = Some(bundle);
+            let mut audio = Audio::silent(&source);
+            audio.backend_live_for_bench();
+            audio.engine().loaded = true;
+            loading.audio = Some(audio);
+            // The overlay's quads are the last thing in the batch.
+            let draw = |loading: &mut Loading| {
+                let mut batch = HudBatch::scratch([320, 240]);
+                loading.draw_menu(&mut batch);
+                batch
+            };
+
+            let held = draw(&mut loading);
+            let quad = &held.vertices[held.vertices.len() - 6..];
+            let min = |f: fn(&horizon_client::hud::HudVertex) -> f32| {
+                quad.iter().map(f).fold(f32::INFINITY, f32::min)
+            };
+            let max = |f: fn(&horizon_client::hud::HudVertex) -> f32| {
+                quad.iter().map(f).fold(f32::NEG_INFINITY, f32::max)
+            };
+            assert_eq!([min(|v| v.pos[0]), min(|v| v.pos[1])], [32.0, 88.0]);
+            assert_eq!([max(|v| v.pos[0]), max(|v| v.pos[1])], [288.0, 152.0]);
+            assert_eq!([min(|v| v.uv[1]), max(|v| v.uv[1])], [0.5, 0.75]);
+            assert!(
+                quad.iter()
+                    .all(|v| v.color.to_le_bytes() == [0xFF, 0x20, 0x40, 0x80])
+            );
+            assert_eq!(held.pictures.len(), 1, "a missing texture draws nothing");
+            let mut heard = [0.0; 64];
+            loading
+                .audio
+                .as_mut()
+                .unwrap()
+                .mix_buffer(&mut heard, 1, 48_000);
+            assert_eq!(heard, [0.25; 64], "one tone: the other's rate is refused");
+            loading.title_drawn = true;
+            assert!(!loading.ready_for_handoff());
+            struct Loop;
+            impl EventLoopCtl for Loop {
+                fn exit(&self) {}
+                fn set_control_flow(&self, _: winit::event_loop::ControlFlow) {}
+            }
+            let moved = || WindowEvent::CursorMoved {
+                device_id: winit::event::DeviceId::dummy(),
+                position: winit::dpi::PhysicalPosition::new(50.0, 60.0),
+            };
+            loading.menu_event(&Loop, moved()).unwrap();
+            assert_eq!(
+                loading.menu.pointer,
+                (0.0, 0.0),
+                "the overlay takes the input"
+            );
+
+            let faded = draw(&mut loading);
+            let start = faded.vertices.len() - held.vertices.len();
+            assert!(start > 0, "the title shows through");
+            assert_eq!(faded.vertices[start].color.to_le_bytes()[3], 128);
+            assert_eq!(faded.vertices.last().unwrap().color.to_le_bytes()[3], 64);
+
+            loading.ui_at = None;
+            let title = draw(&mut loading);
+            assert!(
+                title.pictures.is_empty(),
+                "the overlay is gone in the frame it is let go"
+            );
+            loading.title_drawn = false;
+            assert!(!loading.ready_for_handoff(), "a title frame is drawn first");
+            loading.menu_event(&Loop, moved()).unwrap();
+            assert_eq!(loading.menu.pointer, (50.0, 60.0));
+            draw(&mut loading);
+            assert_eq!(asked.load(Ordering::SeqCst), 3, "not asked again");
+        });
     }
 
     #[test]

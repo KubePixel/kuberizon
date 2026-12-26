@@ -14,6 +14,7 @@ pub(in crate::game) use fire::{
     UpdateShapeCall,
 };
 pub(in crate::game) use held_item_draw::HeldItemDraw;
+pub(in crate::game) use loading_overlay_render::LoadingOverlayFrame;
 use mod_api::{BlockEntityDataSource, BlockEntityRef};
 pub(in crate::game) use skull_draw::DrawnSkull;
 

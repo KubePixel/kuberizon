@@ -1614,7 +1614,10 @@ impl Game<'_> {
             .as_ref()
             .is_some_and(|p| p.entity_id == attacker)
         {
-            [self.stack_in(self.selected).cloned(), self.offhand_worn().cloned()]
+            [
+                self.stack_in(self.selected).cloned(),
+                self.offhand_worn().cloned(),
+            ]
         } else if let Some(mob) = self.mobs.iter().find(|m| m.id as i32 == attacker) {
             [mob.extra.main_hand_stack().cloned(), None]
         } else if let Some(guest) = self
@@ -3413,7 +3416,11 @@ impl Game<'_> {
                 rgba(198, 198, 198, 255),
             );
             let container = self.native_screen_slots().unwrap_or_default();
-            let inventory = if self.native_screen_inventory_hidden() { 0 } else { 36 };
+            let inventory = if self.native_screen_inventory_hidden() {
+                0
+            } else {
+                36
+            };
             for i in (0..inventory).chain(container) {
                 let (x, y) = self.slot_position(i);
                 let (x, y) = (ox + x - 1.0, oy + y - 1.0);
@@ -3451,7 +3458,11 @@ impl Game<'_> {
             return true;
         }
         let inventory = self.translate_with_fallback("container.inventory", "Inventory");
-        let label_y = oy + self.native_screen_inventory_y().unwrap_or(s.screen.inventory_y) - 11.0;
+        let label_y = oy
+            + self
+                .native_screen_inventory_y()
+                .unwrap_or(s.screen.inventory_y)
+            - 11.0;
         let label_x = ox + self.native_screen_inventory_x().unwrap_or(8.0);
         batch.text(atlas, &inventory, label_x, label_y, grey, false);
         true
@@ -3914,6 +3925,48 @@ fn local_sound_ok(sound: &SoundPlay, after: u32) -> bool {
         && sound.pitch >= 0.0
         && sound.delay >= 0
         && after <= 1200
+}
+
+/// Whether `play_local_pcm` takes these samples, played as `sound` from frame `start`.
+fn local_pcm_ok(
+    sound: &SoundPlay,
+    samples: &[i16],
+    rate: u32,
+    channels: u16,
+    start: u32,
+    after: u32,
+) -> bool {
+    local_sound_ok(sound, after)
+        && (1..=2).contains(&channels)
+        && (8_000..=192_000).contains(&rate)
+        && samples.len() <= crate::game::native_local_sounds::MAX_PCM_SAMPLES
+        && samples.len().is_multiple_of(usize::from(channels))
+        && (start as usize) < samples.len() / usize::from(channels)
+}
+
+/// Signed 16-bit samples as the mixer takes them.
+fn pcm_floats(samples: &[i16]) -> std::sync::Arc<Vec<f32>> {
+    std::sync::Arc::new(samples.iter().map(|&s| f32::from(s) / 32768.0).collect())
+}
+
+/// `ns:textures/<path>.png` or `ns:<path>` as the atlas names a standalone texture.
+fn texture_name(id: &str) -> String {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let path = path.strip_prefix("textures/").unwrap_or(path);
+    let path = path.strip_suffix(".png").unwrap_or(path);
+    format!("{namespace}:{path}")
+}
+
+/// Multiplies the alpha of `vertices` by `alpha`.
+pub(in crate::game) fn fade_vertices(vertices: &mut [horizon_client::hud::HudVertex], alpha: f32) {
+    if alpha >= 1.0 {
+        return;
+    }
+    for vertex in vertices {
+        let [r, g, b, a] = vertex.color.to_le_bytes();
+        let a = (f32::from(a) * alpha).round() as u8;
+        vertex.color = u32::from_le_bytes([r, g, b, a]);
+    }
 }
 
 /// `v` within `lo..=hi`; `lo` when it is not a number.

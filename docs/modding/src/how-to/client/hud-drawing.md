@@ -203,6 +203,33 @@ cannot start, for example when a real reload is underway. Its lifetime is
 bounded; Escape or the controller's Back action dismisses it and returns to the
 underlying settings screen. A preview does not reload resources or save settings.
 
+`loading_overlay_render` draws pictures of your own over the logo and the bar, each frame, and can keep the
+overlay up until they have played. It works from the first branded frame at startup, before the title screen and
+before there is a host:
+
+```rust,ignore
+fn loading_overlay_render(&self, event: &mut LoadingOverlayRenderEvent<'_>) {
+    let start = *self.start.get_or_init(Instant::now);
+    let t = start.elapsed().as_secs_f32();
+    if event.phase != LoadingOverlayPhase::Startup || t >= 5.0 {
+        return;
+    }
+    event.hold = true; // not the last frame
+    event.alpha = 5.0 - t.max(4.0); // the last second fades out over the title screen
+    let [w, h] = event.size;
+    let frame = (t * 12.0) as u32 % 4;
+    event.quads.push(LoadingOverlayQuad::new(
+        "example:textures/gui/logo.png",
+        [0.0, frame as f32 * 16.0, 64.0, 16.0], // in the texture's pixels
+        [w / 2.0 - 128.0, h / 2.0 - 32.0, 256.0, 64.0],
+    ));
+}
+```
+
+Hide the stock logo with `loading_overlay_style`. Set `hold` in every frame that must not be the last; while a mod
+holds the overlay at startup the title screen under it gets no input. `progress` moves the bar elsewhere, and samples pushed to
+`sounds` play from that frame on.
+
 ## Replacing only the hearts
 
 `health_hearts` stands for `Hud.extractHearts` alone: armour, food and air still draw as vanilla's,

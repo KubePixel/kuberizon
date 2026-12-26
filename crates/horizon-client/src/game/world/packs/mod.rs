@@ -869,6 +869,12 @@ pub(super) struct PackReload {
     started: Instant,
     /// How long the overlay stays up before the reload may be applied.
     hold: Duration,
+    /// When a mod last held the overlay (`loading_overlay_render`), none once it let go.
+    pub(super) held: std::cell::Cell<Option<Instant>>,
+}
+/// Whether an overlay held at `at` still is: one no frame was drawn of for a second is let go.
+pub(super) fn overlay_held(at: Option<Instant>) -> bool {
+    at.is_some_and(|at| at.elapsed() < Duration::from_secs(1))
 }
 /// `LoadingOverlay.isReadyToFadeOut`: a reload started from inside the game
 /// (`fadeIn`) is not ready while `Util.getMillis() - fadeInStart < 1000L`, so
@@ -900,15 +906,19 @@ impl PackReload {
             handle: Some(handle),
             started: Instant::now(),
             hold,
+            held: Default::default(),
         })
     }
     pub(super) fn kind(&self) -> ReloadKind {
         self.kind
     }
     /// The staged pack once the worker is done and the overlay has had its
-    /// second (taken once); none while either is outstanding.
+    /// second (taken once); none while either is outstanding or a mod holds the overlay.
     fn finished(&mut self) -> Option<(ReloadKind, StageResult)> {
-        if self.started.elapsed() < self.hold || !self.handle.as_ref()?.is_finished() {
+        if self.started.elapsed() < self.hold
+            || overlay_held(self.held.get())
+            || !self.handle.as_ref()?.is_finished()
+        {
             return None;
         }
         let staged = self
@@ -1209,8 +1219,14 @@ mod tests {
         }
         assert!(held.handle.as_ref().is_some_and(|h| h.is_finished()));
         assert!(held.finished().is_none(), "the overlay is still up");
-        // Once the hold has passed, the staged pack is handed over.
+        // Once the hold has passed, the staged pack is handed over, but not while a mod
+        // holds the overlay in the frames drawn.
         held.hold = Duration::ZERO;
+        held.held
+            .set(Some(Instant::now() + Duration::from_secs(3600)));
+        assert!(held.finished().is_none(), "a mod holds the overlay");
+        held.held
+            .set(Instant::now().checked_sub(Duration::from_secs(2)));
         assert_eq!(wait(&mut held).0, ReloadKind::Selection);
     }
 

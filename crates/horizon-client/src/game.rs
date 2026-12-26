@@ -8877,22 +8877,25 @@ impl Game<'_> {
         // A pack reload covers the frame with its progress
         // (`LoadingOverlay`) until `drive_pack_reload` applies it.
         if let Some(reload) = &self.pack_reload {
-            if let Some(renderer) = &mut self.renderer {
-                let mut hud = HudBatch::new(
-                    [renderer.config.width, renderer.config.height],
-                    self.settings.gui_scale_inputs(),
+            let size = (self.renderer.as_ref()).map(|r| [r.config.width, r.config.height]);
+            if let Some(size) = size {
+                let mut hud = HudBatch::new(size, self.settings.gui_scale_inputs());
+                let shown = self.loading_overlay_frame(
+                    mod_api::LoadingOverlayPhase::Reload,
+                    &hud,
+                    reload.progress.fraction(),
                 );
+                reload.held.set(shown.hold.then(Instant::now));
                 Self::draw_native_loading_overlay(
                     &mut hud,
                     &self.gui.atlas,
                     reload.progress.line(),
-                    reload.progress.fraction(),
                     self.settings.file.bool("darkMojangStudiosBackground"),
-                    mod_api::LoadingOverlayPhase::Reload,
+                    &shown,
                 );
                 pr.lap("pr_loading");
                 drop(prepare);
-                return consume(renderer, &loading_frame(&hud));
+                return consume(self.renderer.as_mut().unwrap(), &loading_frame(&hud));
             }
             return Ok(false);
         }
@@ -8905,19 +8908,21 @@ impl Game<'_> {
         };
         if let Some((progress, next)) = self.loading_overlay_preview_frame() {
             let mut hud = HudBatch::new(size, self.settings.gui_scale_inputs());
+            let shown =
+                self.loading_overlay_frame(mod_api::LoadingOverlayPhase::Preview, &hud, progress);
             Self::draw_native_loading_overlay(
                 &mut hud,
                 &self.gui.atlas,
                 "",
-                progress,
                 self.settings.file.bool("darkMojangStudiosBackground"),
-                mod_api::LoadingOverlayPhase::Preview,
+                &shown,
             );
             pr.lap("pr_loading");
             drop(prepare);
             let result = consume(self.renderer.as_mut().unwrap(), &loading_frame(&hud));
             self.frame_drawn = matches!(result, Ok(true));
-            if self.frame_drawn {
+            // A held preview stays as it is, past its time.
+            if self.frame_drawn && !(shown.hold && matches!(next, LoadingOverlayPreview::Closing)) {
                 self.loading_overlay_preview.set(Some(next));
             }
             return result;

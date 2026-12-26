@@ -4537,20 +4537,10 @@ impl Game<'_> {
         start: u32,
         after: u32,
     ) -> Option<SoundRef> {
-        use crate::game::native_local_sounds::MAX_PCM_SAMPLES;
-        let frames = samples.len() / usize::from(channels.max(1));
-        if !self.native_window()
-            || !local_sound_ok(sound, after)
-            || !(1..=2).contains(&channels)
-            || !(8_000..=192_000).contains(&rate)
-            || samples.is_empty()
-            || samples.len() > MAX_PCM_SAMPLES
-            || !samples.len().is_multiple_of(usize::from(channels))
-            || start as usize >= frames
-        {
+        if !self.native_window() || !local_pcm_ok(sound, samples, rate, channels, start, after) {
             return None;
         }
-        let samples = samples.iter().map(|&s| f32::from(s) / 32768.0).collect();
+        let samples = pcm_floats(samples);
         Some(
             self.mod_sounds
                 .queue_pcm(sound, samples, rate, channels, u64::from(start), after),
@@ -4675,18 +4665,9 @@ impl Game<'_> {
         dst: [f32; 4],
         tint: Option<u32>,
     ) -> bool {
-        let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
-        let path = path.strip_prefix("textures/").unwrap_or(path);
-        let path = path.strip_suffix(".png").unwrap_or(path);
         let [a, red, green, blue] = tint.unwrap_or(u32::MAX).to_be_bytes();
         let tint = rgba(red, green, blue, a);
-        batch.picture_part(
-            &self.gui.atlas,
-            &format!("{namespace}:{path}"),
-            Some(src),
-            dst,
-            tint,
-        )
+        batch.picture_part(&self.gui.atlas, &texture_name(id), Some(src), dst, tint)
     }
     /// Item `item`'s icon (`mymod:machine`) with its top left at `at`,
     /// `size` GUI pixels square (16 in a slot); false for an unknown item.

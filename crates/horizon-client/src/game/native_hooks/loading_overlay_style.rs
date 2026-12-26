@@ -1,6 +1,7 @@
 use super::*;
 use horizon_client::hud::HudAtlas;
 use horizon_client::level_loading;
+use loading_overlay_render::LoadingOverlayFrame;
 use mod_api::{LoadingOverlayPhase, LoadingOverlayStyle};
 
 impl Game<'_> {
@@ -17,12 +18,14 @@ impl Game<'_> {
         batch: &mut HudBatch,
         atlas: &HudAtlas,
         line: &str,
-        progress: f32,
         dark: bool,
-        phase: LoadingOverlayPhase,
+        frame: &LoadingOverlayFrame,
     ) {
         let mut style = level_loading::stock_style(dark);
-        Self::native_loading_overlay_style(phase, progress, &mut style);
-        level_loading::draw_loading_overlay_with_style(batch, atlas, line, progress, &style);
+        Self::native_loading_overlay_style(frame.phase, frame.progress, &mut style);
+        let start = batch.vertices.len();
+        level_loading::draw_loading_overlay_with_style(batch, atlas, line, frame.progress, &style);
+        frame.draw_quads(batch, atlas);
+        fade_vertices(&mut batch.vertices[start..], frame.alpha);
     }
 }

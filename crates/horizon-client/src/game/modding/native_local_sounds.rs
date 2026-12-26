@@ -98,7 +98,7 @@ impl ModSounds {
     pub(in crate::game) fn queue_pcm(
         &self,
         sound: &SoundPlay,
-        samples: Vec<f32>,
+        samples: Arc<Vec<f32>>,
         rate: u32,
         channels: u16,
         start: u64,
@@ -108,7 +108,7 @@ impl ModSounds {
         let id = handle.fields().id;
         self.pcm
             .borrow_mut()
-            .insert(id, (Arc::new(samples), rate, channels, start));
+            .insert(id, (samples, rate, channels, start));
         handle
     }
     /// Queues a mod's streamed audio to play as `sound` says at the next audio update, as `queue`.

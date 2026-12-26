@@ -770,9 +770,10 @@ mod tests {
         use crate::game::native_hooks::particle_count_tests::frame_scene;
         use mod_api::{
             ClientHost, ClientSetupEvent, Hooks, LoadingOverlayLogo, LoadingOverlayPhase,
-            LoadingOverlayStyleEvent, ModEntry,
+            LoadingOverlayQuad, LoadingOverlayRenderEvent, LoadingOverlayStyleEvent, ModEntry,
         };
         use std::sync::Mutex;
+        use std::sync::atomic::{AtomicBool, Ordering};
 
         let name = concat!(
             module_path!(),
@@ -789,6 +790,7 @@ mod tests {
         const BACKGROUND: u32 = 0xff2c_732c;
         const FILL: u32 = 0xffeb_31eb;
 
+        static HOLD: AtomicBool = AtomicBool::new(false);
         struct Preview(Arc<Mutex<Vec<(LoadingOverlayPhase, f32)>>>);
         #[mod_api::__subscriptions]
         impl Hooks for Preview {
@@ -796,6 +798,16 @@ mod tests {
                 assert!(!host.preview_loading_overlay(0));
                 assert!(host.preview_loading_overlay(PREVIEW_MS));
                 assert!(!host.preview_loading_overlay(PREVIEW_MS));
+            }
+
+            fn loading_overlay_render(&self, event: &mut LoadingOverlayRenderEvent<'_>) {
+                assert!(event.phase != LoadingOverlayPhase::Startup && event.size[0] > 0.0);
+                event.quads.push(LoadingOverlayQuad::new(
+                    "minecraft:textures/gui/title/minecraft.png",
+                    [0.0, 0.0, 256.0, 44.0],
+                    [0.0, 0.0, 128.0, 22.0],
+                ));
+                event.hold = HOLD.load(Ordering::SeqCst);
             }
 
             fn loading_overlay_style(&self, event: &mut LoadingOverlayStyleEvent<'_>) {
@@ -830,6 +842,7 @@ mod tests {
                     assert!(
                         game.render_with(|renderer, frame| {
                             assert_eq!(frame.hud.vertices[0].color, BACKGROUND);
+                            assert_eq!(frame.hud.pictures.len(), 1, "the mod's quad");
                             let (left, right) =
                                 frame.hud.vertices.iter().filter(|v| v.color == FILL).fold(
                                     (f32::INFINITY, f32::NEG_INFINITY),
@@ -862,6 +875,18 @@ mod tests {
                     preview_frame(game)
                 });
                 assert!(0.0 < middle && middle < full);
+                // Past its time a held preview stays; the frame that lets go is its last.
+                heard.lock().unwrap().truncate(2);
+                HOLD.store(true, Ordering::SeqCst);
+                game.loading_overlay_preview
+                    .set(Some(LoadingOverlayPreview::Showing {
+                        start: Instant::now() - duration,
+                        duration,
+                    }));
+                assert_eq!([preview_frame(game), preview_frame(game)], [full; 2]);
+                heard.lock().unwrap().truncate(2);
+                HOLD.store(false, Ordering::SeqCst);
+                assert_eq!(preview_frame(game), full);
                 {
                     let heard = heard.lock().unwrap();
                     assert_eq!(heard.len(), 3);
@@ -897,6 +922,12 @@ mod tests {
                 })
                 .unwrap();
                 assert!(game.loading_overlay_preview.get().is_none());
+                assert!(game.pack_reload.as_ref().unwrap().held.get().is_none());
+                HOLD.store(true, Ordering::SeqCst);
+                game.render_with(|renderer, frame| renderer.render(frame))
+                    .unwrap();
+                assert!(game.pack_reload.as_ref().unwrap().held.get().is_some());
+                HOLD.store(false, Ordering::SeqCst);
                 assert_eq!(
                     heard.lock().unwrap().last().unwrap().0,
                     LoadingOverlayPhase::Reload
