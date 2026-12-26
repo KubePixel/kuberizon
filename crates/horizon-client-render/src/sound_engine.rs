@@ -266,6 +266,9 @@ pub struct SoundInstance {
     pub chosen: bool,
     /// A client mod's low-pass on it, `[gain, gain_hf]`: each start's channel takes it.
     pub low_pass: Option<[f32; 2]>,
+    /// A client mod set its volume (`SoundEngine::set_volume`), which may be above 1: vanilla's
+    /// `calculateVolume` cuts every other sound's to 1.
+    pub loud: bool,
 }
 impl SoundInstance {
     #[allow(clippy::too_many_arguments)]
@@ -301,6 +304,7 @@ impl SoundInstance {
             event: None,
             chosen: false,
             low_pass: None,
+            loud: false,
         }
     }
     /// `new SimpleSoundInstance(sound, source, volume, pitch, random, x, y, z)`.
@@ -1314,7 +1318,11 @@ impl SoundEngine {
     }
     /// `calculateVolume(volume, source)`.
     pub fn calculate_volume(&self, volume: f32, source: usize) -> f32 {
-        volume.clamp(0.0, 1.0)
+        self.volume_of(volume, source, false)
+    }
+    /// `calculateVolume`, without its cut at 1 for a `loud` sound.
+    fn volume_of(&self, volume: f32, source: usize, loud: bool) -> f32 {
+        volume.clamp(0.0, if loud { f32::MAX } else { 1.0 })
             * self.final_source_volume(source).clamp(0.0, 1.0)
             * self.gain_by_source[source]
     }
@@ -1331,32 +1339,39 @@ impl SoundEngine {
             return;
         }
         for (id, handle) in self.instance_to_channel.clone() {
-            let Some(instance) = self.instances.get_mut(&id) else {
+            let Some(instance) = self.instances.get(&id) else {
                 continue;
             };
             if source == instance.source || source == MASTER {
-                let original_pitch = instance.pitch;
-                let Some((base_volume, base_pitch)) = self.playback_parameters(id, false) else {
-                    self.cancel_playback(id, backend);
-                    continue;
-                };
-                let instance = self.instances.get_mut(&id).expect("present");
-                let (v, s) = (instance.volume_with(base_volume), instance.source);
-                let pitch_edited = base_pitch.to_bits() != original_pitch.to_bits();
-                // Restore a prior edit, but an always-no-op hook samples exactly as before.
-                let restore_pitch = self.handles.get(&handle).is_some_and(|h| h.pitch_edited);
-                let pitch = (pitch_edited || restore_pitch)
-                    .then(|| Self::calculate_pitch(instance.pitch_with(base_pitch)));
-                let volume = self.calculate_volume(v, s);
-                if let Some(h) = self.handles.get_mut(&handle) {
-                    h.pitch_edited = pitch_edited;
-                }
-                if let Some(c) = self.handles.get(&handle).and_then(handle_channel) {
-                    backend.set_volume(c, volume);
-                    if let Some(pitch) = pitch {
-                        backend.set_pitch(c, pitch);
-                    }
-                }
+                self.refresh_volume(id, handle, backend);
+            }
+        }
+    }
+    /// Hands the channel of an instance the volume it has now.
+    fn refresh_volume(&mut self, id: InstanceId, handle: u64, backend: &mut impl Backend) {
+        let Some((base_volume, base_pitch)) = self.playback_parameters(id, false) else {
+            self.cancel_playback(id, backend);
+            return;
+        };
+        let instance = self.instances.get_mut(&id).expect("present");
+        let pitch_edited = base_pitch.to_bits() != instance.pitch.to_bits();
+        let (v, s, loud) = (
+            instance.volume_with(base_volume),
+            instance.source,
+            instance.loud,
+        );
+        // Restore a prior edit, but an always-no-op hook samples exactly as before.
+        let restore_pitch = self.handles.get(&handle).is_some_and(|h| h.pitch_edited);
+        let pitch = (pitch_edited || restore_pitch)
+            .then(|| Self::calculate_pitch(instance.pitch_with(base_pitch)));
+        let volume = self.volume_of(v, s, loud);
+        if let Some(h) = self.handles.get_mut(&handle) {
+            h.pitch_edited = pitch_edited;
+        }
+        if let Some(c) = self.handles.get(&handle).and_then(handle_channel) {
+            backend.set_volume(c, volume);
+            if let Some(pitch) = pitch {
+                backend.set_pitch(c, pitch);
             }
         }
     }
@@ -1581,7 +1596,7 @@ impl SoundEngine {
         }
         let instance = &self.instances[&id];
         let source = instance.source;
-        let volume = self.calculate_volume(instance_volume, source);
+        let volume = self.volume_of(instance_volume, source, instance.loud);
         let mut silently = false;
         if volume == 0.0 {
             if !instance.can_start_silent && source != MUSIC {
@@ -1796,7 +1811,8 @@ impl SoundEngine {
                 let (v, source) = (instance.volume_with(base_volume), instance.source);
                 let pitch = Self::calculate_pitch(instance.pitch_with(base_pitch));
                 let position = instance.position;
-                let volume = self.calculate_volume(v, source);
+                let loud = instance.loud;
+                let volume = self.volume_of(v, source, loud);
                 let Some(handle) = self.channel_of(id) else {
                     continue;
                 };
@@ -1984,6 +2000,24 @@ impl SoundEngine {
                     backend.unpause(c);
                 }
             }
+        }
+    }
+    /// A client mod's `SoundRef::set_volume`: at once, in the place of a fade in progress. 0 isn't
+    /// an end, as a tickable sound's volume isn't, and above 1 it is louder than the file.
+    pub fn set_volume(&mut self, id: InstanceId, volume: f32, backend: &mut impl Backend) {
+        let Some(instance) = self.instances.get_mut(&id) else {
+            return;
+        };
+        if let Ticking::Mod { fade } = &mut instance.ticking {
+            *fade = None;
+        }
+        instance.volume = volume;
+        instance.loud = true;
+        // A game that is paused ticks no sound (`tick`).
+        if self.loaded
+            && let Some(handle) = self.channel_of(id)
+        {
+            self.refresh_volume(id, handle, backend);
         }
     }
     /// A client mod's `SoundRef::set_low_pass`: at once, and at each later start of the sound.

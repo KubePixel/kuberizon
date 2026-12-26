@@ -1357,6 +1357,63 @@ fn a_silent_mod_sound_starts_and_a_fade_raises_it() {
     assert_eq!(audio.mod_sound_state(sound), Playing);
 }
 
+/// A mod sets its sound's volume at once: 0 is not an end, above 1 isn't cut as `calculateVolume`
+/// cuts every other sound's, a fade in progress ends there, and it is heard while the game is paused.
+#[test]
+fn a_mod_sets_a_sounds_volume_to_0_and_back_and_over_1() {
+    let mut audio = live_audio();
+    let ctx = TickContext::default();
+    // The channel's own gain, on a source turned half down.
+    audio
+        .engine
+        .update_category_volume(crate::sound_engine::UI, 0.5, &mut audio.backend);
+    let gain = |audio: &Audio, id: InstanceId| {
+        let channel = audio.engine.channel(id).unwrap();
+        audio.backend.mixer.lock().unwrap().channels[&channel].gain
+    };
+    let click = mod_api::SoundPlay::ui("minecraft:ui.button.click").with_volume(3.0);
+    let sound = audio.play_mod_sound(&click, 0);
+    assert_eq!(gain(&audio, sound), 0.5, "vanilla's cut at 1");
+    audio.set_mod_sound_volume(sound, 0.0);
+    for _ in 0..40 {
+        assert_eq!(gain(&audio, sound), 0.0);
+        audio.tick(false, &ctx);
+        assert_eq!(audio.mod_sound_state(sound), mod_api::SoundState::Playing);
+    }
+    audio.fade_mod_sound(sound, 1.0, 10);
+    audio.tick(false, &ctx);
+    audio.set_mod_sound_volume(sound, 3.0);
+    assert_eq!(gain(&audio, sound), 1.5);
+    audio.tick(false, &ctx);
+    assert_eq!(gain(&audio, sound), 1.5, "the fade is over");
+    audio.pause();
+    audio.set_mod_sound_volume(sound, 0.25);
+    assert_eq!(gain(&audio, sound), 0.125, "while the game is paused");
+    audio.resume();
+    // One the game plays keeps the cut.
+    let louder = SoundInstance::for_ui("minecraft:ui.button.click", 1.0, 3.0, LegacyRandom::new(1));
+    let game = audio.play_instance(louder, true).0;
+    assert_eq!(gain(&audio, game), 0.5);
+}
+
+/// A gain over 1 makes up for distance and is cut at 1 after it (`AL_MAX_GAIN`): 12 blocks off
+/// with a range of 16, a quarter is left of a sound, three quarters of one at 3, and all of one at 8.
+#[test]
+fn a_gain_over_1_carries_further_and_is_never_over_the_file() {
+    let heard = |gain: f32| {
+        let mut m = Mixer::default();
+        let mut c = channel(sine(440.0), Some(16.0), [0.0, 0.0, 12.0], true);
+        c.gain = gain;
+        m.channels.insert(1, c);
+        rms(&listen(&mut m, 0.5))
+    };
+    let one = heard(1.0);
+    for (gain, expected) in [(0.5, 0.5), (3.0, 3.0), (4.0, 4.0), (8.0, 4.0)] {
+        let ratio = heard(gain) / one;
+        assert!((ratio - expected).abs() < 1e-3, "{gain}: {ratio}");
+    }
+}
+
 /// A source a client mod paused (`pause_source`) stays paused through the game's own pause
 /// and resume. A streamed or looping sound of it that starts meanwhile starts paused and
 /// keeps its channel, one still loading too, so the music manager keeps its track. A source

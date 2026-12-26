@@ -224,4 +224,14 @@ pub trait EffectsClientBackend {
     /// outside 0 to 1, for a sound that is already over, and on a server.
     #[access(ClientSetup)]
     fn sound_set_low_pass(&self, sound: SoundRef, gain: f32, gain_hf: f32) -> bool;
+    /// Side: client.
+    /// Plays the sound at `volume` from the next audio update, at once, as a tickable sound changes
+    /// its volume while it plays; a fade in progress ends there. 0 silences it without ending it
+    /// (a `fade` to 0 ends it): it plays on unheard until another volume. Above 1 it is louder
+    /// than `SoundPlay::volume` can make it (vanilla cuts that at 1 and only lets it reach further): what
+    /// the source's slider and the distance take away is made up for, up to the file's own level
+    /// (`AL_MAX_GAIN`). It changes while the game is paused too. False for a
+    /// volume that isn't a number at or above 0, for a sound that is already over, and on a server.
+    #[access(ClientSetup)]
+    fn sound_set_volume(&self, sound: SoundRef, volume: f32) -> bool;
 }

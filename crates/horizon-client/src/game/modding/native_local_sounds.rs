@@ -20,6 +20,7 @@ enum Change {
     Stop,
     Fade { volume: f32, ticks: u32 },
     Position([f64; 3]),
+    Volume(f32),
     Pitch(f32),
     LowPass([f32; 2]),
 }
@@ -29,7 +30,9 @@ impl Change {
         match self {
             Change::Stop => true,
             Change::Fade { volume, ticks } => ticks == 0 && volume <= 0.0,
-            Change::Position(_) | Change::Pitch(_) | Change::LowPass(_) => false,
+            Change::Position(_) | Change::Volume(_) | Change::Pitch(_) | Change::LowPass(_) => {
+                false
+            }
         }
     }
 }
@@ -189,6 +192,7 @@ impl Game<'_> {
                     self.audio.fade_mod_sound(instance, volume, ticks)
                 }
                 Change::Position(at) => self.audio.move_mod_sound(instance, at),
+                Change::Volume(volume) => self.audio.set_mod_sound_volume(instance, volume),
                 Change::Pitch(pitch) => self.audio.set_mod_sound_pitch(instance, pitch),
                 Change::LowPass(low_pass) => self.audio.set_mod_sound_low_pass(instance, low_pass),
             }
@@ -270,6 +274,13 @@ impl Game<'_> {
             return false;
         }
         self.change_mod_sound(sound, Change::Position(position))
+    }
+    /// For a client mod: from the next audio update, its sound plays at `volume` (at or above 0),
+    /// at once, in the place of a fade in progress. 0 silences it and doesn't end it, and above 1
+    /// it is louder than its file. False, changing nothing, for a volume that isn't a number at or
+    /// above 0, a sound that is already over, and on a server.
+    pub(super) fn sound_set_volume(&self, sound: SoundRef, volume: f32) -> bool {
+        volume.is_finite() && volume >= 0.0 && self.change_mod_sound(sound, Change::Volume(volume))
     }
     /// For a client mod: from the next audio update, its sound plays at `pitch` (above 0). False,
     /// changing nothing, for a pitch that isn't a number above 0, a sound that is already over,
@@ -552,10 +563,14 @@ mod tests {
                 assert!(!game.sound_set_low_pass(sound, gain, gain_hf));
             }
             assert!(game.sound_set_low_pass(sound, 0.5, 0.25));
+            assert!(!game.sound_set_volume(sound, -0.1));
+            assert!(!game.sound_set_volume(sound, f32::INFINITY));
+            assert!(game.sound_set_volume(sound, 2.5));
             game.tick_sound_engine();
             let id = game.mod_sounds.started[&sound.fields().id];
             let instance = game.audio.engine.instance(id).unwrap();
             assert_eq!(instance.low_pass, Some([0.5, 0.25]));
+            assert_eq!(instance.volume, 2.5);
             assert_eq!(game.sound_state(sound), Some(SoundState::Playing));
 
             assert!(game.sound_stop(sound));

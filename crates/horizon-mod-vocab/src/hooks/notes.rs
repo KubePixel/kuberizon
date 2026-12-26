@@ -1227,6 +1227,8 @@ computed at the call:
   does. A `SoundPlay` at volume 0 faded up fades in, and a later fade replaces one in progress. While the game is
   paused the fade waits, as vanilla's tickable sounds do (`SoundEngine.tick(paused)`): an interface or music sound
   keeps playing at the volume it had (`pauseAllExcept(MUSIC, UI)`), and any other sound pauses with the game.
+- `sound.set_volume(host, volume)` sets its volume at once and ends a fade. 0 doesn't end the sound, and above 1 isn't
+  cut to 1 as `SoundEngine.calculateVolume` cuts others': it carries further, never over the file's own level.
 - `sound.set_low_pass(host, gain, gain_hf)` takes `gain` of the whole sound and `gain_hf` of its treble (above about
   5 kHz), each 0 to 1, as OpenAL's `AL_FILTER_LOWPASS` does; 1 and 1 takes it off.
 

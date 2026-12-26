@@ -1399,7 +1399,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
                     (0.0, [0.0, 0.0], Some(d_sqr))
                 } else {
                     let distance = d_sqr.sqrt() as f32;
-                    let gain = ch_gain.clamp(0.0, 1.0) * distance_gain(*linear, distance);
+                    let gain = (ch_gain.max(0.0) * distance_gain(*linear, distance)).min(1.0);
                     let [left, right] = if *relative {
                         stereo_gains_with_length(d[0] as f32, d[1] as f32, -d[2] as f32, distance)
                     } else {
@@ -1442,7 +1442,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
                     (0.0, [0.0, 0.0], Some(d_sqr))
                 } else {
                     let distance = d_sqr.sqrt() as f32;
-                    let gain = ch_gain.clamp(0.0, 1.0) * distance_gain(*linear, distance);
+                    let gain = (ch_gain.max(0.0) * distance_gain(*linear, distance)).min(1.0);
                     let [mut left, mut right] = if *relative {
                         stereo_gains_with_length(d[0] as f32, d[1] as f32, -d[2] as f32, distance)
                     } else {
@@ -1462,7 +1462,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
         };
         let wet = match (&reverb, heard) {
             (Some(reverb), Some(d_sqr)) => {
-                ch_gain.clamp(0.0, 1.0) * reverb.heard_from(d_sqr.sqrt() as f32, *linear)
+                (ch_gain.max(0.0) * reverb.heard_from(d_sqr.sqrt() as f32, *linear)).min(1.0)
             }
             _ => 0.0,
         };
@@ -2857,6 +2857,10 @@ impl Audio {
         if let Some(instance) = self.engine.instance_mut(id) {
             instance.pitch = pitch;
         }
+    }
+    /// A client mod's `SoundRef::set_volume`.
+    pub fn set_mod_sound_volume(&mut self, id: InstanceId, volume: f32) {
+        self.engine.set_volume(id, volume, &mut self.backend);
     }
     /// A client mod's `SoundRef::set_low_pass`: `[gain, gain_hf]`, kept for a loop's repeats.
     pub fn set_mod_sound_low_pass(&mut self, id: InstanceId, low_pass: [f32; 2]) {
