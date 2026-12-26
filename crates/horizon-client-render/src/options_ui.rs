@@ -1917,6 +1917,8 @@ pub struct OptionsUi {
     pub pack_configs: std::collections::BTreeMap<String, horizon_polytone::pack::Configs>,
     /// The mods' buttons on the packs' rows (`pack_button`): the mod and what it says, by pack id.
     pub pack_buttons: std::collections::BTreeMap<String, (String, crate::text::Text)>,
+    /// The GUI sprites those buttons are drawn with, plain and hovered (`pack_button_icon`).
+    pub pack_button_icons: std::collections::BTreeMap<String, [String; 2]>,
     pub split_profiles: crate::split_profiles::SplitProfiles,
     /// HDR calibration while its page is open.
     pub calibration: Option<crate::hdr_calibration::Calibration>,
@@ -1997,6 +1999,7 @@ impl Default for OptionsUi {
             pack_browser: false,
             pack_infos: Vec::new(),
             pack_buttons: Default::default(),
+            pack_button_icons: Default::default(),
             pack_selection: Vec::new(),
             pack_screen: None,
             data_pack_dir: None,
@@ -3967,6 +3970,7 @@ impl OptionsUi {
         } else {
             Default::default()
         };
+        screen.mod_button_icons.clone_from(&self.pack_button_icons);
         screen
     }
     /// Escape or Done: leave the current page, applying page results.

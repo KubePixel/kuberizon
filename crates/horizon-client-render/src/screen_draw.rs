@@ -24,7 +24,7 @@ pub enum RenderPhase {
 /// One GUI call.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Draw {
-    /// `blitSprite`, the id without its namespace.
+    /// `blitSprite`: vanilla's id without its namespace, a mod's with it.
     Sprite {
         sprite: String,
         x: i32,
@@ -1103,7 +1103,7 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
             } => crate::ui::nine_slice(
                 batch,
                 atlas,
-                &format!("gui/sprites/{sprite}"),
+                &crate::button_hooks::gui_sprite_key(sprite),
                 *x as f32,
                 *y as f32,
                 *w as f32,

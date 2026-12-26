@@ -115,7 +115,7 @@ pub fn button_look(
 }
 
 /// The atlas name of GUI sprite `id`: vanilla's by path alone, a mod's with its namespace.
-fn gui_sprite_key(id: &str) -> String {
+pub fn gui_sprite_key(id: &str) -> String {
     match id.split_once(':') {
         Some(("minecraft", path)) => format!("gui/sprites/{path}"),
         Some((namespace, path)) => format!("{namespace}:gui/sprites/{path}"),

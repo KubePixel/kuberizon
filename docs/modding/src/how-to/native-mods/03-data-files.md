@@ -68,7 +68,8 @@ same options.
 
 A button on a pack's row of the Resource Packs screen is `pack_button`: answer `Some(tooltip)` for the packs
 (`event.pack`) you have something to show for. A press tells `pack_button_pressed` the pack, then your mod's own
-screen opens over the list, as for a `ScreenButton`.
+screen opens over the list, as for a `ScreenButton`. `pack_button_icon` gives it a picture of yours instead of the stock
+one: a GUI sprite of 16 x 16 pixels, and one named `<sprite>_highlighted` for when the pointer is on it.
 
 `host.reload_resource_packs()` loads the client's resources again, for a change in what `resource_pack_file` answers or
 in a pack's files. `host.selected_resource_packs()` is the player's selection, the lowest pack first, and

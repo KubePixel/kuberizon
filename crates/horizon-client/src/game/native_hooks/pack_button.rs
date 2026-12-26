@@ -30,10 +30,25 @@ impl Game<'_> {
             let label = answer.try_into_engine(&()).ok()?;
             Some((pack.to_owned(), (mod_id.to_owned(), label)))
         };
-        let buttons = (options.pack_infos.iter())
+        let buttons: std::collections::BTreeMap<_, _> = (options.pack_infos.iter())
             .filter_map(|p| ask(&p.id))
             .collect();
+        let mut icons = std::collections::BTreeMap::new();
+        for (pack, (mod_id, _)) in &buttons {
+            let mut sprite = None;
+            self.native_pack_button_icon(mod_id, pack, &mut sprite);
+            let drawn = |id: &str| {
+                let key = horizon_client::button_hooks::gui_sprite_key(id);
+                self.gui.atlas.sprites.contains_key(&key)
+            };
+            if let Some(sprite) = sprite.filter(|id| drawn(id)) {
+                let hovered = Some(format!("{sprite}_highlighted")).filter(|id| drawn(id));
+                let hovered = hovered.unwrap_or_else(|| sprite.clone());
+                icons.insert(pack.clone(), [sprite, hovered]);
+            }
+        }
         self.ui.options.pack_buttons = buttons;
+        self.ui.options.pack_button_icons = icons;
     }
     /// A press of the button a mod put on `pack`'s row: the mod hears of it, then its own screen
     /// opens over the list. False when nothing opened.
@@ -69,6 +84,14 @@ mod tests {
         ) {
             self.1.lock().unwrap().push(event.pack.to_owned());
         }
+        fn pack_button_icon(
+            &self,
+            _: &dyn ClientHost,
+            event: &mut mod_api::PackButtonIconEvent<'_>,
+        ) {
+            assert_eq!((event.mod_id, event.pack), ("options", "vanilla"));
+            *event.sprite = Some("minecraft:widget/button".into());
+        }
     }
 
     /// The Resource Packs screen has the button of the mod that answered for a pack, and its
@@ -94,6 +117,13 @@ mod tests {
                 assert_eq!(
                     (owner.as_str(), label.plain().as_str()),
                     ("options", "vanilla")
+                );
+                assert_eq!(
+                    game.ui.options.pack_button_icons["vanilla"],
+                    [
+                        "minecraft:widget/button",
+                        "minecraft:widget/button_highlighted"
+                    ]
                 );
                 game.handle_option_events(vec![Event::PackButton("vanilla".into())])
                     .unwrap();

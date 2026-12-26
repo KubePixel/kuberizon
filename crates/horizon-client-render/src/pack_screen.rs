@@ -421,6 +421,8 @@ pub struct PackScreen {
     pub with_options: std::collections::BTreeSet<String>,
     /// The packs whose cards carry a mod's button, and what each says when hovered.
     pub mod_buttons: std::collections::BTreeMap<String, Text>,
+    /// The sprites, plain and hovered, of those that have a picture of their own.
+    pub mod_button_icons: std::collections::BTreeMap<String, [String; 2]>,
     /// The browser's own search box, separate from the one that filters the
     /// player's installed packs.
     browser_search: TextField,
@@ -557,6 +559,7 @@ impl PackScreen {
             browsing_allowed: false,
             with_options: Default::default(),
             mod_buttons: Default::default(),
+            mod_button_icons: Default::default(),
             backdrop: Backdrop::None,
             browser_icons: Vec::new(),
             browser_search: {
@@ -1580,8 +1583,15 @@ impl PackScreen {
         let y = e.y + (e.height - OPTIONS_SIZE) / 2;
         Some((id.clone(), right - OPTIONS_SIZE - 2, y))
     }
-    /// The options button of a card, narrated as `name`: a small button with a sliders glyph.
-    fn draw_options_button(out: &mut Vec<Draw>, x: i32, y: i32, hover: bool, name: &Text) {
+    /// The options button of a card, narrated as `name`: a small button with a sliders glyph, or
+    /// the plain or hovered sprite of `icon`.
+    fn draw_options_button(
+        out: &mut Vec<Draw>,
+        (x, y): (i32, i32),
+        hover: bool,
+        name: &Text,
+        icon: Option<&[String; 2]>,
+    ) {
         crate::widgets::narratable(|| {
             crate::widgets::Narratable::button(
                 name.plain(),
@@ -1589,6 +1599,10 @@ impl PackScreen {
                 true,
             )
         });
+        if let Some(icon) = icon {
+            let sprite = &icon[usize::from(hover)];
+            return d::sprite(out, sprite, x, y, OPTIONS_SIZE, OPTIONS_SIZE);
+        }
         let sprite = if hover {
             "widget/button_highlighted"
         } else {
@@ -1808,16 +1822,17 @@ impl PackScreen {
                     let mut max = 157 - narrow;
                     let own = self.options_button(side, i).map(|(_, bx, by)| {
                         let info = tr("horizon.pack.optionsInfo");
-                        (bx, by, tr("horizon.pack.options"), info)
+                        (bx, by, tr("horizon.pack.options"), info, None)
                     });
                     let added = self.mod_button(side, i).map(|(id, bx, by)| {
                         let label = self.mod_buttons[&id].clone();
-                        (bx, by, label.clone(), label)
+                        let icon = self.mod_button_icons.get(&id).cloned();
+                        (bx, by, label.clone(), label, icon)
                     });
-                    for (bx, by, label, info) in own.into_iter().chain(added) {
+                    for (bx, by, label, info, icon) in own.into_iter().chain(added) {
                         let hover = hovered == Some(i)
                             && d::inside(mouse, bx, by, OPTIONS_SIZE, OPTIONS_SIZE);
-                        Self::draw_options_button(out, bx, by, hover, &label);
+                        Self::draw_options_button(out, (bx, by), hover, &label, icon.as_ref());
                         // A control for a pad's crosshair to glide onto and its D-pad to hop to,
                         // while the list shows it whole.
                         let mark = crate::widgets::targets_mark();
@@ -2115,6 +2130,21 @@ mod icon_tests {
         let (cx, cy) = (bx + 3, by + 3);
         let draws = screen.draw(&m, (cx, cy), 0, 0);
         assert!(draws.iter().any(|d| matches!(d, Draw::Tooltip { .. })));
+        // With a picture of its own only that is drawn there, the hovered one under the pointer.
+        let icon = ["demo:gear", "demo:gear_highlighted"].map(String::from);
+        screen.mod_button_icons.insert("file/Both".into(), icon);
+        for (mouse, shown) in [((cx, cy), "demo:gear_highlighted"), ((0, 0), "demo:gear")] {
+            let draws = screen.draw(&m, mouse, 0, 0);
+            let at = |d: &Draw| match d {
+                Draw::Sprite {
+                    sprite, x, y, w, h, ..
+                } if (*x, *y, *w, *h) == (bx, by, OPTIONS_SIZE, OPTIONS_SIZE) => {
+                    Some(sprite.clone())
+                }
+                _ => None,
+            };
+            assert_eq!(draws.iter().filter_map(at).collect::<Vec<_>>(), [shown]);
+        }
         let pressed = screen.click(&m, cx as f64, cy as f64);
         assert_eq!(pressed, Action::ModButton("file/Both".into()));
         assert!(screen.commit().is_empty());
