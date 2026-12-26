@@ -161,7 +161,8 @@ impl Game<'_> {
         if let Some(dir) = create.and_then(|o| o.pack_dir.as_deref()) {
             let world = std::env::current_dir()?.join("saves").join(folder);
             let packs = create.map_or(&[][..], |o| &o.data_packs[..]);
-            if let Err(e) = horizon_client::datapack::install(dir, &world, packs) {
+            let additional = create.map_or(&[][..], |o| &o.additional_data_packs[..]);
+            if let Err(e) = horizon_client::datapack::install(dir, &world, packs, additional) {
                 log::warn!("Horizon: data packs for {folder}: {e}");
             }
             let _ = std::fs::remove_dir_all(dir);
@@ -175,12 +176,14 @@ impl Game<'_> {
             if let Err(e) = std::fs::create_dir_all(&world) {
                 log::warn!("Horizon: data packs for {folder}: {}: {e}", world.display());
             } else {
-                let disabled: Vec<String> =
+                let mut disabled =
+                    horizon_client::datapack::left_out(&o.data_packs, &o.additional_data_packs);
+                disabled.extend(
                     horizon_client::datapack::feature_packs(&self.vanilla_root())
                         .into_iter()
                         .map(|p| p.id)
-                        .filter(|id| !o.data_packs.contains(id))
-                        .collect();
+                        .filter(|id| !o.data_packs.contains(id)),
+                );
                 let json = serde_json::json!({"enabled": o.data_packs, "disabled": disabled});
                 let file = world.join("datapacks.json");
                 if let Err(e) = std::fs::write(&file, json.to_string()) {

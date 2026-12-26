@@ -50,6 +50,9 @@ A pack players fill themselves, kept in your config folder, is `event.packs.add_
 and `position = PackPosition::Top` for a layer above the world's packs), is read from disk at every `/reload` or
 resource reload, holds any file a pack holds, and gets a `pack.mcmeta` written into it when it has none.
 
+`event.packs.add_data_pack_folder("datapacks")` offers every data pack in that folder of the game folder to every world,
+folders and zips, as if each world had them in its own `datapacks`: `file/<name>`, on until turned off.
+
 A pack that starts on and that the player can still turn off sets `default_enabled` instead of `always_active`: the
 game turns it on the first time it sees it, and a player who turns it off keeps it off.
 

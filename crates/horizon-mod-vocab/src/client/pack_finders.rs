@@ -169,4 +169,13 @@ pub trait PackFinders {
     /// [`PackFinderError::InvalidPath`] for a path leaving that folder, with
     /// [`PackFinderError::MissingPackage`] when the location's namespace isn't a loaded mod.
     fn add_config_pack_finders(&mut self, pack: PackRegistration) -> Result<(), PackFinderError>;
+    /// Every data pack in folder `folder` of the game folder (`datapacks`), folders and zips, as
+    /// vanilla's `FolderRepositorySource` with `PackSource.WORLD` finds a world's own: each is
+    /// `file/<name>` in every world and in Create World's Data Packs, listed by `/datapack` and on
+    /// until the player turns it off. One of a world's own `datapacks` folder with the same name
+    /// gives way to it. The folder is made when missing, read again at every `/reload`, and only
+    /// what has a `pack.mcmeta` in it is opened. Ignored for client resources, so one hook can
+    /// serve both kinds. Refused with [`PackFinderError::InvalidPath`] for a path leaving the game
+    /// folder.
+    fn add_data_pack_folder(&mut self, folder: &str) -> Result<(), PackFinderError>;
 }

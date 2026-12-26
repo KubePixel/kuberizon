@@ -98,6 +98,39 @@ impl PackFinders for Registry {
         let source = ResourceSource::directory(dir);
         self.push(id, entry, source)
     }
+    fn add_data_pack_folder(&mut self, folder: &str) -> Result<(), PackFinderError> {
+        if self.kind != PackType::ServerData {
+            return Ok(());
+        }
+        if !stays_inside(folder) {
+            return Err(PackFinderError::InvalidPath);
+        }
+        let dir = Game::native_config_dir()
+            .ok()
+            .and_then(|config| Some(config.parent()?.join(folder)))
+            .ok_or(PackFinderError::InvalidPath)?;
+        std::fs::create_dir_all(&dir).map_err(|_| PackFinderError::InvalidPath)?;
+        for mut pack in packs::folder(&dir, self.format()?) {
+            pack.selection = Some(PackInfo {
+                id: pack.id.clone(),
+                title: pack.title.clone(),
+                description: pack.raw_description.clone(),
+                description_style: pack.description_style.clone(),
+                source: ScreenSource::World,
+                compat: pack.compatibility,
+                icon: pack.icon_png().as_deref().and_then(load_icon),
+                required: false,
+                position: Position::Top,
+                fixed: false,
+                hidden: false,
+                default_enabled: true,
+            });
+            // `PackRepository.discoverAvailable`: a later source's pack takes the id.
+            self.packs.retain(|other| other.id != pack.id);
+            self.packs.push(pack);
+        }
+        Ok(())
+    }
 }
 impl Registry {
     /// The package of the loaded mod `namespace`.
@@ -190,11 +223,13 @@ pub(super) fn discover(kind: PackType, mods: &ModsState) -> Vec<Pack> {
 pub(super) fn data_packs(mods: &ModsState) -> Vec<std::sync::Arc<DataPack>> {
     discover(PackType::ServerData, mods)
         .into_iter()
-        .map(|pack| {
-            let mut data =
-                DataPack::from_source(pack.id, pack.source.open().expect("retained source"));
+        .filter_map(|pack| {
+            let source = (pack.source.open())
+                .inspect_err(|e| log::warn!("Failed to open pack {}: {e}", pack.id))
+                .ok()?;
+            let mut data = DataPack::with_overlays(pack.id, source)?;
             data.selection = pack.selection;
-            std::sync::Arc::new(data)
+            Some(std::sync::Arc::new(data))
         })
         .collect()
 }
@@ -206,6 +241,8 @@ pub(super) fn data_repository(
     additional: &[std::sync::Arc<DataPack>],
 ) -> Vec<DataPack> {
     let mut packs = horizon_client::datapack::discover_with_features(world, resources);
+    // `PackRepository.discoverAvailable`: a later source's pack takes the id.
+    packs.retain(|pack| !additional.iter().any(|other| other.id == pack.id));
     packs.extend(additional.iter().map(|pack| (**pack).clone()));
     packs.into_iter().map(DataPack::with_mod_files).collect()
 }

@@ -996,3 +996,96 @@ fn a_config_folder_pack_is_read_from_disk_at_the_top() {
     );
     crate::game::options::TEST_GAME_DIR.set(None);
 }
+
+/// The packs of a folder of the game folder are every world's: on until turned off, over a pack of
+/// the world with the same name, with the overlays for this data format, and off in a new world
+/// that left them out.
+#[test]
+fn a_mod_offers_a_folder_of_data_packs_to_every_world() {
+    struct Shared;
+    #[mod_api::__subscriptions]
+    impl Hooks for Shared {
+        fn add_pack_finders(&self, _host: HostSide<'_>, event: &mut AddPackFindersEvent<'_>) {
+            event.packs.add_data_pack_folder("shared/packs").unwrap();
+            for outside in ["../packs", "", "C:/packs"] {
+                let refused = event.packs.add_data_pack_folder(outside);
+                if event.packs.pack_type() == PackType::ServerData {
+                    assert_eq!(refused, Err(PackFinderError::InvalidPath), "{outside}");
+                }
+            }
+        }
+    }
+    let fixture = Fixture::new(false);
+    let sources = fixture.sources();
+    let game_dir = fixture.root.join("game");
+    crate::game::options::TEST_GAME_DIR.set(Some(game_dir.clone()));
+    let shared = game_dir.join("shared/packs");
+    let world = fixture.root.join("world");
+    let format = horizon_core::version::DATA_PACK_FORMAT;
+    let formats = serde_json::json!({"directory": "newer",
+        "min_format": [format.0, format.1], "max_format": [format.0, format.1]});
+    let meta = serde_json::json!({
+        "pack": {"description": "Shared", "min_format": [format.0, format.1],
+            "max_format": [format.0, format.1]},
+        "overlays": {"entries": [formats]},
+    })
+    .to_string();
+    let write = |pack: PathBuf, says: &str| {
+        for (name, bytes) in [
+            ("pack.mcmeta", meta.as_str()),
+            ("data/demo/function/who.mcfunction", says),
+        ] {
+            let path = pack.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        }
+    };
+    write(world.join("datapacks/same"), "say world");
+    write(shared.join("same"), "say shared");
+    let newer = shared.join("same/newer/data/demo/function");
+    fs::create_dir_all(&newer).unwrap();
+    fs::write(newer.join("over.mcfunction"), "say overlay").unwrap();
+    fs::create_dir_all(shared.join("no_pack")).unwrap();
+    let mut zip = zip::ZipWriter::new(fs::File::create(shared.join("two.zip")).unwrap());
+    zip.start_file("pack.mcmeta", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(meta.as_bytes()).unwrap();
+    zip.finish().unwrap();
+
+    let mods = vec![ModEntry::new("shared", Box::new(Shared))];
+    with_mods(mods.into(), || {
+        assert!(discover(PackType::ClientResources, &sources).is_empty());
+        let data = data_packs(&sources);
+        let ids: Vec<_> = data.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["file/same", "file/two.zip"]);
+        assert_eq!(
+            data[0].selection.as_ref().unwrap().source,
+            ScreenSource::World
+        );
+        let repository = data_repository(&world, &fixture.root, &data);
+        assert_eq!(repository.iter().filter(|p| p.id == "file/same").count(), 1);
+        let enabled = || horizon_client::datapack::enabled_ids(&world, &repository, &[]);
+        assert_eq!(enabled(), ["file/same", "file/two.zip"]);
+        let store = DataStore::load(&repository.iter().collect::<Vec<_>>());
+        for (name, says) in [("who", "say shared"), ("over", "say overlay")] {
+            let lines = &store.functions[&format!("demo:{name}")].lines;
+            assert_eq!(*lines, [FunctionLine::Command(says.into())]);
+        }
+
+        // Create World has them on; the one its screen left out stays off in the new world.
+        let mut options = horizon_client::title::WorldOptions::default();
+        options.set_additional_data_packs(data.clone().into());
+        assert_eq!(options.data_packs, ["vanilla", "file/same", "file/two.zip"]);
+        options.data_packs.retain(|id| id != "file/same");
+        let new_world = fixture.root.join("new");
+        let picked = fixture.root.join("picked");
+        fs::create_dir(&picked).unwrap();
+        horizon_client::datapack::install(&picked, &new_world, &options.data_packs, &data).unwrap();
+        let repository = data_repository(&new_world, &fixture.root, &data);
+        assert_eq!(
+            horizon_client::datapack::enabled_ids(&new_world, &repository, &[]),
+            ["file/two.zip"]
+        );
+    });
+    crate::game::options::TEST_GAME_DIR.set(None);
+}

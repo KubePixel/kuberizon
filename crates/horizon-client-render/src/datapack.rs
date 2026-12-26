@@ -105,6 +105,12 @@ impl DataPack {
     }
 }
 impl DataPack {
+    /// The pack `id` read from `source`, its overlays for the data pack format applied; None when
+    /// its overlay section does not parse, as vanilla then drops the pack.
+    pub fn with_overlays(id: String, source: ResourceSource) -> Option<Self> {
+        let source = with_overlays(&id, source)?;
+        Some(Self::from_source(id, source))
+    }
     /// A mod's passive data layer, without reading the archive's pack metadata.
     pub fn mod_layer(id: String, source: &crate::packs::Source) -> std::io::Result<Self> {
         Ok(Self {
@@ -477,15 +483,25 @@ pub fn folder_stamp(dir: &Path) -> Vec<(String, Option<std::time::SystemTime>)> 
     stamp.sort();
     stamp
 }
+/// The packs of `additional` sources that `selected` leaves out.
+pub fn left_out(selected: &[String], additional: &[std::sync::Arc<DataPack>]) -> Vec<String> {
+    let ids = additional.iter().map(|pack| &pack.id);
+    ids.filter(|id| !selected.contains(id)).cloned().collect()
+}
 /// Create World's packs into the new world before it opens
 /// (`copyTempDataPackDirToNewWorld`): every pack of `dir` goes to
 /// `<world>/datapacks`, and `datapacks.json` enables those `selected`
-/// (lowest priority first) and disables the rest.
-pub fn install(dir: &Path, world: &Path, selected: &[String]) -> Result<(), String> {
+/// (lowest priority first) and disables the rest, those of `additional` sources too.
+pub fn install(
+    dir: &Path,
+    world: &Path,
+    selected: &[String],
+    additional: &[std::sync::Arc<DataPack>],
+) -> Result<(), String> {
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     let target = world.join("datapacks");
     std::fs::create_dir_all(&target).map_err(|e| err(&target, e))?;
-    let mut disabled = Vec::new();
+    let mut disabled = left_out(selected, additional);
     for pack in crate::packs::folder(dir, horizon_core::version::DATA_PACK_FORMAT) {
         let from = match &pack.source {
             crate::packs::Source::Dir(from) | crate::packs::Source::Zip(from) => from,
@@ -497,7 +513,7 @@ pub fn install(dir: &Path, world: &Path, selected: &[String]) -> Result<(), Stri
             }
         };
         copy(from, &target.join(pack.id.trim_start_matches("file/")))?;
-        if !selected.contains(&pack.id) {
+        if !selected.contains(&pack.id) && !disabled.contains(&pack.id) {
             disabled.push(pack.id);
         }
     }
@@ -3224,7 +3240,7 @@ mod tests {
             ]
         );
         let selected = ["vanilla", "file/old.zip", "file/fns"].map(String::from);
-        install(&dir, &world, &selected).unwrap();
+        install(&dir, &world, &selected, &[]).unwrap();
         let packs = discover(&world);
         let ids: Vec<&str> = packs.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["file/fns", "file/off", "file/old.zip"]);
