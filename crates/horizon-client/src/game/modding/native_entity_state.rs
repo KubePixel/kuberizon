@@ -699,8 +699,10 @@ impl Game<'_> {
         // `ServerLevel.tickNonPassenger` counts the tick before `EntityTickEvent.Pre`; the
         // families here count it as they tick.
         let counted = i32::from(self.creatures.in_tick_pre == Some(entity.id()));
-        let ticks: i32 = match self.native_entity_target(entity)? {
+        let ticks: i32 = match self.native_entity_read_target(entity)? {
             Target::Mob(id) => self.mobs.iter().find(|m| m.id == id)?.age as i32,
+            // A client keeps no count for the others.
+            _ if !self.is_logical_server() => return None,
             Target::Item(id) => self.dropped.iter().find(|i| i.id == id)?.ticks as i32,
             Target::Orb(id) => self.orbs.iter().find(|o| o.id == id)?.ticks as i32,
             Target::Cart(id) => self.carts.iter().find(|c| c.id == id)?.tick_count,

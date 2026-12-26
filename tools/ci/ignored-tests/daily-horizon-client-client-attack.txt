@@ -6,3 +6,5 @@ horizon-client game::native_player_attack::tests::a_predicted_attack_moves_its_a
 horizon-client game::remote::entity_reads_tests::a_client_reads_teams_and_a_pets_owner lib daily resources
 # player_lunge_forward
 horizon-client game::native_player_attack::tests::a_mod_makes_a_player_lunge lib daily resources
+# Client reads of look, size and age.
+horizon-client game::remote::entity_reads_tests::a_client_reads_an_entitys_look_size_and_ticks lib daily resources

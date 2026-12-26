@@ -413,3 +413,24 @@ fn a_client_reads_teams_and_a_pets_owner() {
         assert_eq!(team.name, "red", "a pet is on its owner's team");
     });
 }
+
+/// `getViewVector`, `getBbWidth`, `getBbHeight` and `tickCount` of the client's own copy.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_an_entitys_look_size_and_ticks() {
+    joined(|game| {
+        add(game, 50, "minecraft:pig", 0);
+        let pig = game.entity(50).unwrap();
+        assert_eq!(game.entity_view_vector(pig), Some([0.0, 0.0, 1.0]));
+        let [width, height] = game.entity_dimensions(pig).unwrap();
+        assert!((width - 0.9).abs() < 1e-6 && (height - 0.9).abs() < 1e-6);
+        let start = game.entity_tick_count(pig).unwrap();
+        for _ in 0..3 {
+            game.tick_remote_entities(true);
+        }
+        assert_eq!(game.entity_tick_count(pig), Some(start + 3));
+        let me = game.entity(ME as u32).unwrap();
+        assert_eq!(game.entity_tick_count(me), None);
+        assert!(game.entity_view_vector(me).is_some() && game.entity_dimensions(me).is_some());
+    });
+}

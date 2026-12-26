@@ -329,7 +329,7 @@ pub trait EntitiesBackend {
     /// a client.
     #[access(WorldOnly)]
     fn entity_is_looking_at_me(&self, entity: EntityRef, player: PlayerRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// The unit vector the entity looks along (`Entity.getViewVector`, from
     /// its pitch and yaw). API 379.
     #[access(WorldOnly)]
@@ -399,7 +399,7 @@ pub trait EntitiesBackend {
     /// `north`, `south`, `east` or `west`.
     #[access(WorldOnly)]
     fn entity_direction(&self, entity: EntityRef) -> Option<&'static str>;
-    /// Side: server.
+    /// Side: both.
     /// The entity's width and height (`Entity.getBbWidth`, `getBbHeight`):
     /// its box's, so a baby's or a scaled entity's own.
     #[access(WorldOnly)]
@@ -644,9 +644,10 @@ pub trait EntitiesBackend {
     /// Returns the entity's frozen ticks (`Entity.getTicksFrozen`).
     #[access(WorldOnly)]
     fn entity_ticks_frozen(&self, entity: EntityRef) -> Option<i32>;
-    /// Side: server.
+    /// Side: both.
     /// Ticks the entity has lived (`Entity.tickCount`): mobs, item entities,
-    /// experience orbs and minecarts. Wraps as vanilla's `int` does.
+    /// experience orbs and minecarts. Wraps as vanilla's `int` does. On a client only mobs and other
+    /// players, counted from when the client was told of them.
     #[access(WorldOnly)]
     fn entity_tick_count(&self, entity: EntityRef) -> Option<i32>;
     /// Side: server.
