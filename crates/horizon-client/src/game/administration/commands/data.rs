@@ -1372,6 +1372,10 @@ impl Game<'_> {
                 }
                 Ok(())
             }
+            // A `store` callback runs in the command's level, not in the entity's.
+            DataRef::Entity(t) if self.elsewhere(*t) => self
+                .in_target_level(*t, |g| g.apply_entity_nbt(*t, tag))
+                .unwrap_or_else(|| Err(err("commands.data.merge.failed", &[]))),
             DataRef::Entity(t) => self.apply_entity_nbt(*t, tag),
             DataRef::Block(p) => {
                 self.normalize_command_block_components(*p, &mut tag);

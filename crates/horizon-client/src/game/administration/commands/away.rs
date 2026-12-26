@@ -238,6 +238,42 @@ mod tests {
         });
     }
 
+    /// `execute store ... entity` writes through `EntityDataAccessor.setData` of the entity
+    /// itself, wherever it is.
+    #[test]
+    #[ignore = "daily"]
+    fn a_stored_result_reaches_an_entity_of_another_level() {
+        with_game(|game| {
+            assert!(say(game, "difficulty easy").0);
+            let summon = r#"execute in minecraft:the_end run summon vindicator 8 101 8 {Tags:["v"],NoAI:1b,NoGravity:1b,attributes:[{id:"minecraft:max_health",base:50d}]}"#;
+            let (ok, said) = say(game, summon);
+            assert!(ok, "{said}");
+            assert!(say(game, "scoreboard objectives add gap dummy").0);
+            assert!(say(game, "scoreboard players set #a gap 75").0);
+            for (path, kind, query, value) in [
+                (
+                    r#"attributes[{id:"minecraft:max_health"}].base"#,
+                    "double",
+                    "attribute @e[tag=v,limit=1] minecraft:max_health base get",
+                    "75.0",
+                ),
+                (
+                    "Health",
+                    "float",
+                    "data get entity @e[tag=v,limit=1] Health",
+                    "75.0f",
+                ),
+            ] {
+                let store = format!(
+                    "execute store result entity @e[tag=v,limit=1] {path} {kind} 1 run scoreboard players get #a gap"
+                );
+                assert!(say(game, &store).0, "{store}");
+                let (ok, said) = say(game, query);
+                assert!(ok && said.contains(value), "{path}: {said}");
+            }
+        });
+    }
+
     /// The commands that change an entity change the one of the other level.
     #[test]
     #[ignore = "daily"]
