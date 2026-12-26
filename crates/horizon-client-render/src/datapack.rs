@@ -122,6 +122,69 @@ impl DataPack {
         }
     }
 }
+/// Hook point for native mods (`data_pack_file`): file `path` of data pack `pack` as the world's
+/// repository opens it. A mod sets `hide` or `replace`, as for `resource_pack_file`.
+#[inline(never)]
+pub fn native_data_pack_file(
+    context: &mod_api::RegistrationContext,
+    pack: &str,
+    path: &str,
+    hide: &mut bool,
+    replace: &mut Option<Vec<u8>>,
+    files: &dyn mod_api::PackFiles,
+) {
+    mod_api::dispatch_data_pack_file(context, pack, path, hide, replace, files);
+}
+
+/// A data pack's files as it ships them, its overlays already over its base.
+struct OwnFiles<'a>(&'a ResourceSource);
+impl mod_api::PackFiles for OwnFiles<'_> {
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.0.read(path).ok()
+    }
+    fn list(&self, prefix: &str) -> Vec<String> {
+        self.0.list(prefix)
+    }
+}
+
+impl DataPack {
+    /// The pack as the mods make it (`data_pack_file`, `pack_added_files`): its files stay where
+    /// they are, read when asked for.
+    pub fn with_mod_files(self) -> Self {
+        use crate::resource_source::Resource;
+        use mod_api::__private::{game::RegistrationContextNew, listened};
+        use mod_api::HookId;
+        let asked = listened(HookId::DataPackFile);
+        if !asked && !listened(HookId::PackAddedFiles) {
+            return self;
+        }
+        let context = mod_api::RegistrationContext::new();
+        let files = OwnFiles(&self.source);
+        let server = mod_api::PackType::ServerData;
+        let mut index: BTreeMap<_, _> = crate::packs::mod_added(server, &self.id, &files, "data/")
+            .into_iter()
+            .map(|(name, bytes)| (name, Resource::bytes(bytes)))
+            .collect();
+        for name in self.source.list("") {
+            let (mut hide, mut replace) = (false, None);
+            if asked && name.starts_with("data/") {
+                native_data_pack_file(&context, &self.id, &name, &mut hide, &mut replace, &files);
+            }
+            let file = match replace {
+                Some(bytes) => Resource::bytes(bytes),
+                None => Resource::file(self.source.clone(), name.clone()),
+            };
+            index.insert(name.clone(), file);
+            if hide {
+                index.remove(&name);
+            }
+        }
+        Self {
+            source: ResourceSource::indexed(index),
+            ..self
+        }
+    }
+}
 /// The packs in `<world>/datapacks`, sorted by name.
 pub fn discover(world: &Path) -> Vec<DataPack> {
     discover_folder(&world.join("datapacks"))

@@ -1201,7 +1201,7 @@ pub fn native_pack_added_files(
 }
 
 /// The files the mods give pack `pack` besides its own (`pack_added_files`), those under `top`.
-fn mod_added(
+pub(crate) fn mod_added(
     pack_type: mod_api::PackType,
     pack: &str,
     files: &dyn mod_api::PackFiles,

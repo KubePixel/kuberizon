@@ -268,6 +268,97 @@ fn a_default_enabled_pack_starts_on_once_and_stays_off_once_turned_off() {
     });
 }
 
+/// A mod leaves out, rewrites and adds files of a world's pack: what loads is its answer, for a
+/// file it hid the copy of the pack below.
+#[test]
+fn a_mod_changes_the_files_of_a_worlds_data_pack() {
+    struct Options;
+    #[mod_api::__subscriptions]
+    impl Hooks for Options {
+        fn data_pack_file(
+            &self,
+            _: &mod_api::RegistrationContext,
+            event: &mut mod_api::DataPackFileEvent<'_>,
+        ) {
+            if event.pack != "file/high" {
+                return;
+            }
+            let path = |name: &str| format!("data/demo/function/{name}.mcfunction");
+            event.hide = event.path == path("hidden");
+            if event.path == path("changed") {
+                assert_eq!(event.files.read("options.txt").unwrap(), b"new");
+                *event.replace = Some(b"say replaced".to_vec());
+            }
+        }
+        fn pack_added_files(
+            &self,
+            _: &mod_api::RegistrationContext,
+            event: &mut mod_api::PackAddedFilesEvent<'_>,
+        ) {
+            assert_eq!(event.pack_type, PackType::ServerData);
+            if event.pack == "file/high" {
+                let functions = event.files.list("data/demo/function/");
+                assert_eq!(functions.len(), 3);
+                for name in ["added", "kept"] {
+                    let path = format!("data/demo/function/{name}.mcfunction");
+                    event.added.push((path, b"say added".to_vec()));
+                }
+                event.added.push(("options.txt".into(), b"no".to_vec()));
+            }
+        }
+    }
+    let fixture = Fixture::new(false);
+    let world = fixture.root.join("world");
+    let write = |name: &str, bytes: &str| {
+        let path = world.join("datapacks").join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    };
+    let format = horizon_core::version::DATA_PACK_FORMAT;
+    for pack in ["high", "low"] {
+        let meta = serde_json::json!({"pack": {"description": pack,
+            "min_format": [format.0, format.1], "max_format": [format.0, format.1]}});
+        write(&format!("{pack}/pack.mcmeta"), &meta.to_string());
+        for name in ["hidden", "changed", "kept"] {
+            let file = format!("{pack}/data/demo/function/{name}.mcfunction");
+            write(&file, &format!("say {pack}"));
+        }
+    }
+    write("high/options.txt", "new");
+    let order = r#"{"enabled":["vanilla","file/low","file/high"],"disabled":[]}"#;
+    fs::write(world.join("datapacks.json"), order).unwrap();
+    with_mods(
+        vec![ModEntry::new("options", Box::new(Options))].into(),
+        || {
+            let stack = crate::game::functions::pack_stack(
+                &world,
+                &fixture.root,
+                &Default::default(),
+                &Default::default(),
+                true,
+                &[],
+                &[],
+            );
+            let store = DataStore::load(&stack.enabled_packs().collect::<Vec<_>>());
+            for (name, said) in [
+                ("hidden", "low"),
+                ("changed", "replaced"),
+                ("kept", "high"),
+                ("added", "added"),
+            ] {
+                assert_eq!(
+                    store.functions[&format!("demo:{name}")].lines,
+                    [FunctionLine::Command(format!("say {said}"))],
+                    "{name}"
+                );
+            }
+            let high = stack.enabled_packs().find(|p| p.id == "file/high").unwrap();
+            assert_eq!(high.read("options.txt").unwrap(), b"new");
+            assert_eq!(high.description(), "high");
+        },
+    );
+}
+
 #[test]
 fn contributed_packs_are_discoverable_and_only_selected_resources_apply() {
     for archive in [false, true] {

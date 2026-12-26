@@ -62,6 +62,10 @@ before you ask.
 `pack_added_files` gives a pack files it lacks: push `(path, bytes)` to `event.added`, after looking through the pack
 with `event.files.list(prefix)`.
 
+`data_pack_file` is the same question for the `data/` files of a world's data packs, and `pack_added_files` is asked
+for those too (`event.pack_type`). The repository is read more than once as a world opens, so answer the same for the
+same options.
+
 A button on a pack's row of the Resource Packs screen is `pack_button`: answer `Some(tooltip)` for the packs
 (`event.pack`) you have something to show for. A press tells `pack_button_pressed` the pack, then your mod's own
 screen opens over the list, as for a `ScreenButton`.

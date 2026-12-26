@@ -207,7 +207,7 @@ pub(super) fn data_repository(
 ) -> Vec<DataPack> {
     let mut packs = horizon_client::datapack::discover_with_features(world, resources);
     packs.extend(additional.iter().map(|pack| (**pack).clone()));
-    packs
+    packs.into_iter().map(DataPack::with_mod_files).collect()
 }
 
 impl Game<'_> {
