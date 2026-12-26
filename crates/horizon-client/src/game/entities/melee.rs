@@ -192,35 +192,19 @@ impl Game<'_> {
             return true;
         }
         // A painting nearer than the targeted block and mob breaks instead.
-        if let Some((i, d)) = self.painting_hit()
-            && self.mob_hit().is_none_or(|m| d < m.1)
-            && self.before_block(d)
-        {
-            // BlockAttachedEntity.skipAttackInteraction: a player may not
-            // touch a decoration where `mayInteract` refuses (spawn
-            // protection, the world border), and the attack goes no further.
-            let p = self.paintings[i].pos;
-            if !self.may_interact_at(BlockPos::new(p[0], p[1], p[2])) {
-                return true;
-            }
-            // `BlockAttachedEntity.hurtServer` refuses first through `isInvulnerableToBase`.
-            if self.native_player_hit_invulnerable(self.paintings[i].id, "minecraft:painting") {
-                self.attack_ticks = 0;
-            } else {
-                self.break_painting(i, true);
-            }
+        if self.attack_painting(None) {
             return true;
         }
         // A ghast's fireball or a wind charge in front: turned back.
         if self.attack_redirectable() {
             return true;
         }
-        if self.attack_frame()
-            || self.attack_armor_stand()
-            || self.attack_cushion()
+        if self.attack_frame(None)
+            || self.attack_armor_stand(None)
+            || self.attack_cushion(None)
             || self.attack_boat()
-            || self.attack_cart()
-            || self.attack_dragon()
+            || self.attack_cart(None)
+            || self.attack_dragon(None)
         {
             return true;
         }
@@ -233,6 +217,44 @@ impl Game<'_> {
         self.attack_mob(index);
         // Minecraft.startAttack swings after the attack.
         self.swing_arm();
+        true
+    }
+
+    /// `Player.attack` on the decoration, armor stand, cushion, cart, dragon part or end crystal
+    /// an attack packet names: that one, whatever stands in front of it.
+    pub(super) fn attack_named(&mut self, id: i32) -> bool {
+        self.attack_painting(Some(id))
+            || self.attack_frame(Some(id))
+            || self.attack_armor_stand(Some(id))
+            || self.attack_cushion(Some(id))
+            || self.attack_cart(Some(id))
+            || self.attack_dragon(Some(id))
+    }
+
+    /// `BlockAttachedEntity.skipAttackInteraction` for the painting under the crosshair, or the
+    /// one an attack packet named.
+    fn attack_painting(&mut self, target: Option<i32>) -> bool {
+        let Some((i, d)) = (match target {
+            Some(id) => Self::named_entity(&self.paintings, id, |p| p.id).map(|i| (i, 0.0)),
+            None => self.painting_hit(),
+        }) else {
+            return false;
+        };
+        if target.is_none() && (self.mob_hit().is_some_and(|m| d >= m.1) || !self.before_block(d)) {
+            return false;
+        }
+        // A player may not touch a decoration where `mayInteract` refuses (spawn
+        // protection, the world border), and the attack goes no further.
+        let p = self.paintings[i].pos;
+        if !self.may_interact_at(BlockPos::new(p[0], p[1], p[2])) {
+            return true;
+        }
+        // `BlockAttachedEntity.hurtServer` refuses first through `isInvulnerableToBase`.
+        if self.native_player_hit_invulnerable(self.paintings[i].id, "minecraft:painting") {
+            self.attack_ticks = 0;
+        } else {
+            self.break_painting(i, true);
+        }
         true
     }
 }

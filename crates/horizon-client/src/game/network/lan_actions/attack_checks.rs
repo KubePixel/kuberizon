@@ -9,7 +9,6 @@ impl Game<'_> {
     /// `AbstractArrow` that is not `isAttackable` is disconnected with
     /// `multiplayer.disconnect.invalid_entity_attacked`.
     pub(super) fn guest_attack_stops(&mut self, gi: usize, id: i32) -> bool {
-        use crate::game::commands::Target;
         let Some(host) = self.lan.as_ref() else {
             return true;
         };
@@ -23,26 +22,9 @@ impl Game<'_> {
         let target = if guest.entity_id == id {
             Some(guest.bounds())
         } else {
-            self.level_entity(id).and_then(|target| {
-                let refused = match target {
-                    Target::Item(_) | Target::Orb(_) => true,
-                    Target::Projectile(_) | Target::Trident(_) => {
-                        let kind = self.target_type(target);
-                        if !matches!(
-                            kind.as_str(),
-                            "minecraft:arrow" | "minecraft:spectral_arrow" | "minecraft:trident"
-                        ) {
-                            return None;
-                        }
-                        let sync = host.hub.lan.shared.sync();
-                        !arrow_attackable(&sync.tags, sync.id("minecraft:entity_type", &kind))
-                    }
-                    _ => false,
-                };
-                refused
-                    .then(|| self.selector_target_bounds(target))
-                    .flatten()
-            })
+            self.level_entity(id)
+                .filter(|&target| self.never_attacked(target))
+                .and_then(|target| self.selector_target_bounds(target))
         };
         let Some(target) = target else {
             return false;
@@ -63,6 +45,26 @@ impl Game<'_> {
         );
         log::warn!("Player {name} tried to attack an invalid entity");
         true
+    }
+
+    /// A target handleAttack takes for an invalid one: an `ItemEntity`, an `ExperienceOrb` or an
+    /// `AbstractArrow` that is not `isAttackable`.
+    pub(super) fn never_attacked(&self, target: crate::game::commands::Target) -> bool {
+        use crate::game::commands::Target;
+        match target {
+            Target::Item(_) | Target::Orb(_) => true,
+            Target::Projectile(_) | Target::Trident(_) => {
+                let kind = self.target_type(target);
+                matches!(
+                    kind.as_str(),
+                    "minecraft:arrow" | "minecraft:spectral_arrow" | "minecraft:trident"
+                ) && self.lan.as_ref().is_some_and(|host| {
+                    let sync = host.hub.lan.shared.sync();
+                    !arrow_attackable(&sync.tags, sync.id("minecraft:entity_type", &kind))
+                })
+            }
+            _ => false,
+        }
     }
 
     /// The main-hand stack has `minecraft:piercing_weapon` (a spear's).

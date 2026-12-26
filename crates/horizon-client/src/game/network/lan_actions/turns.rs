@@ -34,6 +34,7 @@ impl Game<'_> {
         f: impl FnOnce(&mut Self) -> R,
     ) -> Result<R, TurnRefused> {
         let swap = self.enter_guest_at(gi, conn, outer_dimension)?;
+        self.guest_turns.push((swap, outer_dimension));
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             crate::game::dedicated::crash_fixture("guest", || {
                 self.lan
@@ -47,7 +48,10 @@ impl Game<'_> {
             result
         }));
         // Commit the guest's progress and restore the outer player before propagating a panic.
-        self.leave_guest(swap);
+        // None after a panic while `player_attack` had it closed.
+        if let Some((swap, _)) = self.guest_turns.pop() {
+            self.leave_guest(swap);
+        }
         match result {
             Ok(result) => Ok(result),
             Err(payload) => {

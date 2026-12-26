@@ -1846,4 +1846,32 @@ pub trait PlayersBackendMut {
     /// a survival player without the item.
     #[access(WorldOnly)]
     fn player_try_pick_item(&mut self, player: PlayerRef, stack: &ItemStack) -> bool;
+    /// Side: server.
+    /// The player attacks `target` with the stack in `hand`: the game's own path for an attack
+    /// packet (`ServerGamePacketListenerImpl.handleAttack`, then `Player.attack`), for any player,
+    /// finished when it returns. Damage, enchantments, critical hit, sweep, knockback, the
+    /// weapon's wear, statistics, `attack_entity` and every hurt hook are those of a player's own
+    /// blow. Call it as often as needed, from the player's own payload handler or hook too: each
+    /// blow reads the attack strength ticker and the attributes as they are at that call, and
+    /// resets the ticker.
+    ///
+    /// Reach is the weapon's `attack_range`, else the `entity_interaction_range` attribute, with
+    /// the 3 blocks of tolerance a packet gets; walls are not looked at. A dragon part's id hits
+    /// that part. With `Hand::Off` the off-hand stack is the main-hand item for the blow: its
+    /// modifiers and enchantments count, the main item's do not, and the wear goes to it. No arm
+    /// swings (the client's `Minecraft.startAttack` does that) and no equip sound is played.
+    ///
+    /// `Ok(true)`: the blow was struck, hurt or not. `Ok(false)`: nothing was, for a spectator, a
+    /// blow a mod stopped, or a target that takes none. Refused with `Stale` (the handle, a dead
+    /// player, one in another level), `Busy` (another player's turn is open, or a command's),
+    /// `OutOfReach`, `Protected` (outside the world border) or `InvalidTarget` (the player
+    /// themselves, an item, an orb, a plain arrow, an entity not in this level). An aborted
+    /// transaction does not take the blow back.
+    #[access(WorldOnly)]
+    fn player_attack(
+        &mut self,
+        player: PlayerRef,
+        target: EntityRef,
+        hand: Hand,
+    ) -> Result<bool, ActionRefused>;
 }

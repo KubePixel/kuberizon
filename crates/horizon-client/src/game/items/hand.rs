@@ -310,6 +310,10 @@ impl Game<'_> {
     }
     /// `swing(hand)` for the hand that acts, with the default animation.
     pub(super) fn swing_arm(&mut self) {
+        // `Player.attack` swings nothing by itself: the swing is the client's `Minecraft.startAttack`.
+        if self.player_attack_running {
+            return;
+        }
         self.swing_hand(self.hand, SwingAnimation::DEFAULT);
     }
     /// `swing_arm` for a use whose result is `SwingSource.PREDICTED`: the

@@ -101,7 +101,7 @@ impl Game<'_> {
         &mut self,
         gi: usize,
         id: i32,
-        location: Option<[f64; 3]>,
+        location: [f64; 3],
     ) -> Option<([f64; 3], [f64; 3])> {
         let eye = {
             let g = &self.lan.as_ref()?.hub.guests[gi];
@@ -110,20 +110,7 @@ impl Game<'_> {
         let object = || {
             let (lo, hi, origin) = self.object_target(id)?;
             let middle = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
-            let Some(l) = location else {
-                // A boat's mobs sit over its middle: aim low at its near
-                // side, so the ray meets the boat before them (the server
-                // attacks the entity it is sent).
-                let carries = u32::try_from(id).is_ok_and(|v| {
-                    self.boats.iter().any(|b| b.id == v) && !self.boat_mobs(v).is_empty()
-                });
-                if carries {
-                    let near = |k: usize| eye[k].clamp(lo[k] + 0.01, hi[k] - 0.01);
-                    return Some([near(0), lo[1] + 0.05, near(2)]);
-                }
-                return Some(middle);
-            };
-            let point = [0, 1, 2].map(|k| origin[k] + l[k]);
+            let point = [0, 1, 2].map(|k| origin[k] + location[k]);
             // A little inside the box, so the ray from the eye meets it.
             let inside = [0, 1, 2].map(|k| {
                 let margin = ((hi[k] - lo[k]) / 2.0).min(0.01);
@@ -501,7 +488,7 @@ impl Game<'_> {
         let before = host.hub.guests[gi].vehicle;
         // Packet interactions aim the server's ray at the clicked entity. A fake already
         // supplies its own viewpoint; its explicit target must not change that rotation.
-        if !host.hub.guests[gi].is_fake() && self.look_at_entity(gi, id, Some(location)).is_none() {
+        if !host.hub.guests[gi].is_fake() && self.look_at_entity(gi, id, location).is_none() {
             return Ok(false);
         }
         let target = InteractTarget { id, location };
@@ -695,15 +682,19 @@ impl Game<'_> {
             }
             return Ok(true);
         }
-        let Some(host) = self.lan.as_ref() else {
-            return Err(ActionRefused::Stale);
-        };
-        let (old_yaw, old_pitch) = (host.hub.guests[gi].yaw, host.hub.guests[gi].pitch);
         let boat = self.boats.iter().position(|boat| boat.id as i32 == id);
-        // A packet names its target already. Keep the attacker's actual yaw
-        // for the boat's knockback instead of aiming a ray at its center.
-        if boat.is_none() && self.look_at_entity(gi, id, None).is_none() {
-            return Err(ActionRefused::InvalidTarget);
+        // A packet names its target already: the blow takes that one, not what a ray toward it
+        // meets, and the attacker keeps its own yaw for the knockback.
+        if boat.is_none()
+            && self.object_target(id).is_none()
+            && self.tracked_special_id(id).is_none()
+        {
+            // A dying mob takes no blow.
+            return if self.mobs.iter().any(|m| m.id as i32 == id) {
+                Ok(false)
+            } else {
+                Err(ActionRefused::InvalidTarget)
+            };
         }
         // A mace's smash sets the attacker's velocity and sends it at once, before the
         // Wind Burst's push (MaceItem.hurtEnemy, then the post-attack effects).
@@ -717,7 +708,7 @@ impl Game<'_> {
                     g.strike_boat(index);
                     g.swing_arm();
                 } else {
-                    g.attack();
+                    g.attack_named(id);
                 }
                 let p = g.player.as_mut()?;
                 let sent = std::mem::replace(&mut p.health.sync_velocity, marked);
@@ -734,14 +725,6 @@ impl Game<'_> {
             && let Ok(id) = u32::try_from(id)
         {
             host.mob_players.insert(id, conn);
-        }
-        {
-            let value = old_yaw;
-            host.hub.guests.update(gi, |guest| guest.yaw = value);
-        }
-        {
-            let value = old_pitch;
-            host.hub.guests.update(gi, |guest| guest.pitch = value);
         }
         Ok(true)
     }

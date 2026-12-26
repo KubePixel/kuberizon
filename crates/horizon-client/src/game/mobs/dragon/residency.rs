@@ -97,16 +97,23 @@ impl Game<'_> {
     /// The box of the dragon part or end crystal guests know as entity `id`
     /// (`EnderDragonPart`s follow the dragon's id).
     pub(in crate::game) fn tracked_special_box(&self, id: i32) -> Option<Aabb> {
-        let id = u32::try_from(id).ok().filter(|&id| id != 0)?;
-        if let Some(d) = self.dragon.as_ref().filter(|d| d.alive() && d.id != 0)
-            && (d.id + 1..=d.id + 8).contains(&id)
-        {
-            return Some(d.part_box((id - d.id - 1) as usize));
-        }
-        let i = self.crystals.iter().position(|c| c.id == id)?;
+        let special = self.tracked_special_id(id)?;
         self.special_targets()
             .into_iter()
-            .find(|(s, _)| *s == CRYSTAL_IDS + i as u32)
+            .find(|(s, _)| *s == special)
             .map(|(_, b)| b)
+    }
+
+    /// The `special_targets` id of the dragon part or end crystal guests know as entity `id`.
+    /// The dragon's own id is its body: `EnderDragon.hurtServer` hurts that part.
+    pub(in crate::game) fn tracked_special_id(&self, id: i32) -> Option<u32> {
+        let id = u32::try_from(id).ok().filter(|&id| id != 0)?;
+        if let Some(d) = self.dragon.as_ref().filter(|d| d.alive() && d.id != 0)
+            && (d.id..=d.id + 8).contains(&id)
+        {
+            return Some(SPECIAL + (id - d.id).checked_sub(1).unwrap_or(BODY as u32));
+        }
+        let i = self.crystals.iter().position(|c| c.id == id)?;
+        Some(CRYSTAL_IDS + i as u32)
     }
 }

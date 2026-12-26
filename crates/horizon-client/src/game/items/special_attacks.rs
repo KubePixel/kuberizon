@@ -22,11 +22,14 @@ impl Game<'_> {
         }
     }
 
-    pub(super) fn attack_dragon(&mut self) -> bool {
-        let Some((id, d)) = self.dragon_hit() else {
+    pub(super) fn attack_dragon(&mut self, target: Option<i32>) -> bool {
+        let Some((id, d)) = (match target {
+            Some(id) => self.tracked_special_id(id).map(|id| (id, 0.0)),
+            None => self.dragon_hit(),
+        }) else {
             return false;
         };
-        if !self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d) {
+        if target.is_none() && (!self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d)) {
             return false;
         }
         // A dragon part is no LivingEntity: `canCriticalAttack` is false.
@@ -62,11 +65,14 @@ impl Game<'_> {
         true
     }
     /// `VehicleEntity.hurtServer` from the player's attack.
-    pub(super) fn attack_cart(&mut self) -> bool {
-        let Some((i, d)) = self.cart_hit() else {
+    pub(super) fn attack_cart(&mut self, target: Option<i32>) -> bool {
+        let Some((i, d)) = (match target {
+            Some(id) => Self::named_entity(&self.carts, id, |c| c.id).map(|i| (i, 0.0)),
+            None => self.cart_hit(),
+        }) else {
             return false;
         };
-        if !self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d) {
+        if target.is_none() && (!self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d)) {
             return false;
         }
         let burning = self

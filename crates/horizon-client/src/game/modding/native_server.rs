@@ -589,8 +589,10 @@ impl Game<'_> {
 
     /// Remove a fake without treating it as a disconnect or saving it.
     pub(super) fn player_remove_fake(&mut self, player: PlayerRef) -> bool {
+        // `player_attack_running`: the turn it set aside knows its player by place in the list.
         if self.native_lifecycle.epoch() != Some(player.fields().entity.epoch())
             || !self.lan_guest_swaps.is_empty()
+            || self.player_attack_running
         {
             return false;
         }

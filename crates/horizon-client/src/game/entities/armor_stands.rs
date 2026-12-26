@@ -1018,11 +1018,16 @@ impl Game<'_> {
         true
     }
     /// `ArmorStand.hurtServer` from a player attack.
-    pub(super) fn attack_armor_stand(&mut self) -> bool {
-        let Some((i, d, _)) = self.armor_stand_hit() else {
+    pub(super) fn attack_armor_stand(&mut self, target: Option<i32>) -> bool {
+        let Some((i, d)) = (match target {
+            Some(id) => Self::named_entity(&self.armor_stands, id, |a| a.id).map(|i| (i, 0.0)),
+            None => self.armor_stand_hit().map(|(i, d, _)| (i, d)),
+        }) else {
             return false;
         };
-        if !self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d) {
+        if target.is_none()
+            && (!self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d))
+        {
             return false;
         }
         // ArmorStand.skipAttackInteraction: `mayInteract` at its block refuses

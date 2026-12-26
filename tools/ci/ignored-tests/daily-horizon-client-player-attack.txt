@@ -1,0 +1,5 @@
+# player_attack: a mod makes a real player strike a chosen entity with a chosen hand (Player.attack).
+horizon-client game::lan_actions::player_attack::player_attack_tests::a_payload_handler_strikes_several_entities_in_a_row lib daily resources
+horizon-client game::lan_actions::player_attack::player_attack_tests::the_off_hand_strikes_with_its_own_stack lib daily resources
+horizon-client game::lan_actions::player_attack::player_attack_tests::a_player_victim_answers_and_a_refusal_says_why lib daily resources
+horizon-client game::lan_actions::player_attack::player_attack_tests::a_dragon_part_is_hit_as_that_part lib daily resources

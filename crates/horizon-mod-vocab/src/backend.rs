@@ -1,8 +1,8 @@
 //! Host backends: what the game answers the API with.
 use crate::*;
 
-/// Why a fake player's `perform_action` did nothing at all: it was refused before any of the
-/// action ran.
+/// Why a fake player's `perform_action`, or any player's `attack`, did nothing at all: it was
+/// refused before any of the action ran.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
@@ -22,7 +22,7 @@ pub enum ActionRefused {
     Protected,
     /// The scoped setup's eye position, rotation or entity hit is not finite.
     InvalidSetup,
-    /// The action's target isn't an entity in the fake's level, or is the fake itself
+    /// The action's target isn't an entity in the player's level, or is the player itself
     /// (`handleInteract`'s "Attempting to attack an invalid entity").
     InvalidTarget,
     /// The setup's held stack was refused before swapping player state or running the action.

@@ -325,6 +325,28 @@ Vetoing a player's movement: the `player_move` hook hears each validated movemen
 
 Reading every movement packet (an anticheat): `player_move` hears only a report whose position or rotation differs from the last reported one, so a stand-still or ground-flag packet never reaches it. The `player_move_packet(player, to, to_rotation, on_ground, has_position, has_rotation)` hook is heard once for every validated movement packet of a guest, also one that changes nothing, with the packet's own on-ground flag as the client sent it and whether the packet carried a position and a rotation (a status-only packet carries neither, and `to` and `to_rotation` then repeat the player's own). It is heard with the player's state swapped in, before `player_move` hears the same packet, and cannot cancel; a veto stays `player_move`'s. A guest is heard at most 8 packets a tick (`MOVE_PACKET_BUDGET`); the ones over it wait, in order, for the next ticks, at most 256 of them (the oldest are dropped past that), so one client cannot make the listeners run for its whole backlog at once. Not heard: the first tick in a level, a teleport's confirmation and a passage crossing. With no listener nothing is queued.
 
+## A player strikes
+
+`player.attack(host, target, hand)` makes a real player hit an entity, as an attack packet does
+(`ServerGamePacketListenerImpl.handleAttack`, then `Player.attack`): reach, critical hit, sweep,
+enchantments, wear, statistics and every damage hook. Call it from your own payload handler, once per
+target. Each blow is finished when the call returns, reads the attack strength ticker and the attributes
+of that moment and resets the ticker, so set them between two calls for a combo:
+
+```rust
+for target in targets {
+    living.set_attack_strength_ticker(host, 100);
+    match player.attack(host, target, Hand::Main) {
+        Ok(true) => struck += 1,
+        Ok(false) => {}
+        Err(_) => break,
+    }
+}
+```
+
+`Hand::Off` strikes with the off-hand stack: its modifiers, enchantments and wear, not the main item's.
+Name a dragon part's id to hit that part. The arm does not swing: that is the client's.
+
 ## Text conversions
 
 `host.text_from_json(json)` reads one JSON or SNBT component the way `/tellraw`

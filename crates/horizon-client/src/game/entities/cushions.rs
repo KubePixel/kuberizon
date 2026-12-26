@@ -370,11 +370,14 @@ impl Game<'_> {
 
     /// `BlockAttachedEntity.skipAttackInteraction`, then `Cushion.hurtServer`
     /// from a player: killed, then the item dropped.
-    pub(super) fn attack_cushion(&mut self) -> bool {
-        let Some((i, d, _)) = self.cushion_hit() else {
+    pub(super) fn attack_cushion(&mut self, target: Option<i32>) -> bool {
+        let Some((i, d)) = (match target {
+            Some(id) => Self::named_entity(&self.cushions, id, |c| c.id).map(|i| (i, 0.0)),
+            None => self.cushion_hit().map(|(i, d, _)| (i, d)),
+        }) else {
             return false;
         };
-        if !self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d) {
+        if target.is_none() && (!self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d)) {
             return false;
         }
         // BlockAttachedEntity.skipAttackInteraction: where `mayInteract`

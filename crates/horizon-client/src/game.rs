@@ -2047,6 +2047,11 @@ struct Game<'a> {
     save_after_guest_turn: Vec<commands::DeferredSaveAll>,
     /// Guests whose records are displaced by nested player swaps, outer first.
     lan_guest_swaps: Vec<u32>,
+    /// What each guest turn that runs a closure put aside, outer first, with the dimension its
+    /// outer body is in (`as_guest_at`): `player_attack` closes the last one and opens it again.
+    guest_turns: Vec<(lan_actions::GuestSwap, Dim)>,
+    /// A mod's `player_attack` is striking.
+    player_attack_running: bool,
     /// Outer vehicle(s) displaced by nested guest turns, outer first.
     lan_outer_ridings: Vec<Option<u32>>,
     /// Guests whose last turn a panic ended after their state was written back and the outer
@@ -12199,6 +12204,8 @@ impl<'a> Game<'a> {
             lan_building_boxes: Default::default(),
             save_after_guest_turn: Vec::new(),
             lan_guest_swaps: Vec::new(),
+            guest_turns: Vec::new(),
+            player_attack_running: false,
             lan_outer_ridings: Vec::new(),
             lan_interrupted_turns: Vec::new(),
             keep_owner_files: false,

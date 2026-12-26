@@ -546,11 +546,14 @@ impl Game<'_> {
         true
     }
     /// `ItemFrame.hurtServer` from the player: the item comes out first.
-    pub(super) fn attack_frame(&mut self) -> bool {
-        let Some((i, d)) = self.frame_hit() else {
+    pub(super) fn attack_frame(&mut self, target: Option<i32>) -> bool {
+        let Some((i, d)) = (match target {
+            Some(id) => Self::named_entity(&self.item_frames, id, |f| f.id).map(|i| (i, 0.0)),
+            None => self.frame_hit(),
+        }) else {
             return false;
         };
-        if !self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d) {
+        if target.is_none() && (!self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d)) {
             return false;
         }
         // BlockAttachedEntity.skipAttackInteraction: `mayInteract` refuses the
@@ -1701,14 +1704,14 @@ mod game_event_tests {
 
         let expected = [("minecraft:block_change", center, Some(Who::Player))];
         reset();
-        assert!(game.attack_frame(), "the frame is in reach");
+        assert!(game.attack_frame(None), "the frame is in reach");
         assert!(game.item_frames[0].item.is_none());
         assert_eq!(posted(), expected);
 
         // The empty frame itself then breaks (`BlockAttachedEntity.hurtServer`
         // then `ItemFrame.dropItem`), with the same event.
         reset();
-        assert!(game.attack_frame());
+        assert!(game.attack_frame(None));
         assert!(game.item_frames.is_empty());
         assert_eq!(
             posted(),
