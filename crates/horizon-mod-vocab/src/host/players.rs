@@ -307,6 +307,16 @@ pub trait PlayersClientHost {
     /// `client_tick_post` stands after a dig stopped in that tick. False with no player.
     #[access(WorldOnly)]
     fn set_local_attack_strength_ticker(&mut self, ticks: i32) -> bool;
+    /// Side: client.
+    /// For a client mod: `Player.attack(target)` on this client alone, for a blow the mod's server
+    /// half strikes with `PlayerRef::attack`: the `sweep_attack` and critical hit answers, a
+    /// critical hit's particles on another player, the 0.6 cut of the player's speed and the end of
+    /// its sprint when the target takes extra knockback here (another player, a boat, a minecart, an
+    /// End crystal, a shulker bullet), then the attack strength ticker at 0. It sends nothing, hurts
+    /// nothing and looks at no range. False for a target this client does not have or the player
+    /// themselves, for a spectator and with no player.
+    #[access(WorldOnly)]
+    fn predict_attack(&mut self, target: EntityRef) -> bool;
 }
 /// The handles' reads of the `players` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

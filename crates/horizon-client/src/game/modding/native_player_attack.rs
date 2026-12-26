@@ -160,4 +160,50 @@ mod tests {
             assert!(sent(&mut reader).is_empty());
         });
     }
+
+    /// `Player.attack` on the client: a sprinting, charged blow on a boat cuts the speed by 0.6
+    /// and ends the sprint, one on a pig does not (`Entity.hurtClient`); the charge starts again
+    /// and nothing is sent.
+    #[test]
+    #[ignore = "daily"]
+    fn a_predicted_attack_moves_its_attacker_and_sends_nothing() {
+        use super::super::native_hotbar_slot::hotbar_slot_tests::{logged_in, sent};
+        use horizon_protocol::packets::play::{AddEntity, Clientbound as C};
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let mut reader = logged_in(game);
+            for (id, kind, speed) in [(50, "minecraft:oak_boat", 0.6), (51, "minecraft:pig", 1.0)] {
+                let kinds =
+                    &game.remote.as_ref().unwrap().builtin.registries["minecraft:entity_type"];
+                let kind = kinds.id(kind).unwrap();
+                game.handle_packet(C::AddEntity(AddEntity {
+                    id,
+                    uuid: id as u128,
+                    kind,
+                    position: [30.0, 64.0, 0.5],
+                    velocity: [0.0; 3],
+                    pitch: 0,
+                    yaw: 0,
+                    head_yaw: 0,
+                    data: 0,
+                }))
+                .unwrap();
+                game.hand_strength.ticker = 20;
+                let player = game.player.as_mut().unwrap();
+                player.sprinting = true;
+                player.velocity = Vec3::new(1.0, 0.25, 0.0);
+                assert!(game.predict_attack(game.entity(id as u32).unwrap()));
+                let player = game.player.as_ref().unwrap();
+                assert!(
+                    (player.velocity.x - speed).abs() < 1e-6,
+                    "{:?}",
+                    player.velocity
+                );
+                assert_eq!((player.velocity.y, player.sprinting), (0.25, speed == 1.0));
+                assert_eq!(game.hand_strength.ticker, 0);
+            }
+            let me = game.local_player().unwrap().entity();
+            assert!(!game.predict_attack(me));
+            assert!(sent(&mut reader).is_empty());
+        });
+    }
 }

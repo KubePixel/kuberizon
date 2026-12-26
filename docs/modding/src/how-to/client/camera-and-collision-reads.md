@@ -106,6 +106,9 @@ result ended `Minecraft.startUseItem` (`Success` or `Consume`), and not for a re
 `host.set_local_attack_strength_ticker(ticks)` sets it without a packet, for an attack of your own. Write it in
 `client_tick_post` when a dig stopped in the same tick has to leave another charge than 0.
 
+When your server half strikes with `player.attack`, call `host.predict_attack(target)` beside the packet you send: it is
+what `Player.attack` does to the attacker's own copy (the sprint and speed lost to extra knockback, the charge back to 0).
+
 ## Viewed levels
 
 A server can open other levels for a client to view besides the one the player is in (`horizon:levels`,

@@ -1,2 +1,4 @@
 # A client mod reads and sets its own player's attack strength and predicts a blow.
 horizon-client game::native_player_attack::tests::a_client_mod_reads_and_sets_its_players_charge lib daily resources
+# predict_attack
+horizon-client game::native_player_attack::tests::a_predicted_attack_moves_its_attacker_and_sends_nothing lib daily resources
