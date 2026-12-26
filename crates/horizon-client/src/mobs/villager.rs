@@ -571,12 +571,20 @@ pub(crate) fn add_to_container(
             stack.count -= n;
         }
     }
-    while stack.count > 0 && inventory.len() < slots {
+    while stack.count > 0 {
+        let free = inventory.iter().position(|s| s.count == 0);
+        if free.is_none() && inventory.len() >= slots {
+            break;
+        }
         let n = stack.count.min(max_stack);
-        inventory.push(ItemStack {
+        let part = ItemStack {
             count: n,
             ..stack.clone()
-        });
+        };
+        match free {
+            Some(i) => inventory[i] = part,
+            None => inventory.push(part),
+        }
         stack.count -= n;
     }
     (stack.count > 0).then_some(stack)
@@ -599,6 +607,57 @@ pub(crate) fn load_container(
         let _ = add_to_container(&mut inventory, stack, max, slots);
     }
     inventory
+}
+
+/// `InventoryCarrier.writeInventoryToTag`: the occupied stacks.
+pub(crate) fn inventory_to_nbt(inventory: &[ItemStack]) -> horizon_core::nbt::Tag {
+    let occupied = inventory.iter().filter(|s| s.count > 0);
+    horizon_core::nbt::Tag::List(occupied.map(crate::save::item_to_nbt).collect())
+}
+
+/// The size of the inventory a mob carries (`InventoryCarrier.getInventory`), 0 without one:
+/// the slots `mob.inventory.N` that `getSlot(300 + N)` answers.
+pub fn carrier_slots(m: &Mob) -> usize {
+    match m.species() {
+        Species::Villager | Species::WanderingTrader | Species::Piglin => INVENTORY_SLOTS,
+        Species::Pillager => 5,
+        Species::Allay => 1,
+        _ => 0,
+    }
+}
+
+/// The stack in a slot of that inventory.
+pub fn carrier_item(m: &Mob, slot: usize) -> Option<ItemStack> {
+    let stack = match m.species() {
+        Species::Allay => super::allay::inventory(m).filter(|_| slot == 0),
+        Species::Villager => ext(m)?.inventory.get(slot),
+        _ => m.extra.inventory.get(slot),
+    };
+    stack.filter(|s| s.count > 0).cloned()
+}
+
+/// `SimpleContainer.setItem` on it; false when the mob has no such slot.
+pub fn set_carrier_item(m: &mut Mob, slot: usize, stack: Option<ItemStack>) -> bool {
+    if slot >= carrier_slots(m) {
+        return false;
+    }
+    let inventory = match m.species() {
+        Species::Allay => {
+            m.extra.allay.get_or_insert_default().inventory = stack;
+            return true;
+        }
+        Species::Villager => &mut ext_mut(m).inventory,
+        _ => &mut m.extra.inventory,
+    };
+    // The list ends at its last stack; an empty slot before it keeps its place.
+    if inventory.len() <= slot {
+        inventory.resize(slot + 1, ItemStack::new("minecraft:air", 0));
+    }
+    inventory[slot] = stack.unwrap_or_else(|| ItemStack::new("minecraft:air", 0));
+    while inventory.last().is_some_and(|s| s.count == 0) {
+        inventory.pop();
+    }
+    true
 }
 
 impl Ext {
@@ -646,7 +705,7 @@ impl Ext {
             || self
                 .inventory
                 .iter()
-                .any(|s| s.same_item_same_components(stack) && s.count < max_stack)
+                .any(|s| s.count == 0 || s.same_item_same_components(stack) && s.count < max_stack)
     }
     /// `SimpleContainer.addItem`: merge into stacks, then free slots; the
     /// part that did not fit is returned.
@@ -1047,10 +1106,7 @@ pub fn write_nbt(m: &Mob, map: &mut horizon_core::nbt::Compound) {
     );
     map.insert("Gossips".into(), e.gossips.to_nbt());
     map.insert("LastGossipDecay".into(), Tag::Long(e.last_gossip_decay));
-    map.insert(
-        "Inventory".into(),
-        Tag::List(e.inventory.iter().map(crate::save::item_to_nbt).collect()),
-    );
+    map.insert("Inventory".into(), inventory_to_nbt(&e.inventory));
 }
 /// The memories of `Brain.memories` the villager keeps besides positions.
 pub fn write_memories(m: &Mob, memories: &mut Vec<(&'static str, horizon_core::nbt::Tag)>) {

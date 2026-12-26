@@ -31,6 +31,8 @@ pub(in crate::game) enum Slot {
     Ender(usize),
     /// A mob's equipment by name (`mainhand`, `offhand`, `head`, ...).
     Mob(u32, &'static str),
+    /// `mob.inventory.N`: a slot of the inventory a mob carries.
+    Carrier(u32, usize),
     /// An armor stand's equipment (`EquipmentSlot` ordinal).
     Stand(u32, usize),
     /// The ender dragon's equipment (`EquipmentSlot` ordinal).
@@ -56,7 +58,7 @@ impl Slot {
     /// The entity that is no player whose slot this is.
     fn entity(&self) -> Option<Target> {
         Some(match self {
-            Self::Mob(id, _) => Target::Mob(*id),
+            Self::Mob(id, _) | Self::Carrier(id, _) => Target::Mob(*id),
             Self::Stand(id, _) => Target::Stand(*id),
             Self::Dragon(id, _) => Target::Dragon(*id),
             Self::Frame(id) => Target::Frame(*id),
@@ -244,6 +246,13 @@ impl Game<'_> {
                 ] {
                     if matches_name(name, n) {
                         add(Slot::Mob(*id, key));
+                    }
+                }
+                let slots = (self.mobs.iter().find(|m| m.id == *id))
+                    .map_or(0, horizon_client::mobs::villager::carrier_slots);
+                for i in 0..slots {
+                    if matches_name(name, &format!("mob.inventory.{i}")) {
+                        add(Slot::Carrier(*id, i));
                     }
                 }
             }
@@ -511,6 +520,10 @@ impl Game<'_> {
             Slot::Mob(id, key) => {
                 let m = self.mobs.iter().find(|m| m.id == *id)?;
                 m.equipment_stacks()[mob_slot(key)?].clone()
+            }
+            Slot::Carrier(id, i) => {
+                let m = self.mobs.iter().find(|m| m.id == *id)?;
+                horizon_client::mobs::villager::carrier_item(m, *i)
             }
             Slot::Stand(id, i) => self
                 .armor_stands
@@ -807,6 +820,8 @@ impl Game<'_> {
                 }
                 changed
             }
+            Slot::Carrier(id, i) => (self.mobs.iter_mut().find(|m| m.id == *id))
+                .is_some_and(|m| horizon_client::mobs::villager::set_carrier_item(m, *i, stack)),
             Slot::Stand(id, i) => {
                 // LivingEntity.onEquipItem: all stand slots emit; the new
                 // stack's EQUIPPABLE presence chooses equip versus unequip.

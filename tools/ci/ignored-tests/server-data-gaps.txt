@@ -2,3 +2,4 @@
 # PACKAGE TEST TARGET daily REASON; exact logical libtest identities.
 horizon-client game::advancements::item_component_predicate_tests::a_data_files_item_predicate_reads_all_the_components lib daily resources
 horizon-client game::commands::terrain_cmds::loot_slot_tests::a_mobs_loot_reads_its_nbt lib daily resources
+horizon-client game::commands::terrain_cmds::loot_slot_tests::commands_reach_the_inventory_a_mob_carries lib daily resources

@@ -338,6 +338,66 @@ fn a_mobs_loot_reads_its_nbt() {
     });
 }
 
+/// `AbstractVillager`, `Piglin`, `Pillager` and `Allay.getSlot(300 + N)`: the slots
+/// `mob.inventory.N` of the inventory each carries, 8, 8, 5 and 1 of them.
+#[test]
+#[ignore = "daily"]
+fn commands_reach_the_inventory_a_mob_carries() {
+    with_game(|game| {
+        assert!(game.run_command("difficulty easy"));
+        for (kind, slots) in [
+            ("villager", 8),
+            ("wandering_trader", 8),
+            ("piglin", 8),
+            ("pillager", 5),
+            ("allay", 1),
+            ("zombie", 0),
+        ] {
+            assert!(game.run_command(&format!(
+                r#"summon {kind} 8 200 8 {{Tags:["{kind}"],NoAI:1b,NoGravity:1b}}"#
+            )));
+            let mob = format!("@e[tag={kind},limit=1]");
+            let put = |n: usize, item: &str| {
+                format!("item replace entity {mob} mob.inventory.{n} with {item}")
+            };
+            for n in 0..slots {
+                let (ok, said) = run(game, &put(n, "stone 3"));
+                assert!(ok, "{kind} {n}: {said}");
+            }
+            // The names end at `mob.inventory.7`.
+            if slots < 8 {
+                let (ok, said) = run(game, &put(slots, "stone 3"));
+                assert!(
+                    !ok && said.contains("commands.item.target.no_such_slot"),
+                    "{kind} {slots}: {said}"
+                );
+            }
+            let filled = format!("execute if items entity {mob} mob.inventory.* stone");
+            assert_eq!(game.run_command(&filled), slots > 0, "{kind}");
+            // Emptied from the first on: the others keep their place.
+            for n in 0..slots {
+                assert!(game.run_command(&put(n, "air")), "{kind} {n}");
+            }
+            assert!(!game.run_command(&filled), "{kind}");
+        }
+        let villager = "@e[tag=villager,limit=1]";
+        let loot = r#"{pools:[{rolls:1,entries:[{type:"minecraft:item",name:"minecraft:dirt"}]}]}"#;
+        let (ok, said) = run(
+            game,
+            &format!("loot replace entity {villager} mob.inventory.2 loot {loot}"),
+        );
+        assert!(ok, "{said}");
+        for (n, there) in [(0, false), (2, true)] {
+            let asked = format!("execute if items entity {villager} mob.inventory.{n} dirt");
+            assert_eq!(game.run_command(&asked), there, "{n}");
+        }
+        let saved = format!(
+            r#"execute if entity @e[tag=villager,nbt={{Inventory:[{{id:"minecraft:dirt",count:1}}]}}]"#
+        );
+        assert!(game.run_command(&saved));
+    });
+}
+
 /// `LootCommand`: `mine <pos>` with no tool mines with an empty hand (`ItemStack.EMPTY`), whoever runs it;
 /// `mainhand` reads the source's hand (`getSourceHandItem`); a source that is not a living entity gets
 /// `commands.drop.no_held_items`, and one without an entity `permissions.requires.entity`.
