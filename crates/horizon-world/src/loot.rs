@@ -4333,8 +4333,14 @@ pub fn item_matches(
     if !int_bounds(&p["count"], stack.count) {
         return false;
     }
+    // `AnyValue`: a found map, or one that has its component by now (the last patch of an id
+    // counts, and none removes it).
     if p["predicates"].get("minecraft:map_id").is_some() && !stack.map {
-        return false;
+        let mut patches = stack.components.iter().rev();
+        let last = patches.find(|(id, _)| id == "minecraft:map_id");
+        if !last.is_some_and(|(_, value)| value.is_some()) {
+            return false;
+        }
     }
     if let Some(pattern) = p["predicates"].get("minecraft:custom_data") {
         let data = stack
@@ -4377,6 +4383,28 @@ pub fn item_matches(
 mod entity_fact_tests {
     use super::*;
     use serde_json::json;
+
+    /// `DataComponentPredicate.AnyValue` of `map_id`: a map the search made, by its flag or,
+    /// once the stack went through a function, by its component.
+    #[test]
+    fn a_map_id_predicate_reads_the_flag_or_the_component() {
+        let predicate = json!({"predicates": {"minecraft:map_id": {}}});
+        let map = |map: bool, patches: &[Option<i32>]| LootStack {
+            map,
+            components: (patches.iter())
+                .map(|id| ("minecraft:map_id".to_owned(), id.map(Tag::Int)))
+                .collect(),
+            ..LootStack::new("minecraft:filled_map")
+        };
+        for (stack, want) in [
+            (map(true, &[]), true),
+            (map(false, &[Some(3)]), true),
+            (map(false, &[Some(3), None]), false),
+            (map(false, &[]), false),
+        ] {
+            assert_eq!(item_matches(&predicate, &stack, |_, _| Vec::new()), want);
+        }
+    }
 
     /// `NbtPredicate`, `MobEffectsPredicate`, `TeamPredicate` and `EntityFlagsPredicate` on
     /// the entity of a roll; one whose NBT was not built matches no pattern.
