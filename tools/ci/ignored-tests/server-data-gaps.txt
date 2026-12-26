@@ -1,0 +1,3 @@
+# Data predicates, loot, slots and commands on the server.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities.
+horizon-client game::advancements::item_component_predicate_tests::a_data_files_item_predicate_reads_all_the_components lib daily resources

@@ -312,6 +312,35 @@ pub(super) fn stack_matches(game: &Game<'_>, predicate: &ItemInput, stack: &Item
     stack_matches_in(&env, predicate, stack)
 }
 
+impl Game<'_> {
+    /// `DataComponentMatchers.test`: the `components` and `predicates` of an
+    /// item predicate from a data file.
+    pub(in crate::game) fn stack_components_match(
+        &self,
+        predicate: &serde_json::Value,
+        stack: &ItemStack,
+    ) -> bool {
+        // The world's loaded tags; reading the files is for a registry without them.
+        let lookup = |reg: &str, tag: &str| {
+            let loaded = (self.world_tables.as_ref()).and_then(|t| t.pack_tags.get(reg));
+            match loaded {
+                Some(tags) => (tags.get(&canonical_id(tag)).into_iter().flatten())
+                    .cloned()
+                    .collect(),
+                None => self.tag_entries(reg, tag),
+            }
+        };
+        let parts = ["components", "predicates"]
+            .into_iter()
+            .filter_map(|key| Some((key, predicate.get(key).filter(|v| !v.is_null())?)));
+        let Ok(parts) = horizon_core::json_nbt::json_fields_to_compound(parts, 0) else {
+            return false;
+        };
+        let env = PredicateEnv::from_game(self, &lookup);
+        matches_item_predicate_nbt(&env, &Tag::Compound(parts), stack, 0)
+    }
+}
+
 pub(super) fn stack_component_present(game: &Game<'_>, stack: &ItemStack, id: &str) -> bool {
     let lookup = |reg: &str, tag: &str| game.tag_entries(reg, tag);
     let env = PredicateEnv::from_game(game, &lookup);

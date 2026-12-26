@@ -340,6 +340,9 @@ impl adv::World for View<'_, '_> {
     fn block_entity_nbt(&self, p: [i32; 3]) -> Option<horizon_core::nbt::Tag> {
         self.0.block_entity_nbt(p)
     }
+    fn item_components(&self, predicate: &Value, stack: &ItemStack) -> Option<bool> {
+        Some(self.0.stack_components_match(predicate, stack))
+    }
     fn in_tag(&self, registry: &str, tag: &str, id: &str) -> bool {
         // The world's packs' tags over the game's own, as the server's
         // registries bind them (`TagLoader.loadTagsForExistingRegistries`).
@@ -473,6 +476,9 @@ impl adv::World for CachedView<'_, '_> {
     fn block_entity_nbt(&self, p: [i32; 3]) -> Option<horizon_core::nbt::Tag> {
         View(self.game).block_entity_nbt(p)
     }
+    fn item_components(&self, predicate: &Value, stack: &ItemStack) -> Option<bool> {
+        View(self.game).item_components(predicate, stack)
+    }
     fn in_tag(&self, registry: &str, tag: &str, id: &str) -> bool {
         View(self.game).in_tag(registry, tag, id)
     }
@@ -515,8 +521,9 @@ impl Game<'_> {
             return false;
         };
         let lock = horizon_client::item_render::tag_json(lock);
-        let hand = hand.map(item_view);
-        !adv::can_unlock(&lock, spectator, hand.as_ref(), &View(self))
+        // `getMainHandItem` of an empty hand is `ItemStack.EMPTY`.
+        let hand = hand.map_or_else(|| item_view(&ItemStack::new("minecraft:air", 0)), item_view);
+        !adv::can_unlock(&lock, spectator, Some(&hand), &View(self))
     }
 }
 /// `MinMaxBounds.Doubles.matchesSqr`: `sqr` against the bounds squared
@@ -545,7 +552,7 @@ pub(super) fn item_view(s: &ItemStack) -> ItemView {
             .collect(),
         potion: s.potion().map(str::to_owned),
         custom_name: s.custom_name().is_some(),
-        custom_data: None,
+        stack: Some(s.clone()),
     }
 }
 impl Game<'_> {
@@ -956,35 +963,20 @@ impl Game<'_> {
     /// `Entity.get`: the mob's live custom-name component and type variants,
     /// alongside the other state the entity predicate asks for.
     pub(super) fn mob_entity(&self, m: &horizon_client::mobs::Mob) -> EntityView {
-        // mainhand, offhand, head, chest, legs, feet.
-        let slot = |i: Option<&str>| i.map(|id| item_view(&ItemStack::new(id, 1)));
-        let mut equipment: [Option<ItemView>; 7] = Default::default();
-        equipment[0] = slot(m.extra.main_hand_id());
-        equipment[1] = slot(m.extra.off_hand_id());
-        equipment[2] = slot(m.extra.head_id());
-        equipment[3] = slot(m.extra.slot_id(horizon_items::equipment::CHEST));
-        equipment[4] = slot(m.extra.slot_id(horizon_items::equipment::LEGS));
-        equipment[5] = slot(m.extra.slot_id(horizon_items::equipment::FEET));
-        equipment[6] = m.extra.body_stack().map(item_view);
-        // Only the new snapshot is adopted; the existing view fields stay as
-        // constructed above. Body and other view consumers stay unprojected.
-        use horizon_client::mobs::finalize;
-        for (view, slot) in equipment[..6].iter_mut().zip([
-            finalize::MAINHAND,
-            finalize::OFFHAND,
-            finalize::HEAD,
-            finalize::CHEST,
-            finalize::LEGS,
-            finalize::FEET,
-        ]) {
-            if let Some(view) = view {
-                let data = finalize::item_stack(m, slot)
-                    .and_then(|stack| stack.custom_data().cloned())
-                    .unwrap_or_default();
-                view.custom_data = Some(horizon_core::nbt::Tag::Compound(data));
-            }
-        }
-
+        use horizon_core::equipment_slot::EquipmentSlot as S;
+        let equipment = [
+            S::MainHand,
+            S::OffHand,
+            S::Head,
+            S::Chest,
+            S::Legs,
+            S::Feet,
+            S::Body,
+        ]
+        .map(|slot| {
+            let stack = horizon_client::mobs::finalize::equipment_stack(m, slot);
+            stack.as_ref().map(item_view)
+        });
         let passengers: Vec<EntityView> = self
             .mobs
             .iter()
@@ -2347,17 +2339,10 @@ impl Game<'_> {
         let me = self.player_entity_for("minecraft:fishing_rod_hooked");
         let rod = item_view(rod);
         let hooked = hooked.clone();
-        // `custom_data` projected: an empty compound is the actual absence, so
-        // a `minecraft:custom_data` requirement fails on a stack without it.
         let items: Vec<ItemView> = hooked_stack
             .into_iter()
             .chain(items)
-            .map(|stack| ItemView {
-                custom_data: Some(horizon_core::nbt::Tag::Compound(
-                    stack.custom_data().cloned().unwrap_or_default(),
-                )),
-                ..item_view(stack)
-            })
+            .map(item_view)
             .collect();
         self.trigger("minecraft:fishing_rod_hooked", move |c, w| {
             let pctx = adv::Entities {
@@ -2622,13 +2607,8 @@ impl Game<'_> {
         let used: Vec<ItemView> = ingredients
             .iter()
             .map(|s| {
-                s.as_ref().map_or_else(
-                    || ItemView {
-                        id: "minecraft:air".to_owned(),
-                        ..Default::default()
-                    },
-                    item_view,
-                )
+                s.as_ref()
+                    .map_or_else(|| item_view(&ItemStack::new("minecraft:air", 0)), item_view)
             })
             .collect();
         let recipe = recipe.to_owned();
@@ -4248,14 +4228,78 @@ mod custom_data_equipment_tests {
                         failures.push((i, pattern, actual, want));
                     }
                 }
-                // Existing non-equipment views are unprojected and retain unsupported legacy behavior.
-                assert!(game.loot_item_filter(&item_predicate("{h289:99b}"), &stack));
+                assert!(!game.loot_item_filter(&item_predicate("{h289:99b}"), &stack));
                 assert_eq!(game.world.game_time, clock, "zero observation ticks");
             }
             assert!(
                 failures.is_empty(),
                 "actual mob-equipment custom_data mismatch: {failures:?}"
             );
+        });
+    }
+}
+
+#[cfg(test)]
+mod item_component_predicate_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// `ItemPredicate.test` reads every component: `DataComponentExactPredicate` for
+    /// `components`, `DataComponentPredicate` for `predicates`, and for a type without a
+    /// predicate of its own, that the stack has it.
+    #[test]
+    #[ignore = "daily"]
+    fn a_data_files_item_predicate_reads_all_the_components() {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.build_registries();
+            let stack = |snbt: &str| {
+                let (tag, _) = horizon_core::nbt::parse_snbt(snbt).unwrap();
+                horizon_items::item_nbt::item_from_nbt(&tag).unwrap()
+            };
+            let marked =
+                r#"{id:"stone",count:1,components:{"minecraft:custom_data":{gap:"marked"}}}"#;
+            let more =
+                r#"{id:"stone",count:1,components:{"minecraft:custom_data":{gap:"marked",n:1}}}"#;
+            let plain = r#"{id:"stone",count:1}"#;
+            let exact = json!({"components": {"minecraft:custom_data": {"gap": "marked"}}});
+            let part = json!({"predicates": {"custom_data": {"gap": "marked"}}});
+            let named = json!({"components": {"custom_name": {"text": "key"}}});
+            let map = json!({"predicates": {"minecraft:map_id": {}}});
+            for (predicate, item, want) in [
+                (&exact, marked, true),
+                (&exact, more, false),
+                (&exact, plain, false),
+                (&part, marked, true),
+                (&part, more, true),
+                (&part, plain, false),
+                (
+                    &named,
+                    r#"{id:"stick",count:1,components:{"minecraft:custom_name":"key"}}"#,
+                    true,
+                ),
+                (&named, plain, false),
+                (
+                    &map,
+                    r#"{id:"filled_map",count:1,components:{"minecraft:map_id":3}}"#,
+                    true,
+                ),
+                (&map, r#"{id:"filled_map",count:1}"#, false),
+            ] {
+                let stack = stack(item);
+                assert_eq!(
+                    game.loot_item_filter(predicate, &stack),
+                    want,
+                    "{predicate} {item}"
+                );
+            }
+            // The game's own: only the captain's banner passes, not any white one.
+            let path = (game.options.resources)
+                .join("data/minecraft/advancement/adventure/voluntary_exile.json");
+            let file: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            let condition = &file["criteria"]["voluntary_exile"]["conditions"]["entity"];
+            let head = &condition["predicate"]["minecraft:equipment"]["head"];
+            assert!(game.loot_item_filter(head, &horizon_client::mobs::raider::ominous_banner()));
+            assert!(!game.loot_item_filter(head, &ItemStack::new("minecraft:white_banner", 1)));
         });
     }
 }

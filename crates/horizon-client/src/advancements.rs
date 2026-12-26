@@ -760,6 +760,16 @@ pub trait World {
     fn block_entity_nbt(&self, _pos: [i32; 3]) -> Option<horizon_core::nbt::Tag> {
         None
     }
+    /// `DataComponentMatchers.test`: the `components` and `predicates` of an
+    /// item predicate against all the components of `stack`. `None` without
+    /// an item registry: [`item`] then answers for the few it knows.
+    fn item_components(
+        &self,
+        _predicate: &Value,
+        _stack: &crate::items::ItemStack,
+    ) -> Option<bool> {
+        None
+    }
     /// Read-only contents of a loaded named predicate, when this context
     /// supplies a predicate registry. Other contexts keep references absent.
     fn predicate(&self, _id: &str) -> Option<&Value> {
@@ -775,9 +785,8 @@ pub struct ItemView {
     pub enchantments: Vec<(String, u32)>,
     pub potion: Option<String>,
     pub custom_name: bool,
-    /// Typed snapshot for supported mob equipment views. `None` leaves this
-    /// family unprojected and unsupported; an empty compound is actual absence.
-    pub custom_data: Option<horizon_core::nbt::Tag>,
+    /// The whole stack, for [`World::item_components`].
+    pub stack: Option<crate::items::ItemStack>,
 }
 /// Query snapshot of supported known movement, in blocks/tick, and actual fall distance.
 #[derive(Clone, Copy, Debug)]
@@ -971,8 +980,14 @@ pub fn item(v: &Value, it: &ItemView, w: &dyn World) -> bool {
     if !range_i(&v["count"], i64::from(it.count)) {
         return false;
     }
-    // Data components: exact matches on the few the data uses.
     let comps = &v["components"];
+    if comps.is_null() && v["predicates"].is_null() {
+        return true;
+    }
+    if let Some(answer) = it.stack.as_ref().and_then(|s| w.item_components(v, s)) {
+        return answer;
+    }
+    // No item registry here: exact matches on the few the data uses.
     if let Some(p) = keyed(comps, "minecraft:potion_contents").and_then(Value::as_str)
         && !it.potion.as_deref().is_some_and(|h| full(h) == full(p))
     {
@@ -998,20 +1013,6 @@ pub fn item(v: &Value, it: &ItemView, w: &dyn World) -> bool {
     if let Some(d) = keyed(preds, "minecraft:damage").and_then(Value::as_object) {
         let damage = Value::Object(d.clone());
         if !range_i(&damage["damage"], i64::from(it.damage)) {
-            return false;
-        }
-    }
-    // `CustomDataPredicate.matches`: typed subset matching of a projected
-    // stack snapshot. Unprojected consumers keep their unsupported behavior.
-    if let Some(pattern) = keyed(preds, "minecraft:custom_data").and_then(Value::as_str)
-        && let Some(actual) = it.custom_data.as_ref()
-    {
-        let Ok(pattern @ horizon_core::nbt::Tag::Compound(_)) =
-            crate::command::snbt::parse_fully(pattern)
-        else {
-            return false;
-        };
-        if !crate::nbt_path::compare_nbt(&pattern, Some(actual)) {
             return false;
         }
     }
