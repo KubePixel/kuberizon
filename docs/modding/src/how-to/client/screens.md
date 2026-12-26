@@ -348,6 +348,27 @@ fn server_list_row_decorations(
 }
 ```
 
+`server_list_order` sorts the saved servers: it gives their `names` and `addresses` and an `order` of
+indexes into them each time the list opens or is refreshed. The list and `servers.dat` are one, as in
+vanilla, so another order is saved. `server_list_swap` asks before the player moves a server one row, by
+the icon's arrows, Shift and an arrow key, a controller or a drag; `Flow::Cancel` leaves it where it is.
+Together they keep some servers on top.
+
+```rust,ignore
+fn server_list_order(&self, event: &mut ServerListOrderEvent<'_>) {
+    let addresses = event.addresses;
+    event.order.sort_by_key(|&i| !self.is_favorite(&addresses[i as usize]));
+}
+
+fn server_list_swap(&self, event: &mut ServerListSwapEvent<'_>) -> Flow {
+    if self.is_favorite(event.from_address) == self.is_favorite(event.to_address) {
+        Flow::Continue
+    } else {
+        Flow::Cancel
+    }
+}
+```
+
 ## Decorating the rows of Select World
 
 `world_list_row_decorations` does the same for the singleplayer list: `level_id` is the world's folder,

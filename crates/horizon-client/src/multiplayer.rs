@@ -883,7 +883,12 @@ impl Screen {
 
     #[horizon_mod_api_macros::replaceable]
     pub fn list(saves: &Path) -> Self {
-        let servers = servers::load(&servers_file(saves));
+        let mut servers = servers::load(&servers_file(saves));
+        // Edit and Delete go by the row, so the file takes the order too, as vanilla's one
+        // `ServerList` does.
+        if crate::list_hooks::order_servers(&mut servers) {
+            save_servers(&servers_file(saves), &mut servers);
+        }
         let pings: Pings = Arc::default();
         let icons: Icons = Arc::default();
         ping_all(&servers, &pings, &icons, &servers_file(saves));
@@ -1784,6 +1789,17 @@ impl Screen {
             _ => Outcome::None,
         }
     }
+    /// Asks the mods again for the open list's order (`server_list_order`), with nothing selected.
+    pub(crate) fn order(&mut self, saves: &Path) {
+        if let Self::List {
+            servers, selected, ..
+        } = self
+            && crate::list_hooks::order_servers(servers)
+        {
+            *selected = None;
+            save_servers(&servers_file(saves), servers);
+        }
+    }
     /// Move the selected saved server one row, as its arrows do: the pad's way to them, since a
     /// click on a row lands at its centre. Whether there was one to move.
     pub fn move_selected(&mut self, down: bool, saves: &Path) -> bool {
@@ -1797,8 +1813,7 @@ impl Screen {
             return false;
         };
         let to = if down { k + 1 } else { k.wrapping_sub(1) };
-        if to < servers.len() {
-            servers.swap(k, to);
+        if to < servers.len() && crate::list_hooks::swap_servers(servers, k, to) {
             save_servers(&servers_file(saves), servers);
             *selected = Some(to);
         }
@@ -1942,9 +1957,10 @@ impl Screen {
                         None
                     };
                     if let Some(to) = to {
-                        servers.swap(k, to);
-                        save_servers(&servers_file(saves), servers);
-                        *selected = Some(to);
+                        if crate::list_hooks::swap_servers(servers, k, to) {
+                            save_servers(&servers_file(saves), servers);
+                            *selected = Some(to);
+                        }
                         return Outcome::None;
                     }
                 }
@@ -2128,8 +2144,11 @@ impl Screen {
             Some(k) if shift => {
                 // A LAN game has no place to move to.
                 let to = if up { k.checked_sub(1) } else { Some(k + 1) };
-                if let Some(to) = to.filter(|&to| k < servers.len() && to < servers.len()) {
-                    servers.swap(k, to);
+                if let Some(to) = to.filter(|&to| {
+                    k < servers.len()
+                        && to < servers.len()
+                        && crate::list_hooks::swap_servers(servers, k, to)
+                }) {
                     save_servers(&servers_file(saves), servers);
                     Some(to)
                 } else {
@@ -2195,13 +2214,21 @@ impl Screen {
                     row_at(servers.len(), games, (left + 1.0, y), (w, h), scroll.amount)
                 && to != held.row
             {
-                let server = servers.remove(held.row);
-                servers.insert(to, server);
-                *held = Held {
-                    row: to,
-                    moved: true,
-                };
-                *selected = Some(to);
+                while held.row != to {
+                    let next = if to > held.row {
+                        held.row + 1
+                    } else {
+                        held.row - 1
+                    };
+                    if !crate::list_hooks::swap_servers(servers, held.row, next) {
+                        break;
+                    }
+                    *held = Held {
+                        row: next,
+                        moved: true,
+                    };
+                }
+                *selected = Some(held.row);
             }
         }
     }

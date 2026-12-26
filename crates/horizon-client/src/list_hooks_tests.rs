@@ -1,13 +1,19 @@
 //! The title's list hooks on real lists of worlds and servers.
+use crate::multiplayer::{Screen, servers_file};
 use crate::title::{Mode, Title};
 use horizon_core::nbt::Tag;
-use mod_api::{Hooks, ModEntry, WorldListOrderEvent};
+use horizon_protocol::servers::{self, ServerEntry};
+use mod_api::{
+    Flow, Hooks, ModEntry, ServerListOrderEvent, ServerListSwapEvent, WorldListOrderEvent,
+};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 struct Favorites {
     worlds: Vec<&'static str>,
     asked: Vec<Vec<String>>,
+    servers: Vec<&'static str>,
+    swaps: Vec<(u32, String, u32, String)>,
 }
 struct Lists(Arc<Mutex<Favorites>>);
 #[mod_api::__subscriptions]
@@ -20,6 +26,30 @@ impl Hooks for Lists {
             .worlds
             .retain(|id| state.worlds.contains(&id.as_str()));
         event.worlds.insert(0, "no such world".into());
+    }
+    fn server_list_order(&self, event: &mut ServerListOrderEvent<'_>) {
+        let state = self.0.lock().unwrap();
+        assert_eq!(event.names.len(), event.addresses.len());
+        let names = event.names;
+        event
+            .order
+            .retain(|&i| state.servers.contains(&names[i as usize].as_str()));
+        event.order.extend([99, 0, 0]);
+    }
+    /// A favorite does not cross into the others.
+    fn server_list_swap(&self, event: &mut ServerListSwapEvent<'_>) -> Flow {
+        let mut state = self.0.lock().unwrap();
+        state.swaps.push((
+            event.from,
+            event.from_address.to_owned(),
+            event.to,
+            event.to_address.to_owned(),
+        ));
+        if state.servers.contains(&event.from_name) == state.servers.contains(&event.to_name) {
+            Flow::Continue
+        } else {
+            Flow::Cancel
+        }
     }
 }
 fn with_lists(check: impl FnOnce(&Mutex<Favorites>)) {
@@ -70,5 +100,54 @@ fn a_mod_puts_its_favorite_worlds_first() {
         title.order_lists();
         assert_eq!(state.lock().unwrap().asked[1], ["a", "b", "c", "d"]);
         assert_eq!(shown(&title), ("dabc".into(), Some(1)));
+    });
+}
+
+/// At 427 by 240 the server rows start at x 61, y 35, 36 high; a row's icon is 2 pixels inside it.
+#[test]
+fn a_mod_keeps_its_favorite_servers_first() {
+    const SIZE: (f32, f32) = (427.0, 240.0);
+    let dir = tempfile::tempdir().unwrap();
+    let saves = dir.path().join("saves");
+    std::fs::create_dir_all(&saves).unwrap();
+    let file = servers_file(&saves);
+    let list: Vec<ServerEntry> = ["a", "b", "c", "d"]
+        .iter()
+        .map(|n| ServerEntry::new(n, &format!("127.0.0.1:{}", n.as_bytes()[0])))
+        .collect();
+    servers::save(&file, &list).unwrap();
+    let saved = || -> String { servers::load(&file).into_iter().map(|s| s.name).collect() };
+    let shown = |screen: &Screen| -> (String, Option<usize>) {
+        let Screen::List {
+            servers, selected, ..
+        } = screen
+        else {
+            panic!("the server list is open")
+        };
+        (servers.iter().map(|s| s.name.as_str()).collect(), *selected)
+    };
+    with_lists(|state| {
+        state.lock().unwrap().servers = vec!["b", "d"];
+        let mut screen = Screen::list(&saves);
+        assert_eq!(shown(&screen).0, "bdac");
+        assert_eq!(saved(), "bdac", "Edit and Delete go by the row of the file");
+        // Shift and Down: among the favorites, then not past them.
+        screen.arrow(false, false, SIZE, &saves);
+        screen.arrow(false, true, SIZE, &saves);
+        assert_eq!(shown(&screen), ("dbac".into(), Some(1)));
+        screen.arrow(false, true, SIZE, &saves);
+        assert_eq!(shown(&screen), ("dbac".into(), Some(1)));
+        let b = ("127.0.0.1:98".to_owned(), "127.0.0.1:97".to_owned());
+        assert_eq!(state.lock().unwrap().swaps[1], (1, b.0, 2, b.1));
+        // The up arrow of the icon of `a`, and a drag of `c` to the top: it stops below `b`.
+        screen.click(None, 64.0, 35.0 + 72.0 + 3.0, SIZE, &saves);
+        assert_eq!(shown(&screen), ("dbac".into(), Some(1)));
+        screen.click(None, 150.0, 35.0 + 108.0 + 10.0, SIZE, &saves);
+        screen.drag(40.0, SIZE);
+        screen.release(&saves);
+        assert_eq!(shown(&screen), ("dbca".into(), Some(2)));
+        assert_eq!(saved(), "dbca");
+        assert!(screen.move_selected(false, &saves));
+        assert_eq!(saved(), "dbca", "a controller's move is refused too");
     });
 }

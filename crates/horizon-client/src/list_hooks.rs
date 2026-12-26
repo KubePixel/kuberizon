@@ -1,6 +1,7 @@
 //! The hooks of the title's world and server lists that change what the lists do. The title runs
 //! without the game at hand, so each calls its dispatch directly, with no host.
 use crate::title::WorldEntry;
+use horizon_protocol::servers::ServerEntry;
 use mod_api::HookId;
 
 /// Hook point for native mods (`world_list_order`, vanilla's `WorldSelectionList.fillLevels`).
@@ -22,6 +23,66 @@ pub(crate) fn order_worlds(worlds: &mut [WorldEntry]) {
         let at = order.iter().position(|id| *id == w.folder);
         at.unwrap_or(usize::MAX)
     });
+}
+
+/// Hook point for native mods (`server_list_order`, vanilla's
+/// `ServerSelectionList.updateOnlineServers`).
+#[inline(never)]
+pub fn native_server_list_order(call: mod_api::__private::ServerListOrderCall<'_>) {
+    mod_api::dispatch_server_list_order(call);
+}
+
+/// Puts `servers` in the order the mods ask for; whether anything moved.
+pub(crate) fn order_servers(servers: &mut Vec<ServerEntry>) -> bool {
+    if !mod_api::__private::listened(HookId::ServerListOrder) {
+        return false;
+    }
+    let names: Vec<String> = servers.iter().map(|s| s.name.clone()).collect();
+    let addresses: Vec<String> = servers.iter().map(|s| s.ip.clone()).collect();
+    let mut order: Vec<u32> = (0..servers.len() as u32).collect();
+    native_server_list_order(mod_api::__private::ServerListOrderCall {
+        names: &names,
+        addresses: &addresses,
+        order: &mut order,
+    });
+    // What a mod left out follows; `take` drops an index given twice.
+    order.extend(0..servers.len() as u32);
+    let mut left: Vec<Option<ServerEntry>> =
+        std::mem::take(servers).into_iter().map(Some).collect();
+    let mut moved = false;
+    for i in order {
+        if let Some(server) = left.get_mut(i as usize).and_then(Option::take) {
+            moved |= i as usize != servers.len();
+            servers.push(server);
+        }
+    }
+    moved
+}
+
+/// Hook point for native mods (`server_list_swap`, vanilla's `OnlineServerEntry.swap`).
+#[inline(never)]
+pub fn native_server_list_swap(call: mod_api::__private::ServerListSwapCall<'_>) {
+    mod_api::dispatch_server_list_swap(call);
+}
+
+/// Swaps two neighbouring servers unless a mod refuses; whether they moved.
+pub(crate) fn swap_servers(servers: &mut [ServerEntry], from: usize, to: usize) -> bool {
+    let mut canceled = false;
+    if mod_api::__private::listened(HookId::ServerListSwap) {
+        native_server_list_swap(mod_api::__private::ServerListSwapCall {
+            from: from as u32,
+            from_name: &servers[from].name,
+            from_address: &servers[from].ip,
+            to: to as u32,
+            to_name: &servers[to].name,
+            to_address: &servers[to].ip,
+            canceled: &mut canceled,
+        });
+    }
+    if !canceled {
+        servers.swap(from, to);
+    }
+    !canceled
 }
 
 #[cfg(test)]

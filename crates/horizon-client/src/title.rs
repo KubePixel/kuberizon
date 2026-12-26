@@ -1014,6 +1014,9 @@ impl Title {
             crate::list_hooks::order_worlds(worlds);
             *selected = folder.and_then(|f| worlds.iter().position(|w| w.folder == f));
         }
+        if let Mode::Multiplayer(screen) = &mut self.mode {
+            screen.order(&self.saves);
+        }
     }
     /// Multiplayer: TitleScreen.init opens SafetyScreen first, unless it was turned off.
     pub fn open_server_list(&mut self) {
