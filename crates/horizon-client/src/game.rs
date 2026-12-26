@@ -951,6 +951,7 @@ struct Game<'a> {
     /// again only when the feet block (or the dimension) changes.
     debug_density: RefCell<debug_keys::DensityCache>,
     pending_pack_reload: bool,
+    resource_pack_request: native_resource_packs::Request,
     /// HDR, picked path and outcome at the last frame attempt, including a failed replacement
     /// (`follow_frame`).
     frame_attempted: render_settings::FrameAttempt,
@@ -11626,6 +11627,7 @@ impl<'a> Game<'a> {
             pending_entry: None,
             debug_density: RefCell::default(),
             pending_pack_reload: false,
+            resource_pack_request: Default::default(),
             frame_attempted: render_settings::FrameAttempt::default(),
             pack_folder: None,
             pack_reload: None,

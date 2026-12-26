@@ -332,6 +332,7 @@ impl Game<'_> {
         }
     }
     pub(super) fn reload_packs(&mut self) {
+        self.resource_pack_request.reload.set(false);
         // Pack reload updates tail-owned mob metadata. Keep menus responsive
         // until those resources exist, then apply the latest selection once.
         // A reload already under its overlay finishes first (vanilla's

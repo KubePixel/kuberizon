@@ -61,3 +61,8 @@ before you ask.
 A button on a pack's row of the Resource Packs screen is `pack_button`: answer `Some(tooltip)` for the packs
 (`event.pack`) you have something to show for. A press tells `pack_button_pressed` the pack, then your mod's own
 screen opens over the list, as for a `ScreenButton`.
+
+`host.reload_resource_packs()` loads the client's resources again, for a change in what `resource_pack_file` answers or
+in a pack's files. `host.selected_resource_packs()` is the player's selection, the lowest pack first, and
+`host.set_selected_resource_packs(&ids)` changes it, after reading `resourcepacks/` again. Both act before the next
+frame, or when the Resource Packs screen closes; `client_resources_reloaded` tells you when it is done.

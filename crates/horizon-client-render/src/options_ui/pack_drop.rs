@@ -68,6 +68,19 @@ impl OptionsUi {
         }
         self.pack_infos = infos;
     }
+    /// The selection the open pack screen shows, bottom first.
+    pub fn chosen_packs(&self) -> Vec<String> {
+        self.pack_screen
+            .as_ref()
+            .map_or_else(|| self.pack_selection.clone(), |p| p.commit())
+    }
+    /// The screen shows `ids` of `infos` selected, for its Done to apply.
+    pub fn choose_packs(&mut self, infos: Vec<crate::pack_screen::PackInfo>, ids: Vec<String>) {
+        let shown = self.chosen_packs();
+        self.update_pack_infos(infos);
+        self.pack_reselected |= ids != shown;
+        self.pack_selection = ids;
+    }
 }
 
 #[cfg(test)]

@@ -4051,10 +4051,10 @@ impl OptionsUi {
             Page::Packs => {
                 // PackSelectionScreen.onClose: PackSelectionModel.commit.
                 let data = self.data_pack_dir.take();
-                if let Some(p) = self.pack_screen.take()
-                    && p.changed
-                {
-                    let ids = p.commit();
+                let ids = self.chosen_packs();
+                let changed = self.pack_screen.take().is_some_and(|p| p.changed);
+                // Reselected, and closed before the screen was drawn again.
+                if std::mem::take(&mut self.pack_reselected) || changed {
                     if data.is_some() {
                         events.push(Event::DataPacks(ids));
                     } else {

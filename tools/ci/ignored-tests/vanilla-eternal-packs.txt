@@ -1,0 +1,1 @@
+horizon-client game::native_resource_packs::tests::a_mod_selects_resource_packs_and_loads_them_again lib daily resources

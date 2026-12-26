@@ -109,6 +109,7 @@ impl Game<'_> {
             self.pack.assets.registry,
             &self.res.core.item_data,
         );
+        self.drain_resource_pack_request();
         if std::mem::take(&mut self.pending_pack_reload) {
             self.reload_packs();
         }
