@@ -1305,9 +1305,50 @@ fn read_text(t: &Tag) -> Option<String> {
     }
 }
 
-/// `Component.tryCollapseToString`: `ComponentSerialization.CODEC` writes
-/// plain text with no style and no siblings as a bare string.
+/// A text component as `ComponentSerialization.CODEC` writes it once decoded: a list is its
+/// first part with the others as siblings (`createFromList`), a colour is `#RRGGBB`
+/// (`TextColor.serialize`), and plain text with no style and no siblings is a bare string
+/// (`Component.tryCollapseToString`).
+// shortcut: a hex colour that is a named one's, and a flag at its default, keep their form,
+// add them when such stacks meet.
 fn collapsed_text(tag: Tag) -> Tag {
+    let mut map = match tag {
+        Tag::List(items) if !items.is_empty() => {
+            let mut parts = items.into_iter().map(collapsed_text);
+            let first = parts.next().unwrap_or(Tag::End);
+            let rest: Vec<Tag> = parts.collect();
+            if rest.is_empty() {
+                return first;
+            }
+            let mut map = match first {
+                Tag::Compound(map) => map,
+                text => [("text".into(), text)].into_iter().collect(),
+            };
+            let mut siblings = match map.remove(&"extra".into()) {
+                Some(Tag::List(own)) => own,
+                _ => Vec::new(),
+            };
+            siblings.extend(rest);
+            map.insert("extra".into(), Tag::List(siblings));
+            return Tag::Compound(map);
+        }
+        Tag::Compound(map) => map,
+        other => return other,
+    };
+    for key in ["extra", "with"] {
+        if let Some(Tag::List(items)) = map.get_mut(&key.into()) {
+            for item in items {
+                *item = collapsed_text(std::mem::replace(item, Tag::End));
+            }
+        }
+    }
+    if let Some(Tag::String(color)) = map.get_mut(&"color".into())
+        && let Some(rgb) = (color.to_string_lossy().strip_prefix('#'))
+            .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+    {
+        *color = format!("#{rgb:06X}").as_str().into();
+    }
+    let tag = Tag::Compound(map);
     if let Tag::Compound(map) = &tag
         && let Some(Tag::String(text)) = tag.get("text")
         && map
@@ -3783,11 +3824,11 @@ mod tests {
                 Tag::List(vec![
                     Tag::compound([
                         ("text", Tag::String("A".into())),
-                        ("color", Tag::String("#ff0000".into())),
+                        ("color", Tag::String("#FF0000".into())),
                     ]),
                     Tag::compound([
                         ("text", Tag::String("B".into())),
-                        ("color", Tag::String("#0000ff".into())),
+                        ("color", Tag::String("#0000FF".into())),
                     ]),
                 ]),
             ),
@@ -3838,7 +3879,7 @@ mod tests {
 
     #[test]
     fn loot_component_keeps_a_styled_custom_name() {
-        let name = serde_json::json!({"text":"Prize","color":"#ff8800"});
+        let name = serde_json::json!({"text":"Prize","color":"#FF8800"});
         let mut stack = ItemStack::new("minecraft:stick", 1);
         stack.data_mut().set_loot_component(
             "minecraft:custom_name",

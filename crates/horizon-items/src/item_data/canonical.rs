@@ -321,6 +321,50 @@ mod tests {
     use crate::item_data::{command_components, decode_components};
     use crate::items::ItemStack;
 
+    /// `ComponentSerialization.CODEC`: a list is its first part with siblings, a colour its
+    /// number, whatever form a command wrote.
+    #[test]
+    fn a_text_is_the_component_it_decodes_to() {
+        let stack = |lore: &str| {
+            let components = command_components(&format!("[lore=[{lore}]]")).unwrap();
+            let mut stack = ItemStack::new("minecraft:stone", 1);
+            (stack.damage, stack.extra) = decode_components(Some(&components));
+            stack
+        };
+        for (one, other, same) in [
+            (
+                r##"{text:"a",color:"#EAA7FF"}"##,
+                r##"{text:"a",color:"#eaa7ff"}"##,
+                true,
+            ),
+            (
+                r##"{text:"a",color:"#EAA7FF"}"##,
+                r##"{text:"a",color:"#eaa7fe"}"##,
+                false,
+            ),
+            (r#"["a","b"]"#, r#"{text:"a",extra:["b"]}"#, true),
+            (
+                r#"["a",["b","c"]]"#,
+                r#"{text:"a",extra:[{text:"b",extra:["c"]}]}"#,
+                true,
+            ),
+            (
+                r#"[{text:"a",extra:["b"]},"c"]"#,
+                r#"{text:"a",extra:["b","c"]}"#,
+                true,
+            ),
+            (r#"["a"]"#, r#"{text:"a"}"#, true),
+            (r#"["a","b"]"#, r#""ab""#, false),
+        ] {
+            let (left, right) = (stack(one), stack(other));
+            assert_eq!(
+                left.same_item_same_components(&right),
+                same,
+                "{one} {other}"
+            );
+        }
+    }
+
     /// `ItemStack.isSameItemSameComponents` compares what the codecs decoded: a field that
     /// holds its default, another number type and a short id are the same value.
     #[test]
