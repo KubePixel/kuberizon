@@ -2,7 +2,10 @@
 use crate::{Result, hud::decode_bytes};
 use glam::Mat4;
 use horizon_assets::resource_source::ResourceSource;
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 
 /// Native cube order: +X, -X, +Y, -Y, +Z, -Z (CubeMapTexture.SUFFIXES).
 const FACE_ORDER: [u8; 6] = [1, 3, 5, 4, 0, 2];
@@ -48,6 +51,28 @@ impl Faces {
             colour,
             decoded: Mutex::new(None),
         }
+    }
+
+    /// A mod's six PNG files in `panorama_0` to `panorama_5` order (`set_title_panorama`).
+    pub fn from_files(faces: &[Vec<u8>]) -> Result<Self> {
+        if faces.len() != FACE_ORDER.len() {
+            return Err("a panorama has six faces".into());
+        }
+        for face in faces {
+            // The size is in the header: a huge image is refused before it is decoded.
+            let info = png::Decoder::new(std::io::Cursor::new(face)).read_info()?;
+            if info.info().width.max(info.info().height) > 2048 {
+                return Err("a panorama face is over 2048 pixels a side".into());
+            }
+        }
+        let files: Vec<_> = FACE_ORDER.map(|f| faces[f as usize].clone()).into();
+        let (size, texels) = decode_faces(&files)?;
+        Ok(Self {
+            size,
+            files,
+            colour: [0; 4],
+            decoded: Mutex::new(Some(texels)),
+        })
     }
 
     fn try_load(root: &ResourceSource, defaults: &ResourceSource) -> Result<Self> {
@@ -166,14 +191,26 @@ fn projection(width: u32, height: u32, yaw: f32, pitch: f32) -> Mat4 {
         * Mat4::from_rotation_y(yaw.to_radians())
 }
 
+/// A cube over what is drawn, by the pass's blend constant.
+const FADE: wgpu::BlendComponent = wgpu::BlendComponent {
+    src_factor: wgpu::BlendFactor::Constant,
+    dst_factor: wgpu::BlendFactor::OneMinusConstant,
+    operation: wgpu::BlendOperation::Add,
+};
+
 pub(super) struct Panorama {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     uniform: wgpu::Buffer,
+    /// The game's own.
     faces: Arc<Faces>,
+    /// The ones to draw: the game's or a mod's.
+    shown: Arc<Faces>,
     /// The cube and its bindings, while the title screen shows.
     cube: Option<wgpu::BindGroup>,
+    /// The cube it fades in over, since when and for how many seconds.
+    fading: Option<(wgpu::BindGroup, Instant, f32)>,
 }
 
 impl Panorama {
@@ -268,7 +305,11 @@ impl Panorama {
                 },
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: None,
+                    // By the pass's constant: 1 but while a cube fades in over another.
+                    blend: Some(wgpu::BlendState {
+                        color: FADE,
+                        alpha: FADE,
+                    }),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
@@ -280,9 +321,28 @@ impl Panorama {
             layout,
             sampler,
             uniform,
+            shown: faces.clone(),
             faces,
             cube: None,
+            fading: None,
         }
+    }
+
+    /// The cube to draw from now on, a mod's or the game's, `fade` seconds after another.
+    pub(super) fn show(&mut self, faces: Option<&Arc<Faces>>, fade: f32) {
+        let faces = faces.unwrap_or(&self.faces);
+        if !Arc::ptr_eq(faces, &self.shown) {
+            self.shown = faces.clone();
+            let old = self.cube.take().filter(|_| fade > 0.0);
+            self.fading = old.map(|cube| (cube, Instant::now(), fade));
+        }
+    }
+
+    /// How far the cube faded in, 0 to 1.
+    fn faded(&self) -> f32 {
+        self.fading.as_ref().map_or(1.0, |(_, since, fade)| {
+            (since.elapsed().as_secs_f32() / fade).min(1.0)
+        })
     }
 
     /// Ready a title screen frame: the cube, made if it is not on the GPU.
@@ -300,6 +360,9 @@ impl Panorama {
             0,
             bytemuck::cast_slice(&projection(width, height, yaw, pitch).to_cols_array()),
         );
+        if self.faded() >= 1.0 {
+            self.fading = None;
+        }
         if self.cube.is_none() {
             self.cube = Some(self.cube(device, queue));
         }
@@ -309,6 +372,7 @@ impl Panorama {
     /// screen shows again.
     pub(super) fn release(&mut self) {
         self.cube = None;
+        self.fading = None;
     }
 
     fn cube(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::BindGroup {
@@ -318,8 +382,8 @@ impl Panorama {
             &wgpu::TextureDescriptor {
                 label: Some("Title panorama cube"),
                 size: wgpu::Extent3d {
-                    width: self.faces.size,
-                    height: self.faces.size,
+                    width: self.shown.size,
+                    height: self.shown.size,
                     depth_or_array_layers: 6,
                 },
                 mip_level_count: 1,
@@ -329,7 +393,7 @@ impl Panorama {
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             },
-            &self.faces.texels(),
+            &self.shown.texels(),
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::Cube),
@@ -361,8 +425,18 @@ impl Panorama {
             return;
         };
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, cube, &[]);
-        pass.draw(0..36, 0..1);
+        let old = self.fading.as_ref().map(|(old, ..)| (old, 1.0));
+        for (cube, amount) in old.into_iter().chain([(cube, self.faded())]) {
+            let amount = f64::from(amount);
+            pass.set_blend_constant(wgpu::Color {
+                r: amount,
+                g: amount,
+                b: amount,
+                a: amount,
+            });
+            pass.set_bind_group(0, cube, &[]);
+            pass.draw(0..36, 0..1);
+        }
     }
 }
 
@@ -589,6 +663,29 @@ mod tests {
             &ResourceSource::directory(vanilla.0.clone()),
         );
         assert_eq!((fallback.size, fallback.texels().len()), (1, 24));
+    }
+
+    /// `set_title_panorama`: a mod's files take the places the game's would.
+    #[test]
+    fn a_mods_files_make_the_cube_the_games_would() {
+        let game = Fixture::new(4);
+        let source = ResourceSource::directory(game.0.clone());
+        let file = |face: u8| fs::read(game.background().join(format!("panorama_{face}.png")));
+        let mut files: Vec<_> = (0..6).map(|face| file(face).unwrap()).collect();
+        let faces = Faces::from_files(&files).unwrap();
+        assert_eq!(faces.size, 4);
+        let texels = Faces::try_load(&source, &source).unwrap().texels();
+        assert_eq!(faces.texels(), texels);
+        assert_eq!(faces.texels(), texels, "decoded again for a later cube");
+        assert!(Faces::from_files(&files[..5]).is_err());
+        assert!(Faces::from_files(&[]).is_err());
+        for (w, h) in [(4, 2), (2, 2), (2049, 1)] {
+            game.write(5, w, h);
+            files[5] = file(5).unwrap();
+            assert!(Faces::from_files(&files).is_err(), "{w} x {h}");
+        }
+        files[5] = b"not a picture".to_vec();
+        assert!(Faces::from_files(&files).is_err());
     }
 
     #[test]

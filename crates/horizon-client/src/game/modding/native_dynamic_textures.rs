@@ -43,6 +43,26 @@ impl Game<'_> {
         let owner = mod_api::content::crash::current_native_mod();
         self.dynamic_textures.free(&mut self.gui.atlas, owner, id)
     }
+    /// The title's cube from six PNG files, or the game's own again with none.
+    pub(in crate::game) fn set_title_panorama(&mut self, faces: &[Vec<u8>], fade: f32) -> bool {
+        use horizon_client::gfx::panorama::Faces;
+        if !self.native_window() {
+            return false;
+        }
+        let faces = if faces.is_empty() {
+            None
+        } else {
+            match Faces::from_files(faces) {
+                Ok(faces) => Some(std::sync::Arc::new(faces)),
+                Err(error) => {
+                    log::warn!("Horizon: a mod's title panorama is not shown: {error}");
+                    return false;
+                }
+            }
+        };
+        self.mod_panorama = (faces, fade);
+        true
+    }
     /// What the calling mod may still create.
     pub(in crate::game) fn dynamic_texture_budget(
         &self,

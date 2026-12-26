@@ -1002,6 +1002,8 @@ struct Game<'a> {
     item_activation: horizon_client::item_activation::ItemActivation,
     weather_parameters: horizon_client::weather::ParameterCache,
     panorama_rotation: horizon_client::gfx::panorama::Rotation,
+    /// A mod's title cube and its fade in seconds (`set_title_panorama`).
+    mod_panorama: (Option<Arc<horizon_client::gfx::panorama::Faces>>, f32),
     world: World,
     /// The biome table the world plays with: the game's own with the world's
     /// packs over it (`Biomes::with_packs`), `None` before a world opens.
@@ -9739,6 +9741,7 @@ impl Game<'_> {
                     self.gpu_passes,
                     self.gpu_pass_detail,
                 );
+                renderer.show_panorama(self.mod_panorama.0.as_ref(), self.mod_panorama.1);
                 self.native_shaders.hand_over(renderer);
                 renderer.stage_prepared_draws(&prepared_draws);
                 consume(renderer, &frame)
@@ -11668,6 +11671,7 @@ impl<'a> Game<'a> {
             item_activation: Default::default(),
             weather_parameters: Default::default(),
             panorama_rotation: Default::default(),
+            mod_panorama: Default::default(),
             world,
             streaming,
             lod: None,

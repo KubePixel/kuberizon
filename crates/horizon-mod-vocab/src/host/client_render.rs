@@ -136,6 +136,19 @@ pub trait ClientRenderClientHost {
     #[access(WorldOnly)]
     fn free_dynamic_texture(&mut self, id: &Identifier) -> Result<(), DynamicTextureError>;
     /// Side: client.
+    /// Shows your own cube behind the title and its screens (`PanoramaRenderer`): `faces` are six PNG
+    /// files in the order of `panorama_0.png` to `panorama_5.png`, squares of one size, at most 2048
+    /// pixels a side; an empty list brings the game's own back. The new cube fades in over the old
+    /// one in `fade` seconds, or appears at once with 0; a call during a fade starts from the cube
+    /// that was coming in. It turns as the game's does, survives a resource reload and stays until
+    /// another call, from any mod, or the game's end.
+    ///
+    /// False, with nothing changed, for anything else than six such files or none, and where no
+    /// window draws. The files are decoded in the call, about a frame's time for 1024 pixels, so send
+    /// them once, not every frame.
+    #[access(ClientSetup)]
+    fn set_title_panorama(&mut self, faces: &[Vec<u8>], fade: f32) -> bool;
+    /// Side: client.
     /// What the calling mod may still create: images and bytes of pixels left of its
     /// [`DYNAMIC_TEXTURE_MOD_IMAGES`] and [`DYNAMIC_TEXTURE_MOD_BYTES`]. These are limits of the
     /// atlas page, which vanilla's `TextureManager` does not have. The room left in the mod's half

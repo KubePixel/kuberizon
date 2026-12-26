@@ -389,6 +389,12 @@ fn world_list_order(&self, event: &mut WorldListOrderEvent<'_>) {
 }
 ```
 
+## Your own title panorama
+
+`host.set_title_panorama(&faces, 1.0)` fades the six PNG files of your own cube in behind the title in a second:
+squares of one size up to 2048 pixels, in the order of `panorama_0.png` to `panorama_5.png`. An empty list
+brings the game's back.
+
 ## Quit Game
 
 A native client mod with its own Quit Game confirmation can call `host.request_client_quit()`

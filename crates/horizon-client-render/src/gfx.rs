@@ -5923,6 +5923,10 @@ impl Renderer {
     }
     /// Follows the window to `width` x `height`. A size the swapchain can't take
     /// ([`drawable_size`]) keeps the last one and draws nothing until the next.
+    /// The title's cube from now on: a mod's, or the game's with none (`set_title_panorama`).
+    pub fn show_panorama(&mut self, faces: Option<&Arc<panorama::Faces>>, fade: f32) {
+        self.panorama.show(faces, fade);
+    }
     pub fn resize(&mut self, width: u32, height: u32) {
         if self.frame_export.is_some() {
             return;
