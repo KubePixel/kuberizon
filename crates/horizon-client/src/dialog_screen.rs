@@ -451,9 +451,9 @@ impl Layout {
         }
     }
     /// Every part where it is drawn with the body scrolled by `scroll`, and
-    /// whether it is in the body (clipped to its area).
+    /// whether it is in the body (clipped to its area). The body moves by whole pixels.
     pub fn placed(&self, scroll: f32) -> impl Iterator<Item = (Part, bool)> + '_ {
-        let dy = self.area[1] - scroll;
+        let dy = self.area[1] - scroll.trunc();
         let body = self
             .body
             .iter()
@@ -748,6 +748,16 @@ mod tests {
     fn same(a: &Layout, b: &Layout) -> bool {
         (a.title, a.warning, a.area, a.content, &a.body, &a.footer)
             == (b.title, b.warning, b.area, b.content, &b.body, &b.footer)
+    }
+
+    /// A mod may scroll the body part of a pixel: its parts stay on whole ones, the footer still.
+    #[test]
+    fn a_body_scrolled_part_of_a_pixel_stays_on_whole_ones() {
+        let layout = Layout::new(&notice(), &glyphless_font(), (320.0, 240.0));
+        let placed = |scroll| layout.placed(scroll).collect::<Vec<_>>();
+        assert!(placed(14.0) != placed(13.0));
+        assert!(placed(14.6) == placed(14.0));
+        assert!(placed(-3.4) == placed(-3.0), "past the top too");
     }
 
     /// #19102: the kept layout goes when the font's glyphs may come out

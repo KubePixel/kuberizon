@@ -220,6 +220,10 @@ pub(super) struct StatsUi {
     sort: Option<(usize, i32)>,
 }
 impl StatsUi {
+    /// Where the list's first row is, on a whole pixel however far a mod scrolled it.
+    fn rows_top(&self) -> f32 {
+        TAB_H + 4.0 - self.scroll.amount.trunc()
+    }
     /// `TabNavigationBar.keyPressed` (`MenuTabBar.keyPressed`), which
     /// `StatsScreen.keyPressed` runs before the screen's own keys: with
     /// Control held, Ctrl+Tab and Ctrl+Shift+Tab cycle the tabs and
@@ -496,13 +500,13 @@ impl Game<'_> {
         let content = row_h * rows as f32 + 4.0;
         self.stats_ui.scroll.frame(top, bottom, content);
         let left = ((w - 280.0) / 2.0).floor();
-        let scroll = self.stats_ui.scroll.amount;
-        let row_y = |i: usize| top + 4.0 + i as f32 * row_h - scroll;
+        let rows_top = self.stats_ui.rows_top();
+        let row_y = |i: usize| rows_top + i as f32 * row_h;
         let visible = |y: f32| y >= top && y + row_h <= bottom;
         // The list's row under the mouse (`getHovered`).
         let hovered_row = {
             let (cx, cy) = self.cursor;
-            let i = ((cy - (top + 4.0) + scroll) / row_h).floor();
+            let i = ((cy - rows_top) / row_h).floor();
             let inside = cy >= top && cy < bottom && cx >= left && cx < left + 280.0;
             (inside && i >= 0.0 && (i as usize) < rows).then_some(i as usize)
         };
@@ -767,7 +771,7 @@ impl Game<'_> {
         }
         if self.stats_ui.tab == 1 {
             let left = ((w - 280.0) / 2.0).floor();
-            let y = TAB_H + 4.0 - self.stats_ui.scroll.amount;
+            let y = self.stats_ui.rows_top();
             for c in 0..COLUMNS.len() {
                 let x = left + 75.0 + 40.0 * c as f32 - 18.0;
                 if ui::hovered(self.cursor, x, y + 1.0, 18.0, 18.0) {
@@ -980,6 +984,17 @@ mod tests {
         assert_eq!(ui.tab, 2);
         assert!(ui.key(Digit2, true, false, only_general_and_mobs));
         assert_eq!(ui.tab, 2, "an empty tab is not switched to");
+    }
+
+    /// A mod may scroll the list part of a pixel: its rows stay on whole ones.
+    #[test]
+    fn rows_scrolled_part_of_a_pixel_stay_on_whole_ones() {
+        let mut ui = StatsUi::default();
+        assert_eq!(ui.rows_top(), 28.0);
+        ui.scroll.amount = 14.6;
+        assert_eq!(ui.rows_top(), 14.0);
+        ui.scroll.amount = -3.4;
+        assert_eq!(ui.rows_top(), 31.0);
     }
 
     /// Switching tabs starts the new list at the top, as a tab press does.
