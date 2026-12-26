@@ -19,11 +19,13 @@ pub enum LoadingOverlayPhase {
 // exhaustive: the renderer handles the complete set of logo draw modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
 pub enum LoadingOverlayLogo {
-    /// Draw the stock logo at its original color and opacity.
+    /// Draw the stock logo as vanilla does (`RenderPipelines.MOJANG_LOGO`): its color, scaled by
+    /// its alpha, added to the background.
     Original,
     /// Skip the logo, leaving the background visible.
     Hidden,
-    /// Multiply the logo by an ARGB tint and draw it with normal alpha blending.
+    /// Multiply the logo by an ARGB tint and draw it with normal alpha blending; `0xFFFFFFFF`
+    /// keeps its colors, for a logo that is not white.
     Tint(u32),
     /// Draw the original logo twice: subtract the first color, then add the second.
     /// Each ARGB value is scaled by the logo texel and its alpha; zero alpha skips that pass.

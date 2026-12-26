@@ -538,7 +538,8 @@ pub fn draw_loading_overlay_with_style(
             batch.blend_since(start, blend);
         };
         match &style.logo {
-            LoadingOverlayLogo::Original => draw_logo(u32::MAX, Blend::Alpha),
+            // `RenderPipelines.MOJANG_LOGO`: `SRC_ALPHA, ONE`.
+            LoadingOverlayLogo::Original => draw_logo(u32::MAX, Blend::AlphaAdd),
             LoadingOverlayLogo::Hidden => {}
             LoadingOverlayLogo::Tint(color) => draw_logo(*color, Blend::Alpha),
             LoadingOverlayLogo::ChannelDeltas { darken, lighten } => {
@@ -648,12 +649,22 @@ fn styled_loading_overlay_blends_both_logo_halves_on_gpu() {
     let mut original = HudBatch::scratch(size);
     draw_loading_overlay(&mut original, &atlas, "", 0.5, false);
     let pixels = render_hud(&original, &atlas, size).expect("stock overlay software Vulkan draw");
-    assert_pixel(&pixels, 100, 120, [219, 75, 55, 255]);
-    assert_pixel(&pixels, 220, 120, [100, 200, 250, 255]);
+    // `src * src_alpha + dst`, over (239, 50, 61).
+    assert_pixel(&pixels, 100, 120, [255, 100, 86, 255]);
+    assert_pixel(&pixels, 220, 120, [255, 250, 255, 255]);
     assert_pixel(&pixels, 5, 5, [239, 50, 61, 255]);
     assert_pixel(&pixels, 200, 199, [239, 50, 61, 255]);
     assert_pixel(&pixels, 100, 199, [255; 4]);
     assert_pixel(&pixels, 200, 194, [255; 4]);
+
+    // An untinted `Tint` blends the same logo by its alpha.
+    let mut style = stock_style(false);
+    style.logo = LoadingOverlayLogo::Tint(u32::MAX);
+    let mut blended = HudBatch::scratch(size);
+    draw_loading_overlay_with_style(&mut blended, &atlas, "", 0.5, &style);
+    let pixels = render_hud(&blended, &atlas, size).expect("alpha logo software Vulkan draw");
+    assert_pixel(&pixels, 100, 120, [219, 75, 55, 255]);
+    assert_pixel(&pixels, 220, 120, [100, 200, 250, 255]);
 }
 
 /// Mods' startup bars under the stage bar, newest first, each with its label above it, as many
