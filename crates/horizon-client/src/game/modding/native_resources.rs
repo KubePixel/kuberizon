@@ -1,6 +1,6 @@
 //! Resource reads for native mods through the game's selected pack stacks.
 use super::Game;
-use horizon_assets::resource_source::read_winning_resource;
+use horizon_assets::resource_source::{ResourceSource, read_winning_resource};
 use mod_api::{Identifier, PackSource, PackType};
 
 impl Game<'_> {
@@ -50,6 +50,42 @@ impl Game<'_> {
             PackType::ClientResources => self.asset_pack_of(identifier),
             _ => None,
         }
+    }
+
+    /// Every pack's copy of `identifier`, lowest first, in the order `resource` picks from.
+    pub(in crate::game) fn resource_stack(
+        &self,
+        pack_type: PackType,
+        identifier: &Identifier,
+    ) -> Vec<(String, Vec<u8>)> {
+        let file = format!("{}/{}", identifier.namespace(), identifier.path());
+        if pack_type == PackType::ClientResources {
+            if !self.options.execution_role.is_client() {
+                return Vec::new();
+            }
+            let name = format!("assets/{file}");
+            return self.pack.source.copies(&name, mod_api::MAX_RESOURCE_BYTES);
+        }
+        let name = format!("data/{file}");
+        let read = |source: &ResourceSource| {
+            source
+                .read_limited(&name, mod_api::MAX_RESOURCE_BYTES)
+                .ok()
+        };
+        let mut copies = Vec::new();
+        if !self.cmds.vanilla_disabled {
+            copies.extend(read(&self.pack.data_source).map(|bytes| ("vanilla".to_owned(), bytes)));
+        }
+        copies.extend(read(&self.pack.data_changes).map(|bytes| ("mods".to_owned(), bytes)));
+        if self.options.execution_role.is_logical_server() {
+            for pack in self.fns.enabled_world_packs().rev() {
+                if pack.filter().is_some_and(|filter| filter.hides_file(&name)) {
+                    copies.clear();
+                }
+                copies.extend(read(pack.source()).map(|bytes| (pack.id.clone(), bytes)));
+            }
+        }
+        copies
     }
 
     fn data_pack_of(&self, identifier: &Identifier) -> Option<(String, PackSource)> {
@@ -155,6 +191,11 @@ mod tests {
                     .as_deref(),
                 Some(b"high".as_slice())
             );
+            let copy = |pack: &str, bytes: &str| (pack.to_owned(), bytes.as_bytes().to_vec());
+            assert_eq!(
+                game.resource_stack(PackType::ServerData, &id("demo:value/order.json")),
+                [copy("file/low", "low"), copy("file/high", "high")]
+            );
             assert!(game.run_command("datapack disable \"file/low\""));
             assert!(game.run_command("datapack enable \"file/low\" last"));
             assert_eq!(
@@ -226,6 +267,7 @@ mod tests {
             )
             .unwrap();
             std::fs::write(pack.join("assets/minecraft/models/block/stone.json"), "{}").unwrap();
+            let own = game.pack.source.read("assets/minecraft/models/block/stone.json");
             let server = packs::folder(scratch.path(), packs::RESOURCE_FORMAT);
             game.pack.source = packs::resources(game.pack.source.clone(), &server).unwrap();
             game.server_packs.active = server;
@@ -241,6 +283,16 @@ mod tests {
                 Some(("vanilla".to_owned(), PackSource::BuiltIn))
             );
             assert_eq!(pack_of(game, "minecraft:models/block/not_real.json"), None);
+            let stack = |value| game.resource_stack(PackType::ClientResources, &id(value));
+            assert_eq!(
+                stack("minecraft:models/block/stone.json"),
+                [
+                    ("vanilla".to_owned(), own.unwrap()),
+                    ("file/override".to_owned(), b"{}".to_vec())
+                ]
+            );
+            assert_eq!(stack("minecraft:models/block/dirt.json").len(), 1);
+            assert!(stack("minecraft:models/block/not_real.json").is_empty());
         });
     }
 

@@ -22,6 +22,8 @@ a world's datapacks and a mod's own root data all apply. The answer is the winni
 `None` for a missing, unreadable or over-64-MiB file. Use a reload listener for a whole folder
 or for parsing at reload time; a single read does not reload packs. Directory-pack
 symlinks follow vanilla pack behavior: linked resource files are read through the pack.
+`host.resource_stack(pack_type, &identifier)` reads every selected pack's copy of it, the lowest first and each with its
+pack's id, for a file the packs add to instead of replacing.
 
 ## Embedded data
 

@@ -1231,7 +1231,43 @@ pub fn resources(
     // The overlay remembers the layer it resolved over: what a file a pack
     // replaces shadows (the atlas falls back to it when a pack texture cannot
     // be decoded, #15523).
-    Ok(ResourceSource::layered(index, base))
+    let (lower, packs) = (base.clone(), packs.to_vec());
+    Ok(ResourceSource::stacked(index, base, move |name, max| {
+        copies(&lower, &packs, name, max)
+    }))
+}
+
+/// `FallbackResourceManager.getResourceStack`: every pack's copy of `name` over `base`'s, lowest
+/// first. A pack's filter hides those below it; a mod's `resource_pack_file` is asked again.
+fn copies(
+    base: &crate::resource_source::ResourceSource,
+    packs: &[Pack],
+    name: &str,
+    max: u64,
+) -> Vec<(String, Vec<u8>)> {
+    let mut copies = base.copies(name, max);
+    for pack in packs {
+        if pack.filter.iter().any(|filter| filter.blocks(name)) {
+            copies.clear();
+        }
+        let Ok(source) = pack.source.open() else {
+            continue;
+        };
+        let overlays = pack.overlays.iter().rev().map(|o| format!("{o}/{name}"));
+        let Some(inner) = overlays
+            .chain([name.to_owned()])
+            .find(|inner| source.contains(inner))
+        else {
+            continue;
+        };
+        let mut provided = (None, source.clone(), inner);
+        if mod_kept(pack, &source, name, &mut provided)
+            && let Ok(bytes) = provided.1.read_limited(&provided.2, max)
+        {
+            copies.push((pack.id.clone(), bytes));
+        }
+    }
+    copies
 }
 
 fn merged_resources(

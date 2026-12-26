@@ -35,4 +35,20 @@ pub trait ResourcesHost {
         pack_type: PackType,
         identifier: &Identifier,
     ) -> Option<(String, PackSource)>;
+    /// Side: both.
+    /// Every selected pack's copy of resource `identifier`, the lowest first, each with its
+    /// pack's id (`ResourceManager.getResourceStack`): for a file the packs add to instead of
+    /// replacing, as vanilla reads `sounds.json` and tags. The last one is what
+    /// [`resource`](Self::resource) reads. The game's own is `vanilla`'s; each mod's assets are
+    /// a pack here, the mods' data together the pack `mods`. A pack whose `pack.mcmeta` filters
+    /// the file hides the copies below it, and `resource_pack_file` changes a copy as it does the
+    /// winner. A copy above [`MAX_RESOURCE_BYTES`](crate::MAX_RESOURCE_BYTES) is left out. Empty
+    /// where [`resource`](Self::resource) finds none. The packs are opened to be read: call it as
+    /// `client_resources_reloaded` or a data reload tells of new ones and keep the answer.
+    #[access(PublishedResources)]
+    fn resource_stack(
+        &self,
+        pack_type: PackType,
+        identifier: &Identifier,
+    ) -> Vec<(String, Vec<u8>)>;
 }

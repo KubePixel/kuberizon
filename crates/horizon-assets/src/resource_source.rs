@@ -59,6 +59,9 @@ fn copy_resource_bytes(
 /// Shared, so a subdirectory of a guarded folder keeps the same guard.
 type Guard = Option<Arc<dyn std::any::Any + Send + Sync>>;
 
+/// Every pack's copy of a file no larger than a limit, lowest first, with the pack's id.
+type Copies = Arc<dyn Fn(&str, u64) -> Vec<(String, Vec<u8>)> + Send + Sync>;
+
 enum Storage {
     /// A folder, and what its owner keeps alive while it is read.
     Directory(PathBuf, Guard),
@@ -69,8 +72,12 @@ enum Storage {
         prefix: String,
     },
     /// Resolved files, and the layer they were resolved over: what a file the
-    /// index replaces shadows.
-    Index(BTreeMap<String, Resource>, Option<ResourceSource>),
+    /// index replaces shadows, and the reader of the stack they were picked from.
+    Index(
+        BTreeMap<String, Resource>,
+        Option<ResourceSource>,
+        Option<Copies>,
+    ),
     /// `OverlayedPackResources`: a pack's base with its active overlay
     /// folders, searched from the last overlay down to the base.
     Overlaid(Vec<ResourceSource>),
@@ -193,7 +200,10 @@ impl ResourceRoot {
         // underlay stays what a file they replace shadows.
         let underlay = source.underlay().unwrap_or(source).clone();
         files.extend(textures);
-        root.source = ResourceSource::layered(files, underlay);
+        // Not a pack's: the stack under them stays the packs'.
+        let packs = source.clone();
+        root.source =
+            ResourceSource::stacked(files, underlay, move |name, max| packs.copies(name, max));
         root.runtime_block_sprites = block_sprites;
         self
     }
@@ -325,7 +335,7 @@ impl ResourceSource {
             Storage::Archive(archive) => {
                 collect(archive.names().filter(|name| stays_inside(name)), top)
             }
-            Storage::Index(files, _) => collect(files.keys().map(String::as_str), top),
+            Storage::Index(files, ..) => collect(files.keys().map(String::as_str), top),
             _ => collect(
                 self.list(&format!("{top}/")).iter().map(String::as_str),
                 top,
@@ -333,19 +343,42 @@ impl ResourceSource {
         }
     }
     pub fn indexed(files: BTreeMap<String, Resource>) -> Self {
-        Self(Arc::new(Storage::Index(files, None)))
+        Self(Arc::new(Storage::Index(files, None, None)))
     }
     /// An index of the files `base` was resolved into layers above (`packs::
     /// resources`): `underlay` names the layer a file the index replaces
     /// shadows, for a reader that cannot decode the winning one.
     pub fn layered(files: BTreeMap<String, Resource>, base: ResourceSource) -> Self {
-        Self(Arc::new(Storage::Index(files, Some(base))))
+        Self(Arc::new(Storage::Index(files, Some(base), None)))
+    }
+    /// [`layered`](Self::layered) for files picked from a stack of packs, which `copies` reads.
+    pub fn stacked(
+        files: BTreeMap<String, Resource>,
+        base: ResourceSource,
+        copies: impl Fn(&str, u64) -> Vec<(String, Vec<u8>)> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(Storage::Index(
+            files,
+            Some(base),
+            Some(Arc::new(copies)),
+        )))
+    }
+    /// Every copy of `name` in the packs this was resolved from, lowest first, with the pack's
+    /// id; the game's own file is `vanilla`'s. One larger than `max` is left out.
+    pub fn copies(&self, name: &str, max: u64) -> Vec<(String, Vec<u8>)> {
+        match self.0.as_ref() {
+            Storage::Index(_, _, Some(copies)) => copies(name, max),
+            _ => (self.read_limited(name, max).ok())
+                .map(|bytes| ("vanilla".to_owned(), bytes))
+                .into_iter()
+                .collect(),
+        }
     }
     /// The layer this index was resolved over, when a caller said: the source
     /// of every file the index replaces. None for an index of one layer.
     pub fn underlay(&self) -> Option<&Self> {
         match self.0.as_ref() {
-            Storage::Index(_, base) => base.as_ref(),
+            Storage::Index(_, base, _) => base.as_ref(),
             _ => None,
         }
     }
@@ -432,7 +465,7 @@ impl ResourceSource {
             #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => archive.read(name),
             Storage::Prefix { source, prefix } => source.read(&format!("{prefix}{name}")),
-            Storage::Index(files, _) => files
+            Storage::Index(files, ..) => files
                 .get(name)
                 .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, name.to_owned()))?
                 .read(),
@@ -453,7 +486,7 @@ impl ResourceSource {
             #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(_) => None,
             Storage::Prefix { source, prefix } => source.folder_of(&format!("{prefix}{name}")),
-            Storage::Index(files, _) => match &files.get(name)?.0 {
+            Storage::Index(files, ..) => match &files.get(name)?.0 {
                 ResourceStorage::File { source, name } => source.folder_of(name),
                 ResourceStorage::Bytes(_) => None,
             },
@@ -479,7 +512,7 @@ impl ResourceSource {
             Storage::Prefix { source, prefix } => {
                 source.copy_to(&format!("{prefix}{name}"), out, budget)
             }
-            Storage::Index(files, _) => match &files
+            Storage::Index(files, ..) => match &files
                 .get(name)
                 .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, name.to_owned()))?
                 .0
@@ -517,7 +550,7 @@ impl ResourceSource {
             #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => archive.read_head(name, max),
             Storage::Prefix { source, prefix } => source.read_head(&format!("{prefix}{name}"), max),
-            Storage::Index(files, _) => match &files
+            Storage::Index(files, ..) => match &files
                 .get(name)
                 .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, name.to_owned()))?
                 .0
@@ -550,7 +583,7 @@ impl ResourceSource {
             #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => archive.contains(name),
             Storage::Prefix { source, prefix } => source.contains(&format!("{prefix}{name}")),
-            Storage::Index(files, _) => files.contains_key(name),
+            Storage::Index(files, ..) => files.contains_key(name),
             Storage::Overlaid(stack) if !name.contains('/') => {
                 stack.last().is_some_and(|base| base.contains(name))
             }
@@ -575,7 +608,7 @@ impl ResourceSource {
             Storage::Prefix { source, prefix } => {
                 return source.read_limited(&format!("{prefix}{name}"), max);
             }
-            Storage::Index(files, _) => match &files
+            Storage::Index(files, ..) => match &files
                 .get(name)
                 .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, name.to_owned()))?
                 .0
@@ -637,7 +670,7 @@ impl ResourceSource {
                 .into_iter()
                 .filter_map(|name| name.strip_prefix(base).map(str::to_owned))
                 .collect(),
-            Storage::Index(files, _) => files
+            Storage::Index(files, ..) => files
                 .range(prefix.to_owned()..)
                 .map_while(|(name, _)| name.starts_with(prefix).then(|| name.clone()))
                 .collect(),
@@ -727,7 +760,7 @@ impl ResourceSource {
             Storage::Prefix { source, prefix } => {
                 source.file_fingerprint(&format!("{prefix}{name}"), archives)
             }
-            Storage::Index(files, _) => match &files.get(name)?.0 {
+            Storage::Index(files, ..) => match &files.get(name)?.0 {
                 ResourceStorage::File { source, name } => source.file_fingerprint(name, archives),
                 ResourceStorage::Bytes(bytes) => {
                     let mut hash = DefaultHasher::new();
