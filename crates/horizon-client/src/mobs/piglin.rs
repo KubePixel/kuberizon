@@ -2933,6 +2933,8 @@ mod crossbow_tests {
             world_seed: 0,
             raid_at: false,
             score_name: String::new(),
+            team: None,
+            nbt: None,
         };
         let mut apple = piglin();
         hold_in_offhand(

@@ -15,6 +15,15 @@ pub(in crate::game) struct LootModifier {
     fields: String,
 }
 
+impl LootModifier {
+    /// Whether its conditions read an entity's NBT.
+    pub(in crate::game) fn asks_nbt(&self) -> bool {
+        let mut asked = horizon_world::loot::world::Asked::default();
+        asked.add(&self.conditions);
+        asked.nbt
+    }
+}
+
 const LIST: &str = "loot_modifiers/neoforge:global_loot_modifiers";
 
 /// The modifiers the packs list, in list order. Bad files are logged and left out.
@@ -47,6 +56,8 @@ pub(in crate::game) fn read_loot_modifiers(files: &[(String, Vec<Vec<u8>>)]) -> 
                 log::warn!("Horizon: loot modifier {id} is not valid JSON; skipped");
                 return None;
             };
+            let mut conditions = file.get("conditions").cloned().unwrap_or(Value::Null);
+            horizon_world::default_namespace::complete_loot(&mut conditions);
             let Some(kind) = file["type"].as_str().map(str::to_owned) else {
                 log::warn!("Horizon: loot modifier {id} has no type; skipped");
                 return None;
@@ -54,7 +65,7 @@ pub(in crate::game) fn read_loot_modifiers(files: &[(String, Vec<Vec<u8>>)]) -> 
             Some(LootModifier {
                 id,
                 kind,
-                conditions: file.get("conditions").cloned().unwrap_or(Value::Null),
+                conditions,
                 fields: String::from_utf8_lossy(bytes).into_owned(),
             })
         })
@@ -199,11 +210,16 @@ impl Game<'_> {
             None
         } else if causing > 0 && self.player.is_some() && causing == self.own_entity_id() {
             Some(self.killer_loot_entity(None))
-        } else if let Some(conn) =
-            (causing > 0).then(|| guest_where(self, &|g| g.entity_id == causing)).flatten()
+        } else if let Some(conn) = (causing > 0)
+            .then(|| guest_where(self, &|g| g.entity_id == causing))
+            .flatten()
         {
             Some(self.killer_loot_entity(Some(conn)))
-        } else if let Some(m) = self.mobs.iter().find(|m| causing > 0 && m.id == causing as u32) {
+        } else if let Some(m) = self
+            .mobs
+            .iter()
+            .find(|m| causing > 0 && m.id == causing as u32)
+        {
             Some(self.mob_loot_entity(m))
         } else if let Some(uuid) = context.player {
             let guest = guest_where(self, &|g| g.uuid == uuid);

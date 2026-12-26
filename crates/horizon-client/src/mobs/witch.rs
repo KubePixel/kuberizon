@@ -579,6 +579,8 @@ mod tests {
             world_seed: 0,
             raid_at: false,
             score_name: String::new(),
+            team: None,
+            nbt: None,
         };
         m.extra.drop_chances = Some(Box::new([1.0; 8]));
         let (out, _) = drops::die(

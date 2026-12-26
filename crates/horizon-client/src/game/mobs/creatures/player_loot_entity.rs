@@ -9,7 +9,7 @@ impl Game<'_> {
         &mut self,
         guest: Option<u32>,
     ) -> horizon_world::loot::LootEntity {
-        let own = |g: &Self| {
+        let own = |g: &mut Self| {
             let mut e = horizon_world::loot::LootEntity::new("minecraft:player");
             let slots = [
                 ("mainhand", g.stack_in(g.selected)),
@@ -26,6 +26,17 @@ impl Game<'_> {
             }
             e.score_name = g.acting_player_name().to_owned();
             e.profile = g.avatar_profile(crate::game::commands::Target::Player);
+            let view = g.player_entity_looking(false);
+            e.team = view.team;
+            e.effects = view.effects;
+            e.on_ground = view.on_ground;
+            e.sneaking = view.sneaking;
+            e.sprinting = view.sprinting;
+            e.swimming = view.swimming;
+            e.flying = view.flying;
+            if g.loot_asks_nbt() {
+                e.nbt = g.player_nbt();
+            }
             e
         };
         if let Some(conn) = guest.filter(|_| self.lan_acting.is_none())

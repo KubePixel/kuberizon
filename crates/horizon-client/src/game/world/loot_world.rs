@@ -16,6 +16,7 @@ impl Game<'_> {
         if *asked
             == (Asked {
                 maps,
+                nbt: asked.nbt,
                 ..Asked::default()
             })
         {
@@ -71,6 +72,13 @@ impl Game<'_> {
             .known_resident_entity_uuid_at(self.dim.key(), id)
             .or_else(|| self.persist.uuids.get(&id).copied());
         uuid.map_or_else(String::new, |uuid| self.scoreboard_name(id, uuid))
+    }
+    /// Whether a loot table, a loot predicate or a global loot modifier reads an entity's NBT:
+    /// saving an entity costs too much to do it for every death.
+    pub(super) fn loot_asks_nbt(&self) -> bool {
+        let modifiers = (self.world_tables.as_ref()).map_or(&[][..], |t| &t.loot_modifiers);
+        self.server_loot.get().is_some_and(|loot| loot.asked().nbt)
+            || modifiers.iter().any(|modifier| modifier.asks_nbt())
     }
     /// `LootTable.getRandomItems` of `table` rolled at `origin`.
     pub(super) fn loot_at(&mut self, table: &str, origin: [f64; 3]) -> Vec<ItemStack> {

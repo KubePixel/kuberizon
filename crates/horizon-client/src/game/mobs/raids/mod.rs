@@ -498,12 +498,30 @@ impl Game<'_> {
     /// The loot facts of a live mob (`drops::loot_entity`), with a raider's
     /// whole `Raider.hasRaid`: its own raid, or an active raid at its block.
     pub(in crate::game) fn mob_loot_entity(&self, m: &Mob) -> horizon_world::loot::LootEntity {
-        let mut e = horizon_client::mobs::drops::loot_entity(m, None);
+        let mut e = horizon_client::mobs::drops::loot_entity(m, self.vehicle_loot_entity(m));
         if e.captain.is_some() && !e.has_raid {
             e.has_raid = self.raid_at_mob(m);
         }
         e.score_name = self.loot_score_name(m.id);
+        e.team = self.mob_team_of(m).map(|t| t.name.clone());
+        e.nbt = self.loot_asks_nbt().then(|| self.mob_compare_nbt(m));
         e
+    }
+    /// The loot facts of what `m` rides.
+    pub(in crate::game) fn vehicle_loot_entity(
+        &self,
+        m: &Mob,
+    ) -> Option<horizon_world::loot::LootEntity> {
+        let id = m.extra.mount?;
+        let mob = self.mobs.iter().find(|o| o.id == id);
+        mob.map(|o| self.mob_loot_entity(o)).or_else(|| {
+            let boat = self.boats.iter().find(|b| b.id == id)?;
+            Some(horizon_world::loot::LootEntity {
+                kind: boat.entity_type(),
+                on_ground: boat.on_ground,
+                ..Default::default()
+            })
+        })
     }
     /// `/raid start`: a raid in the local village at the given omen level.
     /// `RaidCommand.start` reaches it through `Raids.createOrExtendRaid`, so

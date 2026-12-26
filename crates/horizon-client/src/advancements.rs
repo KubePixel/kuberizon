@@ -1265,11 +1265,8 @@ pub fn entity(v: &Value, e: &EntityView, w: &dyn World, origin: [f64; 3]) -> boo
             }),
             // `EntityNbtPredicate.matches`: the entity's compound holds the
             // pattern (`NbtUtils.compareNbt`); no compound known fails.
-            "minecraft:nbt" => p.as_str().is_some_and(|s| {
-                horizon_core::nbt::parse_snbt(s).is_ok_and(|(pattern, _)| {
-                    crate::nbt_path::compare_nbt(&pattern, e.nbt.as_ref())
-                })
-            }),
+            "minecraft:nbt" => horizon_world::loot::nbt_predicate_tag(p)
+                .is_some_and(|pattern| crate::nbt_path::compare_nbt(&pattern, e.nbt.as_ref())),
             "minecraft:type_specific/player" => {
                 // `PlayerPredicate.matches`: `instanceof ServerPlayer` first,
                 // then the game mode, what it looks at and its `input`.

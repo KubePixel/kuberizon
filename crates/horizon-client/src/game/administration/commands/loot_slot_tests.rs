@@ -276,6 +276,68 @@ fn run(game: &mut Game<'_>, command: &str) -> (bool, String) {
     (ok, said)
 }
 
+/// A world with one data pack of these loot tables (`NAMESPACE/loot_table/PATH`).
+fn open_pack(game: &mut Game<'_>, world: &std::path::Path, tables: &[(&str, &str)]) {
+    game.world_root = world.to_path_buf();
+    let pack = world.join("datapacks/tables");
+    for (path, table) in tables {
+        let file = pack.join("data").join(format!("{path}.json"));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, table).unwrap();
+    }
+    let meta = r#"{"pack":{"description":"tables"}}"#;
+    std::fs::write(pack.join("pack.mcmeta"), meta).unwrap();
+    let root = game.options.resources.clone();
+    let packs = game.open_world_datapacks(&[]).unwrap();
+    game.open_world_tables(&packs, &root).unwrap();
+    game.load_server_loot();
+    game.load_world_state().unwrap();
+    game.set_allow_commands(true);
+}
+
+/// `EntityPredicate.nbt` in a loot table is asked of the entity, by `/loot ... kill` and by a
+/// death: 5 diamonds for a silverfish with the tag, a stick for any other.
+#[test]
+#[ignore = "daily"]
+fn a_mobs_loot_reads_its_nbt() {
+    const TABLE: &str = r#"{"type":"minecraft:entity","pools":[
+        {"rolls":1,"condition":{"type":"minecraft:entity_properties","entity":"this","predicate":{"nbt":"{Tags:[\"boss\"]}"}},
+         "entries":[{"type":"minecraft:item","name":"minecraft:diamond","modifier":[{"type":"minecraft:set_count","count":5}]}]},
+        {"rolls":1,"condition":{"type":"minecraft:inverted","term":{"type":"minecraft:entity_properties","entity":"this","predicate":{"nbt":"{Tags:[\"boss\"]}"}}},
+         "entries":[{"type":"minecraft:item","name":"minecraft:stick"}]}]}"#;
+    with_game(|game| {
+        let world = tempfile::tempdir().unwrap();
+        open_pack(
+            game,
+            world.path(),
+            &[("minecraft/loot_table/entities/silverfish", TABLE)],
+        );
+        for (tag, item, count) in [
+            ("boss", "minecraft:diamond", 5),
+            ("other", "minecraft:stick", 1),
+        ] {
+            assert!(game.run_command(&format!(
+                r#"summon silverfish 8 200 8 {{Tags:["{tag}"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b}}"#
+            )));
+            assert!(game.run_command("setblock 4 200 4 chest"));
+            let (ok, said) = run(
+                game,
+                &format!("loot insert 4 200 4 kill @e[tag={tag},limit=1]"),
+            );
+            assert!(ok, "{said}");
+            let slot = game.slot_get(&Slot::Block([4, 200, 4], 0)).unwrap();
+            assert_eq!((&*slot.item, slot.count), (item, count));
+            assert!(game.run_command("setblock 4 200 4 air"));
+            game.dropped.clear();
+            assert!(game.run_command(&format!("kill @e[tag={tag}]")));
+            let dropped: Vec<_> = (game.dropped.iter())
+                .map(|e| (e.stack.item.to_string(), e.stack.count))
+                .collect();
+            assert_eq!(dropped, [(item.to_owned(), count)]);
+        }
+    });
+}
+
 /// `LootCommand`: `mine <pos>` with no tool mines with an empty hand (`ItemStack.EMPTY`), whoever runs it;
 /// `mainhand` reads the source's hand (`getSourceHandItem`); a source that is not a living entity gets
 /// `commands.drop.no_held_items`, and one without an entity `permissions.requires.entity`.

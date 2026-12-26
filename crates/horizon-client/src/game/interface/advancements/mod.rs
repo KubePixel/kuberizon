@@ -960,6 +960,20 @@ impl Game<'_> {
             ..Default::default()
         }
     }
+    /// `NbtPredicate.getEntityTagToCompare` of a mob: it and its riders as saved.
+    pub(super) fn mob_compare_nbt(&self, m: &horizon_client::mobs::Mob) -> horizon_core::nbt::Tag {
+        let uuid = self.persist.uuids.get(&m.id).copied().unwrap_or_default();
+        let raw = self.persist.raw.get(&m.id);
+        let registry = Some(self.pack.assets.registry);
+        let mut tag = horizon_client::entity_nbt::mob_to_nbt(m, uuid, raw, registry, |other| {
+            self.persist.uuid_of(other)
+        });
+        self.put_last_hurt_by_mob(m, &mut tag);
+        let riders = self.mobs.iter().filter(|r| r.extra.mount == Some(m.id));
+        let riders = riders.map(|r| self.mob_compare_nbt(r)).collect();
+        super::persist::add_passengers(&mut tag, riders);
+        tag
+    }
     /// `Entity.get`: the mob's live custom-name component and type variants,
     /// alongside the other state the entity predicate asks for.
     pub(super) fn mob_entity(&self, m: &horizon_client::mobs::Mob) -> EntityView {
@@ -984,18 +998,7 @@ impl Game<'_> {
             .map(|r| self.mob_entity(r))
             .chain(self.rider_entity(m.id))
             .collect();
-        let nbt = self.adv.tree.tests_nbt().then(|| {
-            let uuid = self.persist.uuids.get(&m.id).copied().unwrap_or_default();
-            let raw = self.persist.raw.get(&m.id);
-            let registry = Some(self.pack.assets.registry);
-            let mut tag = horizon_client::entity_nbt::mob_to_nbt(m, uuid, raw, registry, |other| {
-                self.persist.uuid_of(other)
-            });
-            self.put_last_hurt_by_mob(m, &mut tag);
-            let riders = passengers.iter().filter_map(|r| r.nbt.clone()).collect();
-            super::persist::add_passengers(&mut tag, riders);
-            tag
-        });
+        let nbt = (self.adv.tree.tests_nbt()).then(|| self.mob_compare_nbt(m));
         let movement = (m.extra.mount.is_none()
             && m.rider.is_none()
             && self.riding != Some(m.id)

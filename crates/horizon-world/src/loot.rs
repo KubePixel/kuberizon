@@ -476,6 +476,18 @@ pub struct LootEntity {
     pub profile: Option<Tag>,
     /// `ScoreHolder.getScoreboardName`: a player's name, else the UUID.
     pub score_name: String,
+    /// The entity as saved (`NbtPredicate.getEntityTagToCompare`), built only
+    /// when the loot data asks for it ([`world::Asked::nbt`]).
+    pub nbt: Option<Tag>,
+    /// `LivingEntity.getActiveEffectsMap`: id, amplifier and duration.
+    pub effects: Vec<(String, i32, i32)>,
+    /// `Entity.getTeam().getName()`.
+    pub team: Option<String>,
+    pub on_ground: bool,
+    pub sneaking: bool,
+    pub sprinting: bool,
+    pub swimming: bool,
+    pub flying: bool,
 }
 impl LootEntity {
     pub fn new(kind: &str) -> Self {
@@ -1088,6 +1100,7 @@ impl LootData {
                 "environment_attribute",
                 "time_check",
                 "exploration_map",
+                "nbt",
             ];
             let names = |table: &&LazyJson| kinds.iter().any(|kind| table.json().contains(kind));
             for table in self.tables.0.values().filter(names) {
@@ -4232,6 +4245,11 @@ impl LootData {
                     // EntityFlagsPredicate: only living entities have an age.
                     "is_baby" => !e.living || e.baby == want,
                     "is_fall_flying" => !e.living || !want,
+                    "is_on_ground" => e.on_ground == want,
+                    "is_sneaking" => e.sneaking == want,
+                    "is_sprinting" => e.sprinting == want,
+                    "is_swimming" => e.swimming == want,
+                    "is_flying" => e.flying == want,
                     _ => !want,
                 }
             }),
@@ -4278,6 +4296,23 @@ impl LootData {
                     && captain == v["is_captain"].as_bool().unwrap_or(false)
             }),
             "minecraft:vehicle" => self.entity_matches(v, e.vehicle.as_deref()),
+            // `NbtPredicate.matches`.
+            "minecraft:nbt" => nbt_predicate_tag(v).is_some_and(|pattern| {
+                (e.nbt.as_ref())
+                    .is_some_and(|nbt| horizon_core::nbt::compare_nbt(&pattern, Some(nbt)))
+            }),
+            // `MobEffectsPredicate.matches`.
+            "minecraft:effects" => v.as_object().into_iter().flatten().all(|(id, want)| {
+                e.effects.iter().any(|(have, amplifier, duration)| {
+                    have == id
+                        && int_bounds(&want["amplifier"], *amplifier)
+                        && int_bounds(&want["duration"], *duration)
+                })
+            }),
+            "minecraft:team" => e.team.is_some() && v.as_str() == e.team.as_deref(),
+            // shortcut: `location`, `stepping_on`, `distance`, `movement`, `passenger`,
+            // `components` but the variants and the player's own never match, add what they
+            // read to `LootEntity` when a table asks.
             _ => false,
         })
     }
@@ -4336,6 +4371,63 @@ pub fn item_matches(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod entity_fact_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// `NbtPredicate`, `MobEffectsPredicate`, `TeamPredicate` and `EntityFlagsPredicate` on
+    /// the entity of a roll; one whose NBT was not built matches no pattern.
+    #[test]
+    fn an_entity_predicate_reads_the_nbt_effects_team_and_flags() {
+        let (nbt, _) = horizon_core::nbt::parse_snbt(r#"{Tags:["boss","x"],Health:4f}"#).unwrap();
+        let entity = LootEntity {
+            nbt: Some(nbt),
+            effects: vec![("minecraft:speed".to_owned(), 1, 200)],
+            team: Some("red".to_owned()),
+            sneaking: true,
+            ..LootEntity::new("minecraft:zombie")
+        };
+        let bare = LootEntity::new("minecraft:zombie");
+        let data = LootData::default();
+        for (predicate, want) in [
+            (json!({"minecraft:nbt": r#"{Tags:["boss"]}"#}), true),
+            (json!({"minecraft:nbt": {"Tags": ["boss"]}}), true),
+            (json!({"minecraft:nbt": r#"{Tags:["other"]}"#}), false),
+            (json!({"minecraft:nbt": "{Health:4d}"}), false),
+            (
+                json!({"minecraft:effects": {"minecraft:speed": {"amplifier": 1}}}),
+                true,
+            ),
+            (
+                json!({"minecraft:effects": {"minecraft:speed": {"amplifier": {"min": 2}}}}),
+                false,
+            ),
+            (json!({"minecraft:team": "red"}), true),
+            (json!({"minecraft:team": "blue"}), false),
+            (
+                json!({"minecraft:flags": {"is_sneaking": true, "is_flying": false}}),
+                true,
+            ),
+            (json!({"minecraft:flags": {"is_sneaking": false}}), false),
+        ] {
+            assert_eq!(
+                data.entity_matches(&predicate, Some(&entity)),
+                want,
+                "{predicate}"
+            );
+        }
+        assert!(!data.entity_matches(&json!({"minecraft:nbt": "{}"}), Some(&bare)));
+        // A table's short key is what asks for the NBT.
+        let mut condition = json!({"type": "entity_properties", "entity": "this",
+            "predicate": {"nbt": "{}"}});
+        crate::default_namespace::complete_loot(&mut condition);
+        let mut asked = world::Asked::default();
+        asked.add(&condition);
+        assert!(asked.nbt);
+    }
 }
 
 #[cfg(test)]

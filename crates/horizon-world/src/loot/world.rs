@@ -68,6 +68,8 @@ pub struct Asked {
     /// Environment attributes, for [`super::LootPlace::attributes`].
     pub attributes: BTreeSet<String>,
     pub clocks: bool,
+    /// An entity predicate reads the entity as saved, for [`super::LootEntity::nbt`].
+    pub nbt: bool,
     /// The structure tags exploration maps look for.
     pub maps: BTreeSet<String>,
 }
@@ -79,6 +81,7 @@ impl Asked {
             Value::Object(map) => map,
             _ => return,
         };
+        self.nbt |= map.contains_key("minecraft:nbt");
         let id = |key: &str| {
             let id = map.get(key).and_then(Value::as_str)?;
             Some(horizon_core::identifier::parse_or_keep(id))
@@ -173,6 +176,7 @@ mod tests {
             storages: set(&["test:from", "test:n"]),
             attributes: set(&["minecraft:a"]),
             clocks: false,
+            nbt: false,
             maps: BTreeSet::new(),
         };
         assert_eq!(asked, expected);

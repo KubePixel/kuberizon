@@ -236,11 +236,7 @@ impl Game<'_> {
                 direct,
             }
         });
-        let vehicle = m
-            .extra
-            .mount
-            .and_then(|id| self.mobs.iter().find(|o| o.id == id))
-            .map(|o| LootEntity::new(&o.kind.id));
+        let vehicle = self.vehicle_loot_entity(m);
         let kind = crate::game::native_hooks::mob_kind(m);
         let death = drops::Death {
             loot: &loot,
@@ -256,6 +252,8 @@ impl Game<'_> {
             world_seed: self.level.seed,
             raid_at: self.raid_at_mob(m),
             score_name: self.loot_score_name(m.id),
+            team: self.mob_team_of(m).map(|t| t.name.clone()),
+            nbt: self.loot_asks_nbt().then(|| self.mob_compare_nbt(m)),
         };
         let raider = horizon_client::mobs::raider::is_raider(m.species());
         let to_stack = |stack: &horizon_world::loot::LootStack| {

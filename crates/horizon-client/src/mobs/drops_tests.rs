@@ -63,6 +63,8 @@ fn death(loot: &LootData) -> Death<'_> {
         world_seed: 0,
         raid_at: false,
         score_name: String::new(),
+        team: None,
+        nbt: None,
     }
 }
 

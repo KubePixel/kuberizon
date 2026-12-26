@@ -800,6 +800,8 @@ mod tests {
             world_seed: 0,
             raid_at: false,
             score_name: String::new(),
+            team: None,
+            nbt: None,
         };
         let mut sequences = RandomSequences::default();
         let mut random = horizon_core::random::LegacyRandom::new(0);
