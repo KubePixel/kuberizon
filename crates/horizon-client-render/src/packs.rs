@@ -1224,6 +1224,18 @@ pub(crate) fn mod_added(
     added
 }
 
+impl Pack {
+    /// The pack's own file `path` from its root, its active overlays first, when it fits `max`.
+    pub fn file(&self, path: &str, max: u64) -> Option<Vec<u8>> {
+        let source = self.source.open().ok()?;
+        let overlays = self.overlays.iter().rev().map(|o| format!("{o}/{path}"));
+        let name = overlays
+            .chain([path.to_owned()])
+            .find(|name| source.contains(name))?;
+        source.read_limited(&name, max).ok()
+    }
+}
+
 /// Whether pack `pack` keeps its file `name` after the mods' `resource_pack_file`; bytes a mod
 /// gave in its place replace `provided`.
 fn mod_kept(

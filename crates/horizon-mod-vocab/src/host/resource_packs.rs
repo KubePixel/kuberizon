@@ -35,6 +35,25 @@ pub trait ResourcePacksClientHost {
     #[default_on_unavailable]
     fn set_selected_resource_packs(&self, ids: &[String]) -> bool;
     /// Side: client.
+    /// The ids of every resource pack the player can select, selected or not
+    /// (`PackRepository.getAvailableIds`): those of `resourcepacks/`, the game's own optional ones,
+    /// the ones mods bring and a server's, without `vanilla`. The folder is read for it, so call
+    /// it when something changed, not each frame. Empty on a server.
+    #[access(ClientSetup)]
+    #[default_on_unavailable]
+    fn available_resource_packs(&self) -> Vec<String>;
+    /// Side: client.
+    /// The bytes of file `path` of resource pack `pack`, selected or not, as the pack ships it
+    /// (`PackResources.getRootResource`, `getResource`): `pack.mcmeta`, `options.json` or
+    /// `assets/<namespace>/<path>` from its root, the copy of an active overlay first. `pack` is an
+    /// id of [`available_resource_packs`](Self::available_resource_packs). None for a pack or a
+    /// file that is not there, a path that leaves the pack and a file above
+    /// [`MAX_RESOURCE_BYTES`](crate::MAX_RESOURCE_BYTES). The packs are the ones last listed (that
+    /// call, or the Resource Packs screen); each file is opened to be read: keep what you read.
+    #[access(ClientSetup)]
+    #[default_on_unavailable]
+    fn resource_pack_bytes(&self, pack: &str, path: &str) -> Option<Vec<u8>>;
+    /// Side: client.
     /// The folder of the pack screen that is up (`PackSelectionScreen.packDir`), where a pack put
     /// down shows in its list: `resourcepacks/` for Resource Packs, the new world's temporary
     /// folder for Create World's Data Packs. None with no pack screen up.

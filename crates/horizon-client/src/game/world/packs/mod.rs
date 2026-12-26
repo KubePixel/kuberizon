@@ -247,6 +247,7 @@ impl Game<'_> {
     }
     pub(super) fn resource_pack_infos(&mut self) -> Vec<PackInfo> {
         let additional = self.discover_mod_packs(mod_api::PackType::ClientResources);
+        *self.resource_pack_request.listed.borrow_mut() = None;
         pack_infos(&self.vanilla_root(), &self.server_packs.active, &additional)
     }
     pub(super) fn vanilla_root(&self) -> PathBuf {

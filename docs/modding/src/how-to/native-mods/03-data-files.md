@@ -74,4 +74,6 @@ screen opens over the list, as for a `ScreenButton`.
 in a pack's files. `host.selected_resource_packs()` is the player's selection, the lowest pack first, and
 `host.set_selected_resource_packs(&ids)` changes it, after reading `resourcepacks/` again. Both act before the next
 frame, or when the Resource Packs screen closes; `client_resources_reloaded` tells you when it is done.
+`host.available_resource_packs()` lists every pack there is to select, and `host.resource_pack_bytes(pack, path)` reads a
+file of any of them, a built-in, a mod's or a server's too: its `pack.mcmeta`, or an options file of yours at its root.
 `host.pack_screen_dir()` is the folder of the pack screen that is up, for a native mod that puts a pack in it.

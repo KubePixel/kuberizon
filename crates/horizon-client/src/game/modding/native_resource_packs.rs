@@ -1,7 +1,7 @@
 //! A mod's requests about the player's resource packs, carried out between frames.
 use super::{Game, Screen};
 use horizon_client::pack_screen::PackInfo;
-use horizon_client::packs::SelectionModel;
+use horizon_client::packs::{self, Pack, SelectionModel};
 use std::cell::{Cell, RefCell};
 
 /// What mods asked since the last frame.
@@ -9,6 +9,8 @@ use std::cell::{Cell, RefCell};
 pub(in crate::game) struct Request {
     pub(in crate::game) reload: Cell<bool>,
     selection: RefCell<Option<Vec<String>>>,
+    /// The repository's packs as last listed, whose files mods read.
+    pub(in crate::game) listed: RefCell<Option<Vec<Pack>>>,
 }
 
 impl Game<'_> {
@@ -33,6 +35,38 @@ impl Game<'_> {
             *self.resource_pack_request.selection.borrow_mut() = Some(ids.to_vec());
         }
         asked
+    }
+
+    /// The packs `resource_pack_infos` lists, `vanilla` aside.
+    fn list_packs(&self) -> Vec<Pack> {
+        let mut packs = packs::discover(&self.vanilla_root(), &super::packs::packs_dir());
+        let client = mod_api::PackType::ClientResources;
+        packs.extend(super::pack_finders::discover(client, &self.mods));
+        packs.extend(self.server_packs.active.iter().cloned());
+        packs
+    }
+
+    pub(in crate::game) fn available_resource_packs(&self) -> Vec<String> {
+        if !self.options.is_client_start() {
+            return Vec::new();
+        }
+        let packs = self.list_packs();
+        let ids = packs.iter().map(|pack| pack.id.clone()).collect();
+        *self.resource_pack_request.listed.borrow_mut() = Some(packs);
+        ids
+    }
+
+    pub(in crate::game) fn resource_pack_bytes(&self, pack: &str, path: &str) -> Option<Vec<u8>> {
+        if !self.options.is_client_start() {
+            return None;
+        }
+        if self.resource_pack_request.listed.borrow().is_none() {
+            let packs = self.list_packs();
+            *self.resource_pack_request.listed.borrow_mut() = Some(packs);
+        }
+        let listed = self.resource_pack_request.listed.borrow();
+        let pack = listed.as_ref()?.iter().find(|listed| listed.id == pack)?;
+        pack.file(path, mod_api::MAX_RESOURCE_BYTES)
     }
 
     pub(in crate::game) fn pack_screen_dir(&self) -> Option<std::path::PathBuf> {
@@ -139,6 +173,20 @@ mod tests {
             write("high", "new");
             assert!(game.reload_resource_packs());
             assert_eq!(reloaded(game), "new");
+
+            // Any pack of the repository is read by its id, and nothing outside it.
+            write("off", "off");
+            let available = game.available_resource_packs();
+            for id in ["file/low", "file/high", "file/off", "high_contrast"] {
+                assert!(available.iter().any(|listed| listed == id), "{id}");
+            }
+            let read = |path: &str| game.resource_pack_bytes("file/off", path);
+            assert_eq!(read("assets/demo/which.txt").unwrap(), b"off");
+            assert!(read("pack.mcmeta").is_some());
+            for outside in ["../low/pack.mcmeta", "assets/demo/no.txt", "C:/pack.mcmeta"] {
+                assert_eq!(read(outside), None, "{outside}");
+            }
+            assert_eq!(game.resource_pack_bytes("vanilla", "pack.mcmeta"), None);
 
             // Over the open screen both wait for it, and make one reload.
             assert_eq!(game.pack_screen_dir(), None);
