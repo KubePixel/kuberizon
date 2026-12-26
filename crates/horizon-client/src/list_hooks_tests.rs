@@ -1,11 +1,11 @@
 //! The title's list hooks on real lists of worlds and servers.
-use crate::multiplayer::{Screen, servers_file};
+use crate::multiplayer::{Outcome, Screen, servers_file};
 use crate::title::{Mode, Title};
 use horizon_core::nbt::Tag;
 use horizon_protocol::servers::{self, ServerEntry};
 use mod_api::{
-    Flow, Hooks, ModEntry, ServerListOrderEvent, ServerListSwapEvent, ServerSelectedEvent,
-    WorldListOrderEvent, WorldSelectedEvent,
+    Flow, Hooks, ModEntry, ServerEditedEvent, ServerListOrderEvent, ServerListSwapEvent,
+    ServerSelectedEvent, WorldListOrderEvent, WorldSelectedEvent,
 };
 use std::sync::{Arc, Mutex};
 
@@ -16,6 +16,7 @@ struct Favorites {
     servers: Vec<&'static str>,
     swaps: Vec<(u32, String, u32, String)>,
     selected: Vec<String>,
+    edited: Vec<[String; 4]>,
 }
 struct Lists(Arc<Mutex<Favorites>>);
 #[mod_api::__subscriptions]
@@ -48,6 +49,14 @@ impl Hooks for Lists {
         let server = format!("{} {} {}", event.index, event.name, event.address);
         state.selected.push(server);
         event.can_delete = !state.servers.contains(&event.name);
+    }
+    fn server_edited(&self, event: &mut ServerEditedEvent<'_>) {
+        let (old, new) = (
+            (event.old_name, event.old_address),
+            (event.name, event.address),
+        );
+        let edit = [old.0, old.1, new.0, new.1].map(str::to_owned);
+        self.0.lock().unwrap().edited.push(edit);
     }
     /// A favorite does not cross into the others.
     fn server_list_swap(&self, event: &mut ServerListSwapEvent<'_>) -> Flow {
@@ -213,5 +222,38 @@ fn a_mod_greys_out_delete_for_its_favorites() {
             state.lock().unwrap().selected,
             ["0 t 5.6.7.8", "1 s 1.2.3.4"]
         );
+    });
+}
+
+/// Edit Server Info's Done is button 50.
+#[test]
+fn a_mod_hears_a_server_being_renamed() {
+    const SIZE: (f32, f32) = (427.0, 240.0);
+    let dir = tempfile::tempdir().unwrap();
+    let saves = dir.path().join("saves");
+    std::fs::create_dir_all(&saves).unwrap();
+    servers::save(&servers_file(&saves), &[ServerEntry::new("s", "1.2.3.4")]).unwrap();
+    with_lists(|state| {
+        let mut screen = Screen::list(&saves);
+        let Screen::List { selected, .. } = &mut screen else {
+            unreachable!()
+        };
+        *selected = Some(0);
+        let mut done = |open: u8, typed: (&str, &str)| {
+            let Outcome::Open(mut edit) = screen.click(Some(open), 0.0, 0.0, SIZE, &saves) else {
+                panic!("the page opens")
+            };
+            let Screen::Edit { name, address, .. } = &mut *edit else {
+                panic!("the edit page is open")
+            };
+            (*name, *address) = (typed.0.into(), typed.1.into());
+            edit.click(Some(50), 0.0, 0.0, SIZE, &saves);
+        };
+        // Add Server, then Edit.
+        done(42, ("new", "9.9.9.9"));
+        assert!(state.lock().unwrap().edited.is_empty());
+        done(43, (" renamed ", "5.6.7.8"));
+        let edit = ["s", "1.2.3.4", "renamed", "5.6.7.8"].map(str::to_owned);
+        assert_eq!(state.lock().unwrap().edited, [edit]);
     });
 }

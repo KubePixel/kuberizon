@@ -122,6 +122,12 @@ pub(crate) fn can_delete_server(index: usize, server: &ServerEntry) -> bool {
     can_delete
 }
 
+/// Hook point for native mods (`server_edited`, vanilla's `ManageServerScreen.onAdd`).
+#[inline(never)]
+pub fn native_server_edited(call: mod_api::__private::ServerEditedCall<'_>) {
+    mod_api::dispatch_server_edited(call);
+}
+
 #[cfg(test)]
 #[path = "list_hooks_tests.rs"]
 mod tests;

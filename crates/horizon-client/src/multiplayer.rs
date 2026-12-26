@@ -2015,6 +2015,10 @@ impl Screen {
                 let (mut list, mut hidden) = servers::load_all(&servers_file(saves));
                 let mut entry = ServerEntry::new(name.trim(), address.trim());
                 entry.accept_textures = *packs;
+                let old = index
+                    .and_then(|i| list.get(i))
+                    .map(|e| (e.name.clone(), e.ip.clone()));
+                let new = (entry.name.clone(), entry.ip.clone());
                 match index.and_then(|i| list.get_mut(i)) {
                     Some(e) => {
                         e.name = entry.name;
@@ -2036,6 +2040,15 @@ impl Screen {
                 }
                 let _ = servers::save_all(&servers_file(saves), &list, &hidden);
                 drop(guard);
+                if let Some(old) = old {
+                    let call = mod_api::__private::ServerEditedCall {
+                        old_name: &old.0,
+                        old_address: &old.1,
+                        name: &new.0,
+                        address: &new.1,
+                    };
+                    crate::list_hooks::native_server_edited(call);
+                }
                 return Outcome::Open(Box::new(Self::list(saves)));
             }
             (

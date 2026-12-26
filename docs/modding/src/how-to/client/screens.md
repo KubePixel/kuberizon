@@ -427,7 +427,8 @@ the save through this hook. The default widget screen ID remains `saving`.
 
 `world_selected` and `server_selected` tell which row is selected, however the player got there, and hold
 `can_delete`: write false to grey out Delete for a world or server you protect. They are asked several times a
-frame, so keep them short.
+frame, so keep them short. `server_edited` gives a server's old and new name and address, to carry over what
+you keep under them.
 
 ## Scrolling the game's lists
 
