@@ -1,0 +1,3 @@
+# A daily test of a mod holding up leaving a world (native_hooks/world_leaving.rs). It needs HORIZON_TEST_RESOURCES.
+# PACKAGE TEST TARGET daily REASON
+horizon-client game::native_hooks::world_leaving::tests::a_mod_holds_up_leaving_a_world_for_a_few_frames lib daily resources

@@ -54,6 +54,9 @@ impl Game<'_> {
             })
     }
     pub(super) fn begin_closing_save(&mut self, quit: bool) -> Result<()> {
+        if quit && self.leaving_held(true) {
+            return Ok(());
+        }
         if quit {
             self.cancel_export_on_quit();
             self.client_quit.set(ClientQuit::ShuttingDown);

@@ -1965,6 +1965,8 @@ struct Game<'a> {
     /// A mod's read-only screen hook can queue the primary client's quit.
     client_quit: std::cell::Cell<ClientQuit>,
     pending_save: Option<saving::ClosingSave>,
+    /// The mods hold up leaving the world: since when, and whether the game quits (`world_leaving`).
+    leaving: Option<(Instant, bool)>,
     /// Scheduled end of the server tick (`MinecraftServer.haveTime`).
     server_tick_deadline: Option<Instant>,
     /// The last world frame reached the swap chain. A window the compositor
@@ -12194,6 +12196,7 @@ impl<'a> Game<'a> {
             saved_for_exit: false,
             client_quit: std::cell::Cell::new(ClientQuit::Running),
             pending_save: None,
+            leaving: None,
             server_tick_deadline: None,
             frame_drawn: true,
             world_icon: None,

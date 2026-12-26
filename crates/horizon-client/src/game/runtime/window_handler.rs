@@ -445,6 +445,13 @@ impl Game<'_> {
                 return;
             }
         }
+        if self.leaving.is_some()
+            && let Err(error) = self.resume_leaving()
+        {
+            self.error = Some(error);
+            event_loop.exit();
+            return;
+        }
         self.poll_export();
         // Also runs without a redraw, so a hidden window still handles a server crash.
         self.exit_after_server_crash();

@@ -434,6 +434,9 @@ you keep under them.
 player asked for a backup first. `world_created` fires for a world made in Create New World, with the one
 Re-Create started from.
 
+`world_leaving` fires as the player leaves a world or server, before anything of it is gone. Write `hold` while
+you still need the world, for a last picture say: the game draws on and asks again, for 5 seconds at most.
+
 ## Scrolling the game's lists
 
 Three client hooks let a mod scroll the lists of the stock screens its own way: the Options pages, Select
