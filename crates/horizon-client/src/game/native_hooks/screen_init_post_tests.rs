@@ -106,3 +106,29 @@ fn a_mod_opens_a_page_of_options_over_its_screen() {
         assert_eq!(game.screen, Screen::Inventory);
     });
 }
+
+/// A mod asks for a pointer shape while it draws; the frame's last request wins.
+#[test]
+#[ignore = "daily"]
+fn a_mod_asks_for_a_pointer_shape_as_it_draws() {
+    use horizon_client::widgets::{Cursor, take_cursor};
+    use mod_api::{CursorShape, DrawContext};
+    crate::game::native_entity_refs::tests::with_client_game(|game| {
+        let mut batch = HudBatch::scratch([640, 480]);
+        let mut draw = crate::game::host::draw::GameDrawContext::new(game, &mut batch);
+        take_cursor();
+        for (shape, cursor) in [
+            (CursorShape::Ibeam, Cursor::Ibeam),
+            (CursorShape::PointingHand, Cursor::PointingHand),
+            (CursorShape::NotAllowed, Cursor::NotAllowed),
+            (CursorShape::ResizeNs, Cursor::ResizeNs),
+            (CursorShape::ResizeEw, Cursor::ResizeEw),
+            (CursorShape::Arrow, Cursor::Arrow),
+        ] {
+            draw.request_cursor(CursorShape::Ibeam);
+            draw.request_cursor(shape);
+            assert_eq!(take_cursor(), cursor);
+        }
+        assert_eq!(take_cursor(), Cursor::Arrow, "the next frame asks again");
+    });
+}

@@ -409,6 +409,13 @@ pub trait DrawContext {
     ) -> Result<(), PipelineDrawError> {
         unimplemented!("DrawContext::pipeline_vertices")
     }
+    /// `GuiGraphicsExtractor.requestCursor`: the shape of the mouse pointer over what you are
+    /// drawing, for this frame. Ask while the pointer is over it, each frame; the last request of
+    /// a frame wins, the game's own widgets included, and with none it is the arrow. The player can
+    /// turn it off (Allow Cursor Changes), and it does nothing while the pointer is grabbed.
+    fn request_cursor(&mut self, shape: CursorShape) {
+        unimplemented!("DrawContext::request_cursor")
+    }
 }
 /// What a block entity, mob or player submit hook draws with, in blocks under a pose stack (`PoseStack`): one per hook call.
 pub trait BlockEntityDrawContext {

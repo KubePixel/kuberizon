@@ -1,0 +1,3 @@
+# A daily test of the pointer shapes mods ask for (native_hooks/screen_init_post_tests.rs). It needs HORIZON_TEST_RESOURCES.
+# PACKAGE TEST TARGET daily REASON
+horizon-client game::native_hooks::screen_init_post_tests::a_mod_asks_for_a_pointer_shape_as_it_draws lib daily resources
