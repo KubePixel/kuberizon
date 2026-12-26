@@ -2428,9 +2428,17 @@ pub(super) struct PreparedModelFace {
     pub(super) facing: horizon_assets::model::Direction,
     pub(super) tint_index: i32,
     light_emission: u8,
+    /// The side terrain shades it by, none for a quad with `shade` off.
+    shade: Option<horizon_assets::model::Direction>,
 }
 
 impl PreparedModelFace {
+    /// How bright terrain draws it by its side alone (`BlockModelLighter`, no ambient occlusion).
+    pub(in crate::game) fn block_shade(&self, nether: bool) -> f32 {
+        self.shade.map_or(1.0, |side| {
+            horizon_client::mesher::cardinal_shade(nether, side)
+        })
+    }
     pub(super) fn new(
         quad: &horizon_assets::bake::ModelQuad,
         sprite: horizon_client::hud::Rect,
@@ -2446,6 +2454,9 @@ impl PreparedModelFace {
             facing: quad.facing,
             tint_index: quad.tint_index,
             light_emission: quad.light_emission,
+            shade: quad
+                .shade
+                .then(|| quad.shade_direction_override.unwrap_or(quad.facing)),
         }
     }
 

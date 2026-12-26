@@ -51,6 +51,8 @@ pub struct WorldGeometry {
     /// Block entities the level does not hold, relative to the camera, for the entity stream;
     /// None in a view with no such stream (a picture-in-picture).
     block_entities: Option<Vec<Vertex>>,
+    /// The translucent quads of that stream, which follow the others far to near.
+    translucent: Vec<Vertex>,
     groups: std::collections::HashSet<mod_api::InstanceGroupRef>,
     accepted_models: u32,
     model_cut: u32,
@@ -72,6 +74,7 @@ impl Default for WorldGeometry {
             time: 0.0,
             copies: Vec::with_capacity(INSTANCE_CAPACITY as usize),
             block_entities: None,
+            translucent: Vec::new(),
             groups: std::collections::HashSet::with_capacity(INSTANCE_CAPACITY as usize),
             accepted_models: 0,
             model_cut: 0,
@@ -92,6 +95,7 @@ impl WorldGeometry {
         self.pipeline_runs.clear();
         self.clear_copies();
         self.block_entities = None;
+        self.translucent.clear();
         self.model_cut = 0;
         self.groups.clear();
         self.stage = 0;
@@ -239,8 +243,31 @@ impl WorldGeometry {
             .as_mut()
             .filter(|v| v.len() < BLOCK_ENTITY_VERTICES)
     }
+    /// Quads of the view's entity stream that others show through; false when it takes no more.
+    pub fn translucent_quads(&mut self, quads: &[Vertex]) -> bool {
+        if self.block_entities().is_none() || self.translucent.len() >= BLOCK_ENTITY_VERTICES {
+            return false;
+        }
+        self.translucent.extend_from_slice(quads);
+        true
+    }
     pub fn take_block_entities(&mut self) -> Vec<Vertex> {
-        self.block_entities.take().unwrap_or_default()
+        let translucent = std::mem::take(&mut self.translucent);
+        let mut quads = self.block_entities.take().unwrap_or_default();
+        quads.extend(self.far_to_near(&translucent));
+        quads
+    }
+    /// `quads` (four vertices each), nearest last; those at one depth keep their order.
+    pub fn far_to_near(&self, quads: &[Vertex]) -> Vec<Vertex> {
+        let depth = |q: &[Vertex]| q.iter().map(|v| self.view_depth(v.pos)).sum::<f32>() / 4.0;
+        let mut order: Vec<(f32, &[Vertex; 4])> = quads
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|q| (depth(q), q))
+            .collect();
+        order.sort_by(|a, b| a.0.total_cmp(&b.0));
+        order.iter().flat_map(|(_, q)| q.iter().copied()).collect()
     }
     pub fn clear_copies(&mut self) {
         self.copies.clear();

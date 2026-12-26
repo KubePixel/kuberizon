@@ -3133,7 +3133,11 @@ impl Mesher<'_> {
                 continue;
             };
             for face in &model.faces {
-                if face.quad.cull.is_some_and(|d| visible & (1 << d as u8) == 0) {
+                if face
+                    .quad
+                    .cull
+                    .is_some_and(|d| visible & (1 << d as u8) == 0)
+                {
                     continue;
                 }
                 self.face_with_tint(
@@ -3154,10 +3158,7 @@ impl Mesher<'_> {
             }
         }
         if self.shader_pack {
-            out.record_source(
-                start,
-                TerrainSource::new(id, local, state.emission, false),
-            );
+            out.record_source(start, TerrainSource::new(id, local, state.emission, false));
         }
     }
     #[allow(dead_code, clippy::too_many_arguments)]
@@ -3675,7 +3676,7 @@ fn bilinear_weights(s: f32, t: f32) -> [f32; 4] {
     }
 }
 /// Vanilla's directional shade of a face pointing `face`, under Nether shading or not.
-pub(crate) fn cardinal_shade(nether: bool, face: ModelDirection) -> f32 {
+pub fn cardinal_shade(nether: bool, face: ModelDirection) -> f32 {
     lighting::cardinal(nether, face)
 }
 /// Snapshot of the 3x3 chunk neighbourhood used by a worker job.

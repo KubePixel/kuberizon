@@ -794,4 +794,45 @@ impl WorldDrawContext for GameWorldDrawContext<'_, '_> {
         self.game
             .native_world_draw_block_entity(&mut *self.surface, state, pos)
     }
+    fn draw_model_lit(
+        &mut self,
+        model: ModelRef,
+        instance: &ModelInstance,
+        shade: TerrainShade,
+    ) -> Result<(), InstanceError> {
+        self.game
+            .native_world_draw_model(&mut *self.surface, model, instance, shade)
+    }
+    fn draw_item_lit(
+        &mut self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        origin: [f64; 3],
+        transform: [f32; 12],
+        light: LightCoords,
+    ) -> bool {
+        let Ok(stack) = crate::game::api_values::stack_value(stack) else {
+            return false;
+        };
+        let Ok(display) = display.try_into_engine(self.game.items()) else {
+            return false;
+        };
+        let place = (&origin, &transform, light);
+        self.game
+            .native_world_draw_item(&mut *self.surface, &stack, display, place)
+    }
+    fn draw_sprite_lit(
+        &mut self,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        uv: [f32; 4],
+        tint: u32,
+        origin: [f64; 3],
+        transform: [f32; 12],
+        light: LightCoords,
+    ) -> bool {
+        let place = (&origin, &transform, light);
+        self.game
+            .native_world_draw_sprite(&mut *self.surface, sprite, (corners, uv, tint), place)
+    }
 }

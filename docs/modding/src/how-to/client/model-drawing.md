@@ -17,6 +17,20 @@ A mod that shows a second block in a cell draws it in two halves, as vanilla dra
   `event.draw.draw_block_entity(state, pos)` in `submit_custom_geometry`. It is drawn as just placed (a closed
   chest, a blank sign), lit by the level at `pos`; it answers `false` for a state with no such renderer.
 
+## A block, item or sprite that moves
+
+In `submit_custom_geometry`, drawn with the world's entities: lit, writing depth, hidden by what is nearer.
+
+- `draw_model_lit(model, &instance, TerrainShade::Model)`: one copy of a standalone model with the shades terrain gives
+  each side of the resting block (1, 0.8, 0.6, 0.5), so a door that opens does not change its tone. A model with
+  translucent faces is taken too. `TerrainShade::Entity` shades it as `draw_model_instances` does, which stays the way
+  to draw many opaque copies.
+- `draw_item_lit(stack, display, origin, transform, light)`: a stack as a dropped or framed one.
+- `draw_sprite_lit(sprite, corners, uv, tint, origin, transform, light)`: one quad of an atlas sprite.
+
+`draw_item`, `draw_block`, `draw_sprite` and `draw_text` are the unlit ones for a picture-in-picture; in the world they
+write no depth.
+
 ## Bake-time standalone forms
 
 `standalone_models` contract version 2 keeps `event.models: &mut Vec<String>` for plain

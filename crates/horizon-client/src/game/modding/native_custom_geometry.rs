@@ -1351,6 +1351,106 @@ mod tests {
         });
     }
 
+    /// A moving block's model keeps terrain's shading by the model's own sides however it is
+    /// turned, and a translucent one follows the rest; an item and a sprite take the light given.
+    /// All of them go to the entity stream, which writes depth, and a view without one refuses.
+    #[test]
+    #[ignore = "daily"]
+    fn lit_models_items_and_sprites_draw_with_the_entities() {
+        use mod_api::{ItemDisplayContext, ItemStack, TerrainShade};
+        let _fixture = horizon_client::models::standalone_fixture(vec![
+            "minecraft:block/stone".into(),
+            "minecraft:block/ice".into(),
+        ]);
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let model = |name: &str| {
+                game.native_model(&Identifier::parse(name).unwrap())
+                    .unwrap()
+            };
+            let (stone, ice) = (model("minecraft:block/stone"), model("minecraft:block/ice"));
+            let far = 8_000_000.0;
+            let light = LightCoords::new(3, 12).unwrap();
+            // Turned a quarter about y: a north face looks west and keeps a north face's 0.8.
+            let turned = rows(Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2));
+            let copy = |z: f64| {
+                ModelInstance::new([far, 70.0, z], turned, 0xFFFF_FFFF, light, Overlay::NONE)
+            };
+            let unit = rows(Mat4::IDENTITY);
+            let diamond = mod_api::__private::item_key("minecraft:diamond");
+            let diamond = ItemStack::new(diamond.unwrap(), 1).unwrap();
+            let quad = [
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+            ];
+            let mut draw = WorldGeometry::default();
+            draw.reset([far, 70.0, 0.0], Mat4::IDENTITY, [0.0; 2]);
+            assert_eq!(
+                context(game, &mut draw).draw_model_lit(stone, &copy(-3.0), TerrainShade::Model),
+                Err(InstanceError::CapacityExceeded)
+            );
+            draw.take_block_entities_from_now();
+            let mut cx = context(game, &mut draw);
+            for z in [-3.0, -9.0] {
+                cx.draw_model_lit(ice, &copy(z), TerrainShade::Off).unwrap();
+            }
+            cx.draw_model_lit(stone, &copy(-5.0), TerrainShade::Model)
+                .unwrap();
+            assert!(cx.draw_item_lit(
+                &diamond,
+                ItemDisplayContext::Fixed,
+                [far, 70.0, -2.0],
+                unit,
+                light
+            ));
+            assert!(cx.draw_sprite_lit(
+                "block/stone",
+                quad,
+                [0.0, 0.0, 16.0, 16.0],
+                0xFF_FFFF,
+                [far, 70.0, -1.0],
+                unit,
+                light
+            ));
+            assert!(!cx.draw_sprite_lit(
+                "block/none",
+                quad,
+                [0.0; 4],
+                0xFF_FFFF,
+                [far, 70.0, -1.0],
+                unit,
+                light
+            ));
+            let out = draw.take_block_entities();
+            assert!(out.iter().all(|v| v.light == 0x30C0), "every vertex is lit");
+            // Stone's six faces, by the side each has in the model: down, up, north, south, west, east.
+            let mut greys: Vec<u32> = out[..24].iter().step_by(4).map(|v| v.color & 255).collect();
+            greys.sort_unstable();
+            assert_eq!(greys, [127, 153, 153, 204, 204, 255]);
+            for quad in out[..24].as_chunks::<4>().0 {
+                let p = quad.map(|v| Vec3::from(v.pos));
+                let normal = (p[1] - p[0]).cross(p[2] - p[0]).normalize();
+                if normal.x.abs() > 0.9 {
+                    assert_eq!(
+                        quad[0].color & 255,
+                        204,
+                        "a side turned west keeps its shade"
+                    );
+                }
+            }
+            // The sprite ends the opaque part, exactly where it was placed 8,000,000 blocks out.
+            let end = out.len() - 48;
+            assert_eq!(out[end - 4].pos, [0.0, 1.0, -1.0]);
+            assert_eq!(out[end - 2].pos, [1.0, 0.0, -1.0]);
+            // The ice comes last, the far block's quads before the near one's.
+            let z = |v: &Vertex| v.pos[2] < -6.0;
+            assert!(out[end..end + 24].iter().all(z));
+            assert!(!out[end + 24..].iter().any(z));
+            assert!(out[end..].iter().all(|v| v.color == 0xFFFF_FFFF));
+        });
+    }
+
     /// Draws at every stage but AfterOpaqueBlocks, and in `submit_custom_geometry`.
     struct Staged;
     #[mod_api::__subscriptions]

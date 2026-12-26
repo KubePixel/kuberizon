@@ -927,4 +927,52 @@ pub trait WorldDrawContext {
     fn draw_block_entity(&mut self, state: BlockState, pos: [i32; 3]) -> bool {
         unimplemented!("WorldDrawContext::draw_block_entity")
     }
+    /// Draw one copy of the resolved `model` in the world, writing depth, as a block that moves is
+    /// drawn: `instance` places, tints, lights and overlays it. [`TerrainShade::Model`] shades its
+    /// faces by their side in the model as terrain does (1, 0.8, 0.6 and 0.5), however the copy is
+    /// turned, so it matches the resting block but for ambient occlusion; `Entity` shades it as
+    /// [`Self::draw_model_instances`] does. A model with a translucent face is taken: the view's
+    /// translucent copies draw after its other entities, far to near, before the world's water and
+    /// glass. Each copy is built on the CPU: draw many equal opaque ones with
+    /// `draw_model_instances`. [`InstanceError::CapacityExceeded`] past the view's entity room, and
+    /// in a picture-in-picture. On `Err`, nothing is drawn.
+    fn draw_model_lit(
+        &mut self,
+        model: ModelRef,
+        instance: &ModelInstance,
+        shade: TerrainShade,
+    ) -> Result<(), InstanceError> {
+        unimplemented!("WorldDrawContext::draw_model_lit")
+    }
+    /// Draw `stack` in the world as a dropped or framed item is: under `transform` (row-major 3x4,
+    /// in blocks) from the world position `origin`, lit by `light`, writing depth, with its foil
+    /// and its model's `display` transform. False for an empty stack or one with no model, a place
+    /// that is not finite, past the view's entity room, and in a picture-in-picture
+    /// ([`Self::draw_item`] draws there).
+    fn draw_item_lit(
+        &mut self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        origin: [f64; 3],
+        transform: [f32; 12],
+        light: LightCoords,
+    ) -> bool {
+        unimplemented!("WorldDrawContext::draw_item_lit")
+    }
+    /// Draw a quad of [`Self::draw_sprite`] in the world as an entity's model is: `corners` under
+    /// `transform` from `origin`, lit by `light` and shaded by its normal, writing depth. False for
+    /// an unknown sprite and where [`Self::draw_item_lit`] is refused.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_sprite_lit(
+        &mut self,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        uv: [f32; 4],
+        tint: u32,
+        origin: [f64; 3],
+        transform: [f32; 12],
+        light: LightCoords,
+    ) -> bool {
+        unimplemented!("WorldDrawContext::draw_sprite_lit")
+    }
 }
