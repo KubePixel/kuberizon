@@ -5125,6 +5125,7 @@ fn options_page_name(screen: Screen, page: horizon_client::options_ui::Page) -> 
             Page::Mods => "mods",
             Page::Graphics => "graphics",
             Page::ShaderPacks => "shader_packs",
+            Page::Skin => "skin",
             _ => "other",
         }
         .to_owned(),
@@ -5147,6 +5148,10 @@ mod options_page_tests {
         assert_eq!(
             options_page_name(Screen::Options, Page::Controls).as_deref(),
             Some("controls")
+        );
+        assert_eq!(
+            options_page_name(Screen::Options, Page::Skin).as_deref(),
+            Some("skin")
         );
     }
 }

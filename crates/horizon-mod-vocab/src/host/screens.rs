@@ -198,7 +198,8 @@ pub trait ScreensClientHost {
     fn mod_screen(&self) -> Option<&str>;
     /// Side: client.
     /// Name of the active Options page (`"key_binds"`, `"controls"`, `"main"`, etc.)
-    /// when `Screen::Options` is open, or `None` when another screen is active.
+    /// when `Screen::Options` is open, or `None` when another screen is active. Skin
+    /// Customization is `"skin"`; the pages without a name of their own say `"other"`.
     #[access(ClientSetup)]
     fn options_page(&self) -> Option<String>;
     /// Side: client.
