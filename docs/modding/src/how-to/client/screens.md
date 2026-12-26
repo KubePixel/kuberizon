@@ -395,6 +395,11 @@ fn world_list_order(&self, event: &mut WorldListOrderEvent<'_>) {
 squares of one size up to 2048 pixels, in the order of `panorama_0.png` to `panorama_5.png`. An empty list
 brings the game's back.
 
+## Files dropped on your screen
+
+`mod_screen_file_dropped` hands your mod a file the player drags from the desktop onto its own screen:
+`event.name` and `event.data`, up to 16 MiB, without the path. Several files come one by one.
+
 ## Opening a page of Options
 
 `host.open_options_page("key_binds")` opens Key Binds over your screen, the pause menu, the title or the

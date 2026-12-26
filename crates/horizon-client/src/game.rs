@@ -9895,9 +9895,10 @@ impl Game<'_> {
             self.update_modifiers(winit::keyboard::ModifiersState::empty());
             self.debug_keys.reset();
         }
-        // Pack drops on the resource-pack and Create New World screens.
+        // Pack drops on the resource-pack and Create New World screens, and a mod's own.
         if let WindowEvent::DroppedFile(path) = &event {
             self.drop_pack_file(path);
+            self.drop_file_on_mod_screen(path);
         }
         // GLFW never hands a field the keys an input method consumes: while a
         // composition is open, and the Enter or Escape that ends it (winit on

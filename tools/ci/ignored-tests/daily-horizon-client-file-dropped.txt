@@ -1,0 +1,3 @@
+# A daily test of files dropped on a mod's screen (native_hooks/mod_screen_file_dropped.rs). It needs HORIZON_TEST_RESOURCES.
+# PACKAGE TEST TARGET daily REASON
+horizon-client game::native_hooks::mod_screen_file_dropped::tests::a_file_dropped_on_a_mods_screen_reaches_that_mod_alone lib daily resources
