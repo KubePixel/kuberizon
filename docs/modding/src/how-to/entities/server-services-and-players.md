@@ -347,6 +347,9 @@ for target in targets {
 `Hand::Off` strikes with the off-hand stack: its modifiers, enchantments and wear, not the main item's.
 Name a dragon part's id to hit that part. The arm does not swing: that is the client's.
 
+When none of your blows hit, `player.lunge_forward(host)` runs the main-hand item's Lunge, as a spear's stab in the air
+does.
+
 ## A two-handed weapon
 
 `player_offhand_hidden` empties the off hand while its stack stays in the inventory: no modifiers,

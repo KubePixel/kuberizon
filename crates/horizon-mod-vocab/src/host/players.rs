@@ -1894,4 +1894,12 @@ pub trait PlayersBackendMut {
         target: EntityRef,
         hand: Hand,
     ) -> Result<bool, ActionRefused>;
+    /// Side: server.
+    /// `LivingEntity.lungeForwardMaybe`: the `minecraft:post_piercing_attack` effects of the
+    /// main-hand item's enchantments (Lunge's dash, its wear, hunger and sound) as after a spear's
+    /// stab, for an attack of your own that hit nothing. They keep their conditions: not riding,
+    /// gliding or in water, and at least 7 food outside creative. The player's client is told the
+    /// new velocity. True when one of them moved the player.
+    #[access(WorldOnly)]
+    fn player_lunge_forward(&mut self, player: PlayerRef) -> bool;
 }

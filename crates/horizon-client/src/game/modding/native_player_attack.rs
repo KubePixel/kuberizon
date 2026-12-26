@@ -22,6 +22,25 @@ impl Game<'_> {
             .is_some()
     }
 
+    /// `post_piercing_attack` for a mod's own attack.
+    pub(in crate::game) fn player_lunge_forward(&mut self, player: PlayerRef) -> bool {
+        let Some(target) = self.native_entity_target(player.entity()) else {
+            return false;
+        };
+        self.for_player(target, |game| {
+            let velocity = |game: &Self| game.player.as_ref().map(|p| p.velocity);
+            let before = velocity(game);
+            game.post_piercing_attack();
+            let moved = velocity(game) != before;
+            if moved && let Some(player) = game.player.as_mut() {
+                // Entity.hurtMarked: their next tick sends it.
+                player.health.sync_velocity = true;
+            }
+            moved
+        })
+        .unwrap_or(false)
+    }
+
     /// Sets `Player.attackStrengthTicker` of this client's own player, sending nothing.
     pub(super) fn set_local_attack_strength_ticker(&mut self, ticks: i32) -> bool {
         if self.is_logical_server() || self.player.is_none() {
@@ -134,6 +153,41 @@ mod tests {
             let mob = game.living(game.entity(21).unwrap()).unwrap();
             assert!(!mob.set_attack_strength_ticker(game, 5));
             assert_eq!(game.attack_ticks, 0);
+        });
+    }
+
+    /// Lunge II pushes 0.916 blocks a tick along the look, wears the spear and is told to the
+    /// player's client; without the enchantment nothing happens.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_makes_a_player_lunge() {
+        super::super::native_guest_turn_tests::with_guests(|game| {
+            let hold = |game: &mut crate::game::Game<'_>, level: u32| {
+                let mut spear = horizon_client::items::ItemStack::new("minecraft:iron_spear", 1);
+                if level > 0 {
+                    spear.set_crafting_enchantments(vec![("minecraft:lunge".into(), level)]);
+                }
+                let hub = &mut game.lan.as_mut().unwrap().hub;
+                hub.update_guest(12, |guest| guest.inventory[guest.selected] = Some(spear))
+                    .unwrap();
+            };
+            let player = game.player(12).unwrap();
+            hold(game, 0);
+            assert!(!game.player_lunge_forward(player));
+            hold(game, 2);
+            let before = game.as_guest(12, |g| (g.player.as_ref().unwrap().velocity, g.yaw));
+            let (before, yaw) = before.unwrap();
+            assert!(game.player_lunge_forward(player));
+            game.as_guest(12, |g| {
+                let player = g.player.as_ref().unwrap();
+                let dash = player.velocity.add_vector(before.scale(-1.0));
+                let yaw = f64::from(yaw).to_radians();
+                assert!((dash.x + 0.916 * yaw.sin()).abs() < 1e-3, "{dash:?}");
+                assert!((dash.z - 0.916 * yaw.cos()).abs() < 1e-3, "{dash:?}");
+                assert!(player.health.sync_velocity);
+                assert_eq!(g.held().unwrap().damage, 1);
+            })
+            .unwrap();
         });
     }
 
