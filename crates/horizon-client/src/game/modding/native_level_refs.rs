@@ -317,6 +317,15 @@ impl Game<'_> {
         Some(features.biome_in_tag(biome, tag.strip_prefix('#').unwrap_or(tag)))
     }
 
+    /// The biome tags a biome is in, by the world's live tag tables.
+    pub(super) fn level_biome_tags(&self, level: LevelRef, biome: &str) -> Option<Vec<String>> {
+        self.native_level_read_world(level)?;
+        if !world_biomes!(self).contains(biome) {
+            return None;
+        }
+        Some(self.res.behaviours().live_features()?.biome_tags_of(biome))
+    }
+
     /// A biome's `Biome.ClimateSettings` from the world's biome table, data packs included.
     pub(super) fn level_biome_properties(
         &self,
@@ -3647,12 +3656,24 @@ mod environment_read_tests {
             let (client, _server) = Pipe::pair();
             game.connect_local(client, "EnvironmentReadTest").unwrap();
             game.remote.as_mut().unwrap().logged_in = true;
+            // A client reads the level it shows, by the time its server sent. The sun: day.json's
+            // sun_angle goes round once a day, 0 at noon (6000) and 180 at midnight.
             let level = game.level("minecraft:overworld").unwrap();
-            assert_eq!(
-                level.environment_float(game, "visual/sky_light_factor", [8.5, 64.0, 8.5]),
-                None,
-                "server only"
-            );
+            let read = |game: &crate::game::Game<'_>, name| {
+                level.environment_float(game, name, [8.5, 64.0, 8.5])
+            };
+            game.world.weather.rain_level = (0.0, 0.0);
+            game.world.day_time = 6000;
+            assert_eq!(read(game, "visual/sky_light_factor"), Some(1.0));
+            let sun = |game: &crate::game::Game<'_>| {
+                read(game, "minecraft:visual/sun_angle")
+                    .unwrap()
+                    .rem_euclid(360.0)
+            };
+            assert!(sun(game) < 0.1, "{}", sun(game));
+            game.world.day_time = 18000;
+            assert_eq!(read(game, "visual/sky_light_factor"), Some(0.24));
+            assert!((sun(game) - 180.0).abs() < 0.1, "{}", sun(game));
         });
     }
 

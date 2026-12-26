@@ -178,14 +178,15 @@ pub trait LevelsBackend {
     /// None for a stale or unavailable level. Does not load chunks.
     #[access(WorldOnly)]
     fn level_get_sky_darken(&self, level: LevelRef) -> Option<i32>;
-    /// Side: server.
+    /// Side: both.
     /// `level.environmentAttributes().getValue(attribute, pos)` for a float environment
     /// attribute (`visual/sky_light_factor`, `gameplay/sky_light_level`; the `minecraft:`
     /// namespace may be left out): the level's stack of dimension type, timelines on its clock
     /// and weather, with the one biome at `pos` and no spatial interpolation (the noise biome,
     /// or the block's biome for an attribute with full-resolution biomes). Reads an active or
-    /// parked server level and loads nothing; a biome layer of an unloaded column is skipped.
-    /// None on a client, for a stale or unavailable level, an unknown attribute and one that
+    /// parked server level, or the level a client shows by the clock and weather its server last
+    /// sent, and loads nothing; a biome layer of an unloaded column is skipped.
+    /// None for a stale or unavailable level, an unknown attribute and one that
     /// isn't a float.
     #[access(WorldOnly)]
     fn level_environment_float(
@@ -1021,6 +1022,13 @@ pub trait LevelsBackend {
     /// conducts. None for a position that isn't loaded, and as for `signal`.
     #[access(WorldOnly)]
     fn level_is_redstone_conductor(&self, level: LevelRef, pos: [i32; 3]) -> Option<bool>;
+    /// Side: both.
+    /// Every biome tag a biome is in (`Holder.tags`), by the tag tables `level_biome_in_tag` reads,
+    /// as namespaced ids without `#` (`minecraft:is_forest`), sorted; empty for one in none. None
+    /// for a stale handle, an unknown biome or a level that has no tag tables loaded. It builds a
+    /// list from every tag: ask once a biome, not each tick. Reads no chunks.
+    #[access(WorldOnly)]
+    fn level_biome_tags(&self, level: LevelRef, biome: &str) -> Option<Vec<String>>;
 }
 /// The handles' writes of the `levels` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

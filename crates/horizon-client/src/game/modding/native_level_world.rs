@@ -145,17 +145,14 @@ impl Game<'_> {
     }
 
     /// `level.environmentAttributes().getValue(attribute, pos)` of a server level, active or
-    /// parked, for a float attribute: the level's stack with the one biome at `pos` (no
-    /// interpolator). None on a client, for a stale level, an unknown id or another type.
+    /// parked, or of the one a client shows, for a float attribute: the level's stack with the one
+    /// biome at `pos` (no interpolator). None for a stale level, an unknown id or another type.
     pub(super) fn level_environment_float(
         &self,
         level: LevelRef,
         attribute: &str,
         pos: [f64; 3],
     ) -> Option<f32> {
-        if !self.is_logical_server() {
-            return None;
-        }
         match self.level_environment_value(level, attribute, pos)? {
             horizon_world::environment_attributes::Value::Float(value) => Some(value),
             _ => None,

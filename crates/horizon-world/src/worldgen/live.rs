@@ -464,6 +464,18 @@ impl LiveFeatures {
             .get(tag)
             .is_some_and(|members| members.iter().any(|m| m == biome))
     }
+    /// The biome tags the named biome is in, sorted.
+    pub fn biome_tags_of(&self, biome: &str) -> Vec<String> {
+        let mut tags: Vec<String> = self
+            .data
+            .biome_tags
+            .iter()
+            .filter(|(_, members)| members.iter().any(|m| m == biome))
+            .map(|(tag, _)| tag.clone())
+            .collect();
+        tags.sort_unstable();
+        tags
+    }
     /// A block tag's members in registry tag order (for `getRandomElementOf`).
     pub fn block_tag_entries(&self, tag: &str) -> &[String] {
         self.data.block_tags.get(tag).map_or(&[], Vec::as_slice)
