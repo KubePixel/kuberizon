@@ -724,7 +724,9 @@ impl Manifest {
         }
         for (i, file) in m.config_files.iter().enumerate() {
             let named = !file.contains('/') && plain_path(file) && !file.starts_with('.');
-            if !named || !file.contains('.') || file.starts_with("horizon") {
+            // Windows opens `Horizon.toml` as `horizon.toml`.
+            let reserved = file.to_ascii_lowercase().starts_with("horizon");
+            if !named || !file.contains('.') || reserved {
                 return Err(format!(
                     "{MANIFEST}: config_files entry {file:?} is not the name of a file of config/ \
                      with an extension"
@@ -2122,7 +2124,7 @@ capabilities = ["registries"]
         assert_eq!(m.config_files, ["skins.json", "Skins-client.toml"]);
         for bad in [
             "", "skins", "..", "../options.txt", "a/b.json", "a\\\\b.json", "C:x.json", ".x.json",
-            "nul.txt", "a.json.", "horizon.toml",
+            "nul.txt", "a.json.", "horizon.toml", "Horizon.toml",
         ] {
             let e = with(&format!("\"{bad}\"")).unwrap_err();
             assert!(e.contains("config_files entry"), "{bad}: {e}");
