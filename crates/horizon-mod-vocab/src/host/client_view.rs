@@ -68,6 +68,14 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn show_action_bar(&mut self, line: Text) -> Result<(), TextFormError>;
     /// Side: client.
+    /// The name and UUID the player joins worlds with (`Minecraft.getUser().getName()` and
+    /// `getProfileId()`), on the title screen too: the signed-in account's, or, played offline, the
+    /// player's name with the UUID vanilla makes from it. Only those two: the account's token is
+    /// out of any mod's reach. Treat them as private player data. None on a server and during a LAN
+    /// guest's turn.
+    #[access(ClientSetup)]
+    fn account(&self) -> Option<(String, u128)>;
+    /// Side: client.
     /// Proves the player's identity to a web service of the mod's, as vanilla does to a server
     /// (`MinecraftSessionService.joinServer(uuid, accessToken, serverId)`): the engine tells the
     /// session service, off the main thread, that this window's account joins the server of

@@ -13,6 +13,21 @@ impl Game<'_> {
         }
     }
 
+    /// `Minecraft.getUser()`: the name and UUID the player joins with.
+    pub(in crate::game) fn account(&self) -> Option<(String, u128)> {
+        if !self.native_window() || self.lan_acting.is_some() {
+            return None;
+        }
+        Some(match self.auth() {
+            Some(account) => (account.name.clone(), account.uuid),
+            None => {
+                let name = self.options.player_name();
+                let uuid = horizon_protocol::crypto::offline_uuid(&name);
+                (name, uuid)
+            }
+        })
+    }
+
     /// `Options.smoothCamera`: the cinematic camera.
     pub(in crate::game) fn smooth_camera(&self) -> bool {
         self.smooth_camera
@@ -74,6 +89,19 @@ mod tests {
                 assert_eq!(game.hud_mode(), HudMode::AllVisible);
                 game.toggle_hide_gui();
                 assert_eq!(game.hud_mode(), HudMode::AllHidden);
+                // The account, under the same guards.
+                game.options.player_name = Some("Steve".into());
+                let steve = horizon_protocol::crypto::offline_uuid("Steve");
+                assert_eq!(game.account(), Some(("Steve".into(), steve)));
+                game.options.split_guest = true;
+                let signed_in =
+                    horizon_client::auth::AuthSession::new("Alex", 0x2a, "made-up-token");
+                game.split_auth = Some(std::sync::Arc::new(signed_in));
+                assert_eq!(game.account(), Some(("Alex".into(), 0x2a)));
+                game.options.split_guest = false;
+                game.lan_acting = Some(17);
+                assert_eq!(game.account(), None);
+                game.lan_acting = None;
                 // The cinematic camera, under the same guards.
                 game.set_smooth_camera(true);
                 assert!(game.smooth_camera());
@@ -84,6 +112,7 @@ mod tests {
                 game.options.execution_role = ExecutionRole::DedicatedServer;
                 game.set_smooth_camera(false);
                 assert!(game.smooth_camera());
+                assert_eq!(game.account(), None);
             });
         });
     }
