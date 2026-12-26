@@ -541,9 +541,13 @@ impl Game<'_> {
         let extinguished = {
             let rain = self.arrow_rain();
             // Block-contact hooks are already delivered by the game's inside pass.
-            let (ticks, extinguished) =
-                self.arrow_scene(&rain)
-                    .apply_block_effects(t.id, from, to, t.fire_ticks, |_, _, _| {});
+            let (ticks, extinguished) = self.arrow_scene(&rain).apply_block_effects(
+                t.id,
+                from,
+                to,
+                t.fire_ticks,
+                |_, _, _| {},
+            );
             t.fire_ticks = ticks;
             extinguished
         };
@@ -1189,7 +1193,8 @@ impl Game<'_> {
             let base = glam::Mat4::from_translation(p.as_vec3())
                 * glam::Mat4::from_rotation_y((t.yaw - 90.0).to_radians())
                 * glam::Mat4::from_rotation_z((t.pitch + 90.0).to_radians());
-            let l = self.world.light(
+            let l = self.entity_light(
+                t.id,
                 t.position.x.floor() as i32,
                 t.position.y.floor() as i32,
                 t.position.z.floor() as i32,

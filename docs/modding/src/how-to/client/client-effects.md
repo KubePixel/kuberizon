@@ -256,6 +256,24 @@ To move the client's clock itself, `host.set_client_day_time(ticks)` sets the ti
 level: a clock in the hand and everything that reads the time follow, not the sky alone. It runs on from there until
 the server's next time packet replaces it, so set it each frame to hold it, as a night that rolls by smoothly does.
 
+## Light that is no block's
+
+`ClientHost::set_dynamic_lights(lights)` shows lights where there is no lit block: a torch in a hand, a dropped lantern, a
+beam. Call it each client tick with all of this mod's lights; the new list takes the place of the last one, and an empty
+one puts them out.
+
+```rust
+let mut torch = DynamicLight::new(DynamicLightShape::Point(eyes), 14.0);
+torch.falloff = 2.0; // levels lost per block; 1.0 is how a block's light fades
+torch.entity = Some(player_id); // drawn at least this bright itself, and so is the hand
+host.set_dynamic_lights(vec![torch]);
+```
+
+`DynamicLightShape` is a `Point`, a `Segment` between two places or a `Column` up to the top of the level. Blocks,
+entities, particles and the hand take the brightest of these and the block light, in parts of a level and through walls.
+It is only drawn: mobs spawn and `LevelRef::brightness` answers as without it. Moving a light costs no meshing. The 64
+nearest the camera are drawn.
+
 ## Chest lids
 
 `host.set_lid_open(pos, open)` opens or closes the lid of a chest as this player sees it (it swings over the next

@@ -244,7 +244,8 @@ impl Game<'_> {
         // The hand sway: both hands turn by a tenth of the bobs' lag.
         let to_world = self.sway.to_world(a, &self.view);
         let eye = self.eye_position().unwrap_or_default();
-        let light = self.world.light(
+        let light = self.entity_light(
+            self.own_entity_id() as u32,
             eye[0].floor() as i32,
             eye[1].floor() as i32,
             eye[2].floor() as i32,
@@ -500,7 +501,8 @@ impl Game<'_> {
                 m = to_world * legacy;
             }
             runs.push((out.len() as u32, item_id));
-            let light = self.world.light(
+            let light = self.entity_light(
+                self.own_entity_id() as u32,
                 eye[0].floor() as i32,
                 eye[1].floor() as i32,
                 eye[2].floor() as i32,
@@ -670,7 +672,11 @@ fn stage_sprite(sprites: &Sprites, name: &str) -> Option<[f32; 4]> {
 /// Stage `stage`'s sprites. A solid block's crack is always classic; a translucent block's takes
 /// the transparency set only when the renderer draws it `transparent` (`OIT_CRUMBLING`), as the
 /// classic multiply would darken that set's black lines and double its white ones.
-pub(in crate::game) fn crack_sprite(sprites: &Sprites, stage: u32, transparent: bool) -> Option<CrackSprite> {
+pub(in crate::game) fn crack_sprite(
+    sprites: &Sprites,
+    stage: u32,
+    transparent: bool,
+) -> Option<CrackSprite> {
     let solid = stage_sprite(sprites, DESTROY_STAGES.get(stage as usize)?)?;
     let translucent = DESTROY_STAGES_OIT
         .get(stage as usize)

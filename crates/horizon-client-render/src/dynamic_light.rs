@@ -1,18 +1,25 @@
 //! Horizon Extras' dynamic lights (docs/extras.md): a torch, lantern or other light source held by
 //! a player or mob, dropped as an item, or an entity on fire lights the blocks and entities
-//! around it. Not in vanilla; off by default.
+//! around it. Not in vanilla; off by default. A client mod's own (`ClientHost::set_dynamic_lights`)
+//! are drawn with them.
 //!
 //! Client-only and at render time: the light engine, chunk meshes and saves never see it. Each
-//! frame the game picks the [`MAX`] sources nearest the camera; terrain.wgsl and entity.wgsl
-//! raise a vertex's block light to `level - distance` (one level per block, as block light falls
-//! off) when that is brighter. Off, the list is empty and the shaders skip the loop.
+//! frame the game picks the [`LIGHTS`] sources nearest the camera; terrain.wgsl and entity.wgsl
+//! raise a vertex's block light to `level - distance * falloff` when that is brighter, so a light
+//! that moves meshes nothing again. With none, the list is empty and the shaders skip the loop.
 use crate::blocks::BlockFacts;
 use glam::DVec3;
 use horizon_world::registry::BlockRegistry;
 use std::collections::HashMap;
 
-/// Lights the shaders read: `Globals.dynamic_lights` in gfx.rs, terrain.wgsl and entity.wgsl.
+/// Coloured lights the shaders read: `Globals.colored_lights` in gfx.rs, terrain.wgsl and entity.wgsl.
 pub const MAX: usize = 16;
+/// Lights the shaders read: `Globals.dynamic_lights`, as a flat `array<vec4<f32>, 128>`.
+// shortcut: the 64 nearest the camera, bin them by section when a scene needs more
+pub const LIGHTS: usize = 64;
+/// Camera-relative start and level; camera-relative end (the start again for a point) and the
+/// levels lost per block.
+pub type Light = [[f32; 4]; 2];
 /// Camera-relative position and radius; RGB intensity in a second vec4. The shaders read it as a flat
 /// `array<vec4<f32>, 32>` (nested arrays need ARB_arrays_of_arrays, absent from GL below 4.3).
 pub type Colored = [[f32; 4]; 2];
@@ -48,7 +55,7 @@ pub fn select_colored(
 /// What an entity on fire gives off, as a lit campfire or fire block does.
 pub const BURNING: u8 = 15;
 /// Sources farther than this from the camera light nothing it can see well.
-const REACH: f64 = 96.0;
+const REACH: f64 = 256.0;
 
 /// How brightly each item glows when held or dropped.
 #[derive(Debug, Default)]
@@ -88,64 +95,86 @@ impl Luminance {
     }
 }
 
-/// One light this frame: where it is (world space) and its level, 1 to 15.
+/// One light this frame, in world space: a segment, or a point where both ends are one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Source {
     pub at: DVec3,
-    pub level: u8,
+    pub to: DVec3,
+    /// 0 to 15.
+    pub level: f32,
+    /// Levels lost per block of distance.
+    pub falloff: f32,
 }
 
-/// The [`MAX`] sources nearest `camera` within reach, as the shaders read them: camera-relative
-/// position and level. Overwrites `out`.
-pub fn select(sources: &[Source], camera: DVec3, out: &mut Vec<[f32; 4]>) {
+impl Source {
+    /// A point that fades a level per block, as block light does.
+    pub fn point(at: DVec3, level: u8) -> Self {
+        Self {
+            at,
+            to: at,
+            level: f32::from(level),
+            falloff: 1.0,
+        }
+    }
+    fn distance_squared(&self, from: DVec3) -> f64 {
+        let along = self.to - self.at;
+        let length = along.length_squared();
+        let part = if length > 0.0 {
+            ((from - self.at).dot(along) / length).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (self.at + along * part).distance_squared(from)
+    }
+}
+
+/// The [`LIGHTS`] sources nearest `camera` within reach, as the shaders read them. Overwrites `out`.
+pub fn select(sources: &[Source], camera: DVec3, out: &mut Vec<Light>) {
     select_iter(sources.iter().copied(), camera, out);
 }
 
 /// Streaming selection with the same stable distance order as [`select`]. Only the best
-/// [`MAX`] sources are kept, and each source's distance is evaluated once.
-pub fn select_iter(
-    sources: impl IntoIterator<Item = Source>,
-    camera: DVec3,
-    out: &mut Vec<[f32; 4]>,
-) {
+/// [`LIGHTS`] sources are kept, and each source's distance is evaluated once.
+pub fn select_iter(sources: impl IntoIterator<Item = Source>, camera: DVec3, out: &mut Vec<Light>) {
     out.clear();
-    let mut near = [(
-        0.0_f64,
-        Source {
-            at: DVec3::ZERO,
-            level: 0,
-        },
-    ); MAX];
+    let mut near = [(0.0_f64, Source::point(DVec3::ZERO, 0)); LIGHTS];
     let mut len = 0;
     for source in sources {
-        let distance = source.at.distance_squared(camera);
+        let distance = source.distance_squared(camera);
         // The original <= test also rejects NaN and infinite distances.
-        if source.level == 0 || !(0.0..=REACH * REACH).contains(&distance) {
+        if source.level <= 0.0 || !(0.0..=REACH * REACH).contains(&distance) {
             continue;
         }
         let at = near[..len].partition_point(|(d, _)| d.total_cmp(&distance).is_le());
-        if at == MAX {
+        if at == LIGHTS {
             continue;
         }
-        // Insert after equal distances: the first MAX sources in input order win ties.
-        let end = len.min(MAX - 1);
+        // Insert after equal distances: the first LIGHTS sources in input order win ties.
+        let end = len.min(LIGHTS - 1);
         near.copy_within(at..end, at + 1);
         near[at] = (distance, source);
-        len = (len + 1).min(MAX);
+        len = (len + 1).min(LIGHTS);
     }
     out.extend(near[..len].iter().map(|(_, s)| {
-        let p = (s.at - camera).as_vec3();
-        [p.x, p.y, p.z, f32::from(s.level.min(15))]
+        let [at, to] = [s.at, s.to].map(|p| (p - camera).as_vec3());
+        [
+            at.extend(s.level.min(15.0)).to_array(),
+            to.extend(s.falloff).to_array(),
+        ]
     }));
 }
 
 /// The block light a vertex at `pos` (camera-relative) gets from `lights`, 0 to 15: the WGSL
 /// `dynamic_block_light` in Rust, for tests.
-pub fn level_at(pos: [f32; 3], lights: &[[f32; 4]]) -> f32 {
-    lights.iter().fold(0.0f32, |level, l| {
-        let d =
-            ((pos[0] - l[0]).powi(2) + (pos[1] - l[1]).powi(2) + (pos[2] - l[2]).powi(2)).sqrt();
-        level.max(l[3] - d)
+#[cfg(test)]
+pub(crate) fn level_at(pos: [f32; 3], lights: &[Light]) -> f32 {
+    let pos = glam::Vec3::from_array(pos);
+    lights.iter().fold(0.0f32, |level, [a, b]| {
+        let [at, to] = [a, b].map(|v| glam::Vec4::from_array(*v).truncate());
+        let along = to - at;
+        let part = (pos - at).dot(along) / along.length_squared().max(1e-6);
+        let near = at + along * part.clamp(0.0, 1.0);
+        level.max(a[3] - pos.distance(near) * b[3])
     })
 }
 
@@ -184,25 +213,16 @@ mod tests {
     #[test]
     fn nearest_sources_win() {
         let camera = DVec3::new(100.0, 64.0, 100.0);
-        let mut sources: Vec<Source> = (0..40)
-            .map(|i| Source {
-                at: camera + DVec3::new(f64::from(i), 0.0, 0.0),
-                level: 14,
-            })
+        let mut sources: Vec<Source> = (0..90)
+            .map(|i| Source::point(camera + DVec3::X * f64::from(i), 14))
             .collect();
-        sources.push(Source {
-            at: camera + DVec3::new(0.5, 0.0, 0.0),
-            level: 0,
-        });
-        sources.push(Source {
-            at: camera + DVec3::new(0.0, 0.0, 200.0),
-            level: 15,
-        });
+        sources.push(Source::point(camera + DVec3::X * 0.5, 0));
+        sources.push(Source::point(camera + DVec3::Z * 300.0, 15));
         let mut out = Vec::new();
         select(&sources, camera, &mut out);
-        assert_eq!(out.len(), MAX);
-        assert_eq!(out[0], [0.0, 0.0, 0.0, 14.0]);
-        assert_eq!(out[MAX - 1][0], (MAX - 1) as f32);
+        assert_eq!(out.len(), 64);
+        assert_eq!(out[0], [[0.0, 0.0, 0.0, 14.0], [0.0, 0.0, 0.0, 1.0]]);
+        assert_eq!(out[63][0][0], 63.0);
         select(&[], camera, &mut out);
         assert!(out.is_empty());
     }
@@ -217,39 +237,21 @@ mod tests {
                 seed ^= seed << 13;
                 seed ^= seed >> 7;
                 seed ^= seed << 17;
-                (seed % 241) as f64 - 120.0
+                (seed % 601) as f64 - 300.0
             });
-            sources.push(Source {
-                at: camera + DVec3::from(offset),
-                level: (i % 22) as u8,
-            });
+            sources.push(Source::point(camera + DVec3::from(offset), (i % 22) as u8));
         }
         sources.extend([
-            Source {
-                at: camera + DVec3::X * 96.0,
-                level: 14,
-            },
-            Source {
-                at: camera - DVec3::X * 96.0,
-                level: 15,
-            },
-            Source {
-                at: camera + DVec3::X * 96.0001,
-                level: 15,
-            },
-            Source {
-                at: DVec3::splat(f64::NAN),
-                level: 15,
-            },
-            Source {
-                at: DVec3::splat(f64::INFINITY),
-                level: 15,
-            },
+            Source::point(camera + DVec3::X * 256.0, 14),
+            Source::point(camera - DVec3::X * 256.0, 15),
+            Source::point(camera + DVec3::X * 256.0001, 15),
+            Source::point(DVec3::splat(f64::NAN), 15),
+            Source::point(DVec3::splat(f64::INFINITY), 15),
         ]);
         let reference = |input: &[Source], camera: DVec3| {
             let mut selected: Vec<_> = input
                 .iter()
-                .filter(|s| s.level > 0 && s.at.distance_squared(camera) <= 96.0 * 96.0)
+                .filter(|s| s.level > 0.0 && s.at.distance_squared(camera) <= 256.0 * 256.0)
                 .collect();
             selected.sort_by(|a, b| {
                 a.at.distance_squared(camera)
@@ -257,16 +259,16 @@ mod tests {
             });
             selected
                 .into_iter()
-                .take(16)
+                .take(64)
                 .map(|s| {
                     let p = (s.at - camera).as_vec3();
-                    [p.x, p.y, p.z, f32::from(s.level.min(15))]
+                    [[p.x, p.y, p.z, s.level.min(15.0)], [p.x, p.y, p.z, 1.0]]
                 })
                 .collect::<Vec<_>>()
         };
-        let mut out = vec![[999.0; 4]; 20];
+        let mut out = vec![[[999.0; 4]; 2]; 70];
         for input in [sources.clone(), sources.into_iter().rev().collect()] {
-            for n in [0, 1, 15, 16, 17, 40, input.len()] {
+            for n in [0, 1, 63, 64, 65, 100, input.len()] {
                 select_iter(input[..n].iter().copied(), camera, &mut out);
                 assert_eq!(out, reference(&input[..n], camera));
             }
@@ -278,42 +280,89 @@ mod tests {
     #[test]
     fn equal_distances_keep_first_sources_and_reach_is_inclusive() {
         // Every source ties: neither a different position nor a different light level
-        // may win the sixteenth slot just because it was inserted later.
-        let sources: Vec<_> = (0..40)
-            .map(|i| Source {
-                at: if i % 2 == 0 {
-                    DVec3::X * 96.0
-                } else {
-                    -DVec3::X * 96.0
-                },
-                level: (i % 15 + 1) as u8,
-            })
+        // may win the last slot just because it was inserted later.
+        let side = |i: usize| if i.is_multiple_of(2) { 256.0 } else { -256.0 };
+        let sources: Vec<_> = (0..100)
+            .map(|i| Source::point(DVec3::X * side(i), (i % 15 + 1) as u8))
             .collect();
         let mut out = Vec::new();
         select_iter(sources, DVec3::ZERO, &mut out);
-        assert_eq!(out.len(), 16);
-        for (i, light) in out.iter().enumerate() {
-            assert_eq!(
-                *light,
-                [
-                    if i % 2 == 0 { 96.0 } else { -96.0 },
-                    0.0,
-                    0.0,
-                    (i % 15 + 1) as f32
-                ]
-            );
+        assert_eq!(out.len(), 64);
+        for (i, [light, _]) in out.iter().enumerate() {
+            assert_eq!(*light, [side(i) as f32, 0.0, 0.0, (i % 15 + 1) as f32]);
         }
     }
 
     #[test]
     fn light_falls_off_a_level_per_block() {
-        let torch = [[0.0, 0.0, 0.0, 14.0]];
+        let light = |x: f64, level| {
+            let mut out = Vec::new();
+            select(&[Source::point(DVec3::X * x, level)], DVec3::ZERO, &mut out);
+            out[0]
+        };
+        let torch = [light(0.0, 14)];
         assert_eq!(level_at([0.0, 0.0, 0.0], &torch), 14.0);
         assert_eq!(level_at([3.0, 4.0, 0.0], &torch), 9.0);
         assert_eq!(level_at([20.0, 0.0, 0.0], &torch), 0.0);
-        let two = [[0.0, 0.0, 0.0, 14.0], [10.0, 0.0, 0.0, 15.0]];
+        let two = [light(0.0, 14), light(10.0, 15)];
         assert_eq!(level_at([8.0, 0.0, 0.0], &two), 13.0);
         assert_eq!(level_at([0.0; 3], &[]), 0.0);
+    }
+
+    /// A light with its own falloff, and a segment, which measures from its nearest point: 15 of
+    /// `level - distance * 15 / 7.75` is gone at 7.75 blocks, and 14 before 7.24.
+    #[test]
+    fn a_segment_fades_by_its_own_falloff_from_its_nearest_point() {
+        let camera = DVec3::new(1000.5, 64.0, -2000.5);
+        let mut out = Vec::new();
+        let lit = |source: Source, at: [f64; 3], out: &mut Vec<Light>| {
+            select(&[source], camera, out);
+            level_at((DVec3::from(at) - camera).as_vec3().to_array(), out)
+        };
+        let torch = Source {
+            falloff: 15.0 / 7.75,
+            ..Source::point(DVec3::new(1000.0, 65.0, -2000.0), 14)
+        };
+        for (blocks, level) in [
+            (0.0, 14.0),
+            (0.5, 13.0323),
+            (1.0, 12.0645),
+            (3.0, 8.1935),
+            (5.0, 4.3226),
+            (7.0, 0.4516),
+            (7.5, 0.0),
+            (20.0, 0.0),
+        ] {
+            for at in [
+                [1000.0 + blocks, 65.0, -2000.0],
+                [1000.0, 65.0 - blocks, -2000.0],
+                [1000.0 + blocks * 0.6, 65.0, -2000.0 - blocks * 0.8],
+            ] {
+                let got = lit(torch, at, &mut out);
+                assert!(
+                    (got - level).abs() < 1e-3,
+                    "{blocks} blocks: {got}, not {level}"
+                );
+            }
+        }
+        // A beam up from y 70, and one between two places: beside it, past its ends.
+        let beam = Source {
+            to: torch.at + DVec3::Y * 255.0,
+            at: torch.at + DVec3::Y * 5.0,
+            level: 15.0,
+            ..torch
+        };
+        for (at, blocks) in [
+            ([1002.0, 200.0, -2000.0], 2.0),
+            ([1000.0, 67.0, -2000.0], 3.0),
+            ([1003.0, 66.0, -2000.0], 5.0),
+        ] {
+            let (got, level) = (lit(beam, at, &mut out), 15.0 - blocks * 15.0 / 7.75);
+            assert!((got - level).abs() < 1e-3, "{at:?}: {got}, not {level}");
+        }
+        // It is as near as its nearest point: the beam's middle is at the camera's height.
+        select(&[beam], DVec3::new(1000.0, 190.0, -2000.0), &mut out);
+        assert_eq!(out.len(), 1);
     }
 
     #[test]

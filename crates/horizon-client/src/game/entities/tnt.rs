@@ -554,7 +554,8 @@ impl Game<'_> {
                 t.previous.z + (t.position.z - t.previous.z) * alpha,
             ) - camera;
             let o = base.as_vec3();
-            let light = self.world.light(
+            let light = self.entity_light(
+                t.id,
                 t.position.x.floor() as i32,
                 (t.position.y + 0.5).floor() as i32,
                 t.position.z.floor() as i32,

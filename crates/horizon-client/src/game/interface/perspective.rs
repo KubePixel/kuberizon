@@ -881,7 +881,7 @@ impl Game<'_> {
             .as_ref()
             .map_or_else(|| m.eye_height(), |p| f64::from(p.dimensions.eye_height));
         let probe = entity_light_block(m.position, m.extra.crouching, eye);
-        let light = self.world.light(probe[0], probe[1], probe[2]);
+        let light = self.entity_light(self.own_entity_id() as u32, probe[0], probe[1], probe[2]);
         let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
         let atlas = &self.gui.atlas;
         let lookup = |name: &str| atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
@@ -2527,11 +2527,7 @@ mod preview_tests {
         struct Parts;
         #[mod_api::__subscriptions]
         impl mod_api::Hooks for Parts {
-            fn register(
-                &self,
-                r: &mut dyn mod_api::Registrar,
-                _: &mod_api::RegistrationContext,
-            ) {
+            fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
                 let key = r.item_key("minecraft:iron_helmet");
                 r.item_part(key, Crown);
             }
@@ -2542,11 +2538,16 @@ mod preview_tests {
             crate::game::native_entity_refs::tests::with_client_game(|game| {
                 let kind = game.res.player_type().clone().unwrap();
                 game.player_model = Some(Mob::new(0, kind, Vec3::ZERO, 0.0));
-                game.armor[0] = Some(horizon_client::items::ItemStack::new("minecraft:iron_helmet", 1));
-                let mut batch =
-                    HudBatch::new([854, 480], game.settings.gui_scale_inputs());
+                game.armor[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:iron_helmet",
+                    1,
+                ));
+                let mut batch = HudBatch::new([854, 480], game.settings.gui_scale_inputs());
                 game.draw_player_preview(&mut batch, 0.0, 0.0, 49.0, 70.0, 30.0, 0.0625);
-                assert!(CALLS.load(Ordering::Relaxed) >= 1, "the part drew in the preview");
+                assert!(
+                    CALLS.load(Ordering::Relaxed) >= 1,
+                    "the part drew in the preview"
+                );
             });
         });
     }

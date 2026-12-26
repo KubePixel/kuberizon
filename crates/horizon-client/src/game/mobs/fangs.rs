@@ -369,7 +369,8 @@ impl Game<'_> {
             root[6] = pre;
             root[7] = pre;
             root[8] = pre;
-            let light = self.world.light(
+            let light = self.entity_light(
+                f.id,
                 f.pos[0].floor() as i32,
                 f.pos[1].floor() as i32,
                 f.pos[2].floor() as i32,

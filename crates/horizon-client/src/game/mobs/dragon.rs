@@ -3942,7 +3942,8 @@ impl Game<'_> {
             zz -= yrr.cos() * xr.cos() * 10.0;
             xx -= yrr.sin() * xr.cos() * 10.0;
         }
-        let l = self.world.light(
+        let l = self.entity_light(
+            d.id,
             d.position.x.floor() as i32,
             d.position.y.floor() as i32,
             d.position.z.floor() as i32,

@@ -1064,7 +1064,7 @@ impl Game<'_> {
                 f64::from(f.pos[1]) + 0.5,
                 f64::from(f.pos[2]) + 0.5,
             ) - camera;
-            let light = self.world.light(f.pos[0], f.pos[1], f.pos[2]);
+            let light = self.entity_light(f.id, f.pos[0], f.pos[1], f.pos[2]);
             let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
             // ItemFrameRenderer.getBlockLightLevel: a glow frame's model is at least 5 bright.
             let frame_light = if f.glow {

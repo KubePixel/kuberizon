@@ -758,7 +758,7 @@ fn lit_tint_is_the_colour_horizon_smooths_over_a_face() {
     // its top right.
     let mut globals = globals();
     globals.time[2] = 1.0;
-    globals.dynamic_lights[0] = [0.0, 0.0, -2.0, 12.0];
+    globals.dynamic_lights[0] = [[0.0, 0.0, -2.0, 12.0], [0.0, 0.0, -2.0, 1.0]];
     globals.colored_count[0] = 1;
     globals.colored_lights[0] = [[4.0, 2.0, -2.0, 4.0], [1.0, 0.6, 0.2, 0.9]];
     let sprites = [([200, 200, 200], 0)];
@@ -1014,4 +1014,102 @@ fn the_look_packs_tone_curve_builds_in_the_renderer() {
         tested.push(backend);
     }
     eprintln!("the look pack's tone curve built on {tested:?}");
+}
+
+/// The shaders give a vertex the block light of the dynamic lights the renderer hands them:
+/// `level - blocks * falloff` from each one's nearest point, the brightest of a point and of a
+/// segment, in terrain.wgsl and in entity.wgsl.
+#[test]
+fn the_shaders_light_a_vertex_by_a_dynamic_lights_own_falloff() {
+    let _gpu = super::test_gpu::lock();
+    let mut globals = globals();
+    globals.time[2] = 2.0;
+    globals.dynamic_lights[0] = [[0.0, 0.0, -2.0, 14.0], [0.0, 0.0, -2.0, 15.0 / 7.75]];
+    // Along z beside the row of vertices: 3 blocks from the one at x 10.
+    globals.dynamic_lights[1] = [[13.0, 0.0, -50.0, 10.0], [13.0, 0.0, 50.0, 1.0]];
+    let expected = [
+        14.0, 12.0645, 10.129, 8.1935, 6.2581, 4.3226, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0,
+        9.0, 8.0,
+    ];
+    let mut tested = Vec::new();
+    for (adapter, backend) in super::test_gpu::each_adapter() {
+        let Some((device, queue)) = device(&adapter) else {
+            continue;
+        };
+        for (name, source) in [
+            ("terrain", super::terrain_shader()),
+            ("entity", super::entity_shader()),
+        ] {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: None,
+                source: wgpu::ShaderSource::Wgsl(
+                    (source
+                        + "
+@group(3) @binding(0) var<storage, read_write> test_levels: array<f32>;
+@compute @workgroup_size(1) fn test_lights(@builtin(global_invocation_id) id: vec3<u32>) {
+    test_levels[id.x] = dynamic_block_light(vec3(f32(id.x), 0.0, -2.0)) / 16.0;
+}
+")
+                    .into(),
+                ),
+            });
+            let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: None,
+                layout: None,
+                module: &module,
+                entry_point: Some("test_lights"),
+                compilation_options: Default::default(),
+                cache: None,
+            });
+            let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::bytes_of(&globals),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
+            let buffer = |usage| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: None,
+                    size: 64,
+                    usage,
+                    mapped_at_creation: false,
+                })
+            };
+            let out = buffer(wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
+            let read = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+            let group = |index, buffer: &wgpu::Buffer| {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &pipeline.get_bind_group_layout(index),
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: buffer.as_entire_binding(),
+                    }],
+                })
+            };
+            let groups = [(0, group(0, &uniform)), (3, group(3, &out))];
+            let mut encoder = device.create_command_encoder(&Default::default());
+            {
+                let mut pass = encoder.begin_compute_pass(&Default::default());
+                pass.set_pipeline(&pipeline);
+                for (index, group) in &groups {
+                    pass.set_bind_group(*index, group, &[]);
+                }
+                pass.dispatch_workgroups(16, 1, 1);
+            }
+            encoder.copy_buffer_to_buffer(&out, 0, &read, 0, 64);
+            queue.submit([encoder.finish()]);
+            read.map_async(wgpu::MapMode::Read, .., |r| r.unwrap());
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            let levels: Vec<f32> =
+                bytemuck::cast_slice(&read.get_mapped_range(..).unwrap()).to_vec();
+            for (x, (got, want)) in levels.iter().zip(expected).enumerate() {
+                assert!(
+                    (got - want).abs() < 1e-3,
+                    "{backend} {name} at {x}: {got}, not {want}"
+                );
+            }
+        }
+        tested.push(backend);
+    }
+    eprintln!("dynamic lights ran on {tested:?}");
 }

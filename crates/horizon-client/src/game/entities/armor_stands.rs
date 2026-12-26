@@ -336,7 +336,10 @@ pub(super) fn worn_equipment_layers<'a>(
             .then(|| assets.trim_texture(&asset, kind, stack))
             .flatten()
             .map(|t| t.sprite());
-        Some(horizon_client::mobs::render::WornPiece { layers: std::borrow::Cow::Borrowed(layers.as_slice()), trim })
+        Some(horizon_client::mobs::render::WornPiece {
+            layers: std::borrow::Cow::Borrowed(layers.as_slice()),
+            trim,
+        })
     });
     horizon_client::mobs::render::WornArmor { armor, body }
 }
@@ -453,8 +456,14 @@ impl Game<'_> {
         // A worn item whose part answers `armor_layer_tint` / `armor_layer_texture`: its own
         // copy of the layers, each with the answered texture and a fixed tint, and none of the
         // layers it leaves out.
-        for (slot, piece) in horizon_items::equipment::ARMOR.into_iter().zip(&mut worn.armor) {
-            let (Some(stack), Some(own)) = (m.extra.slot_stack(slot), piece.as_ref().map(|p| p.layers.clone())) else {
+        for (slot, piece) in horizon_items::equipment::ARMOR
+            .into_iter()
+            .zip(&mut worn.armor)
+        {
+            let (Some(stack), Some(own)) = (
+                m.extra.slot_stack(slot),
+                piece.as_ref().map(|p| p.layers.clone()),
+            ) else {
                 continue;
             };
             // A mod's `armor_model_submit` draws this piece instead.
@@ -2144,7 +2153,7 @@ impl Game<'_> {
             // marker's own box, else the stand's eye - at 15 block light while
             // it burns.
             let probe = a.light_probe(alpha, |x, y, z| self.world.light(x, y, z));
-            let light = self.world.light(probe[0], probe[1], probe[2]);
+            let light = self.entity_light(a.id, probe[0], probe[1], probe[2]);
             let packed = a.render_light(light);
             let drawn = self.entity_draw(camera, alpha as f32, out, || {
                 super::native_entity_draw::DrawnEntity {
@@ -2884,9 +2893,9 @@ impl Game<'_> {
                 self.resolve_item(stack, context, Some(&owner), seed)
             };
             let partial = self.clock.fraction() as f32;
-            if let Some(drawn) = self
-                .held_item_draw(&state, stack, context, a.id, left, partial, pose, light, out)
-            {
+            if let Some(drawn) = self.held_item_draw(
+                &state, stack, context, a.id, left, partial, pose, light, out,
+            ) {
                 submit(&state, drawn, out);
             }
         }

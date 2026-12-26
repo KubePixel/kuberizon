@@ -1484,9 +1484,8 @@ impl Game<'_> {
         let s = 0.25;
         let uv = [[r.u0, r.v1], [r.u1, r.v1], [r.u1, r.v0], [r.u0, r.v0]];
         for (id, p) in hooks {
-            let light =
-                self.world
-                    .light(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
+            let [x, y, z] = p.to_array().map(|c| c.floor() as i32);
+            let light = self.entity_light(id, x, y, z);
             let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
             let corners = [
                 p - right * s - up * s,

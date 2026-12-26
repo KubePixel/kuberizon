@@ -87,8 +87,8 @@ in Controls, and adding one would put a non-vanilla mapping into `options.txt`.
   glowstone, sea lanterns and jack o'lanterns 15, soul torches 10, a redstone torch 7; a lava bucket
   15. An entity on fire gives 15.
 - Client-only, at render time: the light engine, meshes, saves and other players never see it.
-  Each frame the game picks the 16 sources nearest the camera (within 96 blocks,
-  `dynamic_light::select`); terrain.wgsl and entity.wgsl raise each vertex's block light to the
+  Each frame the game picks the 64 sources nearest the camera (within 256 blocks,
+  `dynamic_light::select`; a client mod's `set_dynamic_lights` join them); terrain.wgsl and entity.wgsl raise each vertex's block light to the
   source's level minus its distance in blocks when that is brighter, then light it through the
   lightmap as usual. The light doesn't stop at walls.
 - Off: nothing is gathered and the shaders' loop runs zero times (the count is 0), so it costs

@@ -2431,7 +2431,8 @@ impl Game<'_> {
                 continue;
             }
             let pose = glam::Mat4::from_translation((p - camera).as_vec3()) * orientation;
-            let light = self.world.light(
+            let light = self.entity_light(
+                t.id,
                 p.x.floor() as i32,
                 (p.y + 0.2125).floor() as i32,
                 p.z.floor() as i32,
@@ -2877,8 +2878,10 @@ impl Game<'_> {
         let panels = self.effect_panels(&space, &layout);
         let icon_hook = mod_api::__private::listened(mod_api::HookId::EffectInventoryIcon);
         let text_hook = mod_api::__private::listened(mod_api::HookId::EffectInventoryText);
-        let keyed_icon = mod_api::__private::has_scoped_hook(mod_api::HookId::MobEffectInventoryIcon);
-        let keyed_text = mod_api::__private::has_scoped_hook(mod_api::HookId::MobEffectInventoryText);
+        let keyed_icon =
+            mod_api::__private::has_scoped_hook(mod_api::HookId::MobEffectInventoryIcon);
+        let keyed_text =
+            mod_api::__private::has_scoped_hook(mod_api::HookId::MobEffectInventoryText);
         let hovered = inventory_effects::paint_with(
             batch,
             &self.gui.atlas,

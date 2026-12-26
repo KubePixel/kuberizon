@@ -20,8 +20,9 @@ struct Globals {
     crumbling_sprite: vec4<f32>,
     // Selection outline parameters (read by terrain.wgsl).
     outline_params: vec4<f32>,
-    // Horizon Extras' dynamic lights: camera-relative position and level (dynamic_light.rs).
-    dynamic_lights: array<vec4<f32>, 16>,
+    // Horizon Extras' and the mods' dynamic lights, two each (dynamic_light.rs): camera-relative
+    // start and level; camera-relative end and the levels lost per block.
+    dynamic_lights: array<vec4<f32>, 128>,
     colored_lights: array<vec4<f32>, 32>,
     colored_count: vec4<u32>,
     emissive_layers: array<vec4<u32>, 128>,
@@ -99,15 +100,18 @@ fn overlay_texel(overlay: u32) -> vec4<f32> {
     if overlay >= 16u && overlay < 32u { return vec4(1.0, 1.0, 1.0, WHITE_OVERLAY_ALPHA[overlay - 16u]); }
     return vec4(1.0);
 }
-// Horizon Extras' dynamic lights (dynamic_light.rs): the block light, in the vertex's units
-// (16 per level), a vertex at camera-relative `pos` gets from the frame's light sources, one
-// level less per block. time.z of them are set: none when the extra is off, so no loop runs.
+// Horizon Extras' and the mods' dynamic lights (dynamic_light.rs): the block light, in the
+// vertex's units (16 per level), a vertex at camera-relative `pos` gets from the frame's light
+// sources, less with the distance to each. time.z of them are set: with none no loop runs.
 fn dynamic_block_light(pos: vec3<f32>) -> f32 {
-    let count = min(u32(globals.time.z), 16u);
+    let count = min(u32(globals.time.z), 64u);
     var level = 0.0;
     for (var i = 0u; i < count; i++) {
-        let l = globals.dynamic_lights[i];
-        level = max(level, l.w - distance(pos, l.xyz));
+        let a = globals.dynamic_lights[i * 2u];
+        let b = globals.dynamic_lights[i * 2u + 1u];
+        let along = b.xyz - a.xyz;
+        let part = clamp(dot(pos - a.xyz, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
+        level = max(level, a.w - distance(pos, a.xyz + along * part) * b.w);
     }
     return level * 16.0;
 }

@@ -9,7 +9,7 @@ impl Game<'_> {
         // The block the mob's light probe (its eye) is in, at the position this frame draws
         // rather than this tick's.
         let probe = mob.light_probe(alpha);
-        let light = self.world.light(probe[0], probe[1], probe[2]);
+        let light = self.entity_light(mob.id, probe[0], probe[1], probe[2]);
         let mut packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
         // EntityRenderer.getBlockLightLevel: a burning mob has 15 block
         // light, and so do the Allay, Blaze, Magma Cube, Vex and Wither

@@ -183,6 +183,20 @@ pub trait EffectsClientHost {
     /// The output device the options ask for (`Options.soundDevice`).
     #[access(ClientSetup)]
     fn audio_device(&self) -> String;
+    /// Side: client.
+    /// Sets the lights this mod shows that are no block's, in place of the ones it set last: a torch
+    /// in a hand, a dropped lantern, a beam. Blocks, entities, particles and the hand near one are
+    /// drawn with its level, less with the distance, where that is brighter than the block light
+    /// there; it goes through walls, and the brightest wins. Call it each client tick with
+    /// every light, and with none to put them out; leaving the world puts them out too. Nothing is
+    /// meshed again for a light that moves, and nothing is done while no mod has set one. Only the
+    /// picture: spawning, `LevelRef::brightness` and the server don't see it. The 64 nearest the
+    /// camera are drawn. A shader pack that lights the world itself shows only what it reads
+    /// (`horizonDynamicLight0` to `15`). False, with nothing changed, on a server, without a client
+    /// player, and for a value out of `DynamicLight`'s ranges.
+    #[access(WorldOnly)]
+    #[default_on_unavailable]
+    fn set_dynamic_lights(&mut self, lights: Vec<DynamicLight>) -> bool;
 }
 /// The handles' client reads of the `effects` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

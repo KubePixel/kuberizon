@@ -8865,7 +8865,8 @@ impl Game<'_> {
             // EntityRenderer.getPackedLightCoords: the block its light probe
             // (the eye) is in, at the position this frame draws rather than
             // this tick's, and not the one under its feet.
-            let light = self.world.light(
+            let light = self.entity_light(
+                a.id,
                 at[0].floor() as i32,
                 a.light_probe_y(alpha).floor() as i32,
                 at[2].floor() as i32,

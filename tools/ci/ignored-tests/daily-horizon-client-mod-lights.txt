@@ -1,0 +1,3 @@
+# A client mod's lights are set on a game with prepared resources.
+# PACKAGE TEST TARGET daily REASON
+horizon-client game::dynamic_lights::tests::a_mods_lights_are_drawn_and_raise_their_own_entity lib daily resources

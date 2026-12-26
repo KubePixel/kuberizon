@@ -2291,7 +2291,8 @@ impl Game<'_> {
                     (hurt.sin() * hurt * damage / 10.0 * c.hurt_dir as f32).to_radians(),
                 );
             }
-            let l = self.world.light(
+            let l = self.entity_light(
+                c.id,
                 c.position.x.floor() as i32,
                 (c.position.y + 0.35).floor() as i32,
                 c.position.z.floor() as i32,

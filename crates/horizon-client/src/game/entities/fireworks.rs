@@ -820,7 +820,8 @@ impl Game<'_> {
                     * glam::Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
             }
             // getLightProbePosition: the eye, 0.85 of its 0.25 height.
-            let light = self.world.light(
+            let light = self.entity_light(
+                r.id,
                 p.x.floor() as i32,
                 (p.y + 0.2125).floor() as i32,
                 p.z.floor() as i32,

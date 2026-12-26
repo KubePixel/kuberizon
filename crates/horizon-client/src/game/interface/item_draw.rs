@@ -1063,7 +1063,8 @@ impl Game<'_> {
                     at[1] + horizon_client::entities::ItemEntity::EYE_HEIGHT,
                     at[2],
                 ];
-                item.render_light(self.world.light(
+                item.render_light(self.entity_light(
+                    item.id,
                     probe[0].floor() as i32,
                     probe[1].floor() as i32,
                     probe[2].floor() as i32,

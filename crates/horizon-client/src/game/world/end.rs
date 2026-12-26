@@ -1401,7 +1401,8 @@ impl Game<'_> {
                 continue;
             }
             let age = crystal.time as f32 + partial;
-            let light = self.world.light(
+            let light = self.entity_light(
+                crystal.id,
                 feet.x.floor() as i32,
                 feet.y.floor() as i32,
                 feet.z.floor() as i32,

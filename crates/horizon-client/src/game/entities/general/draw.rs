@@ -81,7 +81,7 @@ impl Game<'_> {
         .into();
         let block = feet.map(|c| c.floor() as i32);
         // EntityRenderer.getPackedLightCoords: the block it stands in.
-        let light = self.world.light(block[0], block[1], block[2]);
+        let light = self.entity_light(id, block[0], block[1], block[2]);
         let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
         let start = out.len();
         let at = DVec3::from_array(feet) - camera;

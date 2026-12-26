@@ -62,14 +62,14 @@ impl Game<'_> {
                     continue;
                 };
                 let top = color[0].max(color[1]).max(color[2]);
-                if source.level == 0 || top <= 0.0 {
+                if source.level == 0.0 || top <= 0.0 {
                     continue;
                 }
                 let [r, g, b] = color.map(|c| (c / top * 255.0).round() as u32);
                 visuals.item_lights.push(mod_api::ColoredLight::new(
                     source.at.to_array(),
                     r << 16 | g << 8 | b,
-                    f32::from(source.level),
+                    source.level,
                     1.0,
                 ));
             }

@@ -1764,7 +1764,12 @@ impl Game<'_> {
                 let item = b.entity_type();
                 // `Entity.spawnAtLocation`, so `captureDrops` catches it.
                 let stack = self.boat_drop(id, item.as_str());
-                self.spawn_entity_drop(id, horizon_core::geometry::Vec3::new(at[0], at[1], at[2]), 0.0, stack);
+                self.spawn_entity_drop(
+                    id,
+                    horizon_core::geometry::Vec3::new(at[0], at[1], at[2]),
+                    0.0,
+                    stack,
+                );
                 // AbstractChestBoat.destroy: `chestVehicleDestroyed` drops the
                 // emptied chest again, which only draws each slot's spot.
                 if b.chest {
@@ -1874,14 +1879,15 @@ impl Game<'_> {
                     pose[4] = PI - pose[4];
                 }
             }
-            let l = self.world.light(
+            let l = self.entity_light(
+                b.id,
                 b.position.x.floor() as i32,
                 (b.position.y + 0.3).floor() as i32,
                 b.position.z.floor() as i32,
             );
             let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
-            let drawn = self.entity_draw(camera, a, out, || {
-                super::native_entity_draw::DrawnEntity {
+            let drawn =
+                self.entity_draw(camera, a, out, || super::native_entity_draw::DrawnEntity {
                     rotation: [yaw, b.pitch],
                     velocity: [b.velocity.x, b.velocity.y, b.velocity.z],
                     on_ground: b.status == Status::OnLand,
@@ -1891,8 +1897,7 @@ impl Game<'_> {
                         p + camera,
                         packed,
                     )
-                }
-            });
+                });
             if drawn.hidden {
                 self.finish_lit_entity(culling, b, out, entity_start);
                 continue;

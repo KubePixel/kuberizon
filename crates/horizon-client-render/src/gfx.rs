@@ -914,8 +914,8 @@ struct Globals {
     crumbling_sprite: [f32; 4],
     /// Framebuffer size, selection stroke width, perspective layering scale.
     outline_params: [f32; 4],
-    /// Horizon Extras' dynamic lights: camera-relative position and level (`dynamic_light`).
-    dynamic_lights: [[f32; 4]; crate::dynamic_light::MAX],
+    /// Horizon Extras' and the mods' dynamic lights (`dynamic_light::Light`).
+    dynamic_lights: [crate::dynamic_light::Light; crate::dynamic_light::LIGHTS],
     colored_lights: [crate::dynamic_light::Colored; crate::dynamic_light::MAX],
     colored_count: [u32; 4],
     emissive_layers: [[u32; 4]; crate::native_emissive::MAX],
@@ -1442,8 +1442,9 @@ pub struct Frame<'a> {
     pub skin: Option<&'a entity_skin::SkinFrame>,
     pub weather: &'a [crate::weather::Vertex],
     pub weather_time: crate::weather::Time,
-    /// Horizon Extras' dynamic lights, nearest first (`dynamic_light::select`); empty when off.
-    pub dynamic_lights: &'a [[f32; 4]],
+    /// Horizon Extras' and the mods' dynamic lights, nearest first (`dynamic_light::select`);
+    /// empty with neither.
+    pub dynamic_lights: &'a [crate::dynamic_light::Light],
     pub colored_lights: &'a [crate::dynamic_light::Colored],
     pub emissive_layers: &'a [[u32; 4]],
     /// Cloud mesh inputs; geometry and GPU storage are retained by the renderer.
@@ -9354,12 +9355,12 @@ impl Renderer {
             time: [
                 frame.shader_game_time,
                 f32::from(frame.nether_lighting),
-                frame.dynamic_lights.len().min(crate::dynamic_light::MAX) as f32,
+                frame.dynamic_lights.len().min(crate::dynamic_light::LIGHTS) as f32,
                 frame.glint_ticks,
             ],
             outline_params: outline_params(self.config.width, self.config.height),
             dynamic_lights: {
-                let mut lights = [[0.0; 4]; crate::dynamic_light::MAX];
+                let mut lights = [[[0.0; 4]; 2]; crate::dynamic_light::LIGHTS];
                 for (to, from) in lights.iter_mut().zip(frame.dynamic_lights) {
                     *to = *from;
                 }

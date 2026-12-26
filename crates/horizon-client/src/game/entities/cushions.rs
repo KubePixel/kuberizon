@@ -758,7 +758,8 @@ impl Game<'_> {
                 * glam::Mat4::from_rotation_x(std::f32::consts::PI)
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.25, 0.0));
             // `EntityRenderer.getPackedLightCoords` probes at the eye height.
-            let l = self.world.light(
+            let l = self.entity_light(
+                c.id,
                 c.position.x.floor() as i32,
                 (c.position.y + 0.2125).floor() as i32,
                 c.position.z.floor() as i32,

@@ -1115,6 +1115,54 @@ impl ColoredLight {
     }
 }
 
+/// Where a [`DynamicLight`] shines from. What it lights is as far from it as from its nearest point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum DynamicLightShape {
+    /// One place: a torch in a hand, a spark.
+    Point([f64; 3]),
+    /// The line between two places: a guardian's beam.
+    Segment([f64; 3], [f64; 3]),
+    /// Straight up to the top of the level: a beacon's beam.
+    Column {
+        /// Its place across the level.
+        x: f64,
+        /// Its place across the level.
+        z: f64,
+        /// The height it starts at; None for the level's bottom.
+        from_y: Option<i32>,
+    },
+}
+
+/// A light that is no block's (`ClientHost::set_dynamic_lights`): only seen, never read by the game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct DynamicLight {
+    /// Where it shines from.
+    pub shape: DynamicLightShape,
+    /// Its block light there, 0 to 15, in parts of a level too.
+    pub level: f32,
+    /// How many levels it loses per block, 0 to 15. 1, the default, is how a block's light fades.
+    pub falloff: f32,
+    /// The entity it comes from, by id, which is drawn with at least the whole levels of `level`
+    /// all over (`EntityRenderer.getBlockLightLevel`); the player's covers the hand.
+    pub entity: Option<u32>,
+}
+
+impl DynamicLight {
+    /// A light of `level` at `shape` that fades by one level per block.
+    pub const fn new(shape: DynamicLightShape, level: f32) -> Self {
+        Self {
+            shape,
+            level,
+            falloff: 1.0,
+            entity: None,
+        }
+    }
+}
+
 /// The minimap a native mod shows (`minimap`), drawn by Horizon's
 /// minimap: its corner, its side in GUI pixels, blocks per map pixel,
 /// turning with the player or north up, round or square.

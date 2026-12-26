@@ -240,11 +240,12 @@ impl Game<'_> {
         }
     }
     /// `DisplayRenderer.getBlockLightLevel` and `getSkyLightLevel`: the
-    /// brightness override, else the light at the entity.
+    /// brightness override, else the light at the entity, at least `own` ([`Game::own_light`]).
     fn display_light(
         world: &horizon_client::world::World,
         d: &TextDisplayData,
         position: glam::DVec3,
+        own: u8,
     ) -> u32 {
         if d.brightness == -1 {
             let world_light = world.light(
@@ -252,7 +253,9 @@ impl Game<'_> {
                 position.y.floor() as i32,
                 position.z.floor() as i32,
             );
-            horizon_client::block_entity_render::vertex_light(world_light)
+            horizon_client::block_entity_render::vertex_light(
+                super::dynamic_lights::raise_block_light(world_light, own),
+            )
         } else {
             ((d.brightness as u32 >> 20 & 15) * 16) | (((d.brightness as u32 >> 4 & 15) * 16) << 8)
         }
@@ -328,7 +331,8 @@ impl Game<'_> {
                 if !matrix.is_finite() {
                     continue;
                 }
-                let light = Self::display_light(&self.world, &d, position);
+                let light =
+                    Self::display_light(&self.world, &d, position, self.own_light(*id as u32));
                 let start = out.len();
                 if let Some(state) = display.block {
                     // BlockModelResolver.update: model seed 42.
@@ -397,7 +401,7 @@ impl Game<'_> {
         let scale = self.view_scale();
         let background = self.settings.text_background(0.25);
         let mut displays = std::mem::take(&mut self.text_displays);
-        for display in displays.values_mut().filter(|d| d.shows == Shows::Text) {
+        for (id, display) in displays.iter_mut().filter(|(_, d)| d.shows == Shows::Text) {
             display.last_progress = display.progress(partial as f32);
             let d = display.shown.blend(&display.from, display.last_progress);
             let position = display.previous.lerp(display.position, partial);
@@ -442,7 +446,7 @@ impl Game<'_> {
                 }
             }
             let batch = &cached.batch;
-            let light = Self::display_light(&self.world, &d, position);
+            let light = Self::display_light(&self.world, &d, position, self.own_light(*id as u32));
             // Font.DisplayMode: SEE_THROUGH over everything, else POLYGON_OFFSET.
             let through = d.flags & 2 != 0;
             let (out, layer) = if through {

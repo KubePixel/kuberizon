@@ -1179,9 +1179,11 @@ struct Game<'a> {
     safe_start_proof: horizon_client::gfx::safe_start::Proof,
     /// CPU geometry storage retained across frames, including empty/title frames.
     entity_vertices: Vec<Vertex>,
-    /// Horizon Extras' dynamic lights this frame (`dynamic_lights.rs`), and how brightly each
-    /// item glows (built the first time the extra is on).
-    dynamic_lights: Vec<[f32; 4]>,
+    /// The lights the mods set (`ClientHost::set_dynamic_lights`).
+    mod_lights: dynamic_lights::ModLights,
+    /// Horizon Extras' and the mods' dynamic lights this frame (`dynamic_lights.rs`), and how
+    /// brightly each item glows (built the first time the extra is on).
+    dynamic_lights: Vec<horizon_client::dynamic_light::Light>,
     luminance: std::cell::OnceCell<horizon_client::dynamic_light::Luminance>,
     /// Name tags drawn over everything (`RenderPipelines.TEXT_SEE_THROUGH`).
     see_through_vertices: Vec<Vertex>,
@@ -6552,7 +6554,8 @@ impl Game<'_> {
                 let color = 0x8000_0000 | blue << 16 | 255 << 8 | red;
                 // `ExperienceOrbRenderer.getBlockLightLevel` (the block light
                 // plus 7, clamped) at the block the orb's eye is in.
-                let light = self.world.light(
+                let light = self.entity_light(
+                    o.id,
                     o.position.x.floor() as i32,
                     o.light_probe_y().floor() as i32,
                     o.position.z.floor() as i32,
@@ -9411,7 +9414,7 @@ impl Game<'_> {
                 self.entity_draw(camera, alpha as f32, &mut entities, || {
                     let at = d.previous.lerp(d.position, alpha);
                     let cell = [at.x, at.y, at.z].map(|c| c.floor() as i32);
-                    let light = self.world.light(cell[0], cell[1], cell[2]);
+                    let light = self.entity_light(d.id, cell[0], cell[1], cell[2]);
                     native_entity_draw::DrawnEntity::new(
                         d.id,
                         "minecraft:ender_dragon",
@@ -9506,6 +9509,7 @@ impl Game<'_> {
         pr.lap("pr_weather_border");
         if title {
             self.dynamic_lights.clear();
+            self.mod_lights = Default::default();
         } else {
             self.gather_dynamic_lights(camera, alpha);
         }
@@ -11742,6 +11746,7 @@ impl<'a> Game<'a> {
             last_device_recovery: None,
             safe_start_proof: Default::default(),
             entity_vertices: Vec::new(),
+            mod_lights: Default::default(),
             dynamic_lights: Vec::new(),
             luminance: Default::default(),
             see_through_vertices: Vec::new(),

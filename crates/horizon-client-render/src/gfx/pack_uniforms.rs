@@ -1045,11 +1045,12 @@ impl FrameUniforms {
                     &(water_patch_index(n).and_then(|k| patches.get(k / 2).map(|p| p[k % 2])))
                         .unwrap_or([0.0; 4]),
                 ),
-                "horizonDynamicLightCount" => Value::i(&[frame.dynamic_lights.len() as i32]),
+                "horizonDynamicLightCount" => {
+                    Value::i(&[frame.dynamic_lights.len().min(crate::dynamic_light::MAX) as i32])
+                }
                 n if dynamic_light_index(n).is_some() => Value::f(
                     &(dynamic_light_index(n).and_then(|k| frame.dynamic_lights.get(k)))
-                        .copied()
-                        .unwrap_or([0.0; 4]),
+                        .map_or([0.0; 4], |light| light[0]),
                 ),
                 "heldItemId" => Value::i(&[inputs.held_items[0]]),
                 "heldItemId2" => Value::i(&[inputs.held_items[1]]),
@@ -1949,18 +1950,23 @@ pub(super) mod initial_history_tests {
             },
         );
         let mut f = frame(&hud);
-        let lights = [[1.0, 2.0, 3.0, 14.0], [-4.0, 0.5, 6.0, 7.0]];
+        let lights = [[1.0, 2.0, 3.0, 14.0], [-4.0, 0.5, 6.0, 7.0]].map(|l| [l, [0.0; 4]]);
         f.dynamic_lights = &lights;
         let mut u = FrameUniforms::default();
         u.update(&f, &PackInputs::default(), [800, 450]);
         let count = index("horizonDynamicLightCount").unwrap();
         assert_eq!(int(&u, count), 2);
-        assert_eq!(float(&u, "horizonDynamicLight0")[..4], lights[0]);
-        assert_eq!(float(&u, "horizonDynamicLight1")[..4], lights[1]);
+        assert_eq!(float(&u, "horizonDynamicLight0")[..4], lights[0][0]);
+        assert_eq!(float(&u, "horizonDynamicLight1")[..4], lights[1][0]);
         // Past the count, and the last of the sixteen: zeros.
         assert_eq!(float(&u, "horizonDynamicLight2")[..4], [0.0; 4]);
         assert_eq!(float(&u, "horizonDynamicLight15")[..4], [0.0; 4]);
         assert_eq!(index("horizonDynamicLight16"), None);
+        // More than the sixteen a pack can name: the nearest sixteen.
+        let many = [lights[0]; 40];
+        f.dynamic_lights = &many;
+        u.update(&f, &PackInputs::default(), [800, 450]);
+        assert_eq!(int(&u, count), 16);
         // Off (no lights): none.
         f.dynamic_lights = &[];
         u.update(&f, &PackInputs::default(), [800, 450]);
