@@ -203,6 +203,16 @@ pub trait ScreensClientHost {
     #[access(ClientSetup)]
     fn options_page(&self) -> Option<String>;
     /// Side: client.
+    /// Opens a page of Options by the name `options_page` gives it (`"key_binds"`, `"video"`,
+    /// `"skin"`, `"main"`...), as `setScreen(new KeyBindsScreen(parent, options))` does, over the
+    /// title screen or in a world. Done and Escape on it go back to the screen that was open: a
+    /// mod's own, the pause menu, the title or the world. From another Options page it goes back to
+    /// that page. False, and nothing opens, for `"other"` or an unknown name, for `"packs"`, while a
+    /// world loads or a book, sign editor or prompt is up, when a mod refuses it in
+    /// `screen_opening`, and anywhere but the window's own client.
+    #[access(ClientSetup)]
+    fn open_options_page(&mut self, page: &str) -> bool;
+    /// Side: client.
     /// The open menu's title (the block's name, or the one it was given),
     /// as plain text.
     #[access(ClientSetup)]

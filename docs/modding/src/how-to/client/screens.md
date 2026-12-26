@@ -395,6 +395,12 @@ fn world_list_order(&self, event: &mut WorldListOrderEvent<'_>) {
 squares of one size up to 2048 pixels, in the order of `panorama_0.png` to `panorama_5.png`. An empty list
 brings the game's back.
 
+## Opening a page of Options
+
+`host.open_options_page("key_binds")` opens Key Binds over your screen, the pause menu, the title or the
+world, and Done or Escape there comes back. The names are the ones `host.options_page()` reads; false means
+that nothing opened.
+
 ## Quit Game
 
 A native client mod with its own Quit Game confirmation can call `host.request_client_quit()`

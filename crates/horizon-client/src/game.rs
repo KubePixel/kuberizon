@@ -1894,6 +1894,8 @@ struct Game<'a> {
     world_options: Option<lan_screen::WorldOptions>,
     /// Chat Settings opened from RestrictionsScreen: Done returns to World Options.
     options_to_world_options: bool,
+    /// The screen `open_options_page` opened Options over, which closing it goes back to.
+    options_return: Option<Screen>,
     command_block_screen: Option<command_blocks::CommandBlockScreen>,
     block_editor: Option<block_editor::BlockEditScreen>,
     /// `StructureTemplateManager.structureRepository`: the templates in memory
@@ -12157,6 +12159,7 @@ impl<'a> Game<'a> {
             serving: None,
             world_options: None,
             options_to_world_options: false,
+            options_return: None,
             command_block_screen: None,
             block_editor: None,
             structure_templates: HashMap::new(),

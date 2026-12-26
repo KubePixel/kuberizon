@@ -4835,6 +4835,34 @@ impl Game<'_> {
     pub(in crate::game) fn options_page(&self) -> Option<String> {
         options_page_name(self.screen, self.ui.options.page())
     }
+    /// Opens the Options page `page` over the open screen, which its Done and Escape go back to
+    /// (`ClientHost::open_options_page`).
+    pub(in crate::game) fn open_options_page(&mut self, page: &str) -> bool {
+        let Some(page) = options_page_named(page) else {
+            return false;
+        };
+        if !self.native_window()
+            || self.lan_acting.is_some()
+            || self.screen_over_playing()
+            || self.remote_loading()
+            || (self.title.is_none() && self.player.is_none())
+        {
+            return false;
+        }
+        match self.screen {
+            Screen::Options => self.ui.options.show(page),
+            parent @ (Screen::Playing | Screen::Paused | Screen::Mod) => {
+                self.open_options_at(self.title.is_some(), page);
+                if self.screen != Screen::Options {
+                    return false;
+                }
+                self.options_return = Some(parent);
+                self.capture(false);
+            }
+            _ => return false,
+        }
+        true
+    }
     /// The open menu's title (the block's name, or the one it was given),
     /// as plain text.
     pub(in crate::game) fn screen_title(&self) -> Option<String> {
@@ -5102,6 +5130,29 @@ impl Game<'_> {
         let item = mod_api::__private::item_key_id(item).ok_or("unknown item key")?;
         self.recipe_give(item, count)
     }
+}
+
+/// The page `options_page_name` gives `name`; none for a page mods may not open.
+fn options_page_named(name: &str) -> Option<horizon_client::options_ui::Page> {
+    use horizon_client::options_ui::Page;
+    [
+        Page::Main,
+        Page::Video,
+        Page::Sound,
+        Page::Controls,
+        Page::KeyBinds,
+        Page::Mouse,
+        Page::Chat,
+        Page::Accessibility,
+        Page::Language,
+        Page::Font,
+        Page::Mods,
+        Page::Graphics,
+        Page::ShaderPacks,
+        Page::Skin,
+    ]
+    .into_iter()
+    .find(|page| options_page_name(Screen::Options, *page).as_deref() == Some(name))
 }
 
 fn options_page_name(screen: Screen, page: horizon_client::options_ui::Page) -> Option<String> {

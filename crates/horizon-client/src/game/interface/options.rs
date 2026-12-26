@@ -200,6 +200,7 @@ impl Game<'_> {
         self.keys.clear();
         self.set_screen(Screen::Options);
         self.options_from_title = from_title;
+        self.options_return = None;
         let minecart_improvements = self.minecart_improvements();
         // Restore fullbright when leaving another server.
         self.hold_fullbright();
@@ -500,8 +501,11 @@ impl Game<'_> {
                 Event::Close if self.ui.options.resource_error.is_some() => {}
                 Event::Close => {
                     self.settings.save(&Self::options_path());
-                    let to_game = self.options_from_title;
+                    let over = self.options_return.take();
+                    let to_game = self.options_from_title || over == Some(Screen::Playing);
                     let back = if let Some(screen) = self.panel.recipes_settings_return.take() {
+                        screen
+                    } else if let Some(screen) = over {
                         screen
                     } else if std::mem::take(&mut self.options_to_world_options) {
                         Screen::WorldOptions
@@ -511,7 +515,7 @@ impl Game<'_> {
                         Screen::Paused
                     };
                     self.set_screen(back);
-                    if to_game {
+                    if to_game && self.screen == Screen::Playing {
                         self.capture(true);
                     }
                     self.dragging = false;

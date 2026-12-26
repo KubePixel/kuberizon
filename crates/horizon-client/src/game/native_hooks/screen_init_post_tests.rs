@@ -66,3 +66,43 @@ fn a_mod_adds_a_button_to_the_options_screen_and_escape_comes_back() {
         });
     });
 }
+
+/// A page of Options a mod opens goes back to the screen it was opened over: the mod's own, the
+/// pause menu or the world.
+#[test]
+#[ignore = "daily"]
+fn a_mod_opens_a_page_of_options_over_its_screen() {
+    use crate::game::{PlayerMotion, Vec3};
+    use winit::keyboard::KeyCode;
+    crate::game::native_entity_refs::tests::with_client_game(|game| {
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+        game.native_mod_screen = Some("typing".into());
+        game.native_mod_screen_parent = Some(Screen::Paused);
+        for over in [Screen::Mod, Screen::Paused, Screen::Playing] {
+            game.screen = over;
+            for name in ["other", "packs", "no such page", ""] {
+                assert!(!game.open_options_page(name), "{name}");
+            }
+            assert_eq!(game.screen, over);
+            assert!(game.open_options_page("key_binds"));
+            assert_eq!(game.options_page().as_deref(), Some("key_binds"));
+            game.options_key(KeyCode::Escape, None).unwrap();
+            assert_eq!(game.screen, over);
+        }
+        // From a page of Options it is one more page.
+        game.screen = Screen::Mod;
+        assert!(game.open_options_page("skin"));
+        assert!(game.open_options_page("mouse"));
+        game.options_key(KeyCode::Escape, None).unwrap();
+        assert_eq!(game.options_page().as_deref(), Some("skin"));
+        game.options_key(KeyCode::Escape, None).unwrap();
+        assert_eq!(game.mod_screen(), Some("typing"));
+        // The mod's screen still knows what it was over.
+        game.close_mod_screen();
+        assert_eq!(game.screen, Screen::Paused);
+        // Any other screen stays.
+        game.screen = Screen::Inventory;
+        assert!(!game.open_options_page("main"));
+        assert_eq!(game.screen, Screen::Inventory);
+    });
+}
