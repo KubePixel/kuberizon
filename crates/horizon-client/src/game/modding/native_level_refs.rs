@@ -218,10 +218,16 @@ impl Game<'_> {
     }
 
     /// `Biome.getTemperature(pos, seaLevel)`: the biome `level_biome_at` selects, with its
-    /// modifier and the height cooling, as the level's weather reads it.
+    /// modifier and the height cooling, as the level's weather reads it. On a client, by the
+    /// biome table its server sent, which `live_features` is not.
     pub(super) fn level_temperature_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<f32> {
-        let biome = self.level_biome_at(level, pos)?;
         let sea_level = self.level_sea_level(level)?;
+        if !self.is_logical_server() {
+            let biome = self.native_biome_index(level, pos, true)?;
+            let biome = world_biomes!(self).get(biome);
+            return Some(biome.temperature_at(block_pos(pos), sea_level));
+        }
+        let biome = self.level_biome_at(level, pos)?;
         let features = self.res.behaviours().live_features()?;
         let settings = features.biome_temperature(features.biome_id(&biome)?)?;
         Some(settings.height_adjusted(block_pos(pos), sea_level))
@@ -263,11 +269,8 @@ impl Game<'_> {
         Some(chunk.biome(qx << 2, y, qz << 2))
     }
 
-    /// The authoritative server's `LevelReader.getBiome`, including parked levels.
+    /// `LevelReader.getBiome` of a server's level, parked ones too, or of the one a client shows.
     pub(super) fn level_biome_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<String> {
-        if !self.is_logical_server() {
-            return None;
-        }
         self.native_read_biome(level, pos)
     }
 
@@ -1242,9 +1245,11 @@ impl Game<'_> {
             return None;
         }
         let at = block_pos(pos);
-        Some(self.with_level(|b, level, ticks| {
-            b.fire_state_with_age(level, ticks, at, i32::from(age))
-        }))
+        Some(
+            self.with_level(|b, level, ticks| {
+                b.fire_state_with_age(level, ticks, at, i32::from(age))
+            }),
+        )
     }
     /// `SpreadingSnowyDirtBlock.canBeGrass` at `pos` in the level in place.
     pub(super) fn level_can_be_grass(&mut self, level: LevelRef, pos: [i32; 3]) -> Option<bool> {
@@ -3277,17 +3282,21 @@ mod tests {
             let host: &dyn mod_api::Host = game;
             let text = host.block_state_string(fire).unwrap();
             assert!(text.starts_with("minecraft:fire["), "{text}");
-            assert!(text.contains("age=7") && text.contains("east=true"), "{text}");
+            assert!(
+                text.contains("age=7") && text.contains("east=true"),
+                "{text}"
+            );
             assert!(text.contains("west=false"), "{text}");
             assert_eq!(level.fire_state_with_age(game, [1, y, 1], 16), None);
             // Over a soul-fire base block it is soul fire.
             put(game, "minecraft:soul_sand", [5, y - 1, 5]);
             let soul = level.fire_state_with_age(game, [5, y, 5], 3).unwrap();
             let host: &dyn mod_api::Host = game;
-            assert!(host
-                .block_state_string(soul)
-                .unwrap()
-                .starts_with("minecraft:soul_fire"));
+            assert!(
+                host.block_state_string(soul)
+                    .unwrap()
+                    .starts_with("minecraft:soul_fire")
+            );
 
             // Grass lives under air, not under stone.
             put(game, "minecraft:grass_block", [8, y, 8]);
@@ -3335,7 +3344,10 @@ mod tests {
             });
             assert!(level.is_area_loaded(game, [8, 0, 8], 7), "one chunk");
             assert!(!level.is_area_loaded(game, [8, 0, 8], 8), "reaches chunk 1");
-            assert!(!level.is_area_loaded(game, [8, 400, 8], 7), "above the world");
+            assert!(
+                !level.is_area_loaded(game, [8, 400, 8], 7),
+                "above the world"
+            );
             assert_eq!(
                 game.level_brightness(level, LightLayer::Block, lit),
                 Some(5)
@@ -3457,6 +3469,10 @@ mod environment_read_tests {
                 Some("minecraft:snowy_plains")
             );
             assert_eq!(client_level.client_biome(game, [31, 64, 31]), None);
+            assert_eq!(
+                client_level.biome_at(game, [8, 64, 8]).as_deref(),
+                Some("minecraft:snowy_plains")
+            );
             let foreign = LevelRef::new(client_level.epoch(), mod_api::DimensionKey::NETHER);
             assert_eq!(foreign.client_biome(game, [8, 64, 8]), None);
             assert_eq!(before, (game.world.chunks.len(), game.streaming.pending()));
@@ -3528,6 +3544,43 @@ mod environment_read_tests {
             assert_eq!(game.level_temperature_at(level, [8, 64, 8]), Some(0.0));
             let stale = LevelRef::new(WorldEpoch::new(level.epoch().get() + 1), level.dimension());
             assert_eq!(game.level_temperature_at(stale, [8, 64, 8]), None);
+        });
+    }
+
+    /// The same on a client, for the level it shows: `Biome.coldEnoughToSnow` (below 0.15) of a
+    /// biome that is cold only high up, by vanilla's numbers. Taiga: 0.25, less 0.05 every 40
+    /// blocks above 80 (17 over sea level), the noise moving that by 8 blocks at most: it rains at 64 and
+    /// snows at 300.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_reads_the_temperature_at_a_position() {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            use horizon_protocol::connection::Pipe;
+            let (client, _server) = Pipe::pair();
+            game.connect_local(client, "TemperatureReadTest").unwrap();
+            assert!(
+                game.level("minecraft:overworld")
+                    .is_none_or(|level| { game.level_temperature_at(level, [8, 64, 8]).is_none() })
+            );
+            game.remote.as_mut().unwrap().logged_in = true;
+            paint_biome(game, "minecraft:taiga");
+            let level = game.level("minecraft:overworld").unwrap();
+            assert_eq!(
+                game.level_biome_at(level, [8, 64, 8]).as_deref(),
+                Some("minecraft:taiga")
+            );
+            assert_eq!(game.level_temperature_at(level, [8, 64, 8]), Some(0.25));
+            let high = game.level_temperature_at(level, [8, 300, 8]).unwrap();
+            println!("taiga at 300: {high}");
+            assert!(
+                (high - (0.25 - 220.0 * 0.05 / 40.0)).abs() <= 0.0101,
+                "{high}"
+            );
+            assert_eq!(
+                game.level_temperature_at(level, [31, 64, 31]),
+                None,
+                "unloaded"
+            );
         });
     }
 

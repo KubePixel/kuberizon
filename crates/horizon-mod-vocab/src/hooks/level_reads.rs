@@ -9,8 +9,9 @@ before reading or writing a far position, rather than learning it from a failed 
     fn level_reads_note0();
     #[notes = r#"## Biomes, sky and floor height
 
-`LevelRef::biome_at(host, pos)` reads an active or parked server level's biome;
-`client_biome(host, pos)` reads the client's current copy. Both use the level's biome zoom,
+`LevelRef::biome_at(host, pos)` reads the biome of an active or parked server level, or of the level
+a client shows; `client_biome(host, pos)` reads the client's copy only. `temperature_at(host, pos)`
+is that biome's temperature there, height included: it snows below 0.15. All use the level's biome zoom,
 including its hashed seed, and return `None` when the selected noise column is not loaded.
 They do not generate or load chunks. A biome read may select a neighbouring column.
 

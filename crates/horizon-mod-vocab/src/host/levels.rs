@@ -68,8 +68,11 @@ pub trait LevelsBackend {
     /// earlier generation of it. What the game holds, so it is right after a refused landing or
     /// a restart where a mod's own copy may not be.
     #[access(WorldOnly)]
-    fn level_structure_pose(&self, level: LevelRef, structure: StructureRef)
-    -> Option<StructurePose>;
+    fn level_structure_pose(
+        &self,
+        level: LevelRef,
+        structure: StructureRef,
+    ) -> Option<StructurePose>;
     /// Side: server.
     /// The blocks `structure` carries as (local cell, state), in the cells' stable order:
     /// each cell's offset from the structure's origin and its block state, turned or not as the
@@ -198,19 +201,20 @@ pub trait LevelsBackend {
     /// Reads parked server levels and the current client level without loading chunks.
     #[access(WorldOnly)]
     fn level_block_floor_height(&self, level: LevelRef, pos: [i32; 3]) -> Option<f64>;
-    /// Side: server.
+    /// Side: both.
     /// The biome id selected by `LevelReader.getBiome` and this level's biome zoom.
-    /// Reads an active or parked server level. None for a
+    /// Reads an active or parked server level, or the level a client shows. None for a
     /// stale handle or an unloaded selected noise column. Never generates or loads chunks.
     #[access(WorldOnly)]
     fn level_biome_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<String>;
-    /// Side: server.
+    /// Side: both.
     /// `Biome.getTemperature(pos, seaLevel)`: the temperature at `pos`, the biome `level_biome_at`
     /// selects there with its temperature modifier (the frozen noise) and the cooling above 17
     /// blocks over the level's sea level applied, not the base `level_biome_properties` reports
-    /// (Mekanism's ambient heat, Railcraft). Reads an active or parked server level and loads
-    /// nothing. None for a stale handle, an unloaded column, a client and a biome the game has
-    /// no climate for.
+    /// (Mekanism's ambient heat, Railcraft). Below 0.15 it is cold enough to snow there
+    /// (`Biome.coldEnoughToSnow`). Reads an active or parked server level, or the level a client
+    /// shows, by the biomes its server sent, and loads nothing. None for a stale handle, an
+    /// unloaded column and a biome the game has no climate for.
     #[access(WorldOnly)]
     fn level_temperature_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<f32>;
     /// Side: both.
