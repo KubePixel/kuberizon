@@ -1,17 +1,20 @@
 //! The typed submission surface; renderer storage is never exposed to mods.
 use super::Game;
 use super::mods;
+use super::native_scene::lit;
 use glam::{DVec3, Mat4, Vec3};
 use horizon_client::block_entity_render;
+use horizon_client::hud_layout::multiply;
 use horizon_client::mesher::Vertex;
+use horizon_client::mobs::render::abgr;
 use horizon_client::screen_effects::{CameraQuads, sampling};
 use horizon_client::text::Text;
 use horizon_client::world_geometry::{self, ModelBatch, WorldGeometry};
 use horizon_client::world_primitives::{MAX_BEAM_HEIGHT, text_unit};
 use mod_api::{
-    DrawError, InstanceError, ModelInstance, ModelRef, PipelineDrawError, PipelineQuad,
-    RenderLevelStage, RenderPipelineRef, WorldBeam, WorldDrawUsage, WorldLine, WorldQuad,
-    WorldText,
+    DrawError, InstanceError, LightCoords, ModelInstance, ModelRef, PipelineDrawError,
+    PipelineQuad, RenderLevelStage, RenderPipelineRef, WorldBeam, WorldDrawUsage, WorldLine,
+    WorldQuad, WorldText,
 };
 
 impl Game<'_> {
@@ -156,6 +159,27 @@ impl Game<'_> {
     ) -> Result<(), DrawError> {
         draw.quads(quads)
     }
+    /// White at `light` this frame, as a vertex colour: white itself before a window has a lightmap.
+    pub(in crate::game) fn at_light(&self, light: LightCoords) -> u32 {
+        self.renderer
+            .as_ref()
+            .map(|r| &r.lightmap_pixels)
+            .filter(|p| p[3] != 0)
+            .map_or(u32::MAX, |p| lit(u32::MAX, p, [light.sky, light.block]))
+    }
+    /// `native_world_draw_quads` with its colours times `texel` (`at_light`).
+    pub(in crate::game) fn native_world_draw_quads_lit(
+        &self,
+        draw: &mut WorldGeometry,
+        quads: &[WorldQuad],
+        texel: u32,
+    ) -> Result<(), DrawError> {
+        let mut quads = quads.to_vec();
+        for quad in &mut quads {
+            quad.color = multiply(quad.color, abgr(texel));
+        }
+        draw.quads(&quads)
+    }
     /// A beacon's beam, as `BeaconRenderer.submitBeaconBeam` draws one at this view's game
     /// time: its colour's alpha scales the beacon's own (the core's 255, the glow's 32).
     pub(super) fn native_world_draw_beam(
@@ -192,11 +216,13 @@ impl Game<'_> {
         }
         draw.atlas_quads(beam.depth, &quads)
     }
-    /// A line of text facing the camera, laid out and drawn as a name tag's.
+    /// A line of text facing the camera, laid out and drawn as a name tag's, its colours times
+    /// `texel` (`at_light`).
     pub(super) fn native_world_draw_text(
         &self,
         draw: &mut WorldGeometry,
         text: &WorldText,
+        texel: Option<u32>,
     ) -> Result<(), DrawError> {
         let offset = DVec3::from(text.at) - DVec3::from(draw.camera());
         if !offset.is_finite() || !offset.as_vec3().is_finite() || !text.scale.is_finite() {
@@ -226,6 +252,11 @@ impl Game<'_> {
             unit,
             &mut quads,
         );
+        if let Some(texel) = texel {
+            for v in &mut quads {
+                v.color = multiply(v.color, texel);
+            }
+        }
         // Glyphs new to the atlas upload with this frame (`Game::text_patches`), drawn or not: the
         // glyph cache already counts them as uploaded.
         self.text_patches.borrow_mut().extend(patches);
@@ -1656,6 +1687,58 @@ mod tests {
                 Err(DrawError::NonFinite)
             );
             assert_eq!(draw.usage(), before);
+        });
+    }
+
+    /// Quads and text at a light are their own colours times the lightmap's texel there, alpha
+    /// kept: vanilla's midnight texels dim them, and full light on a bright day leaves them.
+    #[test]
+    #[ignore = "daily"]
+    fn quads_and_text_take_the_light_given() {
+        use mod_api::{WorldDepth, WorldQuad, WorldText};
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let quad = WorldQuad::new(
+                [
+                    [0.0, 1.0, -2.0],
+                    [0.0, 0.0, -2.0],
+                    [1.0, 0.0, -2.0],
+                    [1.0, 1.0, -2.0],
+                ],
+                0x80FF_8040,
+                WorldDepth::Tested,
+            );
+            let text = WorldText::new([0.0, 0.0, -5.0], "Home", 0xFFFF_FFFF, WorldDepth::Tested)
+                .background();
+            let shades = |draw: &mut WorldGeometry| {
+                let colours: Vec<u32> = draw.batch().quads.iter().map(|v| v.color).collect();
+                draw.reset([0.0; 3], Mat4::IDENTITY, [0.0; 2]);
+                colours
+            };
+            let mut draw = WorldGeometry::default();
+            draw.reset([0.0; 3], Mat4::IDENTITY, [0.0; 2]);
+            // An 80-grey, warm texel: red 102, green 85, blue 51.
+            let texel = 0xFF33_5566;
+            game.native_world_draw_quads_lit(&mut draw, &[quad], texel)
+                .unwrap();
+            // ARGB 80 FF 80 40 is red 255, green 128, blue 64: times the texel, stored ABGR.
+            let want = 0x8000_0000 | (64 * 51 / 255) << 16 | (128 * 85 / 255) << 8 | 102;
+            assert_eq!(shades(&mut draw), [want; 4]);
+            context(game, &mut draw).text(&text).unwrap();
+            let plain = shades(&mut draw);
+            game.native_world_draw_text(&mut draw, &text, Some(texel))
+                .unwrap();
+            let lit = shades(&mut draw);
+            assert_eq!(lit.len(), plain.len());
+            assert!(plain.contains(&0xFFFF_FFFF));
+            for (lit, plain) in lit.iter().zip(&plain) {
+                assert_eq!(*lit, multiply(*plain, texel));
+            }
+            // A game with no window yet has no lightmap: the light changes nothing.
+            let dark = LightCoords::new(0, 0).unwrap();
+            context(game, &mut draw).text_lit(&text, dark).unwrap();
+            assert_eq!(shades(&mut draw), plain);
+            context(game, &mut draw).quads_lit(&[quad], dark).unwrap();
+            assert_eq!(shades(&mut draw), [0x8040_80FF; 4]);
         });
     }
 }

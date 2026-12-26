@@ -975,4 +975,14 @@ pub trait WorldDrawContext {
     ) -> bool {
         unimplemented!("WorldDrawContext::draw_sprite_lit")
     }
+    /// [`Self::quads`] at `light`: their colours times the frame's lightmap there, as geometry of
+    /// vanilla's lit render types (`RenderTypes.textBackground`) shows them.
+    fn quads_lit(&mut self, quads: &[WorldQuad], light: LightCoords) -> Result<(), DrawError> {
+        unimplemented!("WorldDrawContext::quads_lit")
+    }
+    /// [`Self::text`] at `light`, as [`Self::quads_lit`] lights quads: `Font.drawInBatch`'s light.
+    /// Its background darkens too.
+    fn text_lit(&mut self, text: &WorldText, light: LightCoords) -> Result<(), DrawError> {
+        unimplemented!("WorldDrawContext::text_lit")
+    }
 }

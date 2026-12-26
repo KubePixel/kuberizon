@@ -708,7 +708,8 @@ impl WorldDrawContext for GameWorldDrawContext<'_, '_> {
         self.game.native_world_draw_beam(&mut *self.surface, beam)
     }
     fn text(&mut self, text: &WorldText) -> Result<(), DrawError> {
-        self.game.native_world_draw_text(&mut *self.surface, text)
+        self.game
+            .native_world_draw_text(&mut *self.surface, text, None)
     }
     fn pipeline_quads(
         &mut self,
@@ -834,5 +835,13 @@ impl WorldDrawContext for GameWorldDrawContext<'_, '_> {
         let place = (&origin, &transform, light);
         self.game
             .native_world_draw_sprite(&mut *self.surface, sprite, (corners, uv, tint), place)
+    }
+    fn quads_lit(&mut self, quads: &[WorldQuad], light: LightCoords) -> Result<(), DrawError> {
+        self.game
+            .native_world_draw_quads_lit(&mut *self.surface, quads, self.game.at_light(light))
+    }
+    fn text_lit(&mut self, text: &WorldText, light: LightCoords) -> Result<(), DrawError> {
+        self.game
+            .native_world_draw_text(&mut *self.surface, text, Some(self.game.at_light(light)))
     }
 }

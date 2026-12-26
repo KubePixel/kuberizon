@@ -28,6 +28,9 @@ In `submit_custom_geometry`, drawn with the world's entities: lit, writing depth
 - `draw_item_lit(stack, display, origin, transform, light)`: a stack as a dropped or framed one.
 - `draw_sprite_lit(sprite, corners, uv, tint, origin, transform, light)`: one quad of an atlas sprite.
 
+`quads_lit(&quads, light)` and `text_lit(&text, light)` are `quads` and `text` darkened by the frame's lightmap at a
+light, for a sign or a bubble beside an entity: pass the entity's own light.
+
 `draw_item`, `draw_block`, `draw_sprite` and `draw_text` are the unlit ones for a picture-in-picture; in the world they
 write no depth.
 
