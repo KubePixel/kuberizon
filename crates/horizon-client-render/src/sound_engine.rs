@@ -274,6 +274,8 @@ pub struct SoundInstance {
     pub seek: Option<f32>,
     /// A client mod paused it (`SoundEngine::set_paused`), whatever its source.
     pub paused: bool,
+    /// The handle of the client mod's play it is (`SoundRef`).
+    pub own: Option<u64>,
 }
 impl SoundInstance {
     #[allow(clippy::too_many_arguments)]
@@ -312,6 +314,7 @@ impl SoundInstance {
             loud: false,
             seek: None,
             paused: false,
+            own: None,
         }
     }
     /// `new SimpleSoundInstance(sound, source, volume, pitch, random, x, y, z)`.
@@ -1405,6 +1408,7 @@ impl SoundEngine {
         if !self.loaded {
             return;
         }
+        self.notify_stopped(&[id]);
         if let Some(handle) = self.channel_of(id)
             && let Some(c) = self.handles.get(&handle).and_then(handle_channel)
         {
@@ -1453,6 +1457,7 @@ impl SoundEngine {
             return;
         }
         let ids: Vec<InstanceId> = self.instances.keys().copied().collect();
+        self.notify_stopped(&ids);
         self.instance_to_channel.clear();
         self.instance_handle.clear();
         let mut destroy = std::mem::take(&mut self.destroy_scratch);

@@ -2639,6 +2639,12 @@ impl Audio {
         self.start_mod_sound(id, after);
         id
     }
+    /// Names the `SoundRef` an added mod's sound is, which `play_sound` tells.
+    pub fn own_mod_sound(&mut self, id: InstanceId, own: u64) {
+        if let Some(instance) = self.engine.instance_mut(id) {
+            instance.own = Some(own);
+        }
+    }
     /// Starts a mod's sound added before, so that what was asked of it meanwhile is there from
     /// its first sample.
     pub fn start_mod_sound(&mut self, id: InstanceId, after: u32) {

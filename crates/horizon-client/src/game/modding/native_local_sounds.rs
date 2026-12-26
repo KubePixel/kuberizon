@@ -184,6 +184,7 @@ impl Game<'_> {
                 }
                 (None, None) => self.audio.add_mod_sound(&sound),
             };
+            self.audio.own_mod_sound(instance, id);
             sounds.started.insert(id, instance);
             starting.push((instance, after));
         }

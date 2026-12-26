@@ -5,29 +5,41 @@ use super::{Attenuation, ChannelId, SoundEngine, SoundInstance};
 use mod_api::__private::built;
 use mod_api::{ChannelRef, HookId, SoundAttenuation, SoundPlay, SoundSource};
 
+/// One `play_sound` call: the client's loop context, and what the hook tells and lets change.
+pub struct PlaySoundCall<'a> {
+    pub context: &'a horizon_world::native_load_context::LoopContext,
+    pub values: mod_api::__private::PlaySoundCall<'a>,
+}
+
 /// Hook point for native mods (docs/modding/src/how-to/native-mods.md, declared in `hooks/`
 /// with the game's): a sound is about to play (`PlaySoundEvent`, vanilla's `SoundEngine.play`).
 /// `original` is the sound as asked for; `sound` starts as a copy of it, and a mod edits it or
 /// sets it `None` to play nothing. It is asked before the engine's own checks (library loaded,
 /// sound resolved, volume, channel pool), for every sound the client plays, so answer fast.
+/// `ticking`, `own` and `entity` say whose sound it is.
 #[inline(never)]
-pub fn native_play_sound(
-    context: &horizon_world::native_load_context::LoopContext,
-    instance: u64,
-    starting: bool,
-    original: &SoundPlay,
-    sound: &mut Option<SoundPlay>,
-) {
+pub fn native_play_sound(call: PlaySoundCall<'_>) {
     if !mod_api::__private::listened(HookId::PlaySound) {
         return;
     }
     mod_api::dispatch_play_sound(
-        &crate::api_context::LoopReader(context).context(),
-        instance,
-        starting,
-        original,
-        sound,
+        &crate::api_context::LoopReader(call.context).context(),
+        call.values,
     );
+}
+
+/// Hook point for native mods (docs/modding/src/how-to/native-mods.md, declared in `hooks/`
+/// with the game's): the client stops the sound `instance` (`SoundEngine.stop(SoundInstance)`),
+/// whether it plays or `play_sound` refused it.
+#[inline(never)]
+pub fn native_sound_stopped(
+    context: &horizon_world::native_load_context::LoopContext,
+    instance: u64,
+) {
+    if !mod_api::__private::listened(HookId::SoundStopped) {
+        return;
+    }
+    mod_api::dispatch_sound_stopped(&crate::api_context::LoopReader(context).context(), instance);
 }
 
 /// Hook point for native mods (docs/modding/src/how-to/native-mods.md, declared in `hooks/`
@@ -99,6 +111,29 @@ impl SoundInstance {
         let mut sound = SoundPlay::ui("");
         self.write_play_settings(&mut sound);
         sound
+    }
+    /// What `play_sound` tells of this sound.
+    fn play_call<'a>(
+        &self,
+        context: &'a horizon_world::native_load_context::LoopContext,
+        instance: u64,
+        starting: bool,
+        original: &'a SoundPlay,
+        sound: &'a mut Option<SoundPlay>,
+    ) -> PlaySoundCall<'a> {
+        let ticking = self.tickable() && !matches!(self.ticking, super::Ticking::Mod { .. });
+        PlaySoundCall {
+            context,
+            values: mod_api::__private::PlaySoundCall {
+                instance,
+                starting,
+                original,
+                sound,
+                ticking,
+                own: self.own.map(mod_api::__private::game::sound_ref),
+                entity: self.bound_entity.as_ref().map(|entity| entity.id),
+            },
+        }
     }
     fn live_play_settings(&self) -> &std::cell::RefCell<LiveSettings> {
         self.live_settings.get_or_init(|| {
@@ -189,7 +224,7 @@ impl SoundEngine {
         };
         let original = instance.play_settings();
         let mut sound = Some(original.clone());
-        native_play_sound(source, id, true, &original, &mut sound);
+        native_play_sound(instance.play_call(source, id, true, &original, &mut sound));
         match sound {
             None => false,
             Some(edited) => {
@@ -229,12 +264,24 @@ impl SoundEngine {
         let LiveSettings { original, edited } = &mut *cache;
         instance.write_play_settings(original);
         instance.write_play_settings(edited.as_mut()?);
-        native_play_sound(source, id, false, original, edited);
+        native_play_sound(instance.play_call(source, id, false, original, edited));
         let edited = edited.as_ref()?;
         if !valid_playback_edit(original, edited) {
             return None;
         }
         Some((edited.volume, edited.pitch))
+    }
+
+    /// `sound_stopped`, for each sound the client stops.
+    pub(super) fn notify_stopped(&self, ids: &[super::InstanceId]) {
+        let Some(source) = &self.loop_context else {
+            return;
+        };
+        if mod_api::__private::listened(HookId::SoundStopped) {
+            for &id in ids {
+                native_sound_stopped(source, id);
+            }
+        }
     }
 
     /// `play_sound_source` or `play_streaming_source`, for a sound that just started.
@@ -285,6 +332,7 @@ mod tests {
     use crate::sound_events::SoundRegistry;
     use horizon_core::random::LegacyRandom;
     use horizon_world::native_load_context::{DataLoadOrigin, LoadContext, LoadInputs, LoopSide};
+    use mod_api::__private::game::Fields;
     use std::collections::BTreeMap;
     use std::sync::{Arc, Mutex};
 
@@ -425,6 +473,86 @@ mod tests {
             play(&mut engine, &mut backend, "minecraft:block.mute"),
             crate::sound_engine::PlayResult::Started
         );
+    }
+    /// `play_sound` says whose sound it is, and `sound_stopped` tells every stop of the game's or
+    /// a mod's, of a sound a mod refused too, but not the end of one that ran out.
+    #[test]
+    fn a_mod_knows_whose_sound_plays_and_when_it_is_stopped() {
+        struct Owner(Log);
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Owner {
+            fn play_sound(
+                &self,
+                _: &dyn mod_api::LoopContext,
+                event: &mut mod_api::PlaySoundEvent<'_>,
+            ) {
+                self.0.lock().unwrap().push(format!(
+                    "{} {} {:?} {:?}",
+                    event.instance,
+                    event.ticking,
+                    event.own.map(|own| own.fields().id),
+                    event.entity
+                ));
+                if event.original.identifier == "minecraft:block.mute" {
+                    *event.sound = None;
+                }
+            }
+            fn sound_stopped(
+                &self,
+                _: &dyn mod_api::LoopContext,
+                event: &mut mod_api::SoundStoppedEvent,
+            ) {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(format!("stop {}", event.instance));
+            }
+        }
+        let log: Log = Log::default();
+        let mods = vec![mod_api::ModEntry::new(
+            "owner",
+            Box::new(Owner(log.clone())),
+        )];
+        let mut ids = Vec::new();
+        mod_platform::testing::with_mods(mods.into(), || {
+            let (mut engine, mut backend) = (engine(), Null::default());
+            let new = |name| SoundInstance::for_ui(name, 1.0, 1.0, LegacyRandom::new(1));
+            // The game's, refused, held by its owner as a jukebox's record is.
+            ids.push(
+                engine
+                    .play_new(new("minecraft:block.mute"), true, &mut backend)
+                    .0,
+            );
+            engine.stop(ids[0], &mut backend);
+            // A mod's own.
+            let mut own = new("minecraft:block.plain");
+            own.ticking = crate::sound_engine::Ticking::Mod { fade: None };
+            own.own = Some(7);
+            ids.push(engine.play_new(own, true, &mut backend).0);
+            // One the game moves.
+            let mut moved = new("minecraft:block.plain");
+            moved.ticking = crate::sound_engine::Ticking::Native;
+            ids.push(engine.play_new(moved, true, &mut backend).0);
+            engine.stop(ids[1], &mut backend);
+            log.lock().unwrap().push("all".into());
+            engine.stop_all(&mut backend);
+        });
+        let [mute, own, moved] = ids[..] else {
+            panic!("{ids:?}")
+        };
+        let log = log.lock().unwrap();
+        let all = log.iter().position(|line| line == "all").unwrap();
+        assert_eq!(
+            log[..all],
+            [
+                format!("{mute} false None None"),
+                format!("stop {mute}"),
+                format!("{own} false Some(7) None"),
+                format!("{moved} true None None"),
+                format!("stop {own}"),
+            ]
+        );
+        assert!(log[all..].contains(&format!("stop {moved}")), "{log:?}");
     }
     #[test]
     fn live_play_sound_edits_reach_the_channel_without_changing_the_instance() {

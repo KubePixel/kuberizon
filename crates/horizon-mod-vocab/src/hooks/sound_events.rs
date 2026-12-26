@@ -11,10 +11,26 @@ pub trait Hooks {
         context = "loop",
         neoforge = "PlaySoundEvent",
         cancellable = false,
+        version = 2,
         target = "horizon_client_render::sound_engine::hooks::native_play_sound"
     )]
     /// `instance` is an engine-local sound instance id, unchanged across its live updates.
-    fn play_sound();
+    /// `ticking` is true for a sound the game itself moves or fades while it plays
+    /// (`TickableSoundInstance`: a rolling minecart, a bee, an elytra, an entity's own sound).
+    /// `own` is the handle a client mod's play returned (`play_local_sound`, `play_local_pcm`,
+    /// `play_local_stream`), so a mod knows its own again; none for the game's sounds.
+    /// `entity` is the id of the entity the sound follows (`EntityBoundSoundInstance`), for
+    /// `Host::entity`; none for a sound at a place, an entity's step included.
+    fn play_sound(
+        context: &LoopContext,
+        instance: u64,
+        starting: bool,
+        original: &SoundPlay,
+        sound: &mut Option<SoundPlay>,
+        ticking: bool,
+        own: Option<SoundRef>,
+        entity: Option<u32>,
+    );
     /// A sound that is not streamed has started on `channel` (`PlaySoundSourceEvent`), after the engine set its pitch, volume, attenuation, looping and position: `sound` is what is playing, after `play_sound`'s edits. A notice: the channel is an id only and gives no control. Streamed sounds (music, records) fire `play_streaming_source` instead. Client-side only.
     #[hook(
         side = "client",
@@ -45,4 +61,13 @@ pub trait Hooks {
         target = "horizon_client_render::sound_engine::hooks::native_sound_engine_load"
     )]
     fn sound_engine_load();
+    /// The client stops the sound `instance` (`SoundEngine.stop(SoundInstance)`): a jukebox broken or emptied, a minecart gone, `/stopsound`, a mod's `SoundRef::stop`, and every sound there is when all of them stop (`stopAll`: leaving or changing levels, a resource reload). `instance` is the id `play_sound` told, also of a sound a mod refused there while its owner still holds it (a jukebox's record), so a mod that plays another in its place stops it too. It may be told more than once for a sound, and not of one that ends on its own. Client-side only.
+    #[hook(
+        side = "client",
+        contract = "listen",
+        context = "loop",
+        cancellable = false,
+        target = "horizon_client_render::sound_engine::hooks::native_sound_stopped"
+    )]
+    fn sound_stopped();
 }

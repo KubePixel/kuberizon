@@ -38,6 +38,11 @@ instance across those calls. At an update only volume and pitch edits apply;
 (non-positive or non-finite) refuses that refresh. Updates do not replay the sound,
 resolve a different source, or modify the instance's stored settings.
 
+`event.own` is the `SoundRef` of a sound a client mod plays, so a mod leaves its own alone; `event.ticking` is true for a
+sound the game moves or fades while it plays (a minecart, a bee), and `event.entity` is the id of the entity it follows.
+To replace a sound that lasts, such as a jukebox's record, set `event.sound` to `None`, play the mod's own, and stop it when
+`sound_stopped` tells the same `instance`.
+
 ## Sounds of viewed levels
 
 A client mod that shows another level, as Immersive Portals shows a portal's far side, hears it
