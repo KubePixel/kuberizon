@@ -11219,6 +11219,9 @@ impl Renderer {
             frame.hud,
             [self.config.width, self.config.height],
         );
+        // The world's own images are among the pictures the batch above uploaded.
+        self.world_primitives
+            .bind_images(&self.device, |id| self.hud.picture_view(id));
         if culling && let Some(cull) = &mut self.cull {
             cull.upload(
                 &self.device,

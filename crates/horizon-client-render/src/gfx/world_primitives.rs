@@ -24,6 +24,10 @@ pub(super) fn shader() -> String {
 /// seen through walls: no depth test.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Batch<'a> {
+    /// Depth-tested quads of images with a texture of their own (`hud::pictures`), and the runs
+    /// that share an image and a stage: each stage's draw after its quads and lines.
+    pub images: &'a [Vertex],
+    pub image_runs: &'a [ImageRun],
     pub quads: &'a [Vertex],
     pub quads_through: &'a [Vertex],
     pub lines: &'a [[f32; 8]],
@@ -36,9 +40,18 @@ pub struct Batch<'a> {
     pub pipelines: super::mod_pipelines::Batch<'a>,
 }
 
+/// `quads` quads of picture `id` at `stage`, after those of the runs before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImageRun {
+    pub id: u64,
+    pub stage: u32,
+    pub quads: u32,
+}
+
 impl Batch<'_> {
     pub fn is_empty(&self) -> bool {
         self.pipelines.runs.is_empty()
+            && self.images.is_empty()
             && self.quads.is_empty()
             && self.quads_through.is_empty()
             && self.lines.is_empty()
@@ -66,6 +79,9 @@ pub struct WorldPrimitives {
     indices: wgpu::Buffer,
     index_quads: u32,
     group: Option<AtlasGroup>,
+    /// The batch's `image_runs`, and what binds each one's texture ([`Self::bind_images`]).
+    image_runs: Vec<ImageRun>,
+    image_groups: std::collections::HashMap<u64, AtlasGroup>,
     quad_vertices: Vec<Vertex>,
     line_instances: Vec<[f32; 8]>,
     index_data: Vec<u32>,
@@ -245,6 +261,8 @@ impl WorldPrimitives {
             indices: buffer("World primitive indices", 0, wgpu::BufferUsages::INDEX),
             index_quads: 0,
             group: None,
+            image_runs: Vec::new(),
+            image_groups: Default::default(),
             quad_vertices: Vec::new(),
             line_instances: Vec::new(),
             index_data: Vec::new(),
@@ -318,6 +336,8 @@ impl WorldPrimitives {
         let lines = [batch.lines, batch.lines_through].map(|l| l.len() as u32);
         self.counts = [quads[0], quads[1], lines[0], lines[1]];
         self.stage_ends = clamped_ends(batch.stage_ends, self.counts);
+        self.image_runs.clear();
+        self.image_runs.extend_from_slice(batch.image_runs);
         // Before the empty check, which counts the pipeline runs this queues; the pipelines
         // themselves were built with the renderer (`Renderer::build_mod_pipelines`).
         let pipeline_quads =
@@ -326,12 +346,12 @@ impl WorldPrimitives {
         if batch.is_empty() {
             return false;
         }
-        let total_quads = quads[0] + quads[1];
+        let total_quads = quads[0] + quads[1] + batch.images.len() as u32 / 4;
         self.reserve(device, upload, total_quads, lines[0] + lines[1]);
         self.reserve_indices(device, upload, pipeline_quads);
         if total_quads > 0 {
             self.quad_vertices.clear();
-            for q in [batch.quads, batch.quads_through] {
+            for q in [batch.quads, batch.quads_through, batch.images] {
                 self.quad_vertices.extend_from_slice(&q[..q.len() / 4 * 4]);
             }
             let bytes: &[u8] = bytemuck::cast_slice(&self.quad_vertices);
@@ -350,36 +370,58 @@ impl WorldPrimitives {
         };
         upload(&self.globals, bytemuck::bytes_of(&globals));
         if self.group.as_ref().is_none_or(|g| g.view != *atlas) {
-            self.group = Some(AtlasGroup {
-                view: atlas.clone(),
-                group: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("World primitives"),
-                    layout: &self.layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: self.globals.as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(atlas),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::Sampler(&self.sampler),
-                        },
-                    ],
-                }),
-            });
+            self.group = Some(self.texture_group(device, atlas));
         }
         true
+    }
+
+    /// Binds the textures of the prepared batch's images, by picture id: none draws nothing.
+    pub fn bind_images<'v>(
+        &mut self,
+        device: &wgpu::Device,
+        view: impl Fn(u64) -> Option<&'v wgpu::TextureView>,
+    ) {
+        let mut kept = std::mem::take(&mut self.image_groups);
+        for run in &self.image_runs {
+            if let (false, Some(view)) = (self.image_groups.contains_key(&run.id), view(run.id)) {
+                let group = kept
+                    .remove(&run.id)
+                    .filter(|group| group.view == *view)
+                    .unwrap_or_else(|| self.texture_group(device, view));
+                self.image_groups.insert(run.id, group);
+            }
+        }
+    }
+
+    fn texture_group(&self, device: &wgpu::Device, view: &wgpu::TextureView) -> AtlasGroup {
+        AtlasGroup {
+            view: view.clone(),
+            group: device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("World primitives"),
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.globals.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                ],
+            }),
+        }
     }
 
     /// Draws the stages from `*next` to `stage` that [`Self::prepare`] uploaded into a pass
     /// over the world's colour and depth, and moves `next` past them: a stage the frame did
     /// not reach in this pass draws here, after those before it. Within the stages, the
     /// depth-tested quads and lines, then those seen through walls over everything, then the
-    /// mods' pipeline quads in the order queued. Leaves the pass with its own pipeline, bind
+    /// images', then the mods' pipeline quads in the order queued. Leaves the pass with its own pipeline, bind
     /// group 0 and buffers.
     pub fn draw_through(&self, pass: &mut wgpu::RenderPass<'_>, next: &mut usize, stage: usize) {
         let (first, last) = (*next, stage.min(STAGES - 1));
@@ -414,6 +456,27 @@ impl WorldPrimitives {
                 pass.set_vertex_buffer(0, self.lines.slice(..));
                 pass.draw(0..4, line_range);
             }
+        }
+        // The images' quads follow both depth modes' in the buffer.
+        let mut start = self.counts[0] + self.counts[1];
+        let mut bound = false;
+        for run in &self.image_runs {
+            let range = start..start + run.quads;
+            start = range.end;
+            if !(first..=last).contains(&(run.stage as usize)) {
+                continue;
+            }
+            let Some(AtlasGroup { group, .. }) = self.image_groups.get(&run.id) else {
+                continue;
+            };
+            if !bound {
+                bound = true;
+                pass.set_pipeline(&self.quad_pipelines[0]);
+                pass.set_vertex_buffer(0, self.quads.slice(..));
+                pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+            }
+            pass.set_bind_group(0, group, &[]);
+            pass.draw_indexed(range.start * 6..range.end * 6, 0, 0..1);
         }
         self.pipelines.draw(pass, &self.indices, first, last);
     }

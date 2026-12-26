@@ -7,23 +7,30 @@
 //! so `DrawContext::sprite` (`native_sprite`), `gui_sprite` and an inline `TextObject::Atlas` of
 //! `minecraft:gui` draw it as any other GUI sprite, and no resource reload is needed. An update
 //! rewrites the image in place when it still fits there; a free drops the name and gives the
-//! room back. None of it changes the atlas's `revision`, which says which atlas it is: what
+//! room back. An image longer than [`PAGE_SIDE`], or that finds no room in its half, has a GPU
+//! texture of its own instead ([`Picture`]): the batches that draw it carry it, and the GPU
+//! holds it only while they do. None of it changes the atlas's `revision`, which says which atlas it is: what
 //! draws these names looks them up as it draws (name tags and text displays keep no laid-out
 //! line that holds an inline object). The last pixels of each image stay here, counted in the
 //! mod's byte budget, to patch the atlas texture again after a resource reload or for a new
 //! renderer.
-use super::{HudAtlas, Rect, gui_sprite::atlas_key_of_gui_sprite};
+use super::{HudAtlas, Rect, TextureFlags, gui_sprite::atlas_key_of_gui_sprite, pictures::Picture};
 use mod_api::{
     DYNAMIC_TEXTURE_MAX_SIDE, DYNAMIC_TEXTURE_MOD_BYTES, DYNAMIC_TEXTURE_MOD_IMAGES,
     DynamicTextureBudget, DynamicTextureError, Identifier,
 };
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    sync::Arc,
+};
+
+/// The longest side of an image the page takes.
+const PAGE_SIDE: u32 = 1024;
 
 /// A half of the page, in texels a side: 32 rows of 32 images of 32 x 32, each with the
 /// transparent column and row it keeps ([`need`]). So a half holds 1024 images of one size up to
-/// 32 x 32, or a whole byte budget (`DYNAMIC_TEXTURE_MOD_BYTES`) of images of one size whose sides
-/// are powers of two from 32 to 1024 (`DYNAMIC_TEXTURE_MAX_SIDE`): 1024 of 32 x 32, 256 of
-/// 64 x 64, ..., one of 1024 x 1024.
+/// 32 x 32, or 4 MiB of images of one size whose sides are powers of two from 32 to 1024
+/// ([`PAGE_SIDE`]): 1024 of 32 x 32, 256 of 64 x 64, ..., one of 1024 x 1024.
 const HALF: u32 = 32 * 33;
 
 /// The page's size in texels: two halves side by side, 8.5 MiB of atlas, paid only by a game with
@@ -90,24 +97,23 @@ impl Page {
             h: size[1],
         }
     }
-    /// `image`'s pixels as a patch at its space, with the transparent column to its right and row
-    /// below it that its space holds: the gap keeps a neighbour's texels, or those of an image
-    /// freed there before, from bleeding in at the sprite's edges.
-    fn patch(&self, image: &Image) -> crate::font::Patch {
-        let [w, h] = image.size.map(|side| side as usize);
-        let width = (w + 1).min(image.space.size[0] as usize);
-        let height = (h + 1).min(image.space.size[1] as usize);
-        let mut rgba = vec![0; width * height * 4];
-        for (row, src) in image.pixels.chunks_exact(w * 4).enumerate() {
-            rgba[row * width * 4..][..w * 4].copy_from_slice(src);
-        }
-        let [x, y] = self.corner(image.space);
+    /// `part` of `picture` as a patch at `space`. The whole of it brings the transparent column to
+    /// its right and row below it that its space holds: the gap keeps a neighbour's texels, or
+    /// those of an image freed there before, from bleeding in at the sprite's edges.
+    fn patch(&self, space: Space, picture: &Picture, part: [u32; 4]) -> crate::font::Patch {
+        let [x, y, w, h] = part;
+        let [width, height] = if [w, h] == picture.size() {
+            [(w + 1).min(space.size[0]), (h + 1).min(space.size[1])]
+        } else {
+            [w, h]
+        };
+        let [left, top] = self.corner(space);
         crate::font::Patch {
-            x,
-            y,
-            width: width as u32,
-            height: height as u32,
-            rgba,
+            x: left + x,
+            y: top + y,
+            width,
+            height,
+            rgba: picture.part(part, [width, height]),
         }
     }
 }
@@ -267,16 +273,49 @@ pub struct DynamicTextures {
 struct Image {
     /// The native mod that created it: its budget counts the image, and only it changes it.
     owner: Box<str>,
-    space: Space,
-    size: [u32; 2],
-    /// The last pixels given, `size` RGBA: what the atlas gets again after a rebuild.
-    pixels: Vec<u8>,
-    /// Whether its id is among the atlas's sprites as this image: a sprite the packs brought
-    /// under the same id after a resource reload keeps the name.
+    /// Its room in the page; none for an image with a GPU texture of its own.
+    space: Option<Space>,
+    /// Its size, the last pixels given, which the atlas gets again after a rebuild, and the parts
+    /// the GPU lacks: marked by a create, an update, a rebuilt atlas or a new renderer, taken when
+    /// [`DynamicTextures::patches`] or the picture's own upload hands them to a frame.
+    picture: Arc<Picture>,
+    /// Whether its id names this image in the atlas: a sprite the packs brought under the same id
+    /// after a resource reload keeps the name.
     named: bool,
-    /// Whether the atlas texture lacks these pixels yet: set by a create, an update, a rebuilt
-    /// atlas or a new renderer, cleared when [`DynamicTextures::patches`] hands them to a frame.
-    dirty: bool,
+}
+
+impl Image {
+    fn bytes(&self) -> u64 {
+        let [w, h] = self.picture.size();
+        u64::from(w) * u64::from(h) * 4
+    }
+    /// Names it `name` in `atlas`: a sprite of `page`, or a picture of its own.
+    fn name_in(&self, atlas: &mut HudAtlas, page: Page, name: &str) {
+        match self.space {
+            Some(space) => {
+                let rect = page.rect(space, self.picture.size());
+                atlas.sprites.insert(name.into(), rect);
+            }
+            None => atlas.name_own_image(name, Some(self.picture.clone())),
+        }
+    }
+    fn unname(&self, atlas: &mut HudAtlas, name: &str) {
+        match self.space {
+            Some(_) => drop(atlas.sprites.remove(name)),
+            None => atlas.name_own_image(name, None),
+        }
+    }
+}
+
+/// `rgba` as an image the GPU lacks: clamped at its edges, as the page's gap makes it there.
+fn picture(size: [u32; 2], rgba: &[u8]) -> Arc<Picture> {
+    let flags = TextureFlags {
+        blur: false,
+        clamp: true,
+    };
+    let picture = Picture::new(size, rgba.to_vec(), flags);
+    picture.mark_whole();
+    picture
 }
 
 /// Each mod's budgets and the longest side: the API's own, smaller in tests.
@@ -308,8 +347,9 @@ impl DynamicTextures {
     /// among the atlas's sprites. A mod's first image takes the half fewer mods hold images in
     /// (the left on a tie) and its later ones follow it there, so a second mod always gets the
     /// half the first does not use, and a mod shares a half only when both halves hold other
-    /// mods' images as it takes one. Every refusal comes before the pixels are copied, and
-    /// changes nothing.
+    /// mods' images as it takes one. An image the half has no room for, or longer than
+    /// [`PAGE_SIDE`], gets a texture of its own. Every refusal comes before the pixels are copied,
+    /// and changes nothing.
     pub fn create(
         &mut self,
         atlas: &mut HudAtlas,
@@ -334,27 +374,19 @@ impl DynamicTextures {
         if held.images >= self.limits.images || held.bytes + bytes > self.limits.bytes {
             return Err(DynamicTextureError::OverBudget);
         }
-        let side = self.side(owner);
-        let space = self
-            .alloc(page, side, size)
-            .ok_or(DynamicTextureError::NoSlot)?;
-        atlas.sprites.insert(name.clone(), page.rect(space, size));
-        self.images.insert(
-            name,
-            Image {
-                owner: owner.into(),
-                space,
-                size,
-                pixels: rgba.to_vec(),
-                named: true,
-                dirty: true,
-            },
-        );
+        let image = Image {
+            owner: owner.into(),
+            space: self.alloc(page, self.side(owner), size),
+            picture: picture(size, rgba),
+            named: true,
+        };
+        image.name_in(atlas, page, &name);
+        self.images.insert(name, image);
         Ok(())
     }
     /// Mod `owner` gives its image `id` new pixels of `size`: in the space it holds when they fit
-    /// there, else in new room of its half, the old given back. Every refusal comes before any
-    /// copy, and changes nothing.
+    /// there, else in new room of its half or a texture of its own, the old given back. Every
+    /// refusal comes before any copy, and changes nothing.
     pub fn update(
         &mut self,
         atlas: &mut HudAtlas,
@@ -370,42 +402,67 @@ impl DynamicTextures {
         self.rebind(atlas);
         let name = id.to_string();
         let held = self.held(owner);
-        let (old, kept) = match self.images.get(&name) {
-            None => return Err(DynamicTextureError::Unknown),
-            Some(image) if image.owner.as_ref() != owner => {
-                return Err(DynamicTextureError::NotOwned);
-            }
-            Some(image) => (image.space, image.pixels.len() as u64),
-        };
+        let old = self.image_of(owner, &name)?;
+        let (space, kept) = (old.space, old.bytes());
         let bytes = self.sized(size, rgba.len())?;
         if held.bytes - kept + bytes > self.limits.bytes {
             return Err(DynamicTextureError::OverBudget);
         }
+        if self.images[&name].picture.size() == size {
+            self.images[&name]
+                .picture
+                .write([0, 0, size[0], size[1]], rgba);
+            return Ok(());
+        }
         let [w, h] = need(size);
-        let space = if w <= old.size[0] && h <= old.size[1] {
-            old
-        } else {
-            let space = self
-                .alloc(page, old.side, size)
-                .ok_or(DynamicTextureError::NoSlot)?;
+        let kept = space.filter(|old| w <= old.size[0] && h <= old.size[1]);
+        let moved = kept.or_else(|| self.alloc(page, self.side(owner), size));
+        if let Some(old) = space.filter(|_| kept.is_none()) {
             self.halves[old.side].free(old.node);
-            space
-        };
+        }
         let image = self.images.get_mut(&name).expect("the image checked above");
-        if image.pixels.len() == rgba.len() {
-            image.pixels.copy_from_slice(rgba);
-        } else {
-            image.pixels = rgba.to_vec();
+        if image.named {
+            image.unname(atlas, &name);
         }
-        if image.space != space || image.size != size {
-            image.space = space;
-            image.size = size;
-            if image.named {
-                atlas.sprites.insert(name, page.rect(space, size));
-            }
+        image.space = moved;
+        image.picture = picture(size, rgba);
+        if image.named {
+            image.name_in(atlas, page, &name);
         }
-        image.dirty = true;
         Ok(())
+    }
+    /// Mod `owner` gives the part of its image `id` at `at` (from the top left), of `size`, new
+    /// pixels. A refusal changes nothing.
+    pub fn update_part(
+        &mut self,
+        atlas: &mut HudAtlas,
+        owner: Option<&str>,
+        id: &Identifier,
+        at: [u32; 2],
+        size: [u32; 2],
+        rgba: &[u8],
+    ) -> Result<(), DynamicTextureError> {
+        atlas
+            .dynamic_texture_page
+            .ok_or(DynamicTextureError::Unavailable)?;
+        let owner = owned(owner, id)?;
+        self.rebind(atlas);
+        let picture = &self.image_of(owner, &id.to_string())?.picture;
+        self.sized(size, rgba.len())?;
+        let whole = picture.size();
+        if (0..2).any(|axis| at[axis] > whole[axis] || size[axis] > whole[axis] - at[axis]) {
+            return Err(DynamicTextureError::BadSize);
+        }
+        picture.write([at[0], at[1], size[0], size[1]], rgba);
+        Ok(())
+    }
+    /// `owner`'s image `name`.
+    fn image_of(&self, owner: &str, name: &str) -> Result<&Image, DynamicTextureError> {
+        let image = self.images.get(name).ok_or(DynamicTextureError::Unknown)?;
+        if image.owner.as_ref() != owner {
+            return Err(DynamicTextureError::NotOwned);
+        }
+        Ok(image)
     }
     /// Mod `owner` frees its image `id`: the name leaves the atlas's sprites, the room and the
     /// budget come back. A refusal changes nothing.
@@ -421,17 +478,13 @@ impl DynamicTextures {
         let owner = owned(owner, id)?;
         self.rebind(atlas);
         let name = id.to_string();
-        match self.images.get(&name) {
-            None => return Err(DynamicTextureError::Unknown),
-            Some(image) if image.owner.as_ref() != owner => {
-                return Err(DynamicTextureError::NotOwned);
-            }
-            Some(_) => {}
-        }
+        self.image_of(owner, &name)?;
         let image = self.images.remove(&name).expect("the image checked above");
-        self.halves[image.space.side].free(image.space.node);
+        if let Some(space) = image.space {
+            self.halves[space.side].free(space.node);
+        }
         if image.named {
-            atlas.sprites.remove(&name);
+            image.unname(atlas, &name);
         }
         Ok(())
     }
@@ -467,7 +520,7 @@ impl DynamicTextures {
         let page = atlas.dynamic_texture_page;
         // Each against the packs' sprites alone, before any image's name goes in.
         for (name, image) in &mut self.images {
-            image.dirty = true;
+            image.picture.mark_whole();
             image.named = page.is_some() && !clashes(name, |key| atlas.sprites.contains_key(key));
             if page.is_some() && !image.named {
                 log::warn!(
@@ -479,28 +532,28 @@ impl DynamicTextures {
             return;
         };
         for (name, image) in self.images.iter().filter(|(_, image)| image.named) {
-            atlas
-                .sprites
-                .insert(name.clone(), page.rect(image.space, image.size));
+            image.name_in(atlas, page, name);
         }
     }
     /// A new renderer, whose atlas texture holds only the packed pixels: every image is patched
     /// again.
     pub fn forget_uploads(&mut self) {
-        for image in self.images.values_mut() {
-            image.dirty = true;
+        for image in self.images.values() {
+            image.picture.mark_whole();
         }
     }
-    /// The images `atlas`'s texture lacks, as patches into its page, each once until it changes
+    /// What `atlas`'s texture lacks of the page's images, as patches, each once until it changes
     /// again; bound to `atlas` first ([`DynamicTextures::rebind`]).
     pub fn patches(&mut self, atlas: &mut HudAtlas, patches: &mut Vec<crate::font::Patch>) {
         self.rebind(atlas);
         let Some(page) = atlas.dynamic_texture_page else {
             return;
         };
-        for image in self.images.values_mut().filter(|image| image.dirty) {
-            image.dirty = false;
-            patches.push(page.patch(image));
+        for image in self.images.values() {
+            let Some(space) = image.space else { continue };
+            for part in image.picture.take_dirty() {
+                patches.push(page.patch(space, &image.picture, part));
+            }
         }
     }
     /// The images and bytes mod `owner` holds.
@@ -510,7 +563,7 @@ impl DynamicTextures {
             .filter(|image| image.owner.as_ref() == owner)
             .fold(Held::default(), |held, image| Held {
                 images: held.images + 1,
-                bytes: held.bytes + image.pixels.len() as u64,
+                bytes: held.bytes + image.bytes(),
             })
     }
     /// The half `owner`'s images lie in; for a mod with none, the half fewer mods hold images in,
@@ -518,15 +571,19 @@ impl DynamicTextures {
     fn side(&self, owner: &str) -> usize {
         let mut mods: [BTreeSet<&str>; 2] = Default::default();
         for image in self.images.values() {
+            let Some(space) = image.space else { continue };
             if image.owner.as_ref() == owner {
-                return image.space.side;
+                return space.side;
             }
-            mods[image.space.side].insert(&*image.owner);
+            mods[space.side].insert(&*image.owner);
         }
         usize::from(mods[1].len() < mods[0].len())
     }
-    /// Room for an image of `size` in half `side` of `page`.
+    /// Room for an image of `size` in half `side` of `page`; none for one past [`PAGE_SIDE`].
     fn alloc(&mut self, page: Page, side: usize, size: [u32; 2]) -> Option<Space> {
+        if size.iter().any(|&edge| edge > PAGE_SIDE) {
+            return None;
+        }
         let room = need(size);
         let (node, at) = self.halves[side].alloc(page.half(), room)?;
         Some(Space {
@@ -664,9 +721,9 @@ mod tests {
     }
 
     /// Two mods never take room from each other: whatever the first holds in its half, the second
-    /// fills its whole budget in the other and is refused only past it. These are the worst
-    /// shapes for a page the mods share: one 1024 x 1024 image, and 1 x 1024 strips, which take
-    /// twice their pixels in room.
+    /// puts an emoji set in the other. These are the worst shapes for a page the mods share:
+    /// 1024 x 1024 images, and 1 x 1024 strips, which take twice their pixels in room. What a half
+    /// has no room for gets textures of its own, up to the budget.
     #[test]
     fn two_mods_fill_their_budgets_in_their_own_halves() {
         let page = Some(Page {
@@ -694,30 +751,104 @@ mod tests {
                 }
             }
         };
+        let in_page = |atlas: &HudAtlas, owner: &str| {
+            let prefix = format!("{owner}:image/");
+            atlas
+                .sprites
+                .keys()
+                .filter(|k| k.starts_with(&prefix))
+                .count()
+        };
         let mut atlas = HudAtlas::boot();
         atlas.dynamic_texture_page = page;
         let mut textures = DynamicTextures::default();
-        let one = fill(&mut textures, &mut atlas, "a", [1024, 1024], &big);
-        assert_eq!(
-            one,
-            (1, OverBudget),
-            "one 1024 x 1024 image is a whole budget"
-        );
+        let five = fill(&mut textures, &mut atlas, "a", [1024, 1024], &big);
+        assert_eq!(five, (5, OverBudget), "20 MiB");
+        assert_eq!(in_page(&atlas, "a"), 1, "its half holds one");
         let set = fill(&mut textures, &mut atlas, "b", [32, 32], &emoji);
         assert_eq!(set, (1024, OverBudget), "beside it, a whole emoji set");
+        assert_eq!(in_page(&atlas, "b"), 1024);
         let mut atlas = HudAtlas::boot();
         atlas.dynamic_texture_page = page;
         let mut textures = DynamicTextures::default();
         let strips = fill(&mut textures, &mut atlas, "a", [1, 1024], &strip);
-        assert_eq!(strips, (528, NoSlot), "strips fill their own half first");
+        assert_eq!(strips, (1024, OverBudget));
+        assert_eq!(in_page(&atlas, "a"), 528, "strips fill their own half");
         let set = fill(&mut textures, &mut atlas, "b", [32, 32], &emoji);
+        assert_eq!(set, (1024, OverBudget));
         assert_eq!(
-            set,
-            (1024, OverBudget),
-            "the other half still holds a whole set"
+            in_page(&atlas, "b"),
+            1024,
+            "the other half holds a whole set"
         );
         let third = fill(&mut textures, &mut atlas, "c", [32, 32], &emoji);
-        assert_eq!(third, (0, NoSlot), "a third mod shares the left half");
+        assert_eq!(third, (1024, OverBudget));
+        assert_eq!(in_page(&atlas, "c"), 0, "a third mod shares the left half");
+    }
+
+    /// One 2048 x 2048 image leaves 4 MiB for small ones: it is 256 squares of 128 x 128, each repainted alone.
+    #[test]
+    fn a_large_image_has_its_own_texture_and_uploads_only_what_changed() {
+        let mut atlas = atlas(ORIGIN);
+        let mut textures = DynamicTextures::default();
+        let name = id("a:sheet");
+        let sheet = pixels([2048, 2048], [9; 4]);
+        textures
+            .create(&mut atlas, Some("a"), &name, [2048, 2048], &sheet)
+            .unwrap();
+        assert_eq!(textures.budget(&atlas, Some("a")).unwrap().bytes, 4 << 20);
+        assert!(!atlas.sprites.contains_key("a:sheet"));
+        let picture = atlas.own_image("a:sheet").expect("its own texture");
+        assert_eq!(picture.take_dirty(), [[0, 0, 2048, 2048]]);
+        let red = [255, 0, 0, 255];
+        let cell = pixels([128, 128], red);
+        let mut part = |at, size: [u32; 2], rgba: &[u8]| {
+            textures.update_part(&mut atlas, Some("a"), &name, at, size, rgba)
+        };
+        part([1920, 1920], [128, 128], &cell).unwrap();
+        part([0, 128], [128, 128], &cell).unwrap();
+        part([0, 128], [128, 128], &cell).unwrap();
+        assert_eq!(part([1921, 0], [128, 128], &cell), Err(BadSize));
+        assert_eq!(part([u32::MAX, 0], [128, 128], &cell), Err(BadSize));
+        assert_eq!(part([0, 0], [128, 127], &cell), Err(BadSize));
+        assert_eq!(
+            picture.take_dirty(),
+            [[1920, 1920, 128, 128], [0, 128, 128, 128]]
+        );
+        assert_eq!(picture.part([2047, 2047, 1, 1], [1, 1]), red);
+        assert_eq!(picture.part([1919, 2047, 1, 1], [1, 1]), [9; 4]);
+        assert!(drained(&mut textures, &mut atlas).is_empty());
+        // A rebuilt atlas names it again; a smaller size moves it into the page; a free drops it.
+        let mut rebuilt = self::atlas(ORIGIN);
+        textures.rebind(&mut rebuilt);
+        assert!(rebuilt.own_image("a:sheet").is_some());
+        textures
+            .update(&mut rebuilt, Some("a"), &name, [8, 8], &pixels([8, 8], red))
+            .unwrap();
+        assert!(rebuilt.own_image("a:sheet").is_none());
+        assert!(rebuilt.sprites.contains_key("a:sheet"));
+        drained(&mut textures, &mut rebuilt);
+        // A part of a page image is a patch of that part alone.
+        textures
+            .update_part(
+                &mut rebuilt,
+                Some("a"),
+                &name,
+                [6, 7],
+                [2, 1],
+                &pixels([2, 1], red),
+            )
+            .unwrap();
+        let patch = &drained(&mut textures, &mut rebuilt)[0];
+        assert_eq!(
+            [patch.x, patch.y, patch.width, patch.height],
+            [518, 607, 2, 1]
+        );
+        let weak = Arc::downgrade(&picture);
+        drop((picture, atlas));
+        assert!(weak.upgrade().is_none(), "nothing keeps the dropped pixels");
+        textures.free(&mut rebuilt, Some("a"), &name).unwrap();
+        assert!(!rebuilt.sprites.contains_key("a:sheet"));
     }
 
     #[test]
@@ -854,12 +985,7 @@ mod tests {
             )
         };
         let before = state(&textures, &atlas);
-        let (wide, long, big, bar) = (
-            pixels([32, 14], [5; 4]),
-            pixels([33, 1], [0; 4]),
-            pixels([32, 32], [0; 4]),
-            pixels([30, 8], [6; 4]),
-        );
+        let (long, big) = (pixels([33, 1], [0; 4]), pixels([32, 32], [0; 4]));
         type Call<'a> = (
             Option<&'a str>,
             &'a str,
@@ -867,8 +993,7 @@ mod tests {
             &'a [u8],
             DynamicTextureError,
         );
-        // `c` shares `a`'s half, the left: both halves held another mod's images when it came.
-        let refusals: [Call<'_>; 12] = [
+        let refusals: [Call<'_>; 11] = [
             (None, "a:x", [1, 1], &tiny, NotOwned),
             (Some("b"), "a:x", [1, 1], &tiny, NotOwned),
             (Some("minecraft"), "minecraft:x", [1, 1], &tiny, NotOwned),
@@ -880,7 +1005,6 @@ mod tests {
             (Some("c"), "c:panel", [1, 1], &tiny, NameTaken),
             (Some("a"), "a:four", [16, 16], &square, OverBudget),
             (Some("b"), "b:p4", [1, 1], &tiny, OverBudget),
-            (Some("c"), "c:wide", [32, 14], &wide, NoSlot),
         ];
         for (owner, name, size, rgba, refusal) in refusals {
             let got = textures.create(&mut atlas, owner, &id(name), size, rgba);
@@ -892,12 +1016,11 @@ mod tests {
             );
         }
         let one = id("a:one");
-        let updates: [Call<'_>; 5] = [
+        let updates: [Call<'_>; 4] = [
             (Some("b"), "a:one", [1, 1], &tiny, NotOwned),
             (Some("c"), "c:none", [1, 1], &tiny, Unknown),
             (Some("a"), "a:one", [16, 16], &square[..16], BadSize),
             (Some("a"), "a:one", [32, 32], &big, OverBudget),
-            (Some("a"), "a:one", [30, 8], &bar, NoSlot),
         ];
         for (owner, name, size, rgba, refusal) in updates {
             let got = textures.update(&mut atlas, owner, &id(name), size, rgba);

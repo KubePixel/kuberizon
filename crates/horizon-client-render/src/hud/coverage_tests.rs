@@ -5,13 +5,7 @@ use crate::gfx::hud_coverage;
 fn standalone_picture_draw_order_and_screen_exit_release() {
     let _gpu = crate::gfx::test_gpu::lock();
     let Some(mut gpu) = Gpu::new() else { return };
-    let image = Arc::new(pictures::Picture {
-        id: u64::MAX,
-        width: 1,
-        height: 1,
-        pixels: vec![255, 0, 0, 255],
-        flags: TextureFlags::default(),
-    });
+    let image = pictures::Picture::new([1, 1], vec![255, 0, 0, 255], TextureFlags::default());
     let weak = Arc::downgrade(&image);
     let mut batch = HudBatch::scratch([4, 2]);
     batch.pictures.push(image.clone());
@@ -604,13 +598,7 @@ fn translated_gui_text_uses_each_fonts_page_and_stock_needs_no_page() {
 fn a_pack_blit_replaces_its_native_tiles_only_with_the_packs_shader() {
     let _gpu = crate::gfx::test_gpu::lock();
     let Some(mut gpu) = Gpu::new() else { return };
-    let image = Arc::new(pictures::Picture {
-        id: u64::MAX - 1,
-        width: 1,
-        height: 1,
-        pixels: vec![255, 0, 0, 255],
-        flags: TextureFlags::default(),
-    });
+    let image = pictures::Picture::new([1, 1], vec![255, 0, 0, 255], TextureFlags::default());
     let mut batch = HudBatch::scratch([4, 2]);
     batch.pictures.push(image.clone());
     let rect = Rect {

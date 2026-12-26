@@ -247,13 +247,11 @@ impl Game<'_> {
                             .trim_end_matches(".png");
                         let replaced = self.replaced_screen_texture(name);
                         let name = replaced.as_deref().unwrap_or(name);
-                        batch.sprite_region(
-                            atlas,
-                            name,
-                            [ox + *x as f32, oy + *y as f32, *w as f32, *h as f32],
-                            *tw as f32,
-                            *th as f32,
-                        );
+                        let dest = [ox + *x as f32, oy + *y as f32, *w as f32, *h as f32];
+                        let dims = [*tw as f32, *th as f32];
+                        if !batch.own_image_blit(atlas, name, dest, [0.0; 2], dims) {
+                            batch.sprite_region(atlas, name, dest, dims[0], dims[1]);
+                        }
                     }
                 }
                 ScreenDraw::Sprite { id, x, y, .. } => batch.sprite(

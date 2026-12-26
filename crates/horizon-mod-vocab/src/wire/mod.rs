@@ -480,11 +480,27 @@ impl<T> Append<T> {
 pub trait Put {
     /// Writes it.
     fn put_to(&self, out: &mut Writer);
+    // hidden: internal slice encoding specialization, not a mod-facing API
+    /// Writes a borrowed list of it; [`Wire`] values use their own list codec, so an image's
+    /// bytes cross in one copy.
+    #[doc(hidden)]
+    fn put_slice(items: &[Self], out: &mut Writer)
+    where
+        Self: Sized,
+    {
+        out.put_len(items.len());
+        for item in items {
+            out.put(item);
+        }
+    }
 }
 
 impl<T: Wire> Put for T {
     fn put_to(&self, out: &mut Writer) {
         self.put(out);
+    }
+    fn put_slice(items: &[Self], out: &mut Writer) {
+        T::put_list(items, out);
     }
 }
 
@@ -507,10 +523,7 @@ impl Wire for &str {
 
 impl<T: Put> Put for [T] {
     fn put_to(&self, out: &mut Writer) {
-        out.put_len(self.len());
-        for item in self {
-            out.put(item);
-        }
+        T::put_slice(self, out);
     }
 }
 
@@ -794,9 +807,11 @@ macro_rules! numbers {
                 let len = input.take_len(<Self as Wire>::MIN)?;
                 let size = len.checked_mul(<Self as Wire>::MIN).ok_or(WireError::Length)?;
                 let bytes = input.take_bytes(size)?;
-                Ok(bytes.chunks_exact(<Self as Wire>::MIN).map(|chunk| {
-                    Self::from_le_bytes(chunk.try_into().expect("a fixed-size chunk"))
-                }).collect())
+                let mut items = vec![Self::default(); len];
+                bytemuck::cast_slice_mut(&mut items).copy_from_slice(bytes);
+                #[cfg(target_endian = "big")]
+                for item in &mut items { *item = Self::from_le_bytes(item.to_ne_bytes()); }
+                Ok(items)
             }
         }
     )*};
@@ -1569,6 +1584,25 @@ mod tests {
         bytes(Some(1u16), &[1, 1, 0]);
         bytes(vec!["ab".to_owned()], &[1, 0, 0, 0, 2, 0, 0, 0, 97, 98]);
         bytes(serde_json::json!(1), &[1, 0, 0, 0, 49]);
+    }
+
+    /// A borrowed list writes the bytes of its `Vec`, numbers in one copy and others one by one.
+    #[test]
+    fn borrowed_lists_write_the_bytes_of_their_vecs() {
+        fn same<T: super::Wire + Clone + PartialEq + std::fmt::Debug>(items: &[T]) {
+            let (mut slice, mut list) = (super::Writer::new(), super::Writer::new());
+            slice.put(items);
+            list.put(&items.to_vec());
+            assert_eq!(slice.bytes(), list.bytes());
+            assert_eq!(
+                super::Reader::decode::<Vec<T>>(slice.bytes()).unwrap(),
+                items
+            );
+        }
+        same::<u8>(&[]);
+        same(&[1u8, 2, 255]);
+        same(&[-2.5f32, 1e30]);
+        same(&["a".to_owned(), String::new()]);
     }
 
     use super::*;

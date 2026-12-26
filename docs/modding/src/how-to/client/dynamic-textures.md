@@ -4,13 +4,14 @@ A client mod that makes its images while the game runs (an emoji set it download
 its own font) creates each one under a name and draws it as a GUI sprite, with no resource reload. This is
 vanilla's `DynamicTexture`: Java registers one with `TextureManager.register(id, texture)`, sends its pixels with
 `DynamicTexture.upload()`, draws it with `GuiGraphics.blit(id, ...)` and frees it with `TextureManager.release(id)`.
-In Horizon the image lives in a page of the GUI atlas, so it draws wherever a GUI sprite does.
+In Horizon the image lives in a page of the GUI atlas, so it draws wherever a GUI sprite does; one too large for the
+page has a texture of its own.
 
 Sunrise added this capability first, so the calls, `DynamicTextureBudget` and the refusals have Sunrise's names
-and signatures: code that calls only these four and matches `DynamicTextureError` non-exhaustively reads the
+and signatures: code that calls only those four and matches `DynamicTextureError` non-exhaustively reads the
 same in both games. Sunrise's size classes (`DYNAMIC_TEXTURE_CLASSES`) and its `ClassChange` refusal have no
-counterpart here, so a mod that names either builds only for Sunrise. The byte budget and the longest side are
-Sunrise's too; the image budget is not: 1024 images a mod here, 16 there.
+counterpart here, so a mod that names either builds only for Sunrise. The budgets are larger here: 1024 images, 20 MiB
+and 2048 pixels a side, for Sunrise's 16, 4 MiB and 1024. `update_dynamic_texture_part` is Horizon's.
 
 ```rust,ignore
 use mod_api::prelude::*;
@@ -44,7 +45,7 @@ fn gui_render_post(&self, _: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>
 }
 ```
 
-The four calls are on the client host. Create, update and free change the game's atlas, so they take
+The calls are on the client host. Create, update and free change the game's atlas, so they take
 `&mut dyn ClientHost`: call them from a hook that has it, such as `client_tick_post`, not from inside a draw. The
 budget only reads, so a shared `&dyn ClientHost` is enough for it.
 
@@ -53,6 +54,9 @@ budget only reads, so a shared `&dyn ClientHost` is enough for it.
 - **`update_dynamic_texture(id, width, height, rgba)`** gives it new pixels. The size may change: the image stays
   where it is when the new size fits there, and moves when it is larger. Update when the image changed, not every
   frame: each update copies the pixels and uploads the image.
+- **`update_dynamic_texture_part(id, at, size, rgba)`** gives new pixels to the `size` part at `at` from the top left,
+  and only that part uploads. For an image of many cells that change one at a time (a map, a trail on water), keep one
+  image and write the cells that changed: 2048 x 2048 holds 256 cells of 128 x 128.
 - **`free_dynamic_texture(id)`** frees it: the name is gone at once, and its room in the mod's half of the page and
   its share of the budget come back. An image never freed lasts until the game ends.
 - **`dynamic_texture_budget()`** answers what the mod may still create, `DynamicTextureBudget { images, bytes }`.
@@ -67,6 +71,14 @@ The id is a GUI sprite like any other:
   "mymod:emoji/smile".into(), fallback: None })`, draws it in one 8 x 8 glyph cell. That is how a chat emoji works:
   in `client_chat_received`, replace `message` with a `Text` whose `:smile:` spans are such objects. The text box the
   player types in holds plain characters, so it shows `:smile:` until the message is sent.
+
+- `event.draw.textured_quads(id, &quads, light)`, in `render_level_stage` or `submit_custom_geometry`, draws it in the
+  world: translucent quads with a colour and a light, behind what is nearer.
+
+  ```rust,ignore
+  let quad = PipelineQuad::new(corners, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], 0xFFFF_FFFF);
+  event.draw.textured_quads("mymod:trail", &[quad], LightCoords::FULL_BRIGHT);
+  ```
 
 Sampling is the atlas's: nearest, as GUI sprites. Each image keeps a transparent texel to its right and below it,
 so its neighbours never bleed into its edges.
@@ -98,28 +110,31 @@ and its later images follow it there:
 
 In its half, each image takes its size plus one transparent texel to its right and one below it. An image takes the
 smallest free space it fits, so images of one size fill the half row by row, and a short image beside a tall one
-starts rows of its own next to it. When the mod's half has no space left for an image, `create` is `NoSlot`, and so
-is an `update` that grows an image past what fits. Free an image, or make it smaller.
+starts rows of its own next to it.
+
+An image longer than 1024 on a side, and one its half has no space left for, gets a GPU texture of its own. It draws
+with `DrawContext::sprite` and `texture`, `textured_quads` and as a `screen_texture`. What needs a place in the atlas
+does not find it: `gui_sprite`, inline objects in text and capes; make those images first. The GPU holds such a texture
+only while frames draw it, so one no longer drawn, or of a level that was left, costs the game's copy of its pixels
+until the mod frees it.
 
 | Limit | Value | Refusal |
 |---|---|---|
 | Images a mod holds | `DYNAMIC_TEXTURE_MOD_IMAGES`, 1024 | `OverBudget` |
-| Pixels a mod holds | `DYNAMIC_TEXTURE_MOD_BYTES`, 4 MiB (`width * height * 4` an image) | `OverBudget` |
-| Longest side | `DYNAMIC_TEXTURE_MAX_SIDE`, 1024 pixels | `TooLarge` |
+| Pixels a mod holds | `DYNAMIC_TEXTURE_MOD_BYTES`, 20 MiB (`width * height * 4` an image) | `OverBudget` |
+| Longest side | `DYNAMIC_TEXTURE_MAX_SIDE`, 2048 pixels | `TooLarge` |
 
 What a half holds for a mod that has it to itself, as each of two mods does:
 
 - 1024 images of any one size up to 32 x 32, the whole image budget;
-- a whole byte budget of images of one size whose sides are powers of two from 32 to 1024: 1024 emoji of 32 x 32,
+- 4 MiB of images of one size whose sides are powers of two from 32 to 1024: 1024 emoji of 32 x 32,
   256 images of 64 x 64, 64 of 128 x 128, 16 of 256 x 256, 4 of 512 x 512, or one of 1024 x 1024. The same holds for
   sides that differ, such as two images of 1024 x 512.
 
 Other shapes use the half less well, because the transparent texels cost more next to a short side. A strip of
-1 x 1024 takes 2 x 1025 texels, so a half holds 528 of them, not the 1024 the byte budget allows. Mixed sizes leave
-gaps between rows, so the half can be full before the budget is spent. Such a mod is refused with `NoSlot`, and
-the other half's room does not change.
+1 x 1024 takes 2 x 1025 texels, so a half holds 528 of them. Mixed sizes leave gaps between rows.
 
-These are limits of the atlas page; vanilla's `TextureManager` has none, so read what remains with
+The budgets are the game's; vanilla's `TextureManager` has none, so read what remains with
 `dynamic_texture_budget` rather than assume. The bytes are what the game keeps of each image's last pixels, to put
 them back after a resource reload; an update counts its new size in place of the old, and a free gives its share
 back.
@@ -131,10 +146,10 @@ Every call answers `Result<_, DynamicTextureError>`, and a refused call changes 
 | Refusal | When |
 |---|---|
 | `NotOwned` | the id is outside the calling mod's namespaces, or the image is another mod's |
-| `BadSize` | a side is 0, or the pixels are not `width * height * 4` bytes |
-| `TooLarge` | a side is longer than 1024 |
-| `NoSlot` | the mod's half of the page has no room left for the image |
-| `OverBudget` | the mod would pass 1024 images or 4 MiB |
+| `BadSize` | a side is 0, the pixels are not `width * height * 4` bytes, or a part passes the image's edges |
+| `TooLarge` | a side is longer than 2048 |
+| `NoSlot` | no longer answered |
+| `OverBudget` | the mod would pass 1024 images or 20 MiB |
 | `NameTaken` | `create` of an id that names an image or a GUI sprite, in either form |
 | `Unknown` | `update` or `free` of an id that names no image |
 | `Unavailable` | no page here: a server, or no client mod loaded |

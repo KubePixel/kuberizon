@@ -852,4 +852,13 @@ impl WorldDrawContext for GameWorldDrawContext<'_, '_> {
         self.game
             .native_world_draw_text(&mut *self.surface, text, Some(self.game.at_light(light)))
     }
+    fn textured_quads(
+        &mut self,
+        texture: &str,
+        quads: &[PipelineQuad],
+        light: LightCoords,
+    ) -> bool {
+        self.game
+            .native_world_draw_textured_quads(&mut *self.surface, texture, quads, light)
+    }
 }

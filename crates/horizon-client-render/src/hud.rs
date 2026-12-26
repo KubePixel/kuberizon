@@ -3876,7 +3876,7 @@ const GUI_ADDITIVE: wgpu::BlendState = wgpu::BlendState {
 };
 
 pub struct HudRenderer {
-    pictures: HashMap<u64, (Arc<pictures::Picture>, wgpu::BindGroup)>,
+    pictures: HashMap<u64, pictures::Uploaded>,
     /// The pooled off-screen targets of picture-in-picture elements.
     pips: pip::Pips,
     pub sprite_animations: Vec<(Rect, crate::sprites::SpriteAnimation, (usize, usize, u32))>,

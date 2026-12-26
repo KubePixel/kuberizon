@@ -4643,16 +4643,19 @@ impl Game<'_> {
         dst: [f32; 4],
         tint: Option<u32>,
     ) -> bool {
-        let Some(mut r) = self.gui.atlas.sprites.get(name).copied() else {
-            return false;
+        let atlas = &self.gui.atlas;
+        let [a, red, green, blue] = tint.unwrap_or(u32::MAX).to_be_bytes();
+        let tint = rgba(red, green, blue, a);
+        let Some(mut r) = atlas.sprites.get(name).copied() else {
+            return atlas.own_image(name).is_some()
+                && batch.picture_part(atlas, name, Some(src), dst, tint);
         };
         let (du, dv) = ((r.u1 - r.u0) / r.w as f32, (r.v1 - r.v0) / r.h as f32);
         r.u0 += src[0] * du;
         r.v0 += src[1] * dv;
         r.u1 = r.u0 + src[2] * du;
         r.v1 = r.v0 + src[3] * dv;
-        let [a, red, green, blue] = tint.unwrap_or(u32::MAX).to_be_bytes();
-        batch.rect_uv(dst[0], dst[1], dst[2], dst[3], r, rgba(red, green, blue, a));
+        batch.rect_uv(dst[0], dst[1], dst[2], dst[3], r, tint);
         true
     }
     /// [`DrawContext::texture`]: part `src` of the standalone texture `id`

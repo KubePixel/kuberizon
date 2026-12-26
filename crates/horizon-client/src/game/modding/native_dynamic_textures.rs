@@ -35,6 +35,18 @@ impl Game<'_> {
         self.dynamic_textures
             .update(&mut self.gui.atlas, owner, id, [width, height], rgba)
     }
+    /// A part of the calling mod's image `id` given new pixels, uploaded with the next frame.
+    pub(in crate::game) fn update_dynamic_texture_part(
+        &mut self,
+        id: &Identifier,
+        at: [u32; 2],
+        size: [u32; 2],
+        rgba: &[u8],
+    ) -> Result<(), DynamicTextureError> {
+        let owner = mod_api::content::crash::current_native_mod();
+        self.dynamic_textures
+            .update_part(&mut self.gui.atlas, owner, id, at, size, rgba)
+    }
     /// The calling mod's image `id` freed: its name and room go at once.
     pub(in crate::game) fn free_dynamic_texture(
         &mut self,

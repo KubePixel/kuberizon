@@ -13,8 +13,8 @@ use horizon_client::world_geometry::{self, ModelBatch, WorldGeometry};
 use horizon_client::world_primitives::{MAX_BEAM_HEIGHT, text_unit};
 use mod_api::{
     DrawError, InstanceError, LightCoords, ModelInstance, ModelRef, PipelineDrawError,
-    PipelineQuad, RenderLevelStage, RenderPipelineRef, WorldBeam, WorldDrawUsage, WorldLine,
-    WorldQuad, WorldText,
+    PipelineQuad, RenderLevelStage, RenderPipelineRef, WorldBeam, WorldDepth, WorldDrawUsage,
+    WorldLine, WorldQuad, WorldText,
 };
 
 impl Game<'_> {
@@ -179,6 +179,34 @@ impl Game<'_> {
             quad.color = multiply(quad.color, abgr(texel));
         }
         draw.quads(&quads)
+    }
+    /// `WorldDrawContext::textured_quads`.
+    pub(in crate::game) fn native_world_draw_textured_quads(
+        &self,
+        draw: &mut WorldGeometry,
+        texture: &str,
+        quads: &[PipelineQuad],
+        light: LightCoords,
+    ) -> bool {
+        let texel = abgr(self.at_light(light));
+        let mut quads = quads.to_vec();
+        for quad in &mut quads {
+            quad.color = multiply(quad.color, texel);
+        }
+        let atlas = &self.gui.atlas;
+        if let Some(r) = atlas.sprites.get(texture) {
+            let rect = [r.u0, r.v0, r.u1, r.v1];
+            return draw
+                .image_vertices(&quads, rect)
+                .and_then(|vertices| draw.atlas_quads(WorldDepth::Tested, &vertices))
+                .is_ok();
+        }
+        let Some(image) = atlas.own_image(texture) else {
+            return false;
+        };
+        draw.image_vertices(&quads, [0.0, 0.0, 1.0, 1.0])
+            .and_then(|vertices| draw.image_quads(image, &vertices))
+            .is_ok()
     }
     /// A beacon's beam, as `BeaconRenderer.submitBeaconBeam` draws one at this view's game
     /// time: its colour's alpha scales the beacon's own (the core's 255, the glow's 32).

@@ -1,6 +1,7 @@
 //! Fixed-capacity output for a view's custom geometry; the GPU consumer owns drawing.
 use crate::gfx::mod_pipelines::{self, PipelineRun, PipelineVertex};
-use crate::gfx::world_primitives::{Batch, DEFAULT_CAPACITY as CAPACITY, STAGES};
+use crate::gfx::world_primitives::{Batch, DEFAULT_CAPACITY as CAPACITY, ImageRun, STAGES};
+use crate::hud::pictures::Picture;
 use crate::{gizmos, mesher::Vertex};
 use glam::{DVec3, Mat4, Vec3, Vec4};
 use mod_api::{
@@ -45,6 +46,11 @@ pub struct WorldGeometry {
     /// a stage. They count against the quad capacity.
     pipeline_quads: Vec<PipelineVertex>,
     pipeline_runs: Vec<PipelineRun>,
+    /// Quads of images with a texture of their own, their runs and those images. They count
+    /// against the quad capacity too.
+    image_quads: Vec<Vertex>,
+    image_runs: Vec<ImageRun>,
+    images: Vec<std::sync::Arc<Picture>>,
     /// `PipelineFrame.time` for this view.
     time: f32,
     copies: Vec<ModelCopy>,
@@ -71,6 +77,9 @@ impl Default for WorldGeometry {
             quads: std::array::from_fn(|_| Vec::with_capacity(CAPACITY as usize * 4)),
             pipeline_quads: Vec::with_capacity(CAPACITY as usize * 4),
             pipeline_runs: Vec::with_capacity(CAPACITY as usize),
+            image_quads: Vec::new(),
+            image_runs: Vec::new(),
+            images: Vec::new(),
             time: 0.0,
             copies: Vec::with_capacity(INSTANCE_CAPACITY as usize),
             block_entities: None,
@@ -93,6 +102,9 @@ impl WorldGeometry {
         self.quads.iter_mut().for_each(Vec::clear);
         self.pipeline_quads.clear();
         self.pipeline_runs.clear();
+        self.image_quads.clear();
+        self.image_runs.clear();
+        self.images.clear();
         self.clear_copies();
         self.block_entities = None;
         self.translucent.clear();
@@ -141,7 +153,7 @@ impl WorldGeometry {
             self.lines.iter().map(|v| v.len() as u32).sum(),
             CAPACITY,
             self.quads.iter().map(|v| v.len() as u32 / 4).sum::<u32>()
-                + self.pipeline_quads.len() as u32 / 4,
+                + (self.pipeline_quads.len() + self.image_quads.len()) as u32 / 4,
             CAPACITY,
             self.accepted_models,
             INSTANCE_CAPACITY,
@@ -345,6 +357,64 @@ impl WorldGeometry {
         self.quads[usize::from(depth == WorldDepth::ThroughWalls)].extend_from_slice(vertices);
         Ok(())
     }
+    /// `quads` as camera-relative vertices, their coordinates (0 to 1, held there) turned into the
+    /// `[u0, v0, u1, v1]` rect of the texture that holds the image.
+    pub fn image_vertices(
+        &self,
+        quads: &[PipelineQuad],
+        [u0, v0, u1, v1]: [f32; 4],
+    ) -> Result<Vec<Vertex>, DrawError> {
+        self.validate_positions(quads.iter().flat_map(|q| q.corners))?;
+        if quads.iter().flat_map(|q| q.uv).flatten().any(f32::is_nan) {
+            return Err(DrawError::NonFinite);
+        }
+        let vertex = |q: &PipelineQuad, corner: usize| {
+            let [u, v] = q.uv[corner].map(|c| c.clamp(0.0, 1.0));
+            Vertex {
+                pos: std::array::from_fn(|i| (q.corners[corner][i] - self.camera[i]) as f32),
+                uv: [u0 + (u1 - u0) * u, v0 + (v1 - v0) * v],
+                color: crate::world_primitives::vertex_color(q.color, 255),
+                layer: 0,
+                light: 0,
+                normal: [0; 4],
+                glint_uv: [0.0; 2],
+            }
+        };
+        Ok(quads
+            .iter()
+            .flat_map(|q| (0..4).map(move |corner| vertex(q, corner)))
+            .collect())
+    }
+    /// Append quads (`image_vertices`) of `image`'s own texture, whole, or leave the output
+    /// unchanged: past the capacity, and in a view whose images are not uploaded (a
+    /// picture-in-picture).
+    pub fn image_quads(
+        &mut self,
+        image: std::sync::Arc<Picture>,
+        vertices: &[Vertex],
+    ) -> Result<(), DrawError> {
+        let quads = vertices.len() as u32 / 4;
+        if self.block_entities.is_none() || quads > CAPACITY - self.usage().quads {
+            return Err(DrawError::CapacityExceeded);
+        }
+        if quads == 0 {
+            return Ok(());
+        }
+        self.image_quads.extend_from_slice(vertices);
+        let (id, stage) = (image.id(), self.stage as u32);
+        match self.image_runs.last_mut() {
+            Some(run) if run.id == id && run.stage == stage => run.quads += quads,
+            _ => self.image_runs.push(ImageRun { id, stage, quads }),
+        }
+        if !self.images.iter().any(|held| held.id() == id) {
+            self.images.push(image);
+        }
+        Ok(())
+    }
+    /// The images this view draws from textures of their own, for the frame to upload.
+    pub fn images(&self) -> &[std::sync::Arc<Picture>] {
+        &self.images
+    }
     /// Append an entire batch of quads drawn by the mod pipeline in `slot`, or leave the
     /// output unchanged. The caller has resolved the handle; quads that follow the last ones
     /// with the same pipeline and stage join their run.
@@ -397,6 +467,8 @@ impl WorldGeometry {
             lines_through: &self.lines[1],
             quads: &self.quads[0],
             quads_through: &self.quads[1],
+            images: &self.image_quads,
+            image_runs: &self.image_runs,
             stage_ends: self.stage_ends(),
             pipelines: mod_pipelines::Batch {
                 set: None,

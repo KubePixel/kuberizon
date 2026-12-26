@@ -992,4 +992,21 @@ pub trait WorldDrawContext {
     fn text_lit(&mut self, text: &WorldText, light: LightCoords) -> Result<(), DrawError> {
         unimplemented!("WorldDrawContext::text_lit")
     }
+    /// Draw world quads textured with `texture`, the id of a dynamic texture
+    /// (`create_dynamic_texture`) or a sprite `DrawContext::sprite` takes: `uv` runs from (0, 0) at
+    /// its top left to (1, 1), and past that shows its edge. Translucent, two-sided, sampled
+    /// nearest, times `color` and the lightmap at `light` ([`LightCoords::FULL_BRIGHT`] for the
+    /// texture as it is), hidden behind what is nearer and writing no depth. A stage's quads draw
+    /// in the order submitted, those of an image with a texture of its own after the stage's
+    /// others. They count against the same per-view capacity as [`Self::quads`]. False, with nothing
+    /// drawn, for a name the atlas lacks, a coordinate that is not finite, past the capacity, and
+    /// in a picture-in-picture for an image with a texture of its own.
+    fn textured_quads(
+        &mut self,
+        texture: &str,
+        quads: &[PipelineQuad],
+        light: LightCoords,
+    ) -> bool {
+        unimplemented!("WorldDrawContext::textured_quads")
+    }
 }

@@ -90,14 +90,18 @@ pub trait ClientRenderClientHost {
     /// reach the GPU with the next frame. It lasts, through resource reloads, until
     /// [`free_dynamic_texture`](Self::free_dynamic_texture) or the game's end.
     ///
+    /// An image longer than 1024 on a side, or that finds no room in the half (about 4 MiB), gets a
+    /// texture of its own, which the GPU holds only while a frame draws it. `DrawContext::sprite`
+    /// and `texture`, `WorldDrawContext::textured_quads` and `screen_texture` draw it as any other;
+    /// what needs a place in the atlas does not find it: `gui_sprite`, inline text objects, capes.
+    ///
     /// Refused by name, with nothing changed and nothing allocated, as [`DynamicTextureError`]
     /// lists: `Unavailable` when the atlas has no page, `NotOwned` for an id outside the mod's
     /// namespaces, `BadSize` for a side of 0 or pixels that are not `width * height * 4` bytes,
     /// `TooLarge` for a side past [`DYNAMIC_TEXTURE_MAX_SIDE`], `NameTaken` for an id that
     /// already names an image or a GUI sprite in either of its forms (`ns:path` and
-    /// `ns:gui/sprites/path`), `OverBudget` past the mod's [`DYNAMIC_TEXTURE_MOD_IMAGES`] images
-    /// or [`DYNAMIC_TEXTURE_MOD_BYTES`] of pixels, and `NoSlot` when the mod's half of the page
-    /// has no room left for the image. The game keeps a copy of the pixels, counted in the byte
+    /// `ns:gui/sprites/path`), and `OverBudget` past the mod's [`DYNAMIC_TEXTURE_MOD_IMAGES`]
+    /// images or [`DYNAMIC_TEXTURE_MOD_BYTES`] of pixels. The game keeps a copy of the pixels, counted in the byte
     /// budget, to upload them again into a rebuilt atlas.
     #[access(WorldOnly)]
     fn create_dynamic_texture(
@@ -111,14 +115,13 @@ pub trait ClientRenderClientHost {
     /// Vanilla's `DynamicTexture.upload` of new pixels: the calling mod's image `id` takes
     /// `rgba`, `width * height` pixels of four bytes, from the next frame on. The size may change:
     /// the sprite `id` takes the new size, in the place the image holds when it fits there, or in
-    /// a new one (then the mod's half needs room for the new size beside the old). Each update is
-    /// one copy into the kept pixels and one upload of the image, so send one when the image
-    /// changed, not every frame.
+    /// a new one. Each update is one copy into the kept pixels and one upload of the image, so send
+    /// one when the image changed, not every frame, and
+    /// [`update_dynamic_texture_part`](Self::update_dynamic_texture_part) when only a part did.
     ///
     /// Refused by name, with nothing changed, as [`DynamicTextureError`] lists: `Unavailable`,
-    /// `NotOwned`, `Unknown` for an id that names no image, `BadSize`, `TooLarge`, `OverBudget`
-    /// when the new size would pass [`DYNAMIC_TEXTURE_MOD_BYTES`], and `NoSlot` when a larger
-    /// image finds no room.
+    /// `NotOwned`, `Unknown` for an id that names no image, `BadSize`, `TooLarge`, and `OverBudget`
+    /// when the new size would pass [`DYNAMIC_TEXTURE_MOD_BYTES`].
     #[access(WorldOnly)]
     fn update_dynamic_texture(
         &mut self,
@@ -151,8 +154,7 @@ pub trait ClientRenderClientHost {
     /// Side: client.
     /// What the calling mod may still create: images and bytes of pixels left of its
     /// [`DYNAMIC_TEXTURE_MOD_IMAGES`] and [`DYNAMIC_TEXTURE_MOD_BYTES`]. These are limits of the
-    /// atlas page, which vanilla's `TextureManager` does not have. The room left in the mod's half
-    /// of the page is not part of it. `Unavailable` when the atlas has no page, `NotOwned` when no
+    /// game's, which vanilla's `TextureManager` does not have. `Unavailable` when the atlas has no page, `NotOwned` when no
     /// mod is calling.
     #[access(WorldOnly)]
     fn dynamic_texture_budget(&self) -> Result<DynamicTextureBudget, DynamicTextureError>;
@@ -301,4 +303,19 @@ pub trait ClientRenderClientHost {
     /// once for each item, not each frame.
     #[access(WorldOnly)]
     fn item_pixels(&self, stack: &ItemStack, size: u32) -> Option<Vec<u8>>;
+    /// Side: client.
+    /// Vanilla's `CommandEncoder.writeToTexture` of a part of a `DynamicTexture`: the calling mod's
+    /// image `id` takes `rgba`, `size` (width, height) pixels of four bytes, at `at` from its top
+    /// left, from the next frame on. Only the parts written upload, so an image of many cells that
+    /// change one at a time (a map, a trail on water) costs its changed cells. Refused with nothing
+    /// changed: `Unavailable`, `NotOwned`, `Unknown`, and `BadSize` for a side of 0, pixels that
+    /// are not `width * height * 4` bytes and a part past the image's edges.
+    #[access(WorldOnly)]
+    fn update_dynamic_texture_part(
+        &mut self,
+        id: &Identifier,
+        at: [u32; 2],
+        size: [u32; 2],
+        rgba: &[u8],
+    ) -> Result<(), DynamicTextureError>;
 }

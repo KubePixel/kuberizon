@@ -9565,6 +9565,7 @@ impl Game<'_> {
         // geometry (game/blocks/maps/mod.rs, world text) upload with this batch; draining
         // map_patches any earlier leaves them a frame behind.
         hud.patches.append(&mut self.map_patches);
+        hud.pictures.extend_from_slice(world_geometry.images());
         // Client mods' dynamic textures created, updated or lost by a rebuilt atlas texture.
         self.dynamic_textures
             .patches(&mut self.gui.atlas, &mut hud.patches);

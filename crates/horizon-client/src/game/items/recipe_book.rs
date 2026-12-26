@@ -14,7 +14,7 @@ mod animation_draw_tests;
 use super::{Game, Screen};
 use horizon_client::{
     containers::{BlockEntity, FurnaceKind},
-    hud::{HudAtlas, HudBatch, Rect, rgba},
+    hud::{HudAtlas, HudBatch, rgba},
     items::ItemStack,
     menu::place::{PostPlace, Stacked},
     random_source,
@@ -2203,17 +2203,8 @@ impl Game<'_> {
                 Call::Blit {
                     x, y, w, h, u, v, ..
                 } => {
-                    if let Some(r) = self.screen_texture_rect("gui/recipe_book") {
-                        let (w, h) = (*w as f32, *h as f32);
-                        batch.rect_uv(
-                            *x as f32,
-                            *y as f32,
-                            w,
-                            h,
-                            sub_rect(r, [*u, *v, w, h]),
-                            u32::MAX,
-                        );
-                    }
+                    let dest = [*x, *y, *w, *h].map(|edge| edge as f32);
+                    self.screen_part(batch, "gui/recipe_book", dest, [*u, *v]);
                 }
                 Call::Sprite { id, x, y, w, h } => {
                     let name = format!("gui/sprites/{id}");
@@ -2337,19 +2328,6 @@ fn argb(c: i32) -> u32 {
     rgba((c >> 16) as u8, (c >> 8) as u8, c as u8, (c >> 24) as u8)
 }
 
-/// A sub-rectangle of a sprite given in texels.
-fn sub_rect(r: Rect, [x, y, w, h]: [f32; 4]) -> Rect {
-    let (du, dv) = ((r.u1 - r.u0) / r.w as f32, (r.v1 - r.v0) / r.h as f32);
-    Rect {
-        u0: r.u0 + x * du,
-        v0: r.v0 + y * dv,
-        u1: r.u0 + (x + w) * du,
-        v1: r.v0 + (y + h) * dv,
-        w: w as u32,
-        h: h as u32,
-    }
-}
-
 #[cfg(test)]
 mod request_generation_tests {
     use super::*;
@@ -2375,6 +2353,7 @@ mod tests {
     fn recipe_book_toggle_uses_the_widget_bounds_and_the_selected_sprite() {
         use super::*;
         use horizon_assets::resource_source::ResourceSource;
+        use horizon_client::hud::Rect;
 
         let mut atlas = HudAtlas::fonts(&ResourceSource::default()).unwrap();
         for (name, u0) in [

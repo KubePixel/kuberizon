@@ -31,7 +31,7 @@ fn pictures_are_lazy_shared_and_released_then_reloaded_from_the_pack() {
     // Nothing has been read: creating a picture after the cache works.
     png(&defaults, name, [1, 2, 3, 255]);
     let first = cache.get(name).unwrap();
-    assert_eq!(first.pixels, [1, 2, 3, 255]);
+    assert_eq!(first.part([0, 0, 1, 1], [1, 1]), [1, 2, 3, 255]);
     assert!(Arc::ptr_eq(&first, &cache.get(name).unwrap()));
     let weak = Arc::downgrade(&first);
     drop(first);
@@ -46,7 +46,7 @@ fn pictures_are_lazy_shared_and_released_then_reloaded_from_the_pack() {
     )
     .unwrap();
     let replacement = cache.get(name).unwrap();
-    assert_eq!(replacement.pixels, [4, 5, 6, 255]);
+    assert_eq!(replacement.part([0, 0, 1, 1], [1, 1]), [4, 5, 6, 255]);
     assert_eq!(
         replacement.flags,
         TextureFlags {

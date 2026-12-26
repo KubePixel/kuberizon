@@ -2,7 +2,7 @@
 //! the renderer keep decoded pixels/textures alive, so leaving the screen frees both.
 use super::*;
 use std::sync::{
-    Weak,
+    Mutex, Weak,
     atomic::{AtomicU64, Ordering},
 };
 
@@ -10,14 +10,89 @@ pub struct Picture {
     pub(super) id: u64,
     pub(super) width: u32,
     pub(super) height: u32,
-    pub(super) pixels: Vec<u8>,
     pub(super) flags: TextureFlags,
+    /// RGBA8, rows top to bottom. Only a mod's dynamic texture writes them again.
+    pixels: Mutex<Vec<u8>>,
+    /// The parts (x, y, width, height) written since the GPU last took them.
+    dirty: Mutex<Vec<[u32; 4]>>,
+}
+
+/// Written parts kept apart; past them the whole picture uploads again.
+const DIRTY_PARTS: usize = 1024;
+
+impl Picture {
+    pub(super) fn new(
+        [width, height]: [u32; 2],
+        pixels: Vec<u8>,
+        flags: TextureFlags,
+    ) -> Arc<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Arc::new(Self {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
+            width,
+            height,
+            flags,
+            pixels: Mutex::new(pixels),
+            dirty: Default::default(),
+        })
+    }
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+    pub fn size(&self) -> [u32; 2] {
+        [self.width, self.height]
+    }
+    fn whole(&self) -> [u32; 4] {
+        [0, 0, self.width, self.height]
+    }
+    /// The GPU lacks `part` from now on.
+    fn mark(&self, part: [u32; 4]) {
+        let whole = self.whole();
+        let mut dirty = self.dirty.lock().unwrap();
+        if part == whole || dirty.len() >= DIRTY_PARTS {
+            dirty.clear();
+            dirty.push(whole);
+        } else if !dirty.contains(&whole) && !dirty.contains(&part) {
+            dirty.push(part);
+        }
+    }
+    pub(super) fn mark_whole(&self) {
+        self.mark(self.whole());
+    }
+    /// New pixels for `part`, which lies inside the picture and has as many as `rgba`.
+    pub(super) fn write(&self, part: [u32; 4], rgba: &[u8]) {
+        let [x, y, w, _] = part.map(|v| v as usize);
+        let stride = self.width as usize * 4;
+        let mut pixels = self.pixels.lock().unwrap();
+        for (row, src) in rgba.chunks_exact(w * 4).enumerate() {
+            pixels[(y + row) * stride + x * 4..][..w * 4].copy_from_slice(src);
+        }
+        self.mark(part);
+    }
+    /// The parts to upload, told once.
+    pub(super) fn take_dirty(&self) -> Vec<[u32; 4]> {
+        std::mem::take(&mut self.dirty.lock().unwrap())
+    }
+    /// The pixels of `part`, in rows of `width` texels and `height` rows: past the part, clear.
+    pub(super) fn part(&self, part: [u32; 4], [width, height]: [u32; 2]) -> Vec<u8> {
+        let [x, y, w, h] = part.map(|v| v as usize);
+        let (stride, row_bytes) = (self.width as usize * 4, width as usize * 4);
+        let pixels = self.pixels.lock().unwrap();
+        let mut out = vec![0; row_bytes * height as usize];
+        for row in 0..h {
+            out[row * row_bytes..][..w * 4]
+                .copy_from_slice(&pixels[(y + row) * stride + x * 4..][..w * 4]);
+        }
+        out
+    }
 }
 
 #[derive(Default)]
 pub(super) struct Cache {
     roots: Vec<crate::resource_source::ResourceSource>,
     entries: HashMap<String, Option<Weak<Picture>>>,
+    /// Client mods' dynamic textures the atlas page doesn't hold, by id (`dynamic_textures`).
+    own: HashMap<String, Arc<Picture>>,
 }
 
 impl Cache {
@@ -27,10 +102,13 @@ impl Cache {
     ) -> Self {
         Self {
             roots: vec![root.clone(), defaults.clone()],
-            entries: HashMap::new(),
+            ..Default::default()
         }
     }
     fn get(&mut self, name: &str) -> Option<Arc<Picture>> {
+        if let Some(own) = self.own.get(name) {
+            return Some(own.clone());
+        }
         if let Some(cached) = self.entries.get(name) {
             let weak = cached.as_ref()?;
             if let Some(image) = weak.upgrade() {
@@ -51,20 +129,35 @@ impl Cache {
                     .unwrap_or_default();
                 Some((image, flags))
             })
-            .map(|((width, height, pixels), flags)| {
-                static NEXT: AtomicU64 = AtomicU64::new(1);
-                Arc::new(Picture {
-                    id: NEXT.fetch_add(1, Ordering::Relaxed),
-                    width,
-                    height,
-                    pixels,
-                    flags,
-                })
-            });
+            .map(|((width, height, pixels), flags)| Picture::new([width, height], pixels, flags));
         self.entries
             .insert(name.into(), image.as_ref().map(Arc::downgrade));
         image
     }
+}
+
+impl HudAtlas {
+    /// The dynamic texture `name`, when it has a texture of its own rather than a place here.
+    pub fn own_image(&self, name: &str) -> Option<Arc<Picture>> {
+        self.pictures.lock().unwrap().own.get(name).cloned()
+    }
+    /// Names a dynamic texture with a texture of its own, or takes the name back.
+    pub(super) fn name_own_image(&mut self, name: &str, image: Option<Arc<Picture>>) {
+        let own = &mut self.pictures.get_mut().unwrap().own;
+        match image {
+            Some(image) => drop(own.insert(name.into(), image)),
+            None => drop(own.remove(name)),
+        }
+    }
+}
+
+/// A picture on the GPU.
+pub(super) struct Uploaded {
+    /// Kept for its pixels while the texture lives: a lost upload is made again from them.
+    _picture: Arc<Picture>,
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    group: wgpu::BindGroup,
 }
 
 impl HudBatch {
@@ -175,6 +268,24 @@ impl HudBatch {
         self.texture_blit_cut(atlas, texture, dest, source, dims, false);
     }
 
+    /// [`Self::texture_blit`] of an image with a GPU texture of its own ([`HudAtlas::own_image`]);
+    /// false, with nothing drawn, for any other name.
+    pub fn own_image_blit(
+        &mut self,
+        atlas: &HudAtlas,
+        name: &str,
+        dest: [f32; 4],
+        [u, v]: [f32; 2],
+        [tw, th]: [f32; 2],
+    ) -> bool {
+        let Some(image) = atlas.own_image(name) else {
+            return false;
+        };
+        let [sx, sy] = [image.size()[0] as f32 / tw, image.size()[1] as f32 / th];
+        let src = [u * sx, v * sy, dest[2] * sx, dest[3] * sy];
+        self.picture_part(atlas, name, Some(src), dest, u32::MAX)
+    }
+
     /// [`Self::texture_blit`] whose fallback cuts the baked sprite by its own pixel size
     /// (`Rect.w`, `Rect.h`), as these screens always did; only the pack's shader gets `dims`.
     pub fn texture_blit_baked(
@@ -225,6 +336,11 @@ impl HudBatch {
 }
 
 impl HudRenderer {
+    /// The texture of picture `id`, when the batch `prepare` last took holds it.
+    pub fn picture_view(&self, id: u64) -> Option<&wgpu::TextureView> {
+        Some(&self.pictures.get(&id)?.view)
+    }
+
     pub(super) fn draw_picture(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -232,7 +348,7 @@ impl HudRenderer {
         range: std::ops::Range<u32>,
         coverage: bool,
     ) {
-        let group = self.pictures.get(&id).map(|(_, g)| g);
+        let group = self.pictures.get(&id).map(|p| &p.group);
         let pip = group.is_none().then(|| self.pip_group(id)).flatten();
         if let Some(group) = group.or(pip) {
             pass.set_bind_group(0, group, &[]);
@@ -265,6 +381,17 @@ impl HudRenderer {
             {
                 continue;
             }
+            if let Some(uploaded) = self.pictures.get(&picture.id) {
+                for part in picture.take_dirty() {
+                    let [x, y, w, h] = part;
+                    let mut target = uploaded.texture.as_image_copy();
+                    target.origin = wgpu::Origin3d { x, y, z: 0 };
+                    uploads.texture(encoder, target, w, h, &picture.part(part, [w, h]));
+                }
+                continue;
+            }
+            // The whole of it goes up below.
+            picture.take_dirty();
             self.pictures.entry(picture.id).or_insert_with(|| {
                 let texture = device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("GUI picture"),
@@ -285,7 +412,7 @@ impl HudRenderer {
                     texture.as_image_copy(),
                     picture.width,
                     picture.height,
-                    &picture.pixels,
+                    &picture.pixels.lock().unwrap(),
                 );
                 let view = texture.create_view(&Default::default());
                 let filter = if picture.flags.blur {
@@ -343,7 +470,12 @@ impl HudRenderer {
                         },
                     ],
                 });
-                (picture.clone(), group)
+                Uploaded {
+                    _picture: picture.clone(),
+                    texture,
+                    view,
+                    group,
+                }
             });
         }
     }
