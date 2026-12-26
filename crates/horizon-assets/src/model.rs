@@ -410,12 +410,24 @@ fn texture(raw: &RawValue) -> Result<TextureSlot> {
         force_translucent,
     }))
 }
+/// How far elements may reach (`CuboidModelElement.Deserializer.getPosition`).
+static ELEMENT_BOUNDS: std::sync::RwLock<[f32; 2]> = std::sync::RwLock::new(VANILLA_BOUNDS);
+pub const VANILLA_BOUNDS: [f32; 2] = [-16.0, 32.0];
+
+/// The bounds of the elements decoded from now on, never narrower than vanilla's.
+pub fn set_element_bounds([min, max]: [f32; 2]) {
+    let [least, most] = VANILLA_BOUNDS;
+    *ELEMENT_BOUNDS.write().unwrap_or_else(|e| e.into_inner()) = [min.min(least), max.max(most)];
+}
+
 impl Element {
     fn decode(raw: &RawValue) -> Result<Self> {
         let obj = object(raw)?;
         let from = vector(required(&obj, "from")?)?;
         let to = vector(required(&obj, "to")?)?;
-        if from.iter().chain(&to).any(|v| !(-16.0..=32.0).contains(v)) {
+        let [min, max] = *ELEMENT_BOUNDS.read().unwrap_or_else(|e| e.into_inner());
+        let inside = |v: &f32| v.is_finite() && (min..=max).contains(v);
+        if !from.iter().chain(&to).all(inside) {
             return Err(error("element outside model bounds"));
         }
         let rotation = obj

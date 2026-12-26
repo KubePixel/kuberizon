@@ -32,9 +32,31 @@ impl AssetReader for RootAssets {
             .ok()
     }
 }
+/// Hook point for native mods (`model_element_bounds`): how far the elements of the models about
+/// to be read may reach.
+#[inline(never)]
+pub fn native_model_element_bounds(
+    context: &mod_api::RegistrationContext,
+    min: &mut f32,
+    max: &mut f32,
+) {
+    mod_api::dispatch_model_element_bounds(context, min, max);
+}
+
+/// Asks the mods for the bounds of this load's models; vanilla's while none listens.
+fn ask_element_bounds() {
+    use horizon_assets::model::{VANILLA_BOUNDS, set_element_bounds};
+    use mod_api::__private::game::RegistrationContextNew;
+    let [mut min, mut max] = VANILLA_BOUNDS;
+    let context = mod_api::RegistrationContext::new();
+    native_model_element_bounds(&context, &mut min, &mut max);
+    set_element_bounds([min, max]);
+}
+
 impl ParsedModels {
     /// Every `models/**.json` of a namespace directory, by identifier.
     pub fn load(source: &ResourceSource) -> Self {
+        ask_element_bounds();
         let files: Vec<_> = source
             .list_under("assets", &["models"])
             .into_iter()
@@ -138,6 +160,48 @@ mod tests {
     use super::*;
     use horizon_assets::resolve::{GENERATED_MODEL, MISSING_MODEL};
     use std::fs;
+
+    /// Vanilla refuses an element past -16..32; a mod widens that, and never narrows it.
+    #[test]
+    fn a_mod_lets_in_models_past_vanillas_bounds() {
+        struct Big;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Big {
+            fn model_element_bounds(
+                &self,
+                _: &mod_api::RegistrationContext,
+                event: &mut mod_api::ModelElementBoundsEvent,
+            ) {
+                assert_eq!([event.min, event.max], [-16.0, 32.0]);
+                event.min = f32::NEG_INFINITY;
+                event.max = 0.0;
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let models = dir.path().join("assets/demo/models/block");
+        fs::create_dir_all(&models).unwrap();
+        for (name, from, to) in [
+            ("low", -40.0, 16.0),
+            ("edge", -16.0, 32.0),
+            ("high", 0.0, 32.5),
+        ] {
+            let json = format!(
+                r##"{{"elements":[{{"from":[{from},0,0],"to":[{to},16,16],
+                    "faces":{{"north":{{"texture":"#all"}}}}}}]}}"##
+            );
+            fs::write(models.join(format!("{name}.json")), json).unwrap();
+        }
+        let source = ResourceSource::directory(dir.path().to_owned());
+        let read = || {
+            let parsed = ParsedModels::load(&source);
+            ["low", "edge", "high"]
+                .map(|name| parsed.models.contains_key(&format!("demo:block/{name}")))
+        };
+        assert_eq!(read(), [false, true, false]);
+        let mods = vec![mod_api::ModEntry::new("big", Box::new(Big))];
+        mod_platform::testing::with_mods(mods.into(), || assert_eq!(read(), [true, true, false]));
+        assert_eq!(read(), [false, true, false], "the next load asks again");
+    }
 
     #[test]
     fn archive_models_and_auxiliary_files_load_without_an_asset_directory() -> Result<()> {

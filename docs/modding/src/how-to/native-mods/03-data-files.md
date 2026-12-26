@@ -69,6 +69,9 @@ with `event.files.list(prefix)`.
 for those too (`event.pack_type`). The repository is read more than once as a world opens, so answer the same for the
 same options.
 
+`model_element_bounds` lets in the packs' block and item models whose elements reach past vanilla's -16 to 32: widen
+`event.min` and `event.max`. It is asked at the start of every resource load.
+
 A button on a pack's row of the Resource Packs screen is `pack_button`: answer `Some(tooltip)` for the packs
 (`event.pack`) you have something to show for. A press tells `pack_button_pressed` the pack, then your mod's own
 screen opens over the list, as for a `ScreenButton`. `pack_button_icon` gives it a picture of yours instead of the stock
