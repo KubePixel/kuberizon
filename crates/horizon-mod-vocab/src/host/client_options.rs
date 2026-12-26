@@ -108,4 +108,10 @@ pub trait ClientOptionsClientHost {
     /// the enchantment glint moves by `millis * glint_speed * 8`.
     #[access(ClientSetup)]
     fn glint_speed(&self) -> f32;
+    /// Side: client.
+    /// The volume option of one sound source, 0 to 1 (`Options.getSoundSourceVolume`): its own
+    /// slider's value, not multiplied by the master volume. `SoundSource::Master` is the master
+    /// slider's. 0 on a server.
+    #[access(ClientSetup)]
+    fn source_volume(&self, source: SoundSource) -> f32;
 }

@@ -4,3 +4,5 @@ horizon-client game::native_local_sounds::tests::a_client_mod_pauses_and_stops_a
 horizon-client game::fluid_sound_source_tests::bucket_and_bottle_sounds_play_on_their_callers_source lib daily resources
 # A client mod's low-pass, volume, place and pause of its own sound use prepared resources.
 horizon-client game::native_local_sounds::tests::a_client_mods_sound_starts_as_it_was_asked_to lib daily resources
+# Each sound source's volume option uses prepared resources.
+horizon-client game::native_hooks::client_options::tests::a_client_mod_reads_each_sources_volume lib daily resources

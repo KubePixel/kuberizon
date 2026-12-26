@@ -70,6 +70,16 @@ impl Game<'_> {
             master_volume: self.settings.master_volume,
         }
     }
+    /// One source's volume option (`Options.getSoundSourceVolume`), the master's apart.
+    pub(in crate::game) fn source_volume(&self, source: mod_api::SoundSource) -> f32 {
+        if !self.native_window() {
+            0.0
+        } else if source == mod_api::SoundSource::Master {
+            self.settings.master_volume
+        } else {
+            self.settings.volumes[source.index()]
+        }
+    }
     /// Whether fullbright is on as the player sees it: the extra's own switch
     /// (`extras.fullbright`), unless this window's server holds it off (`fullbright_held`, a
     /// connection to another's server; #3823, #14335).
@@ -200,6 +210,25 @@ mod tests {
     fn gui_scale_follows_the_size_the_renderer_applies() {
         assert_eq!(resolved_gui_scale(Some([1280, 720]), 0, false), Some(3));
         assert_eq!(resolved_gui_scale(Some([1920, 1080]), 0, false), Some(4));
+    }
+
+    /// `Options.getSoundSourceVolume`: each source's own slider, whatever the master's.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_mod_reads_each_sources_volume() {
+        use mod_api::SoundSource;
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            game.settings.master_volume = 0.5;
+            game.settings.volumes[SoundSource::Ambient.index()] = 0.25;
+            game.settings.volumes[SoundSource::Weather.index()] = 0.0;
+            assert_eq!(game.source_volume(SoundSource::Master), 0.5);
+            assert_eq!(game.source_volume(SoundSource::Ambient), 0.25);
+            assert_eq!(game.source_volume(SoundSource::Weather), 0.0);
+            assert_eq!(game.source_volume(SoundSource::Voice), 1.0);
+            game.options.execution_role =
+                crate::game::execution_role::ExecutionRole::DedicatedServer;
+            assert_eq!(game.source_volume(SoundSource::Ambient), 0.0);
+        });
     }
 
     /// Smooth Join's schedule: 2 while joining, then the player's value; out of the slider's

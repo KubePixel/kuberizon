@@ -1243,6 +1243,9 @@ starting another in its place), or nothing can stop it until the player leaves t
 `ClientHost::set_reverb(Some(SoundReverb))` adds one reverb to what the client's sounds play, by OpenAL's EAX reverb
 parameters, and `None` takes it away. It may be set each tick: it moves without a click.
 
+`ClientHost::source_volume(source)` is one source's own slider, 0 to 1 (`Options.getSoundSourceVolume`), the master's
+not multiplied in.
+
 `ClientHost::sound_events()` lists every sound event the client's resources have (`SoundManager.getAvailableSounds`).
 `audio_devices()` lists the output devices by name (`SoundEngine.getAvailableSoundDevices`), and `audio_device()` names
 the one the options ask for, empty for the system's default. Both lists are built anew at each call, and listing the
