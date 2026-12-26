@@ -234,4 +234,13 @@ pub trait EffectsClientBackend {
     /// volume that isn't a number at or above 0, for a sound that is already over, and on a server.
     #[access(ClientSetup)]
     fn sound_set_volume(&self, sound: SoundRef, volume: f32) -> bool;
+    /// Side: client.
+    /// Goes to `at` of the sound's length at the next audio update, 0 its start and 1 its end
+    /// (`AL_SAMPLE_OFFSET`). Asked right after the play, the sound begins there, so a long ambience
+    /// doesn't open with the same second each time; what a looping one repeats is the whole sound,
+    /// from its start. The part is one of its frames, not of its file's bytes. False for a value
+    /// outside 0 to 1, for a mod's stream (`play_local_stream`), which has no length, for a sound
+    /// that is already over, and on a server.
+    #[access(ClientSetup)]
+    fn sound_seek(&self, sound: SoundRef, at: f32) -> bool;
 }

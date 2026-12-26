@@ -387,6 +387,7 @@ fn channel(samples: Vec<f32>, linear: Option<f32>, at: [f32; 3], looping: bool) 
         unmuffled: false,
         streaming: false,
         low_pass: None,
+        seek: None,
     }
 }
 
@@ -1412,6 +1413,50 @@ fn a_gain_over_1_carries_further_and_is_never_over_the_file() {
         let ratio = heard(gain) / one;
         assert!((ratio - expected).abs() < 1e-3, "{gain}: {ratio}");
     }
+}
+
+/// A streamed loop a mod starts a quarter in begins there once its file arrives, and its later
+/// passes begin at its start; while it plays it goes where it is told.
+#[test]
+fn a_mod_sound_starts_part_way_in_and_loops_from_its_start() {
+    let mut audio = live_audio();
+    audio.engine.registry.add_file(
+        "minecraft",
+        br#"{"ambient.wind": {"sounds": [{"name": "ambient/wind", "stream": true}]}}"#,
+        &|_, _| true,
+    );
+    let wind = mod_api::SoundPlay::ui("minecraft:ambient.wind").looping(0);
+    let position = |audio: &Audio, id: InstanceId| {
+        let channel = audio.engine.channel(id).unwrap();
+        audio.backend.mixer.lock().unwrap().channels[&channel].position
+    };
+    // As a file of 4800 stereo frames arrives.
+    let arrive = |audio: &Audio, id: InstanceId| {
+        let channel = audio.engine.channel(id).unwrap();
+        let samples = Some((Arc::new(vec![0.1; 9600]), 48_000, 2));
+        attach(&audio.backend.mixer, channel, samples, true);
+    };
+    let sound = audio.add_mod_sound(&wind);
+    audio.seek_mod_sound(sound, 0.25);
+    audio.start_mod_sound(sound, 0);
+    arrive(&audio, sound);
+    assert_eq!(position(&audio, sound), 1200.0);
+    let hear = |audio: &Audio, seconds| {
+        listen(&mut audio.backend.mixer.lock().unwrap(), seconds);
+    };
+    hear(&audio, 0.07);
+    assert_eq!(position(&audio, sound), 4560.0);
+    hear(&audio, 0.01);
+    // 239 frames to the last, which a loop leaves out, and the rest from the start.
+    assert_eq!(position(&audio, sound), 241.0, "the whole of it again");
+    audio.seek_mod_sound(sound, 0.5);
+    assert_eq!(position(&audio, sound), 2400.0);
+    audio.seek_mod_sound(sound, 1.0);
+    assert_eq!(position(&audio, sound), 4799.0, "its last frame");
+    // Nothing asked, it starts at its start.
+    let plain = audio.play_mod_sound(&wind, 0);
+    arrive(&audio, plain);
+    assert_eq!(position(&audio, plain), 0.0);
 }
 
 /// A source a client mod paused (`pause_source`) stays paused through the game's own pause

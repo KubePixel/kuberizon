@@ -59,6 +59,19 @@ struct Channel {
     streaming: bool,
     /// A client mod's low-pass on it (`Audio::set_mod_sound_low_pass`), none while it is open.
     low_pass: Option<effects::LowPass>,
+    /// The part of the sound (0 to 1) it begins at once its samples are there.
+    seek: Option<f32>,
+}
+impl Channel {
+    /// Goes to `at` (0 to 1) of its samples, at a whole frame of them.
+    fn go_to(&mut self, at: f32) {
+        if let Some((samples, _, channels)) = &self.samples {
+            let frames = samples.len() / usize::from((*channels).max(1));
+            self.position = (frames as f64 * f64::from(at))
+                .floor()
+                .min(frames.saturating_sub(1) as f64);
+        }
+    }
 }
 /// The cutoff of the muffle's low-pass at full strength: the world heard through ringing ears.
 const MUFFLED_CUTOFF: f32 = 300.0;
@@ -556,6 +569,9 @@ fn attach_at(
     {
         c.samples = Some(samples);
         c.position = start as f64;
+        if let Some(at) = c.seek.take() {
+            c.go_to(at);
+        }
         c.state = if c.state == State::Held {
             State::Paused
         } else {
@@ -851,6 +867,7 @@ impl Backend for MixerBackend {
                 unmuffled: false,
                 streaming: false,
                 low_pass: None,
+                seek: None,
             },
         );
         Some(id)
@@ -890,6 +907,15 @@ impl Backend for MixerBackend {
                 c.low_pass
                     .get_or_insert_with(|| effects::LowPass::new([1.0; 2]))
                     .set(low_pass);
+            }
+        });
+    }
+    fn seek(&mut self, channel: ChannelId, at: f32) {
+        self.with(channel, |c| {
+            if c.samples.is_some() {
+                c.go_to(at);
+            } else {
+                c.seek = Some(at);
             }
         });
     }
@@ -2861,6 +2887,19 @@ impl Audio {
     /// A client mod's `SoundRef::set_volume`.
     pub fn set_mod_sound_volume(&mut self, id: InstanceId, volume: f32) {
         self.engine.set_volume(id, volume, &mut self.backend);
+    }
+    /// A client mod's `SoundRef::seek`.
+    pub fn seek_mod_sound(&mut self, id: InstanceId, at: f32) {
+        self.engine.seek(id, at, &mut self.backend);
+    }
+    /// Whether a client mod's sound is its own stream (`play_mod_stream`), which has no length and
+    /// keeps nothing already heard.
+    pub fn is_mod_stream(&self, id: InstanceId) -> bool {
+        self.engine
+            .instance(id)
+            .and_then(|i| i.sound.as_ref())
+            .and_then(|s| self.backend.mod_pcm.get(s.location.as_str()))
+            .is_some_and(|pcm| pcm.channel.is_some() || pcm.stream.is_some())
     }
     /// A client mod's `SoundRef::set_low_pass`: `[gain, gain_hf]`, kept for a loop's repeats.
     pub fn set_mod_sound_low_pass(&mut self, id: InstanceId, low_pass: [f32; 2]) {

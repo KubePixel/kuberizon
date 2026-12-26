@@ -269,6 +269,9 @@ pub struct SoundInstance {
     /// A client mod set its volume (`SoundEngine::set_volume`), which may be above 1: vanilla's
     /// `calculateVolume` cuts every other sound's to 1.
     pub loud: bool,
+    /// The part of its file (0 to 1) a client mod wants its next start to begin at
+    /// (`SoundEngine::seek`).
+    pub seek: Option<f32>,
 }
 impl SoundInstance {
     #[allow(clippy::too_many_arguments)]
@@ -305,6 +308,7 @@ impl SoundInstance {
             chosen: false,
             low_pass: None,
             loud: false,
+            seek: None,
         }
     }
     /// `new SimpleSoundInstance(sound, source, volume, pitch, random, x, y, z)`.
@@ -1053,6 +1057,9 @@ pub trait Backend {
     fn set_unmuffled(&mut self, _channel: ChannelId, _unmuffled: bool) {}
     /// A client mod's low-pass (`SoundRef::set_low_pass`), `[gain, gain_hf]`: `AL_DIRECT_FILTER`.
     fn set_low_pass(&mut self, _channel: ChannelId, _low_pass: [f32; 2]) {}
+    /// Move to `at` (0 to 1) of the sound's length, or begin there when it is loaded
+    /// (`AL_SAMPLE_OFFSET`). A loop's later passes begin at its start.
+    fn seek(&mut self, _channel: ChannelId, _at: f32) {}
     /// Pause a channel of a source a client mod paused (`SoundEngine::pause_source`): a playing
     /// one pauses, and one whose sound has not started yet starts paused when it does, where
     /// `pause` (`alSourcePause`) leaves an initial source to start playing. `unpause` lets it go.
@@ -1672,8 +1679,12 @@ impl SoundEngine {
             relative,
             unmuffled,
         );
-        if let Some(low_pass) = self.instances[&id].low_pass {
+        let instance = self.instances.get_mut(&id).expect("present");
+        if let Some(low_pass) = instance.low_pass {
             backend.set_low_pass(channel, low_pass);
+        }
+        if let Some(at) = instance.seek.take() {
+            backend.seek(channel, at);
         }
         // Its source is paused (`pause_source`): it starts paused, keeping its channel, and
         // silently, as at no volume: the music manager shows no Now Playing toast for a track
@@ -2018,6 +2029,15 @@ impl SoundEngine {
             && let Some(handle) = self.channel_of(id)
         {
             self.refresh_volume(id, handle, backend);
+        }
+    }
+    /// A client mod's `SoundRef::seek`: the sound goes to `at` (0 to 1) of its length, or begins
+    /// there if it hasn't started.
+    pub fn seek(&mut self, id: InstanceId, at: f32, backend: &mut impl Backend) {
+        if let Some(channel) = self.channel(id) {
+            backend.seek(channel, at);
+        } else if let Some(instance) = self.instances.get_mut(&id) {
+            instance.seek = Some(at);
         }
     }
     /// A client mod's `SoundRef::set_low_pass`: at once, and at each later start of the sound.

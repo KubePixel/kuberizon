@@ -198,6 +198,14 @@ fn client_tick_post(&self, host: &mut dyn mod_api::ClientHost, _: &mut mod_api::
 The call returns `None` and plays nothing for an empty clip, a `start` past its end, a rate or channel count
 out of range, or more than 28 800 000 samples (ten minutes of mono at 48 kHz). Server code cannot call it.
 
+`SoundRef::seek(host, at)` goes to a part of any sound a mod plays, from 0 (its start) to 1. Asked right after the play,
+the sound begins there, and a looping one repeats whole. An ambience that loops for minutes can then open somewhere else each time:
+
+```rust
+let wind = host.play_local_sound(&mod_api::SoundPlay::ui("mymod:ambient.wind").looping(0), 0)?;
+wind.seek(&*host, random_fraction);
+```
+
 ## Streaming samples as they are made
 
 For audio that is endless or made on the fly (a synthesiser, a decoder of the mod's own format), implement

@@ -23,6 +23,7 @@ enum Change {
     Volume(f32),
     Pitch(f32),
     LowPass([f32; 2]),
+    Seek(f32),
 }
 impl Change {
     /// It ends the sound when applied: a stop, or a fade to 0 at once.
@@ -30,9 +31,11 @@ impl Change {
         match self {
             Change::Stop => true,
             Change::Fade { volume, ticks } => ticks == 0 && volume <= 0.0,
-            Change::Position(_) | Change::Volume(_) | Change::Pitch(_) | Change::LowPass(_) => {
-                false
-            }
+            Change::Position(_)
+            | Change::Volume(_)
+            | Change::Pitch(_)
+            | Change::LowPass(_)
+            | Change::Seek(_) => false,
         }
     }
 }
@@ -194,6 +197,7 @@ impl Game<'_> {
                 Change::Position(at) => self.audio.move_mod_sound(instance, at),
                 Change::Volume(volume) => self.audio.set_mod_sound_volume(instance, volume),
                 Change::Pitch(pitch) => self.audio.set_mod_sound_pitch(instance, pitch),
+                Change::Seek(at) => self.audio.seek_mod_sound(instance, at),
                 Change::LowPass(low_pass) => self.audio.set_mod_sound_low_pass(instance, low_pass),
             }
             if change.stops() {
@@ -297,6 +301,24 @@ impl Game<'_> {
     pub(super) fn sound_set_low_pass(&self, sound: SoundRef, gain: f32, gain_hf: f32) -> bool {
         [gain, gain_hf].iter().all(|g| (0.0..=1.0).contains(g))
             && self.change_mod_sound(sound, Change::LowPass([gain, gain_hf]))
+    }
+    /// For a client mod: at the next audio update, its sound goes to `at` (0 to 1) of its length,
+    /// or begins there if it hasn't started. False, changing nothing, for a value outside that, a
+    /// mod's stream, a sound that is already over, and on a server.
+    pub(super) fn sound_seek(&self, sound: SoundRef, at: f32) -> bool {
+        (0.0..=1.0).contains(&at)
+            && !self.is_mod_stream(sound)
+            && self.change_mod_sound(sound, Change::Seek(at))
+    }
+    /// Whether a mod's sound plays the mod's own stream (`play_local_stream`).
+    fn is_mod_stream(&self, sound: SoundRef) -> bool {
+        let id = sound.fields().id;
+        self.mod_sounds.streams.borrow().contains_key(&id)
+            || self
+                .mod_sounds
+                .started
+                .get(&id)
+                .is_some_and(|&instance| self.audio.is_mod_stream(instance))
     }
     fn change_mod_sound(&self, sound: SoundRef, change: Change) -> bool {
         match self.sound_state(sound) {
@@ -532,6 +554,7 @@ mod tests {
             assert!(play(&drone, 7_999, 1).is_none());
             assert!(play(&drone, 48_000, 3).is_none());
             let handle = play(&drone, 48_000, 2).unwrap();
+            assert!(!game.sound_seek(handle, 0.5), "a stream has no length");
             assert_eq!(game.sound_state(handle), Some(SoundState::Waiting));
             assert!(game.sound_stop(handle));
             game.tick_sound_engine();
@@ -566,6 +589,8 @@ mod tests {
             assert!(!game.sound_set_volume(sound, -0.1));
             assert!(!game.sound_set_volume(sound, f32::INFINITY));
             assert!(game.sound_set_volume(sound, 2.5));
+            assert!(!game.sound_seek(sound, 1.1));
+            assert!(game.sound_seek(sound, 0.75));
             game.tick_sound_engine();
             let id = game.mod_sounds.started[&sound.fields().id];
             let instance = game.audio.engine.instance(id).unwrap();
