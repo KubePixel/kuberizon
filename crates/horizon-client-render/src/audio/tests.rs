@@ -1447,8 +1447,7 @@ fn a_mod_sound_starts_part_way_in_and_loops_from_its_start() {
     hear(&audio, 0.07);
     assert_eq!(position(&audio, sound), 4560.0);
     hear(&audio, 0.01);
-    // 239 frames to the last, which a loop leaves out, and the rest from the start.
-    assert_eq!(position(&audio, sound), 241.0, "the whole of it again");
+    assert_eq!(position(&audio, sound), 240.0, "the whole of it again");
     audio.seek_mod_sound(sound, 0.5);
     assert_eq!(position(&audio, sound), 2400.0);
     audio.seek_mod_sound(sound, 1.0);
@@ -1505,6 +1504,28 @@ fn a_mod_pauses_one_sound_and_reads_its_position() {
     audio.pause_mod_sound(held, false);
     hear(&audio, 0.1);
     assert_eq!(at(&audio, held), 10.0);
+}
+
+/// `seek` and `position_secs` count the clip's whole length, which one pass of a loop takes.
+#[test]
+fn a_loop_seeks_and_tells_its_position_by_the_whole_clip() {
+    let mut audio = live_audio();
+    audio.insert_cached_sound("minecraft:gui/button", vec![0.1; 24_000], 48_000, 1);
+    let click = mod_api::SoundPlay::ui("minecraft:ui.button.click").looping(0);
+    let sound = audio.play_mod_sound(&click, 0);
+    let hear = |audio: &Audio, seconds| {
+        listen(&mut audio.backend.mixer.lock().unwrap(), seconds);
+    };
+    let at = |audio: &Audio| audio.mod_sound_position(sound).unwrap();
+    for part in [0.0, 0.2, 0.5, 0.8] {
+        audio.seek_mod_sound(sound, part);
+        assert_eq!(at(&audio), part * 0.5);
+        // Two passes later it is there again, and at the clip's end it is at its start.
+        hear(&audio, 1.0);
+        assert_eq!(at(&audio), part * 0.5);
+        hear(&audio, 0.5 - part * 0.5);
+        assert_eq!(at(&audio), 0.0);
+    }
 }
 
 /// A source a client mod paused (`pause_source`) stays paused through the game's own pause
@@ -1745,7 +1766,7 @@ fn unpitched_stereo_fast_path_and_inaudible_loop_advance_match_reference() {
         0.25, -0.5, // frame 0 -> [ 0.125, -0.25  ]
         0.5, -0.25, // frame 1 -> [ 0.25,  -0.125 ]
         0.75, 0.125, // frame 2 -> [ 0.375,  0.0625]
-        -0.25, 0.75, // frame 3 (wrap boundary: i + 1 >= 4 wraps to frame 0)
+        -0.25, 0.75, // frame 3 -> [-0.125,  0.375 ], then frame 0 again
     ];
     let mut loop_mixer = Mixer::default();
     let mut looping = stereo_channel(loop_src, None, [0.0; 3], true);
@@ -1758,16 +1779,16 @@ fn unpitched_stereo_fast_path_and_inaudible_loop_advance_match_reference() {
     assert_eq!(out, [0.125, -0.25, 0.25, -0.125]);
     assert_eq!(loop_mixer.channels[&1].position, 2.0);
 
-    // Buffer 2 (2 + 2 == 4): crosses fast-path boundary, plays frame 2 then wraps to frame 0.
+    // Buffer 2 (2 + 2 == 4): crosses fast-path boundary, plays frames 2 and 3 and wraps.
     mix(&mut loop_mixer, &mut out, 2, 48_000);
-    assert_eq!(out, [0.375, 0.0625, 0.125, -0.25]);
-    assert_eq!(loop_mixer.channels[&1].position, 1.0);
+    assert_eq!(out, [0.375, 0.0625, -0.125, 0.375]);
+    assert_eq!(loop_mixer.channels[&1].position, 0.0);
     assert_eq!(loop_mixer.channels[&1].state, State::Playing);
 
-    // Buffer 3 (1 + 2 < 4): back on fast path, continues cleanly from frames 1 and 2.
+    // Buffer 3 (0 + 2 < 4): back on fast path, frames 0 and 1.
     mix(&mut loop_mixer, &mut out, 2, 48_000);
-    assert_eq!(out, [0.25, -0.125, 0.375, 0.0625]);
-    assert_eq!(loop_mixer.channels[&1].position, 3.0);
+    assert_eq!(out, [0.125, -0.25, 0.25, -0.125]);
+    assert_eq!(loop_mixer.channels[&1].position, 2.0);
 }
 
 #[test]
@@ -1888,12 +1909,47 @@ fn left(out: &[f32]) -> Vec<f32> {
     out.iter().step_by(2).copied().collect()
 }
 
+/// A loop plays the whole clip (`AL_LOOPING`): a tone of whole periods goes on through the join
+/// with no step, pitched or not, mono or stereo, and one pass takes the clip's length, heard or not.
+#[test]
+fn a_looped_clip_joins_without_a_step() {
+    // 0.1 s: 20 periods of 200 Hz, whose own second difference is amplitude * (2 pi 200 / 48000)^2.
+    let clip = &sine(200.0)[..4800];
+    let own = 0.3 * (std::f32::consts::TAU * 200.0 / 48_000.0).powi(2);
+    let stereo: Vec<f32> = clip.iter().flat_map(|s| [*s, *s]).collect();
+    for pitch in [1.0, 0.7, 1.3] {
+        for (name, mut c) in [
+            ("mono", channel(clip.to_vec(), None, [0.0; 3], true)),
+            (
+                "stereo",
+                stereo_channel(stereo.clone(), None, [0.0; 3], true),
+            ),
+        ] {
+            c.relative = true;
+            c.pitch = pitch;
+            let mut unheard = channel(clip.to_vec(), None, [0.0; 3], true);
+            (unheard.relative, unheard.pitch, unheard.gain) = (true, pitch, 0.0);
+            let mut m = Mixer::default();
+            m.channels.insert(1, c);
+            m.channels.insert(2, unheard);
+            let rough = roughness(&left(&listen(&mut m, 0.5)));
+            println!("{name} loop at pitch {pitch}: {rough:.6}, the tone's own {own:.6}");
+            assert!(rough < own * 2.0 * pitch, "{name} at {pitch}: {rough}");
+            // 24000 frames of output: that many times the pitch, over whole passes of 4800.
+            let at = (24_000.0 * f64::from(pitch)).rem_euclid(4800.0);
+            for id in [1, 2] {
+                let off = (m.channels[&id].position - at).rem_euclid(4800.0);
+                assert!(off.min(4800.0 - off) < 0.01, "{name} at {pitch}: {off}");
+            }
+        }
+    }
+}
+
 /// A low-pass and a reverb moved every tick (50 ms) from one end to the other glide: the output
 /// never steps. The same jump at once is a hundred times rougher.
 #[test]
 fn a_low_pass_and_a_reverb_moved_each_tick_do_not_click() {
-    // Longer than the test: the mixer leaves a loop's last sample out, a step of its own.
-    let tone = || channel(sine(200.0).repeat(2), None, [0.0, 0.0, 2.0], true);
+    let tone = || channel(sine(200.0), None, [0.0, 0.0, 2.0], true);
     let jump = [[1.0, 1.0], [0.2, 0.1]];
     let mut m = Mixer::default();
     let mut c = tone();

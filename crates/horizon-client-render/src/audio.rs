@@ -1149,6 +1149,26 @@ fn distance_gain(linear: Option<f32>, distance: f32) -> f32 {
         Some(_) => 0.0,
     }
 }
+/// Back into a loop's samples, by as many passes as it is past them.
+fn wrap(position: &mut f64, looping: bool, frames: usize) {
+    if looping && frames > 1 && *position >= frames as f64 {
+        *position %= frames as f64;
+    }
+}
+/// The two frames `position` lies between and how far along: a loop's last joins its first, as
+/// `AL_LOOPING` plays the whole buffer. None once the sound is over.
+fn place(position: &mut f64, looping: bool, frames: usize) -> Option<(usize, usize, f32)> {
+    wrap(position, looping, frames);
+    let i = *position as usize;
+    let next = if i + 1 < frames {
+        i + 1
+    } else if looping && frames > 1 {
+        0
+    } else {
+        return None;
+    };
+    Some((i, next, (*position - i as f64) as f32))
+}
 #[cfg_attr(not(feature = "audio"), allow(dead_code))]
 fn mix_channel(
     position: &mut f64,
@@ -1199,18 +1219,11 @@ fn mix_channel(
     match (source_channels > 1, channels >= 2) {
         (false, true) => {
             for frame in out.chunks_mut(channels) {
-                let mut i = *position as usize;
-                if i + 1 >= frames {
-                    if looping && frames > 1 {
-                        *position = 0.0;
-                        i = 0;
-                    } else {
-                        *state = State::Stopped;
-                        break;
-                    }
-                }
-                let t = (*position - i as f64) as f32;
-                let s = samples[i] + (samples[i + 1] - samples[i]) * t;
+                let Some((i, next, t)) = place(position, looping, frames) else {
+                    *state = State::Stopped;
+                    break;
+                };
+                let s = samples[i] + (samples[next] - samples[i]) * t;
                 frame[0] += s * left;
                 frame[1] += s * right;
                 *position += step;
@@ -1218,19 +1231,12 @@ fn mix_channel(
         }
         (true, true) => {
             for frame in out.chunks_mut(channels) {
-                let mut i = *position as usize;
-                if i + 1 >= frames {
-                    if looping && frames > 1 {
-                        *position = 0.0;
-                        i = 0;
-                    } else {
-                        *state = State::Stopped;
-                        break;
-                    }
-                }
-                let t = (*position - i as f64) as f32;
-                let l = samples[i * 2] + (samples[(i + 1) * 2] - samples[i * 2]) * t;
-                let r = samples[i * 2 + 1] + (samples[(i + 1) * 2 + 1] - samples[i * 2 + 1]) * t;
+                let Some((i, next, t)) = place(position, looping, frames) else {
+                    *state = State::Stopped;
+                    break;
+                };
+                let l = samples[i * 2] + (samples[next * 2] - samples[i * 2]) * t;
+                let r = samples[i * 2 + 1] + (samples[next * 2 + 1] - samples[i * 2 + 1]) * t;
                 frame[0] += l * left;
                 frame[1] += r * right;
                 *position += step;
@@ -1238,18 +1244,11 @@ fn mix_channel(
         }
         (false, false) => {
             for frame in out.chunks_mut(channels) {
-                let mut i = *position as usize;
-                if i + 1 >= frames {
-                    if looping && frames > 1 {
-                        *position = 0.0;
-                        i = 0;
-                    } else {
-                        *state = State::Stopped;
-                        break;
-                    }
-                }
-                let t = (*position - i as f64) as f32;
-                let s = samples[i] + (samples[i + 1] - samples[i]) * t;
+                let Some((i, next, t)) = place(position, looping, frames) else {
+                    *state = State::Stopped;
+                    break;
+                };
+                let s = samples[i] + (samples[next] - samples[i]) * t;
                 // A mono output has no panning: the source's own gain.
                 frame[0] += s * gain;
                 *position += step;
@@ -1257,24 +1256,18 @@ fn mix_channel(
         }
         (true, false) => {
             for frame in out.chunks_mut(channels) {
-                let mut i = *position as usize;
-                if i + 1 >= frames {
-                    if looping && frames > 1 {
-                        *position = 0.0;
-                        i = 0;
-                    } else {
-                        *state = State::Stopped;
-                        break;
-                    }
-                }
-                let t = (*position - i as f64) as f32;
-                let l = samples[i * 2] + (samples[(i + 1) * 2] - samples[i * 2]) * t;
-                let r = samples[i * 2 + 1] + (samples[(i + 1) * 2 + 1] - samples[i * 2 + 1]) * t;
+                let Some((i, next, t)) = place(position, looping, frames) else {
+                    *state = State::Stopped;
+                    break;
+                };
+                let l = samples[i * 2] + (samples[next * 2] - samples[i * 2]) * t;
+                let r = samples[i * 2 + 1] + (samples[next * 2 + 1] - samples[i * 2 + 1]) * t;
                 frame[0] += (l + r) * 0.5 * gain;
                 *position += step;
             }
         }
     }
+    wrap(position, looping, frames);
 }
 // Only the output stream mixes; a build without one (no `audio` feature) never does.
 #[cfg_attr(not(feature = "audio"), allow(dead_code))]
@@ -1683,21 +1676,8 @@ fn advance_inaudible(
             }
         }
     } else {
-        let limit = (frames - 1) as f64;
-        if *position >= 0.0
-            && step >= 0.0
-            && *position + step * (buffer_frames as f64) < limit - 1e-6
-        {
-            *position += step * (buffer_frames as f64);
-        } else {
-            for _ in 0..buffer_frames {
-                let i = *position as usize;
-                if i + 1 >= frames {
-                    *position = 0.0;
-                }
-                *position += step;
-            }
-        }
+        *position += step * (buffer_frames as f64);
+        wrap(position, looping, frames);
     }
 }
 /// Why the game should not open an output, if it should not:
