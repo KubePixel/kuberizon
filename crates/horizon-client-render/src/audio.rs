@@ -2888,6 +2888,22 @@ impl Audio {
     pub fn set_mod_sound_volume(&mut self, id: InstanceId, volume: f32) {
         self.engine.set_volume(id, volume, &mut self.backend);
     }
+    /// A client mod's `SoundRef::set_paused`.
+    pub fn pause_mod_sound(&mut self, id: InstanceId, paused: bool) {
+        self.engine.set_paused(id, paused, &mut self.backend);
+    }
+    /// Seconds into its samples a client mod's sound is (`AL_SEC_OFFSET`); none before they are
+    /// there and for a stream, which keeps nothing already heard.
+    pub fn mod_sound_position(&self, id: InstanceId) -> Option<f32> {
+        if self.is_mod_stream(id) {
+            return None;
+        }
+        let channel = self.engine.channel(id)?;
+        let m = self.backend.mixer.lock().ok()?;
+        let c = m.channels.get(&channel)?;
+        let (_, rate, _) = c.samples.as_ref()?;
+        Some((c.position / f64::from(*rate)) as f32)
+    }
     /// A client mod's `SoundRef::seek`.
     pub fn seek_mod_sound(&mut self, id: InstanceId, at: f32) {
         self.engine.seek(id, at, &mut self.backend);

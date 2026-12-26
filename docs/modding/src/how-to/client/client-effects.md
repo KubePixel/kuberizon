@@ -206,6 +206,9 @@ let wind = host.play_local_sound(&mod_api::SoundPlay::ui("mymod:ambient.wind").l
 wind.seek(&*host, random_fraction);
 ```
 
+`SoundRef::set_paused(host, true)` pauses one sound, and `false` carries it on from there. `SoundRef::position_secs(host)`
+is how many seconds into its samples it is, to follow a melody's notes or lyrics.
+
 ## Streaming samples as they are made
 
 For audio that is endless or made on the fly (a synthesiser, a decoder of the mod's own format), implement

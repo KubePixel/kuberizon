@@ -1231,6 +1231,8 @@ computed at the call:
   cut to 1 as `SoundEngine.calculateVolume` cuts others': it carries further, never over the file's own level.
 - `sound.seek(host, at)` goes to a part of it, 0 to 1; asked with the play it starts there, and a loop's later passes
   are whole.
+- `sound.set_paused(host, paused)` pauses this one sound or carries it on; paused, it still reads `Playing`.
+  `sound.position_secs(host)` is how far into its samples it is.
 - `sound.set_low_pass(host, gain, gain_hf)` takes `gain` of the whole sound and `gain_hf` of its treble (above about
   5 kHz), each 0 to 1, as OpenAL's `AL_FILTER_LOWPASS` does; 1 and 1 takes it off.
 

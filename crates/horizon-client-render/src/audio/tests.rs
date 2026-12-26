@@ -1459,6 +1459,54 @@ fn a_mod_sound_starts_part_way_in_and_loops_from_its_start() {
     assert_eq!(position(&audio, plain), 0.0);
 }
 
+/// A mod pauses one sound and no other, asks where it is, and carries it on from there; the
+/// pauses of its source and of the game hold it too, and one paused with the play starts paused.
+#[test]
+fn a_mod_pauses_one_sound_and_reads_its_position() {
+    use crate::sound_engine::UI;
+    let mut audio = live_audio();
+    let click = mod_api::SoundPlay::ui("minecraft:ui.button.click").looping(0);
+    // A second of it.
+    audio.insert_cached_sound("minecraft:gui/button", vec![0.1; 48_000], 48_000, 1);
+    let [one, other] = [(); 2].map(|()| audio.play_mod_sound(&click, 0));
+    let hear = |audio: &Audio, seconds| {
+        listen(&mut audio.backend.mixer.lock().unwrap(), seconds);
+    };
+    let at = |audio: &Audio, id| (audio.mod_sound_position(id).unwrap() * 100.0).round();
+    hear(&audio, 0.25);
+    audio.pause_mod_sound(one, true);
+    hear(&audio, 0.25);
+    assert_eq!([at(&audio, one), at(&audio, other)], [25.0, 50.0]);
+    for _ in 0..40 {
+        audio.tick(false, &TickContext::default());
+    }
+    assert_eq!(audio.mod_sound_state(one), mod_api::SoundState::Playing);
+    // Neither the game's resume nor its source's carries it on.
+    audio.pause();
+    audio.resume();
+    audio.pause_source(UI, true);
+    audio.pause_source(UI, false);
+    hear(&audio, 0.1);
+    assert_eq!([at(&audio, one), at(&audio, other)], [25.0, 60.0]);
+    // Carried on while its source is paused, it waits for it.
+    audio.pause_source(UI, true);
+    audio.pause_mod_sound(one, false);
+    hear(&audio, 0.1);
+    assert_eq!(at(&audio, one), 25.0);
+    audio.pause_source(UI, false);
+    hear(&audio, 0.1);
+    assert_eq!([at(&audio, one), at(&audio, other)], [35.0, 70.0]);
+
+    let held = audio.add_mod_sound(&click);
+    audio.pause_mod_sound(held, true);
+    audio.start_mod_sound(held, 0);
+    hear(&audio, 0.1);
+    assert_eq!(at(&audio, held), 0.0);
+    audio.pause_mod_sound(held, false);
+    hear(&audio, 0.1);
+    assert_eq!(at(&audio, held), 10.0);
+}
+
 /// A source a client mod paused (`pause_source`) stays paused through the game's own pause
 /// and resume. A streamed or looping sound of it that starts meanwhile starts paused and
 /// keeps its channel, one still loading too, so the music manager keeps its track. A source

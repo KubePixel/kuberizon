@@ -243,4 +243,18 @@ pub trait EffectsClientBackend {
     /// that is already over, and on a server.
     #[access(ClientSetup)]
     fn sound_seek(&self, sound: SoundRef, at: f32) -> bool;
+    /// Side: client.
+    /// Pauses this one sound at the next audio update, or lets it carry on from where it was
+    /// (`alSourcePause`, `alSourcePlay`); a paused one is still `SoundState::Playing`, keeps its
+    /// channel and its fade waits. Asked with the play, it starts paused. Its source's own pause
+    /// (`sound_source_pause`) and the game's hold it too, whatever is asked here. False for a sound that is
+    /// already over, and on a server.
+    #[access(ClientSetup)]
+    fn sound_set_paused(&self, sound: SoundRef, paused: bool) -> bool;
+    /// Side: client.
+    /// Seconds into its samples the sound is (`AL_SEC_OFFSET`), whatever its pitch; a looping one
+    /// counts from 0 again each time round. None before it has started or loaded, once it is over,
+    /// for a mod's stream (`play_local_stream`) and on a server.
+    #[access(ClientSetup)]
+    fn sound_position_secs(&self, sound: SoundRef) -> Option<f32>;
 }

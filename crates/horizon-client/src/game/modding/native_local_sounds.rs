@@ -24,6 +24,7 @@ enum Change {
     Pitch(f32),
     LowPass([f32; 2]),
     Seek(f32),
+    Pause(bool),
 }
 impl Change {
     /// It ends the sound when applied: a stop, or a fade to 0 at once.
@@ -35,7 +36,8 @@ impl Change {
             | Change::Volume(_)
             | Change::Pitch(_)
             | Change::LowPass(_)
-            | Change::Seek(_) => false,
+            | Change::Seek(_)
+            | Change::Pause(_) => false,
         }
     }
 }
@@ -198,6 +200,7 @@ impl Game<'_> {
                 Change::Volume(volume) => self.audio.set_mod_sound_volume(instance, volume),
                 Change::Pitch(pitch) => self.audio.set_mod_sound_pitch(instance, pitch),
                 Change::Seek(at) => self.audio.seek_mod_sound(instance, at),
+                Change::Pause(paused) => self.audio.pause_mod_sound(instance, paused),
                 Change::LowPass(low_pass) => self.audio.set_mod_sound_low_pass(instance, low_pass),
             }
             if change.stops() {
@@ -309,6 +312,20 @@ impl Game<'_> {
         (0.0..=1.0).contains(&at)
             && !self.is_mod_stream(sound)
             && self.change_mod_sound(sound, Change::Seek(at))
+    }
+    /// For a client mod: at the next audio update, its sound pauses or carries on from where it
+    /// was. False, changing nothing, for a sound that is already over, and on a server.
+    pub(super) fn sound_set_paused(&self, sound: SoundRef, paused: bool) -> bool {
+        self.change_mod_sound(sound, Change::Pause(paused))
+    }
+    /// For a client mod: how many seconds into its samples its sound is. None before it has
+    /// started, once it is over, for a mod's stream and on a server.
+    pub(super) fn sound_position_secs(&self, sound: SoundRef) -> Option<f32> {
+        if self.sound_state(sound)? != SoundState::Playing {
+            return None;
+        }
+        let instance = self.mod_sounds.started.get(&sound.fields().id)?;
+        self.audio.mod_sound_position(*instance)
     }
     /// Whether a mod's sound plays the mod's own stream (`play_local_stream`).
     fn is_mod_stream(&self, sound: SoundRef) -> bool {
@@ -576,8 +593,9 @@ mod tests {
     #[ignore = "daily"]
     fn a_client_mods_sound_starts_as_it_was_asked_to() {
         super::super::native_entity_refs::tests::with_client_game(|game| {
-            // No output, but an engine that starts what it is given.
+            // No output, but an engine that starts what it is given and a mixer that loads it.
             game.audio.engine.loaded = true;
+            game.audio.backend_live_for_bench();
             let tone = SoundPlay::ui("mymod:tone").looping(0);
             let sound = game
                 .play_local_pcm(&tone, &[1000; 4800], 48_000, 1, 0, 0)
@@ -589,6 +607,7 @@ mod tests {
             assert!(!game.sound_set_volume(sound, -0.1));
             assert!(!game.sound_set_volume(sound, f32::INFINITY));
             assert!(game.sound_set_volume(sound, 2.5));
+            assert_eq!(game.sound_position_secs(sound), None, "not started");
             assert!(!game.sound_seek(sound, 1.1));
             assert!(game.sound_seek(sound, 0.75));
             game.tick_sound_engine();
@@ -597,6 +616,12 @@ mod tests {
             assert_eq!(instance.low_pass, Some([0.5, 0.25]));
             assert_eq!(instance.volume, 2.5);
             assert_eq!(game.sound_state(sound), Some(SoundState::Playing));
+            // Three quarters of 0.1 s.
+            let at = game.sound_position_secs(sound).unwrap();
+            assert!((at - 0.075).abs() < 1e-6, "{at}");
+            assert!(game.sound_set_paused(sound, true));
+            game.tick_sound_engine();
+            assert!(game.audio.engine.instance(id).unwrap().paused);
 
             assert!(game.sound_stop(sound));
             game.tick_sound_engine();

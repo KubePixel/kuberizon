@@ -272,6 +272,8 @@ pub struct SoundInstance {
     /// The part of its file (0 to 1) a client mod wants its next start to begin at
     /// (`SoundEngine::seek`).
     pub seek: Option<f32>,
+    /// A client mod paused it (`SoundEngine::set_paused`), whatever its source.
+    pub paused: bool,
 }
 impl SoundInstance {
     #[allow(clippy::too_many_arguments)]
@@ -309,6 +311,7 @@ impl SoundInstance {
             low_pass: None,
             loud: false,
             seek: None,
+            paused: false,
         }
     }
     /// `new SimpleSoundInstance(sound, source, volume, pitch, random, x, y, z)`.
@@ -744,7 +747,7 @@ impl SoundInstance {
     /// `TickableSoundInstance.tick`.
     pub fn tick(&mut self, ctx: &TickContext) {
         if let Ticking::Mod { fade } = &mut self.ticking {
-            if let Some(mut f) = *fade {
+            if let Some(mut f) = fade.filter(|_| !self.paused) {
                 f.left -= 1;
                 if f.left == 0 {
                     *fade = None;
@@ -1688,8 +1691,8 @@ impl SoundEngine {
         }
         // Its source is paused (`pause_source`): it starts paused, keeping its channel, and
         // silently, as at no volume: the music manager shows no Now Playing toast for a track
-        // nobody hears.
-        let held = self.source_paused(source);
+        // nobody hears. So does one its mod paused before it started (`set_paused`).
+        let held = self.source_paused(source) || self.instances[&id].paused;
         if held {
             backend.hold(channel);
         }
@@ -1947,7 +1950,8 @@ impl SoundEngine {
             }
         }
     }
-    /// `resume`, leaving the channels of a source a client mod paused (`pause_source`) paused.
+    /// `resume`, leaving the channels of a source or a sound a client mod paused (`pause_source`,
+    /// `set_paused`) paused.
     pub fn resume(&mut self, backend: &mut impl Backend) {
         self.game_pause = None;
         if !self.loaded {
@@ -1959,7 +1963,7 @@ impl SoundEngine {
             .filter(|(id, _)| {
                 self.instances
                     .get(id)
-                    .is_some_and(|i| self.source_paused(i.source))
+                    .is_some_and(|i| i.paused || self.source_paused(i.source))
             })
             .map(|&(_, handle)| handle)
             .collect();
@@ -2001,7 +2005,10 @@ impl SoundEngine {
             return;
         }
         for (id, handle) in &self.instance_to_channel {
-            if self.instances.get(id).map_or(MASTER, |i| i.source) != source {
+            let instance = self.instances.get(id);
+            if instance.map_or(MASTER, |i| i.source) != source
+                || !paused && instance.is_some_and(|i| i.paused)
+            {
                 continue;
             }
             if let Some(c) = self.handles.get(handle).and_then(handle_channel) {
@@ -2038,6 +2045,28 @@ impl SoundEngine {
             backend.seek(channel, at);
         } else if let Some(instance) = self.instances.get_mut(&id) {
             instance.seek = Some(at);
+        }
+    }
+    /// A client mod's `SoundRef::set_paused`: this sound alone pauses (`alSourcePause`), one that
+    /// hasn't started starts paused, or it carries on from where it was. Carrying on, it still
+    /// waits for its source (`pause_source`) and for the game's own pause.
+    pub fn set_paused(&mut self, id: InstanceId, paused: bool, backend: &mut impl Backend) {
+        let Some(instance) = self.instances.get_mut(&id) else {
+            return;
+        };
+        instance.paused = paused;
+        let source = instance.source;
+        let held_by_game = self
+            .game_pause
+            .is_some_and(|spared| spared & source_bit(source) == 0);
+        if self.loaded
+            && let Some(channel) = self.channel(id)
+        {
+            if paused {
+                backend.hold(channel);
+            } else if !held_by_game && !self.source_paused(source) {
+                backend.unpause(channel);
+            }
         }
     }
     /// A client mod's `SoundRef::set_low_pass`: at once, and at each later start of the sound.
