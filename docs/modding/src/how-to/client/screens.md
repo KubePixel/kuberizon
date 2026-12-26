@@ -348,6 +348,15 @@ fn server_list_row_decorations(
 }
 ```
 
+## Decorating the rows of Select World
+
+`world_list_row_decorations` does the same for the singleplayer list: `level_id` is the world's folder,
+which no two worlds share, and `rect`, `visible_rect`, `mouse`, `draw` and `tooltip` work as above. The
+drawing is cut to the row. For a decoration beside the row, or one the player can click, keep the frame's
+rectangles by `level_id`: draw in `screen_render_post`, and look the pointer up in
+`screen_mouse_button_pressed_pre` of the screen `world_select`, where a cancel keeps the row from being
+selected.
+
 ## Quit Game
 
 A native client mod with its own Quit Game confirmation can call `host.request_client_quit()`

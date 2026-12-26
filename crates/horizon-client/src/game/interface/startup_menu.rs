@@ -1489,6 +1489,7 @@ impl Loading {
                 self.settings.file.bool("hideServerAddress"),
                 &mut |_, _| {},
                 None, // A ClientHost is not available until the game takes over.
+                None,
             );
         }
         if let Some(shown) = &overlay {

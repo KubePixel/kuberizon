@@ -55,7 +55,17 @@ impl Title {
         hide_splash: bool,
         phases: &mut dyn FnMut(crate::screen_draw::RenderPhase, &mut HudBatch),
     ) {
-        self.draw_with_items(atlas, None, batch, cursor, hide_splash, false, phases, None);
+        self.draw_with_items(
+            atlas,
+            None,
+            batch,
+            cursor,
+            hide_splash,
+            false,
+            phases,
+            None,
+            None,
+        );
     }
     /// [`Title::draw`] with the item models, which draw the item icons of the
     /// Superflat screens the way `GuiGraphicsExtractor.item` does.
@@ -70,6 +80,7 @@ impl Title {
         hide_server_address: bool,
         phases: &mut dyn FnMut(crate::screen_draw::RenderPhase, &mut HudBatch),
         decorate_server_row: Option<&mut crate::multiplayer::DecorateServerRow<'_>>,
+        decorate_world_row: Option<&mut DecorateWorldRow<'_>>,
     ) {
         let (w, h) = (batch.width.ceil(), batch.height.ceil());
         if self.rules.borrow().is_some() {
@@ -344,6 +355,26 @@ impl Title {
                         v.pos[1] = v.pos[1].clamp(top, bottom);
                         if high > low {
                             v.uv[1] = uv_top + (uv_bot - uv_top) * (v.pos[1] - low) / (high - low);
+                        }
+                    }
+                }
+                if let Some(decorate) = decorate_world_row {
+                    for (row, (_, world)) in self.visible_worlds(worlds).enumerate() {
+                        let y = top + 2.0 + row as f32 * ROW_HEIGHT - offset;
+                        let rect = [left, y, ROW_WIDTH, ROW_HEIGHT];
+                        if let Some((visible_rect, mouse)) =
+                            crate::multiplayer::visible_part(rect, (top, bottom, w), cursor)
+                        {
+                            let row = WorldRow {
+                                world,
+                                rect,
+                                visible_rect,
+                                mouse,
+                            };
+                            let tooltip = decorate(row, batch);
+                            if mouse.is_some() {
+                                row_tooltip = tooltip;
+                            }
                         }
                     }
                 }
@@ -913,9 +944,8 @@ impl Title {
             self.create_tooltip(atlas, batch, cursor, name, *creative, options);
         }
         if let Mode::Select { worlds, selected } = &self.mode {
-            self.select_tooltip(atlas, batch, cursor, (w, h), worlds, *selected);
-        }
-        if let Mode::Multiplayer(screen) = &self.mode {
+            self.select_tooltip(atlas, batch, cursor, (w, h), worlds, *selected, row_tooltip);
+        } else if let Mode::Multiplayer(screen) = &self.mode {
             screen.draw_tooltip(atlas, batch, cursor, row_tooltip);
         }
         if let Mode::Realms(screen) = &self.mode {

@@ -647,22 +647,33 @@ impl<'a> SavedServerRow<'a> {
     fn visible(
         server: &'a ServerEntry,
         rect: [f32; 4],
-        (top, bottom, width): (f32, f32, f32),
-        (mx, my): (f32, f32),
+        viewport: (f32, f32, f32),
+        cursor: (f32, f32),
     ) -> Option<Self> {
-        let [x, y, w, h] = rect;
-        let (x0, y0) = (x.max(0.0), y.max(top));
-        let (x1, y1) = ((x + w).min(width), (y + h).min(bottom));
-        if x0 >= x1 || y0 >= y1 {
-            return None;
-        }
+        let (visible_rect, mouse) = visible_part(rect, viewport, cursor)?;
         Some(Self {
             server,
             rect,
-            visible_rect: [x0, y0, x1 - x0, y1 - y0],
-            mouse: ((x0..x1).contains(&mx) && (y0..y1).contains(&my)).then_some([mx, my]),
+            visible_rect,
+            mouse,
         })
     }
+}
+
+/// The part of a list row at `rect` inside the viewport (top, bottom, screen width), and the pointer
+/// when it is on that part.
+pub(crate) fn visible_part(
+    [x, y, w, h]: [f32; 4],
+    (top, bottom, width): (f32, f32, f32),
+    (mx, my): (f32, f32),
+) -> Option<([f32; 4], Option<[f32; 2]>)> {
+    let (x0, y0) = (x.max(0.0), y.max(top));
+    let (x1, y1) = ((x + w).min(width), (y + h).min(bottom));
+    if x0 >= x1 || y0 >= y1 {
+        return None;
+    }
+    let mouse = ((x0..x1).contains(&mx) && (y0..y1).contains(&my)).then_some([mx, my]);
+    Some(([x0, y0, x1 - x0, y1 - y0], mouse))
 }
 
 /// One row of the list: the saved servers, the LAN header, the LAN games.

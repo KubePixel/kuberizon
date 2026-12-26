@@ -40,11 +40,13 @@ mod world_folder;
 pub mod world_management;
 #[cfg(test)]
 mod world_request_tests;
+mod world_rows;
 mod world_toast;
 pub use buffet::State as BuffetEditor;
 pub use create_world::{DIFFICULTIES, WorldOptions};
 pub use flat::{FlatLayer, FlatSettings, State as FlatEditor};
 pub use onboarding::Onboarding;
+pub use world_rows::{DecorateWorldRow, WorldRow};
 use world_toast::WorldToast;
 
 /// SelectWorldScreen's `HeaderAndFooterLayout(8 + 9 + 8 + 20 + 4, 60)`.
@@ -2304,6 +2306,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
         size: (f32, f32),
         worlds: &[WorldEntry],
         selected: Option<usize>,
+        mut row_tooltip: Vec<Text>,
     ) {
         let red = |key: &str| Text::translate(key, &[]).with_color(crate::text::RED);
         if let Some((row, (rx, ry))) = self.world_row_at(worlds, cursor, size)
@@ -2311,7 +2314,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             && (0.0..32.0).contains(&ry)
             && let Some((_, world)) = self.visible_worlds(worlds).nth(row)
         {
-            let lines = if world.corrupted {
+            let mut lines = if world.corrupted {
                 Vec::new()
             } else if world.locked {
                 atlas.font.split(&red("selectWorld.locked"), 175.0)
@@ -2327,7 +2330,12 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             } else {
                 Vec::new()
             };
+            lines.append(&mut row_tooltip);
             crate::ui::tooltip(batch, atlas, &lines, cursor);
+            return;
+        }
+        if !row_tooltip.is_empty() {
+            crate::ui::tooltip(batch, atlas, &row_tooltip, cursor);
             return;
         }
         if !selected

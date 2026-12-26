@@ -5270,6 +5270,16 @@ impl Game<'_> {
                     .then_some(
                         &mut decorate as &mut horizon_client::multiplayer::DecorateServerRow<'_>,
                     );
+                let mut decorate_world =
+                    |row: horizon_client::title::WorldRow<'_>, batch: &mut HudBatch| {
+                        self.decorate_world_row(row, batch)
+                    };
+                let decorate_world =
+                    (mod_api::__private::listened(mod_api::HookId::WorldListRowDecorations)
+                        && self.title_screen_render_uncovered())
+                    .then_some(
+                        &mut decorate_world as &mut horizon_client::title::DecorateWorldRow<'_>,
+                    );
                 title.draw_with_items(
                     &self.gui.atlas,
                     Some(&self.pack.item_renderer),
@@ -5279,6 +5289,7 @@ impl Game<'_> {
                     self.settings.file.bool("hideServerAddress"),
                     &mut |phase, batch| self.draw_screen_phase(batch, phase),
                     decorate,
+                    decorate_world,
                 );
             }
             // ScreenEvent.Render.Post over the title's own screens: a mod draws
