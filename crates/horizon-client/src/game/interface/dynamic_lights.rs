@@ -1,6 +1,6 @@
 //! Horizon Extras' dynamic lights (`horizon_client::dynamic_light`): the light sources near the
 //! camera this frame. Nothing is gathered while the extra is off.
-use super::{Game, shield};
+use super::Game;
 use glam::DVec3;
 use horizon_client::dynamic_light::{self, BURNING, Luminance, Source};
 
@@ -50,7 +50,7 @@ impl Game<'_> {
                     lum,
                     [
                         self.stack_in(self.selected).map(|s| &*s.item),
-                        self.stack_in(shield::OFFHAND_SLOT).map(|s| &*s.item),
+                        self.offhand_worn().map(|s| &*s.item),
                     ],
                     p.fire_ticks > 0,
                 );

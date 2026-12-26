@@ -100,9 +100,10 @@ impl Game<'_> {
         let Some((slot, ticks)) = self.using else {
             return;
         };
-        // An emptied hand is a used-up stack (`/clear`, a broken shield): its
+        // An emptied hand is a used-up stack (`/clear`, a broken shield) or one a mod hides: its
         // `useItem` is empty too, so the use ends without a vibration.
-        let Some(stack) = self.stack_in(slot).cloned() else {
+        let hidden = slot == super::shield::OFFHAND_SLOT && self.offhand_hidden();
+        let Some(stack) = self.stack_in(slot).filter(|_| !hidden).cloned() else {
             self.using = None;
             self.use_start = Default::default();
             return;

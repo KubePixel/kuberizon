@@ -795,10 +795,12 @@ impl Game<'_> {
         }
         let (offhand, sneaking) = match self.player_handle_read(player)? {
             PlayerRead::Acting { .. } if self.dim.key() == level.dimension() => {
-                (self.offhand.as_ref(), self.keys.held(super::Mapping::Sneak))
+                (self.offhand_worn(), self.keys.held(super::Mapping::Sneak))
             }
             PlayerRead::Guest(guest) if guest.dimension == level.dimension_id() => {
-                (guest.offhand.as_ref(), guest.sneaking)
+                let offhand = guest.offhand.as_ref();
+                let worn = offhand.filter(|_| !self.guest_offhand_hidden(guest));
+                (worn, guest.sneaking)
             }
             _ => return None,
         };

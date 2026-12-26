@@ -1418,6 +1418,8 @@ struct Game<'a> {
     armor: [Option<ItemStack>; 4],
     /// The off hand (Inventory slot 40, saved as slot 150; menu slot 504 here).
     offhand: Option<ItemStack>,
+    /// `player_offhand_hidden` is being asked.
+    asking_offhand: std::cell::Cell<bool>,
     /// The body and saddle slots (`EquipmentSlot.BODY`, `SADDLE`; Inventory
     /// slots 41 and 42, saved as 151 and 152). The hands and armor stay in
     /// the fields above. Nothing in the game reads these yet; they are kept
@@ -5392,7 +5394,7 @@ impl Game<'_> {
                     let inputs = hud_layout::HotbarInputs {
                         selected: g.selected as i32,
                         right_handed: !g.settings.main_hand_left,
-                        offhand: g.offhand.is_some(),
+                        offhand: g.offhand_worn().is_some(),
                         slots: std::array::from_fn(|i| {
                             g.inventory[i]
                                 .as_ref()
@@ -5414,7 +5416,7 @@ impl Game<'_> {
                     }
                     for d in &draws {
                         if let hud_layout::GuiDraw::Item { slot: 40, x, y, .. } = *d {
-                            g.draw_hotbar_item(batch, 40, g.offhand.as_ref(), [x, y], partial);
+                            g.draw_hotbar_item(batch, 40, g.offhand_worn(), [x, y], partial);
                         }
                     }
                 }
@@ -7257,8 +7259,7 @@ impl Game<'_> {
         hit: &Hit,
     ) -> Option<(BlockStateId, String, Option<String>, u32, String, String)> {
         let blocking = self
-            .offhand
-            .as_ref()
+            .offhand_worn()
             .is_some_and(|s| self.blocks_attacks(s).is_some())
             && !self.keys.held(Mapping::Sneak);
         self.block_transform_in(
@@ -11870,6 +11871,7 @@ impl<'a> Game<'a> {
             native_title_request: None,
             armor: [None, None, None, None],
             offhand: None,
+            asking_offhand: Default::default(),
             equipment: Default::default(),
             hotbar_pop: [0; 10],
             hand: Hand::Main,

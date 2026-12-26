@@ -438,14 +438,17 @@ impl Game<'_> {
         );
         // Its equipment on its attributes, when it changed (once its tick saw a new hand item).
         let selected_item = self.inventory.get(self.selected).and_then(Option::as_ref);
+        let offhand = self.offhand_worn();
         let unchanged = play.equipped.as_deref().is_some_and(|eq| {
-            eq.len() == self.armor.len() + 1
+            eq.len() == self.armor.len() + 2
                 && eq[..self.armor.len()] == self.armor[..]
                 && eq[self.armor.len()].as_ref() == selected_item
+                && eq[self.armor.len() + 1].as_ref() == offhand
         });
         if !unchanged && (play.equipped.is_none() || self.held_item_ticked()) {
             let mut equipped: Vec<Option<ItemStack>> = self.armor.to_vec();
             equipped.push(selected_item.cloned());
+            equipped.push(offhand.cloned());
             self.apply_equipment();
             play.equipped = Some(equipped);
         }

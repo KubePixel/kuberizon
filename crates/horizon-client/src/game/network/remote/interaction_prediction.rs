@@ -250,7 +250,8 @@ impl Game<'_> {
             // keeps the block from reacting by default; an explicit block
             // allow overrides that skip, and False always skips the block.
             let sneaking = self.remote_shift_down();
-            let hands_full = self.stack_in(self.selected).is_some() || self.offhand.is_some();
+            let hands_full =
+                self.stack_in(self.selected).is_some() || self.offhand_worn().is_some();
             let block_used = canceled.is_none() && use_block.or(!(sneaking && hands_full));
             let item_forced = use_item == TriState::True;
             let item_used = canceled.is_none()

@@ -5,6 +5,8 @@ mod interaction_event_wasm_tests;
 mod item_fallthrough_tests;
 #[path = "item_used_on_block_tests.rs"]
 mod item_used_on_block_tests;
+#[path = "offhand_hidden_tests.rs"]
+mod offhand_hidden_tests;
 #[path = "predicted_use_tests.rs"]
 mod predicted_use_tests;
 #[path = "primed_tnt_crosshair_tests.rs"]

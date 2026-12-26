@@ -65,6 +65,9 @@ impl Game<'_> {
         };
         let entity = guest.is_none() && self.entity_targeted();
         for hand in hands {
+            if hand == Hand::Off && self.offhand_hidden() {
+                break;
+            }
             // The off hand's turn starts on the entity too (Minecraft.startUseItem).
             if entity && hand == Hand::Off && self.with_hand(hand, |g| g.interact_entity(None))? {
                 return Ok(Some(hand));

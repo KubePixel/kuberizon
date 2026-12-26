@@ -19,7 +19,7 @@ impl Game<'_> {
         }
         let worn = [
             (self.inventory[self.selected].as_ref(), "mainhand"),
-            (self.offhand.as_ref(), "offhand"),
+            (self.offhand_worn(), "offhand"),
             (self.armor[3].as_ref(), "feet"),
             (self.armor[2].as_ref(), "legs"),
             (self.armor[1].as_ref(), "chest"),

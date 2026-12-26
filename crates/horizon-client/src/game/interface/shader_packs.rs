@@ -949,8 +949,8 @@ impl Game<'_> {
         let Some(ids) = &self.pack_ids else {
             return ([0; 2], [0; 2]);
         };
-        let hands = [self.selected, super::shield::OFFHAND_SLOT].map(|slot| {
-            let item = self.stack_in(slot).map(|s| &*s.item);
+        let hands = [self.stack_in(self.selected), self.offhand_worn()].map(|stack| {
+            let item = stack.map(|s| &*s.item);
             let id = item.and_then(|i| ids.items.get(i).copied());
             (
                 id.unwrap_or(ids.missing_item),

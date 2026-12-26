@@ -558,7 +558,7 @@ impl Game<'_> {
     }
     fn holds_rod(&self) -> bool {
         self.held().is_some_and(|s| self.is_rod(s))
-            || self.offhand.as_ref().is_some_and(|s| self.is_rod(s))
+            || self.offhand_worn().is_some_and(|s| self.is_rod(s))
     }
     /// `FishingRodItem.use`.
     pub(super) fn use_fishing_rod(&mut self, stack: &ItemStack) -> bool {
@@ -1426,7 +1426,7 @@ impl Game<'_> {
         if self.main_hand_rod() {
             self.held()
         } else {
-            self.offhand.as_ref()
+            self.offhand_worn()
         }
     }
     pub(super) fn main_hand_rod(&self) -> bool {

@@ -585,7 +585,7 @@ impl Game<'_> {
         let ticks_frozen = p.ticks_frozen;
         let (yaw, pitch) = (self.yaw, self.pitch);
         let main = self.inventory[self.selected].clone();
-        let off = self.offhand.as_ref().map(|s| s.item.clone());
+        let off = self.offhand_worn().map(|s| s.item.clone());
         let armor = self.armor.clone();
         let riding = self.riding.is_some();
         let stands = self
@@ -737,7 +737,7 @@ impl Game<'_> {
         let poses = self.held_arm_poses_with_stacks(
             self.own_entity_id() as u32,
             self.player_model.as_ref().unwrap(),
-            [self.selected, super::shield::OFFHAND_SLOT].map(|slot| self.stack_in(slot)),
+            [self.stack_in(self.selected), self.offhand_worn()],
         );
         self.player_model.as_mut().unwrap().extra.held_arm_pose = poses;
     }

@@ -22,7 +22,7 @@ impl Game<'_> {
     /// NeoForge's sneak gate in `ServerPlayerGameMode.useItemOn`: a sneaking player still uses the
     /// block when both hands' items say so (`does_sneak_bypass_use`); an empty hand always does.
     fn hands_bypass_sneak(&self, pos: [i32; 3]) -> bool {
-        [self.stack_in(self.selected), self.offhand.as_ref()]
+        [self.stack_in(self.selected), self.offhand_worn()]
             .into_iter()
             .all(|stack| {
                 stack.is_none_or(|stack| {
@@ -43,7 +43,7 @@ impl Game<'_> {
         // isSecondaryUseActive with something in either hand keeps blocks
         // from reacting.
         let sneaking = self.keys.held(Mapping::Sneak);
-        let hands_full = self.stack_in(self.selected).is_some() || self.offhand.is_some();
+        let hands_full = self.stack_in(self.selected).is_some() || self.offhand_worn().is_some();
         let mut anchor_passed = false;
         // Native mods, where ServerPlayerGameMode.useItemOn starts
         // (RightClickBlock): a cancel answers for the block and the item, and

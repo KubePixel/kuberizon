@@ -5860,7 +5860,7 @@ fn listed_properties(
 fn equipment_source(g: &Guest, index: usize) -> Option<&ItemStack> {
     match index {
         0 => g.inventory.get(g.selected)?.as_ref(),
-        1 => g.offhand.as_ref(),
+        1 => g.offhand.as_ref().filter(|_| !g.offhand_hidden),
         2..=5 => g.armor[5 - index].as_ref(),
         6 => g.equipment[horizon_items::equipment::BODY].as_ref(),
         7 => g.equipment[horizon_items::equipment::SADDLE].as_ref(),

@@ -1,0 +1,3 @@
+# player_offhand_hidden: a two-handed weapon empties the off hand on both sides.
+horizon-client game::remote::interaction_event_tests::offhand_hidden_tests::a_hidden_shield_is_not_used_drawn_or_read lib daily resources
+horizon-client game::remote::interaction_event_tests::offhand_hidden_tests::a_hidden_totem_gives_neither_modifiers_nor_a_second_life lib daily resources

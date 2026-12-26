@@ -484,7 +484,7 @@ impl Game<'_> {
             swimming: p.swimming,
             look: view_vector(self.yaw, self.pitch),
             main_hand: self.held().map(|s| s.item.clone()),
-            off_hand: self.offhand.as_ref().map(|s| s.item.clone()),
+            off_hand: self.offhand_worn().map(|s| s.item.clone()),
             head: self.gaze_head(),
             chest: self.armor[1].as_ref().map(|s| s.item.clone()),
             legs: self.armor[2].as_ref().map(|s| s.item.clone()),

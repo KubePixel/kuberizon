@@ -347,6 +347,18 @@ for target in targets {
 `Hand::Off` strikes with the off-hand stack: its modifiers, enchantments and wear, not the main item's.
 Name a dragon part's id to hit that part. The arm does not swing: that is the client's.
 
+## A two-handed weapon
+
+`player_offhand_hidden` empties the off hand while its stack stays in the inventory: no modifiers,
+enchantments, totem or shield, nothing to use and nothing drawn. Register it on both sides and answer
+from the two stacks alone, as it is asked at every read of a full off hand:
+
+```rust
+fn player_offhand_hidden(&self, _: &dyn Host, event: &mut PlayerOffhandHiddenEvent<'_>) {
+    event.hidden |= event.main.is_some_and(|main| self.is_two_handed(main));
+}
+```
+
 ## Text conversions
 
 `host.text_from_json(json)` reads one JSON or SNBT component the way `/tellraw`

@@ -304,7 +304,7 @@ impl Game<'_> {
         let blind = self.potions.effects.get("blindness").is_some();
         let latching = self.settings.controller.toggle_sneak || self.settings.toggle_crouch;
         let main_hand_item = self.stack_in(self.selected).is_some();
-        let off_hand_item = self.offhand.is_some();
+        let off_hand_item = self.offhand_worn().is_some();
         let (target, block, can_pick) = self.pad_guide_target(spectator);
         let held = self.held().cloned();
         let swallowed = block
@@ -402,7 +402,8 @@ impl Game<'_> {
             opens.then_some(Verb::Open)
         } else {
             let held = self.held().cloned();
-            let hands_full = self.stack_in(self.selected).is_some() || self.offhand.is_some();
+            let hands_full =
+                self.stack_in(self.selected).is_some() || self.offhand_worn().is_some();
             let secondary = self.pad_guide_click_sneaks() && hands_full;
             let ender_chest = &*self
                 .res
@@ -463,7 +464,7 @@ impl Game<'_> {
         hit: &super::super::Hit,
         held: Option<&ItemStack>,
     ) -> bool {
-        let hands_full = self.stack_in(self.selected).is_some() || self.offhand.is_some();
+        let hands_full = self.stack_in(self.selected).is_some() || self.offhand_worn().is_some();
         if self.pad_guide_click_sneaks() && hands_full {
             return false;
         }
@@ -533,7 +534,7 @@ impl Game<'_> {
         }
         // ItemFrame.interact: a fixed frame, or an empty one with nothing to put in it, passes.
         if let Some(frame) = self.item_frames.iter().find(|f| f.id as i32 == id) {
-            let held = self.held().is_some() || self.offhand.is_some();
+            let held = self.held().is_some() || self.offhand_worn().is_some();
             if frame.fixed || (frame.item.is_none() && !held) {
                 return None;
             }
@@ -552,7 +553,7 @@ impl Game<'_> {
         let m = self.mobs.get(i)?;
         let stack = match hand {
             Hand::Main => self.stack_in(self.selected),
-            Hand::Off => self.offhand.as_ref(),
+            Hand::Off => self.offhand_worn(),
         };
         let item = stack.map_or("", |s| &*s.item);
         let species = m.species();

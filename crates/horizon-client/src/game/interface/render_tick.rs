@@ -392,7 +392,7 @@ impl Game<'_> {
                 (self.armor[2].as_ref(), "legs"),
                 (self.armor[1].as_ref(), "chest"),
                 (self.armor[0].as_ref(), "head"),
-                (self.offhand.as_ref(), "offhand"),
+                (self.offhand_worn(), "offhand"),
             ]
             .into_iter()
             .filter_map(|(stack, slot)| {

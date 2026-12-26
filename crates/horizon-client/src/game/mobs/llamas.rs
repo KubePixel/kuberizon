@@ -112,7 +112,7 @@ impl Game<'_> {
         }
         let open_inventory = !baby && tamed && sneaking;
         // A baby while the player holds a golden dandelion goes to the shared part.
-        let dandelion = [self.held(), self.offhand.as_ref()]
+        let dandelion = [self.held(), self.offhand_worn()]
             .into_iter()
             .flatten()
             .any(|s| &*s.item == "minecraft:golden_dandelion");

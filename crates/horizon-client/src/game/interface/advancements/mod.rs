@@ -873,7 +873,7 @@ impl Game<'_> {
         };
         let mut eq: [Option<ItemView>; 7] = Default::default();
         eq[0] = self.held().map(item_view);
-        eq[1] = self.offhand.as_ref().map(item_view);
+        eq[1] = self.offhand_worn().map(item_view);
         for (i, a) in self.armor.iter().enumerate() {
             eq[2 + i] = a.as_ref().map(item_view);
         }

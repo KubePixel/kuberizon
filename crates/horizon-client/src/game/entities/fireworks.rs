@@ -250,7 +250,7 @@ impl Game<'_> {
         let is_rocket =
             |s: Option<&ItemStack>| s.is_some_and(|s| &*s.item == "minecraft:firework_rocket");
         let main = self.stack_in(self.selected);
-        let offhand_only = is_rocket(self.offhand.as_ref()) && !is_rocket(main);
+        let offhand_only = is_rocket(self.offhand_worn()) && !is_rocket(main);
         Self::hand_angle(self.yaw, offhand_only == self.settings.main_hand_left)
     }
     /// `Entity.getHandHoldingItemAngle`'s offset for a player turned to `yaw`

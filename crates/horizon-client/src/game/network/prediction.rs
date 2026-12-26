@@ -63,7 +63,7 @@ impl Game<'_> {
                     self.res.items(),
                     &g.armor,
                     g.inventory.get(g.selected).and_then(Option::as_ref),
-                    g.offhand.as_ref(),
+                    g.offhand.as_ref().filter(|_| !g.offhand_hidden),
                 )
                 .next()
                 .is_some();

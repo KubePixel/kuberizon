@@ -971,7 +971,7 @@ impl Game<'_> {
         };
         // Use tries the main hand first.
         match feel(self.stack_in(self.selected)) {
-            TriggerFeel::Free => feel(self.offhand.as_ref()),
+            TriggerFeel::Free => feel(self.offhand_worn()),
             main => main,
         }
     }

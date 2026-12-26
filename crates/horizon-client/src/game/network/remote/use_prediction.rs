@@ -68,7 +68,7 @@ impl Game<'_> {
         // `use_item_on`).
         if hand == Hand::Main
             && !self.anchor_takes(hit.pos, held)
-            && self.anchor_takes(hit.pos, self.offhand.as_ref())
+            && self.anchor_takes(hit.pos, self.offhand_worn())
         {
             return (InteractionResult::Pass, DryUse::default());
         }
@@ -506,6 +506,10 @@ impl Game<'_> {
             self.heights.item_used(Hand::Main);
             return;
         }
+        // An off hand a mod hides has nothing to use, and the server refuses its packets.
+        if self.offhand_hidden() {
+            return;
+        }
         // The off hand's turn: the event again, then the entity or the block.
         if let Some(swing) = self
             .native_interaction(InteractionKey::Use, Hand::Off, attempt)
@@ -544,7 +548,8 @@ impl Game<'_> {
             self.end_mod_use();
             return;
         };
-        let stack = self.stack_in(slot).cloned();
+        let hidden = slot == super::super::shield::OFFHAND_SLOT && self.offhand_hidden();
+        let stack = self.stack_in(slot).filter(|_| !hidden).cloned();
         // The use stops when the hand no longer holds the item it began with
         // (ItemStack.isSameItem).
         let item = stack.as_ref().map(|s| Arc::clone(&s.item));

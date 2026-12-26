@@ -23,7 +23,7 @@ impl Game<'_> {
             self.res.items(),
             &self.armor,
             self.inventory[self.selected].as_ref(),
-            self.offhand.as_ref(),
+            self.offhand_worn(),
         )
         .next()
         .is_some();
@@ -59,7 +59,7 @@ impl Game<'_> {
             self.res.items(),
             &self.armor,
             self.inventory[self.selected].as_ref(),
-            self.offhand.as_ref(),
+            self.offhand_worn(),
         )
         .collect();
         if pieces.is_empty() {

@@ -238,6 +238,15 @@ impl Game<'_> {
             .map(|(&fence, _)| fence)
     }
 
+    /// Whether `hand` is the off hand of a guest whose off hand a mod hides: it uses nothing.
+    fn guest_hand_hidden(&self, gi: usize, hand: Hand) -> bool {
+        hand == Hand::Off
+            && self
+                .lan
+                .as_ref()
+                .is_some_and(|host| self.guest_offhand_hidden(&host.hub.guests[gi]))
+    }
+
     /// `ServerGamePacketListenerImpl.handleUseItemOn` for guest `conn` (at `gi`) clicking
     /// `hit` with `hand`, after the packet's sequence is acknowledged: reach, the hit's place in
     /// its block, the build height, spawn protection and the border, then
@@ -252,7 +261,7 @@ impl Game<'_> {
         hand: Hand,
     ) -> Result<bool, ActionRefused> {
         let mut consumed = false;
-        if !self.guest_rider_may_interact(gi) {
+        if !self.guest_rider_may_interact(gi) || self.guest_hand_hidden(gi, hand) {
             return Ok(false);
         }
         let Some(host) = self.lan.as_mut() else {
@@ -386,7 +395,7 @@ impl Game<'_> {
         if host.hub.guests[gi].spectator() {
             return Ok(false);
         }
-        if !self.guest_rider_may_interact(gi) {
+        if !self.guest_rider_may_interact(gi) || self.guest_hand_hidden(gi, hand) {
             return Ok(false);
         }
         // handleUseItem: the client's rotation (Mth.wrapDegrees, then
@@ -455,7 +464,7 @@ impl Game<'_> {
         hand: Hand,
         location: [f64; 3],
     ) -> Result<bool, ActionRefused> {
-        if !self.guest_rider_may_interact(gi) {
+        if !self.guest_rider_may_interact(gi) || self.guest_hand_hidden(gi, hand) {
             return Ok(false);
         }
         if let Some(target) = self.guest_target_box(gi, id) {

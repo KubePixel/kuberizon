@@ -726,7 +726,10 @@ impl Game<'_> {
             self.apply_equipment();
         }
         self.attack_item = main.as_ref().map(|s| s.item.clone());
-        let next = [(self.selected, main), (OFFHAND, self.offhand.clone())];
+        let next = [
+            (self.selected, main),
+            (OFFHAND, self.offhand_worn().cloned()),
+        ];
         let mut changed = [false; 2];
         for h in 0..2 {
             let replaced = self.hands_replaced[h];
@@ -797,7 +800,10 @@ impl Game<'_> {
     /// or the replay player's visible stacks.
     pub(super) fn reset_studio_hand_state(&mut self) {
         let main = self.inventory.get(self.selected).cloned().flatten();
-        self.visible_hands = [(self.selected, main), (OFFHAND, self.offhand.clone())];
+        self.visible_hands = [
+            (self.selected, main),
+            (OFFHAND, self.offhand_worn().cloned()),
+        ];
         self.hands_replaced = [false; 2];
         self.heights = horizon_client::first_person::HandHeights {
             main: 1.0,
@@ -1021,7 +1027,10 @@ impl Game<'_> {
                 .map(|s| &*s.item),
         );
         horizon_client::first_person::hands_to_render(
-            [held(self.selected), held(super::shield::OFFHAND_SLOT)],
+            [
+                held(self.selected),
+                held(super::shield::OFFHAND_SLOT).filter(|_| !self.offhand_hidden()),
+            ],
             using,
         )
     }
@@ -1100,13 +1109,13 @@ impl HandWorld for GameHands<'_, '_> {
     fn held_empty(&mut self, hand: Hand) -> bool {
         match hand {
             Hand::Main => self.game.held().is_none(),
-            Hand::Off => self.game.offhand.is_none(),
+            Hand::Off => self.game.offhand_worn().is_none(),
         }
     }
     fn held_count(&mut self, hand: Hand) -> i32 {
         let stack = match hand {
             Hand::Main => self.game.held(),
-            Hand::Off => self.game.offhand.as_ref(),
+            Hand::Off => self.game.offhand_worn(),
         };
         stack.map_or(0, |s| s.count as i32)
     }

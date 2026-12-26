@@ -425,6 +425,8 @@ pub struct Guest {
     /// with `armor` so each player compares against their own snapshot.
     pub location_armor: [Option<ItemStack>; 4],
     pub offhand: Option<ItemStack>,
+    /// A mod hides the off hand (`player_offhand_hidden`): the others see it empty.
+    pub offhand_hidden: bool,
     /// `EquipmentSlot.BODY` and `SADDLE`, kept and saved like `Game::equipment`.
     pub equipment: horizon_items::equipment::Equipment,
     /// Converted tracking stacks, invalidated when their full source stack changes.
@@ -883,6 +885,7 @@ impl Guest {
             armor: [None, None, None, None],
             location_armor: [None, None, None, None],
             offhand: None,
+            offhand_hidden: false,
             equipment: Default::default(),
             equipment_cache: Default::default(),
             selected: 0,

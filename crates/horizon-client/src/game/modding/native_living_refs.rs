@@ -830,7 +830,17 @@ impl Game<'_> {
         living: LivingRef,
         slot: EquipmentSlot,
     ) -> Option<ItemStack> {
-        match self.native_living_view_target(living)? {
+        let target = self.native_living_view_target(living)?;
+        if slot == EquipmentSlot::OffHand
+            && match target {
+                Target::Player => self.offhand_hidden(),
+                Target::Guest(conn) => self.guest_offhand_hidden(self.command_guest(conn)?),
+                _ => false,
+            }
+        {
+            return None;
+        }
+        match target {
             Target::Player => player_slot(
                 &self.inventory,
                 self.selected,

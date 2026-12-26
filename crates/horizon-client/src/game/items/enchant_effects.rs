@@ -1129,6 +1129,7 @@ impl Game<'_> {
     fn player_slot(&self, slot: PlayerSlot) -> &Option<ItemStack> {
         match slot {
             PlayerSlot::Main => &self.inventory[self.selected],
+            PlayerSlot::Off if self.offhand_hidden() => &None,
             PlayerSlot::Off => &self.offhand,
             PlayerSlot::Armor(i) => &self.armor[i],
         }
@@ -1520,7 +1521,7 @@ impl Game<'_> {
             .zip(["head", "chest", "legs", "feet"])
             .chain([
                 (&self.inventory[self.selected], "mainhand"),
-                (&self.offhand, "offhand"),
+                (self.player_slot(PlayerSlot::Off), "offhand"),
             ])
         {
             let Some(stack) = stack else { continue };

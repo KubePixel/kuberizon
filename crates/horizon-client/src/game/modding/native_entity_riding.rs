@@ -203,14 +203,17 @@ impl Game<'_> {
     /// Whether the player `t` holds the stick that steers `species` in either hand.
     fn native_player_steers(&self, species: Species, t: Target) -> bool {
         let (main, offhand) = match t {
-            Target::Player => (self.held(), self.offhand.as_ref()),
+            Target::Player => (self.held(), self.offhand_worn()),
             Target::Guest(conn) => {
                 let Some(guest) = self.command_guest(conn) else {
                     return false;
                 };
                 (
                     guest.inventory.get(guest.selected).and_then(Option::as_ref),
-                    guest.offhand.as_ref(),
+                    guest
+                        .offhand
+                        .as_ref()
+                        .filter(|_| !self.guest_offhand_hidden(guest)),
                 )
             }
             // Another player on a client is a mob of its own.

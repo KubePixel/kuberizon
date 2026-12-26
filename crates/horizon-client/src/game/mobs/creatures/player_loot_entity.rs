@@ -13,7 +13,7 @@ impl Game<'_> {
             let mut e = horizon_world::loot::LootEntity::new("minecraft:player");
             let slots = [
                 ("mainhand", g.stack_in(g.selected)),
-                ("offhand", g.stack_in(crate::game::shield::OFFHAND_SLOT)),
+                ("offhand", g.offhand_worn()),
                 ("head", g.armor[0].as_ref()),
                 ("chest", g.armor[1].as_ref()),
                 ("legs", g.armor[2].as_ref()),

@@ -23,7 +23,7 @@ impl Game<'_> {
         // Server priming sends TNT_PRIMED and can refuse priming; leave ignition
         // effects and item consumption to the server.
         let sneaking = self.remote_shift_down();
-        let hands_full = self.stack_in(self.selected).is_some() || self.offhand.is_some();
+        let hands_full = self.stack_in(self.selected).is_some() || self.offhand_worn().is_some();
         if !(sneaking && hands_full) && &*name == "minecraft:tnt" {
             return true;
         }

@@ -116,6 +116,7 @@ impl Game<'_> {
 
     /// Equipment attribute modifiers (LivingEntity.collectEquipmentChanges).
     pub(super) fn apply_equipment(&mut self) {
+        let offhand_hidden = self.offhand_hidden();
         let Some(player) = self.player.as_mut() else {
             return;
         };
@@ -136,7 +137,8 @@ impl Game<'_> {
             .map(|(s, n)| (s.as_ref(), n))
             .collect();
         equipped.push((self.inventory[self.selected].as_ref(), "mainhand"));
-        equipped.push((self.offhand.as_ref(), "offhand"));
+        let offhand = self.offhand.as_ref().filter(|_| !offhand_hidden);
+        equipped.push((offhand, "offhand"));
         for (stack, slot) in equipped {
             let Some(stack) = stack else {
                 continue;

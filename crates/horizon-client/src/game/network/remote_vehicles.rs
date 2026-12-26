@@ -897,7 +897,7 @@ impl Game<'_> {
         super::mounts::steering_item(
             m.species(),
             self.held().map(|s| s.item.as_ref()),
-            self.offhand.as_ref().map(|s| s.item.as_ref()),
+            self.offhand_worn().map(|s| s.item.as_ref()),
         )
     }
 

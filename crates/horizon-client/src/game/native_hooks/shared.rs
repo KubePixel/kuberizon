@@ -1594,7 +1594,7 @@ impl Game<'_> {
         }
         let mut worn = horizon_items::equipment::Equipment::default();
         worn.set(MAINHAND, self.stack_in(self.selected).cloned());
-        worn.set(OFFHAND, self.offhand.clone());
+        worn.set(OFFHAND, self.offhand_worn().cloned());
         // `armor` runs head, chest, legs, feet.
         for (slot, i) in [(HEAD, 0), (CHEST, 1), (LEGS, 2), (FEET, 3)] {
             worn.set(slot, self.armor[i].clone());
@@ -1614,7 +1614,7 @@ impl Game<'_> {
             .as_ref()
             .is_some_and(|p| p.entity_id == attacker)
         {
-            [self.stack_in(self.selected).cloned(), self.offhand.clone()]
+            [self.stack_in(self.selected).cloned(), self.offhand_worn().cloned()]
         } else if let Some(mob) = self.mobs.iter().find(|m| m.id as i32 == attacker) {
             [mob.extra.main_hand_stack().cloned(), None]
         } else if let Some(guest) = self
@@ -1624,7 +1624,10 @@ impl Game<'_> {
         {
             [
                 guest.inventory.get(guest.selected).cloned().flatten(),
-                guest.offhand.clone(),
+                guest
+                    .offhand
+                    .clone()
+                    .filter(|_| !self.guest_offhand_hidden(guest)),
             ]
         } else {
             [None, None]

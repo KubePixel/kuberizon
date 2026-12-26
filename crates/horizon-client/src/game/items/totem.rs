@@ -62,8 +62,7 @@ impl Game<'_> {
     pub(super) fn update_totem_ready(&mut self) {
         let ready = self.held().is_some_and(|s| self.has_death_protection(s))
             || self
-                .offhand
-                .as_ref()
+                .offhand_worn()
                 .is_some_and(|s| self.has_death_protection(s));
         let off = !self.held().is_some_and(|s| self.has_death_protection(s));
         if let Some(p) = self.player.as_mut() {
@@ -195,7 +194,7 @@ impl Game<'_> {
     /// `death_protection`, else a new totem (a used single totem is gone by
     /// the time the event arrives).
     fn find_totem(&self) -> ItemStack {
-        [self.held(), self.offhand.as_ref()]
+        [self.held(), self.offhand_worn()]
             .into_iter()
             .flatten()
             .find(|s| self.has_death_protection(s))
