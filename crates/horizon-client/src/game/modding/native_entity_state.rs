@@ -227,6 +227,15 @@ impl Game<'_> {
             Body::Other(_) => None,
         }
     }
+    /// The blocks the entity has walked, times 0.6, as its steps count them (`Entity.moveDist`):
+    /// players and mobs on a server, the local player on a client.
+    pub(super) fn entity_move_distance(&self, entity: EntityRef) -> Option<f32> {
+        match self.native_own_state_body(entity)? {
+            Body::Player(p) => Some(p.steps.movement),
+            Body::Mob(m) => Some(m.ai.steps.move_dist),
+            Body::Other(_) => None,
+        }
+    }
     /// `Entity.isValid`: the entity is in the level and not removed. A stale handle, a mob queued for
     /// removal and a frame or painting that is gone are not valid.
     pub(super) fn entity_is_valid(&self, entity: EntityRef) -> bool {

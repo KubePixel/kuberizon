@@ -244,4 +244,12 @@ pub trait BlockStatesBackend {
         state: BlockState,
         stack: &ItemStack,
     ) -> Option<bool>;
+    /// Side: both.
+    /// The block this one is made from, in its default state: a stair's base
+    /// (`StairBlock.baseState`: `minecraft:oak_planks` for `minecraft:oak_stairs`), and for any
+    /// other block a mod declared, its template, whose properties it copies
+    /// (`BlockBehaviour.Properties.ofFullCopy`). A mod's stair answers its template's base. None for vanilla's
+    /// other blocks and an unknown state.
+    #[access(Metadata)]
+    fn block_state_base(&self, state: BlockState) -> Option<BlockState>;
 }

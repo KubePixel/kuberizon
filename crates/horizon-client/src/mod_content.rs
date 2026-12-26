@@ -164,6 +164,28 @@ pub fn fluid_screen_overlay(block: &str) -> Option<String> {
         .and_then(|look| look.screen_overlay.clone())
 }
 
+static BLOCK_TEMPLATES: std::sync::RwLock<BTreeMap<String, String>> =
+    std::sync::RwLock::new(BTreeMap::new());
+
+/// Remembers which block each of the mods' blocks copies.
+pub fn set_block_templates(mods: &[ContentMod]) {
+    let templates = mods
+        .iter()
+        .flat_map(|m| &m.content.blocks)
+        .map(|b| (b.id.clone(), b.template.clone()))
+        .collect();
+    *BLOCK_TEMPLATES.write().unwrap_or_else(|e| e.into_inner()) = templates;
+}
+
+/// The block a mod's `block` copies, if it is one.
+pub fn block_template(block: &str) -> Option<String> {
+    BLOCK_TEMPLATES
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(block)
+        .cloned()
+}
+
 /// Registers the world fluids the mods declare, before any block table is read from the root.
 /// Returns their registry names, source and flowing, for the fluid keys.
 pub fn register_world_fluids(

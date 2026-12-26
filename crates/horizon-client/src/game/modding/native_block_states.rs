@@ -268,6 +268,21 @@ impl Game<'_> {
             &self.res.facts().get(state).sounds,
         ))
     }
+    /// The state this one's block is made from: a stair's `StairBlock.baseState`, else the block a
+    /// mod's block copies, in its default state. None for any other and an unknown state.
+    pub(super) fn block_state_base(&self, state: BlockStateId) -> Option<BlockStateId> {
+        let registry = self.pack.assets.registry;
+        let name = &registry.state(state)?.name;
+        let template = horizon_client::mod_content::block_template(name);
+        let Some(stem) = template.as_ref().unwrap_or(name).strip_suffix("_stairs") else {
+            return registry.default_state(&template?);
+        };
+        // `Blocks.registerStair(id, base)` names the base of each: always one of these, the first
+        // there is (bamboo's is its planks, not the plant).
+        ["_planks", "s", "", "_block"]
+            .iter()
+            .find_map(|end| registry.default_state(&format!("{stem}{end}")))
+    }
     /// `BlockState.hasBlockEntity()`. None for an unknown state.
     pub(super) fn block_state_has_block_entity(&self, state: BlockStateId) -> Option<bool> {
         self.pack.assets.registry.state(state)?;
@@ -1045,7 +1060,7 @@ mod tests {
 
 #[cfg(test)]
 mod facts_tests {
-    use crate::game::api_values::TryIntoApi;
+    use crate::game::api_values::{TryIntoApi, TryIntoEngine};
     use mod_api::{BlockStateRecord, HostBlockStates};
 
     /// `block_entity_type` names the factory of a chest, a barrel (its own type), a trapped chest
@@ -1149,6 +1164,55 @@ mod facts_tests {
                     .map(|r| (r.first(), r.len())),
                 Some((stone, 1))
             );
+            // Every vanilla stair has a base, whose hardness, resistance and sound it copies
+            // (`Properties.ofFullCopy(base)`); bamboo's is its planks, not the plant.
+            let base = |name| {
+                let base = facts.base(state(name))?;
+                game.block_state_string(base.try_into_engine(&()).ok()?)
+            };
+            for (stairs, planks) in [
+                ("minecraft:oak_stairs", "minecraft:oak_planks"),
+                ("minecraft:bamboo_stairs", "minecraft:bamboo_planks"),
+                ("minecraft:stone_brick_stairs", "minecraft:stone_bricks"),
+                ("minecraft:quartz_stairs", "minecraft:quartz_block"),
+                ("minecraft:cobblestone_stairs", "minecraft:cobblestone"),
+            ] {
+                assert_eq!(base(stairs).as_deref(), Some(planks));
+            }
+            let stairs = game.pack.block_registries.blocks.keys();
+            let stairs: Vec<_> = stairs
+                .filter(|name| name.starts_with("minecraft:") && name.ends_with("_stairs"))
+                .collect();
+            assert!(stairs.len() > 50, "{}", stairs.len());
+            for name in stairs {
+                let of = state(name);
+                let base = facts.base(of).unwrap_or_else(|| panic!("{name}"));
+                assert_eq!(facts.destroy_speed(of), facts.destroy_speed(base), "{name}");
+                assert_eq!(facts.sound(of), facts.sound(base), "{name}");
+            }
+            assert_eq!(facts.base(stone), None);
+            // A mod's: its stair's is its template's, any other's is the template.
+            let block = |id: &str, template: &str| horizon_mod_package::content::Block {
+                id: id.into(),
+                template: template.into(),
+                ..Default::default()
+            };
+            let mut content = horizon_mod_package::Content::declared("ruby");
+            // Vanilla names, as the registry here holds no mod's.
+            content.blocks = vec![
+                block("minecraft:stone", "minecraft:deepslate"),
+                block("minecraft:oak_slab", "minecraft:birch_stairs"),
+            ];
+            let declared = horizon_client::mod_content::ContentMod {
+                id: "ruby".into(),
+                content,
+                jars: Vec::new(),
+            };
+            horizon_client::mod_content::set_block_templates(&[declared]);
+            let copied = (base("minecraft:stone"), base("minecraft:oak_slab"));
+            horizon_client::mod_content::set_block_templates(&[]);
+            assert_eq!(copied.0.as_deref(), Some("minecraft:deepslate[axis=y]"));
+            assert_eq!(copied.1.as_deref(), Some("minecraft:birch_planks"));
             // A forged local ordinal refuses at the generated Game crossing.
             let invalid = BlockStateRecord::new(stone.block(), u16::MAX).into();
             assert_eq!(facts.destroy_speed(invalid), None);

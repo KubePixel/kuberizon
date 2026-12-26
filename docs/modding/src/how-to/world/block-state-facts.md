@@ -7,6 +7,7 @@ A `BlockState` is an API-owned value pairing a `BlockKey` with a block-local can
 | `replaceable(state) -> Option<bool>` | `BlockState.canBeReplaced()` |
 | `destroy_speed(state) -> Option<f32>` | `BlockBehaviour.Properties.destroyTime` (`getDestroySpeed`): stone 1.5, -1 unbreakable |
 | `sound(state) -> Option<BlockSoundType>` | `BlockState.getSoundType()`: volume, pitch and the break, step, place, hit and fall events |
+| `base(state) -> Option<BlockState>` | `StairBlock.baseState`: oak planks for oak stairs; for any other block a mod declares, its template, whose properties it copies. None for vanilla's other blocks |
 | `has_block_entity(state) -> Option<bool>` | `BlockState.hasBlockEntity()` |
 | `block_entity_type(state) -> Option<String>` | The block entity type id a placed block of this state gets (`minecraft:chest`, `minecraft:barrel`, `minecraft:sign`), the factory placement uses; None with no block entity |
 | `map_color(state) -> Option<u8>` | `BlockState.getMapColor`: the `MapColor.id` a map item colours a column by, 0 for none |

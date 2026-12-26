@@ -1215,6 +1215,7 @@ pub(super) fn content_root(
     register_menu_types(&overlay.mods)?;
     register_iterated_registries(overlay.root.prepared())?;
     horizon_client::mod_content::set_fluid_looks(&overlay.mods);
+    horizon_client::mod_content::set_block_templates(&overlay.mods);
     Ok(overlay.root)
 }
 

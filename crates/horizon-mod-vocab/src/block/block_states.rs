@@ -136,6 +136,13 @@ impl BlockStates<'_> {
     pub fn sound(&self, state: BlockState) -> Option<BlockSoundType> {
         self.backend?.block_state_sound(state)
     }
+    /// The block `state`'s is made from, in its default state: a stair's base
+    /// (`StairBlock.baseState`: oak planks for oak stairs), else a mod's block's template, whose
+    /// properties it copies (`BlockBehaviour.Properties.ofFullCopy`). None for vanilla's other
+    /// blocks, and as for `replaceable`.
+    pub fn base(&self, state: BlockState) -> Option<BlockState> {
+        self.backend?.block_state_base(state)
+    }
     /// `BlockState.hasBlockEntity()`. None as for `replaceable`.
     pub fn has_block_entity(&self, state: BlockState) -> Option<bool> {
         self.backend?.block_state_has_block_entity(state)

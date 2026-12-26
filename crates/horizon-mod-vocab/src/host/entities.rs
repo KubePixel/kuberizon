@@ -709,6 +709,14 @@ pub trait EntitiesBackend {
     /// it, from its synced data. None for another kind or a stale handle.
     #[access(WorldOnly)]
     fn entity_painting_variant(&self, entity: EntityRef) -> Option<String>;
+    /// Side: both.
+    /// How far the entity has walked since it appeared, as its steps count it (`Entity.moveDist`):
+    /// 0.6 for each block along the ground, up and down too on a ladder. Its step sound plays each time this
+    /// passes a whole number. A player's or a mob's on a server; on a client the local player's
+    /// own. None for another player or a mob on a client, which only shows where its server puts
+    /// them, another kind and a stale handle.
+    #[access(WorldOnly)]
+    fn entity_move_distance(&self, entity: EntityRef) -> Option<f32>;
 }
 /// The handles' writes of the `entities` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

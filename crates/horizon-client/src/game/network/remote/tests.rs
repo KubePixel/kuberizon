@@ -5648,9 +5648,13 @@ fn a_client_reads_every_entitys_fire_a_boats_paddles_and_a_horses_rear() {
         // The fall is the client's own count for its player, nobody else's.
         let mut own = horizon_client::motion::PlayerMotion::new(game.motion, Vec3::ZERO).unwrap();
         own.fall_distance = 1.25;
+        own.steps.movement = 2.4;
         game.player = Some(own);
         let own = game.entity(42).unwrap();
         assert_eq!(own.fall_distance(game), Some(1.25));
         assert_eq!(horse.fall_distance(game), None);
+        // So are its steps.
+        assert_eq!(own.move_distance(game), Some(2.4));
+        assert_eq!(horse.move_distance(game), None);
     });
 }
