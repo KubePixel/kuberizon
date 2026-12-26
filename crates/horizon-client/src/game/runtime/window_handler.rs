@@ -451,6 +451,7 @@ impl Game<'_> {
             event_loop.exit();
             return;
         }
+        self.poll_file_dialog();
         self.poll_export();
         // Also runs without a redraw, so a hidden window still handles a server crash.
         self.exit_after_server_crash();

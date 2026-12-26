@@ -1,0 +1,3 @@
+# A daily test of the files mods ask the player for (modding/native_file_dialog.rs). It needs HORIZON_TEST_RESOURCES.
+# PACKAGE TEST TARGET daily REASON
+horizon-client game::native_file_dialog::tests::a_mod_saves_and_opens_a_file_the_player_picks lib daily resources

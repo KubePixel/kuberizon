@@ -1130,6 +1130,8 @@ struct Game<'a> {
     split_auth: Option<std::sync::Arc<horizon_client::auth::AuthSession>>,
     /// The mods' identity proofs (`prove_identity`).
     identity_proofs: native_identity_proof::IdentityProofs,
+    /// The file dialog a mod opened (`choose_file`).
+    file_dialog: native_file_dialog::OpenDialog,
     focused: bool,
     /// The visible window of a game an agent started, until a person clicks into it: its
     /// pointer grab stays inside the game as `--offscreen`'s does, so the person's pointer is
@@ -11746,6 +11748,7 @@ impl<'a> Game<'a> {
             split_hud: Default::default(),
             split_auth: None,
             identity_proofs: Default::default(),
+            file_dialog: Default::default(),
             focused: true,
             unclaimed_window: false,
             unclaimed_modifiers: None,

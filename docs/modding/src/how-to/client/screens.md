@@ -400,6 +400,12 @@ brings the game's back.
 `mod_screen_file_dropped` hands your mod a file the player drags from the desktop onto its own screen:
 `event.name` and `event.data`, up to 16 MiB, without the path. Several files come one by one.
 
+## Asking the player for a file
+
+`host.choose_file(&FileChoice { .. })` opens the desktop's own dialog, to save bytes you hand over or to read a
+file, and returns at once. `file_chosen` answers with your request number, the file's name and, for reading, what
+is in it. You never see a path.
+
 ## Opening a page of Options
 
 `host.open_options_page("key_binds")` opens Key Binds over your screen, the pause menu, the title or the

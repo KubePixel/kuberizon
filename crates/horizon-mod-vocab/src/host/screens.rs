@@ -203,6 +203,14 @@ pub trait ScreensClientHost {
     #[access(ClientSetup)]
     fn options_page(&self) -> Option<String>;
     /// Side: client.
+    /// Opens the desktop's own dialog to open or save a file, as `TinyFileDialogs`' does, and
+    /// returns at once: `file_chosen` answers when the player is done. You give what to write and get
+    /// what was read, never a path. False, and nothing opens, while another dialog is open, for a
+    /// folder, name or ending that is not a plain one, for more than 16 MiB to save, outside a mod's
+    /// hook and anywhere but the window's own client.
+    #[access(ClientSetup)]
+    fn choose_file(&mut self, choice: &FileChoice) -> bool;
+    /// Side: client.
     /// Opens a page of Options by the name `options_page` gives it (`"key_binds"`, `"video"`,
     /// `"skin"`, `"main"`...), as `setScreen(new KeyBindsScreen(parent, options))` does, over the
     /// title screen or in a world. Done and Escape on it go back to the screen that was open: a

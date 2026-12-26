@@ -11,6 +11,7 @@ pub mod boot_paint;
 pub mod callgrind;
 #[cfg(target_os = "macos")]
 pub mod file_acl;
+pub mod file_dialog;
 #[cfg(windows)]
 pub mod file_publish;
 pub mod heap_census;
