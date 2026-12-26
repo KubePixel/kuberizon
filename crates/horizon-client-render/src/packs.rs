@@ -1081,8 +1081,20 @@ fn resolve(packs: &[Pack]) -> io::Result<ResolvedPacks> {
         // A pack's filter hides what the packs below it provide.
         files.retain(|name, _| !p.filter.iter().any(|f| f.blocks(name)));
         stacks.retain(|name, _| !p.filter.iter().any(|f| f.blocks(name)));
-        for (name, mut provided) in pack_files(p, source)? {
-            if !mod_kept(p, source, &name, &mut provided) {
+        let mut provided_files = pack_files(p, source)?;
+        let client = mod_api::PackType::ClientResources;
+        let added: BTreeMap<_, _> = mod_added(client, &p.id, &OwnFiles(p, source), "assets/")
+            .into_iter()
+            .filter(|(name, _)| !provided_files.contains_key(name))
+            .collect();
+        provided_files.extend(added.iter().map(|(name, bytes)| {
+            let bytes = crate::resource_source::Resource::bytes(bytes.clone());
+            let source = BTreeMap::from([(name.clone(), bytes)]);
+            let source = crate::resource_source::ResourceSource::indexed(source);
+            (name.clone(), (None, source, name.clone()))
+        }));
+        for (name, mut provided) in provided_files {
+            if !added.contains_key(&name) && !mod_kept(p, source, &name, &mut provided) {
                 continue;
             }
             if merge_kind(&name).is_some() {
@@ -1164,6 +1176,52 @@ impl mod_api::PackFiles for OwnFiles<'_> {
             .chain([path.to_owned()])
             .find_map(|name| source.read(&name).ok())
     }
+    fn list(&self, prefix: &str) -> Vec<String> {
+        let Self(pack, source) = self;
+        let mut names: BTreeSet<_> = source.list(prefix).into_iter().collect();
+        for overlay in &pack.overlays {
+            let root = format!("{overlay}/");
+            let files = source.list(&format!("{root}{prefix}")).into_iter();
+            names.extend(files.filter_map(|name| Some(name.strip_prefix(&root)?.to_owned())));
+        }
+        names.into_iter().collect()
+    }
+}
+
+/// Hook point for native mods (`pack_added_files`): the files pack `pack` gets besides its own.
+#[inline(never)]
+pub fn native_pack_added_files(
+    context: &mod_api::RegistrationContext,
+    pack_type: mod_api::PackType,
+    pack: &str,
+    files: &dyn mod_api::PackFiles,
+    added: &mut Vec<(String, Vec<u8>)>,
+) {
+    mod_api::dispatch_pack_added_files(context, pack_type, pack, files, added);
+}
+
+/// The files the mods give pack `pack` besides its own (`pack_added_files`), those under `top`.
+fn mod_added(
+    pack_type: mod_api::PackType,
+    pack: &str,
+    files: &dyn mod_api::PackFiles,
+    top: &str,
+) -> Vec<(String, Vec<u8>)> {
+    if !mod_api::__private::listened(mod_api::HookId::PackAddedFiles) {
+        return Vec::new();
+    }
+    use mod_api::__private::game::RegistrationContextNew;
+    let context = mod_api::RegistrationContext::new();
+    let mut added = Vec::new();
+    native_pack_added_files(&context, pack_type, pack, files, &mut added);
+    added.retain(|(name, _)| {
+        let inside = name.starts_with(top) && stays_inside(name);
+        if !inside {
+            log::warn!("Horizon: a mod added {name:?} to pack {pack}, not a file under {top}");
+        }
+        inside
+    });
+    added
 }
 
 /// Whether pack `pack` keeps its file `name` after the mods' `resource_pack_file`; bytes a mod
@@ -1258,6 +1316,13 @@ fn copies(
             .chain([name.to_owned()])
             .find(|inner| source.contains(inner))
         else {
+            let client = mod_api::PackType::ClientResources;
+            let added = mod_added(client, &pack.id, &OwnFiles(pack, &source), "assets/");
+            let own = added.into_iter().rfind(|(path, _)| path == name);
+            copies.extend(
+                own.filter(|(_, bytes)| bytes.len() as u64 <= max)
+                    .map(|(_, bytes)| (pack.id.clone(), bytes)),
+            );
             continue;
         };
         let mut provided = (None, source.clone(), inner);
@@ -2113,6 +2178,74 @@ mod tests {
             ["kept", "off", "on"]
                 .map(|f| ("file/options".to_owned(), format!("assets/demo/{f}.txt")))
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A mod gives a pack files its listing lacks, made of others it finds by listing the pack: they
+    /// sit in that pack's place of the stack, and never over a file the pack has.
+    #[test]
+    fn a_mod_adds_files_a_pack_lacks() {
+        use crate::resource_source::ResourceSource;
+        struct Fallback;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Fallback {
+            fn pack_added_files(
+                &self,
+                _: &mod_api::RegistrationContext,
+                event: &mut mod_api::PackAddedFilesEvent<'_>,
+            ) {
+                if event.pack != "file/low" {
+                    return;
+                }
+                assert_eq!(event.pack_type, mod_api::PackType::ClientResources);
+                assert_eq!(event.files.list("../"), Vec::<String>::new());
+                for name in event.files.list("assets/demo/c/") {
+                    let bytes = event.files.read(&name).unwrap();
+                    let name = name.replace("/c/", "/b/");
+                    event.added.push((name, bytes));
+                }
+                event
+                    .added
+                    .push(("data/demo/out.txt".into(), b"no".to_vec()));
+                event
+                    .added
+                    .push(("assets/../out.txt".into(), b"no".to_vec()));
+            }
+        }
+        let root = std::env::temp_dir().join(format!("horizon-pack-added-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (name, bytes) in [
+            ("vanilla/assets/demo/b/1.txt", "vanilla"),
+            ("low/assets/demo/b/2.txt", "own"),
+            ("low/assets/demo/c/1.txt", "c1"),
+            ("low/assets/demo/c/2.txt", "c2"),
+            ("low/assets/demo/c/3.txt", "c3"),
+            ("low/over/assets/demo/c/4.txt", "c4"),
+            ("high/assets/demo/b/3.txt", "high"),
+        ] {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        }
+        let pack = |id: &str| Pack::mod_layer(format!("file/{id}"), Source::Dir(root.join(id)));
+        let mut low = pack("low");
+        low.overlays = vec!["over".into()];
+        let mods = vec![mod_api::ModEntry::new("fallback", Box::new(Fallback))];
+        mod_platform::testing::with_mods(mods.into(), || {
+            let vanilla = ResourceSource::directory(root.join("vanilla"));
+            let loaded = resources(vanilla, &[low, pack("high")]).unwrap();
+            let read = |name: &str| {
+                let bytes = loaded.read(&format!("assets/demo/b/{name}.txt")).unwrap();
+                String::from_utf8(bytes).unwrap()
+            };
+            assert_eq!(["1", "2", "3", "4"].map(read), ["c1", "own", "high", "c4"]);
+            assert!(!loaded.contains("data/demo/out.txt"));
+            let copy = |pack: &str, bytes: &str| (pack.to_owned(), bytes.as_bytes().to_vec());
+            assert_eq!(
+                loaded.copies("assets/demo/b/3.txt", 100),
+                [copy("file/low", "c3"), copy("file/high", "high")]
+            );
+        });
         let _ = fs::remove_dir_all(&root);
     }
 

@@ -1,1 +1,1 @@
-What a mod reads of the resource pack a `resource_pack_file` event is about: its files, as shipped.
+What a mod reads of the resource pack an event such as `resource_pack_file` is about: its files, as shipped.

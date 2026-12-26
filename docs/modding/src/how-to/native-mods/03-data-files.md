@@ -59,6 +59,8 @@ the pack has those bytes instead, so a mod can filter and rewrite a pack by its 
 `event.files.read(path)` reads any file of that pack as it ships it, from its root (`event.files.read(event.path)` is the
 file asked about): the options file the pack brings, or another file to put in this one's place. Nothing is read
 before you ask.
+`pack_added_files` gives a pack files it lacks: push `(path, bytes)` to `event.added`, after looking through the pack
+with `event.files.list(prefix)`.
 
 A button on a pack's row of the Resource Packs screen is `pack_button`: answer `Some(tooltip)` for the packs
 (`event.pack`) you have something to show for. A press tells `pack_button_pressed` the pack, then your mod's own
