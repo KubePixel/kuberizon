@@ -404,6 +404,7 @@ impl Game<'_> {
     /// mod's screen can't open over the title).
     pub(super) fn show_title(&mut self, mut title: horizon_client::title::Title) {
         title.set_rule_registry(Arc::new(crate::game::api_values::game_rule_registry()));
+        title.order_lists();
         self.show_title_with_registry(title);
     }
 

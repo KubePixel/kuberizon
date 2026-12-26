@@ -987,7 +987,7 @@ impl Title {
         self.search.clear();
         self.search_focused = true;
         self.scroll.set(crate::ui::Scroll::default());
-        let worlds = list_worlds(&self.saves);
+        let worlds = self.listed_worlds();
         self.create_return_to_main = worlds.is_empty();
         self.set_mode(if worlds.is_empty() {
             self.new_world()
@@ -997,6 +997,23 @@ impl Title {
                 selected: None,
             }
         });
+    }
+    /// The saves in the order the world list shows them (`world_list_order`).
+    fn listed_worlds(&self) -> Vec<WorldEntry> {
+        let mut worlds = list_worlds(&self.saves);
+        crate::list_hooks::order_worlds(&mut worlds);
+        worlds
+    }
+    /// Asks the mods again for the open list's order: a search fills it anew, and the game took over
+    /// a list opened before the mods were there.
+    pub fn order_lists(&mut self) {
+        if let Mode::Select { worlds, selected } = &mut self.mode {
+            let folder = selected
+                .and_then(|i| worlds.get(i))
+                .map(|w| w.folder.clone());
+            crate::list_hooks::order_worlds(worlds);
+            *selected = folder.and_then(|f| worlds.iter().position(|w| w.folder == f));
+        }
     }
     /// Multiplayer: TitleScreen.init opens SafetyScreen first, unless it was turned off.
     pub fn open_server_list(&mut self) {
@@ -1044,7 +1061,7 @@ impl Title {
     /// back empty (the last world deleted, say) opens a fresh Create New
     /// World, whose Cancel goes to the title screen.
     fn return_to_list(&mut self, folder: Option<&str>) {
-        let worlds = list_worlds(&self.saves);
+        let worlds = self.listed_worlds();
         *self.recent.borrow_mut() = None;
         if worlds.is_empty() {
             self.create_return_to_main = true;
@@ -1067,9 +1084,7 @@ impl Title {
             return None;
         };
         let folder = world.folder.clone();
-        let row = list_worlds(&self.saves)
-            .iter()
-            .position(|w| w.folder == folder);
+        let row = self.listed_worlds().iter().position(|w| w.folder == folder);
         if let Err(error) = world_management::delete(&self.saves, &folder) {
             self.failed(error);
             return None;
@@ -3133,6 +3148,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
         {
             *selected = None;
             self.scroll.set(crate::ui::Scroll::default());
+            self.order_lists();
             // WorldSelectionList.notifyListUpdated: the filtered list is
             // narrated at once.
             crate::widgets::narrate_now();

@@ -357,6 +357,17 @@ rectangles by `level_id`: draw in `screen_render_post`, and look the pointer up 
 `screen_mouse_button_pressed_pre` of the screen `world_select`, where a cancel keeps the row from being
 selected.
 
+`world_list_order` gives the folders of the list's worlds, the last played first, each time the list is
+filled: when it opens, on the way back from another page, and as the search changes. Sort them as the list
+should show them.
+
+```rust,ignore
+fn world_list_order(&self, event: &mut WorldListOrderEvent<'_>) {
+    // A stable sort: the last played stays first among the favorites, and among the rest.
+    event.worlds.sort_by_key(|level_id| !self.is_favorite(level_id));
+}
+```
+
 ## Quit Game
 
 A native client mod with its own Quit Game confirmation can call `host.request_client_quit()`
