@@ -22,6 +22,15 @@ impl Game<'_> {
             .is_some()
     }
 
+    /// Sets `Player.attackStrengthTicker` of this client's own player, sending nothing.
+    pub(super) fn set_local_attack_strength_ticker(&mut self, ticks: i32) -> bool {
+        if self.is_logical_server() || self.player.is_none() {
+            return false;
+        }
+        self.hand_strength.ticker = ticks.max(0);
+        true
+    }
+
     /// `Player.getAttackStrengthScale(partial)` for `player`.
     /// Returns `None` for a non-finite partial tick; finite partials are not restricted.
     pub(in crate::game) fn player_attack_strength_scale(
@@ -31,6 +40,14 @@ impl Game<'_> {
     ) -> Option<f32> {
         if !partial.is_finite() {
             return None;
+        }
+        if !self.is_logical_server() {
+            // `attack_ticks` counts on the server; the client's ticker is `hand_strength`'s.
+            let speed = self.main_hand_attack_speed();
+            return (self.local_player() == Some(player)).then(|| match self.legacy_rules() {
+                true => 1.0,
+                false => self.hand_strength.scale(partial, speed),
+            });
         }
         let read = self.player_handle_read(player)?;
         // 1.8.9 had no attack cooldown.
@@ -117,6 +134,30 @@ mod tests {
             let mob = game.living(game.entity(21).unwrap()).unwrap();
             assert!(!mob.set_attack_strength_ticker(game, 5));
             assert_eq!(game.attack_ticks, 0);
+        });
+    }
+
+    /// A client mod reads and sets its own player's charge: an empty hand's is full after 5
+    /// ticks. Nothing is sent.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_mod_reads_and_sets_its_players_charge() {
+        use super::super::native_hotbar_slot::hotbar_slot_tests::{logged_in, sent};
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            assert!(!game.set_local_attack_strength_ticker(5), "no player");
+            let mut reader = logged_in(game);
+            let player = game.local_player().unwrap();
+            for (ticks, partial, scale) in
+                [(0, 0.0, 0.0), (2, 0.5, 0.5), (5, 0.0, 1.0), (-4, 0.0, 0.0)]
+            {
+                assert!(game.set_local_attack_strength_ticker(ticks));
+                assert_eq!(
+                    game.player_attack_strength_scale(player, partial),
+                    Some(scale)
+                );
+            }
+            assert_eq!(game.player_attack_strength_scale(player, f32::NAN), None);
+            assert!(sent(&mut reader).is_empty());
         });
     }
 }

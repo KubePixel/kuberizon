@@ -102,6 +102,10 @@ spear's charge last hit something (`LivingEntity.getTicksSinceLastKineticHitFeed
 `client_item_used(hand, result)` tells of a use of this client's player that acted: once a click, with the hand whose
 result ended `Minecraft.startUseItem` (`Success` or `Consume`), and not for a refused or ignored one.
 
+`player.attack_strength_scale(host, partial)` is on a client the charge its indicators show, and
+`host.set_local_attack_strength_ticker(ticks)` sets it without a packet, for an attack of your own. Write it in
+`client_tick_post` when a dig stopped in the same tick has to leave another charge than 0.
+
 ## Viewed levels
 
 A server can open other levels for a client to view besides the one the player is in (`horizon:levels`,

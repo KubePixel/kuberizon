@@ -298,6 +298,15 @@ pub trait PlayersClientHost {
     /// from `player_tick_pre`). A spectator or no local player is left alone.
     #[access(WorldOnly)]
     fn set_local_player_on_ground(&mut self, on_ground: bool);
+    /// Side: client.
+    /// For a client mod: sets `attackStrengthTicker` of the local player, the ticks since its last
+    /// attack, which the indicators and a vanilla attack's checks here read (0 is
+    /// `resetOnlyAttackStrengthTicker`). It sends nothing: the server counts its own, which
+    /// `living_set_attack_strength_ticker` sets there. A negative count is 0. The player's tick adds
+    /// one, a new item in hand, a swing and a stopped dig set it to 0: a value written in
+    /// `client_tick_post` stands after a dig stopped in that tick. False with no player.
+    #[access(WorldOnly)]
+    fn set_local_attack_strength_ticker(&mut self, ticks: i32) -> bool;
 }
 /// The handles' reads of the `players` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait
@@ -435,7 +444,7 @@ pub trait PlayersBackend {
     /// group's cooldown, from 1 (just started) to 0 (none).
     #[access(WorldOnly)]
     fn player_item_cooldown_percent(&self, player: PlayerRef, group: &str) -> Option<f32>;
-    /// Side: server.
+    /// Side: both.
     /// `Player.getAttackStrengthScale(partial)`: the charge the player's next
     /// `Player.attack` reads, from 0 (just swung) to 1 (full), where `partial`
     /// (vanilla reads 0.5) is how far between ticks the read is. It is
@@ -443,7 +452,8 @@ pub trait PlayersBackend {
     /// the delay from the attack speed attribute and the main-hand item.
     /// Inside `attack_entity` it reads the charge that blow uses: the hook
     /// runs before `Player.attack` resets the ticker. 1.0 under 1.8.9 rules,
-    /// which have no cooldown. None for a stale or unavailable player.
+    /// which have no cooldown. None for a stale or unavailable player. On a client, only its own
+    /// player's, as the crosshair and hotbar indicators show it.
     #[access(WorldOnly)]
     /// Non-finite partial ticks return `None`; finite partials are not restricted.
     fn player_attack_strength_scale(&self, player: PlayerRef, partial: f32) -> Option<f32>;
