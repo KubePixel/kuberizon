@@ -159,6 +159,10 @@ impl RemoteTextDisplay {
             self.item = item;
         }
     }
+    /// Which kind it is, a block display's state and an item display's stack.
+    pub fn shown_content(&self) -> (Shows, Option<BlockStateId>, Option<&ItemStack>) {
+        (self.shows, self.block, self.item.as_ref())
+    }
     pub fn metadata(&mut self, values: &[(u8, i32, Value)]) {
         self.start_dirty |= values.iter().any(|v| v.0 == 8);
         self.duration_dirty |= values.iter().any(|v| v.0 == 9);

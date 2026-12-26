@@ -377,6 +377,10 @@ pub fn anim(m: &Mob, s: &State, p: &mut Poses) {
         }
     }
 }
+/// `AbstractCubeMob.squish`, `alpha` of the way from the last tick's.
+pub fn squish(m: &Mob, alpha: f32) -> f32 {
+    m.anim.lerp(SQUISH, alpha)
+}
 /// AbstractCubeMobRenderer.scale: size with squash and stretch.
 pub fn scale(m: &Mob, alpha: f32) -> glam::Mat4 {
     let size = m.extra.size.max(1) as f32;

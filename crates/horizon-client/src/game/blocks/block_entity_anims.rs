@@ -857,6 +857,19 @@ impl Game<'_> {
             <= 0
     }
 
+    /// `ClientHost::block_shows_beam`: a beacon's or an end gateway's beam as this client draws it.
+    pub(super) fn block_shows_beam(&self, pos: [i32; 3]) -> bool {
+        if !self.native_window() {
+            return false;
+        }
+        match self.world.block_entities.get(&(pos[0], pos[1], pos[2])) {
+            Some(BlockEntity::Beacon(b)) => b.levels > 0 && !b.sections.is_empty(),
+            // Before its first tick a gateway draws none.
+            _ => (self.be_anims.gateways.get(&pos))
+                .is_some_and(|g| g.age < 200 || g.teleport_cooldown > 0),
+        }
+    }
+
     /// `EndGatewayBlock.entityInside` on the server: whether the gateway at
     /// `pos` let the entity in (`triggerCooldown`, with its block event).
     pub(super) fn gateway_enter(&mut self, pos: [i32; 3]) -> bool {

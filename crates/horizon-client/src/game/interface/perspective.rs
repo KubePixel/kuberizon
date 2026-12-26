@@ -843,7 +843,7 @@ impl Game<'_> {
         )
     }
     /// `Entity.isCurrentlyGlowing` for the player itself (`own_glowing`).
-    fn own_glowing(&self) -> bool {
+    pub(super) fn own_glowing(&self) -> bool {
         own_glowing(
             &self.potions.effects,
             self.remote.as_ref().is_some_and(|r| r.own_glowing),

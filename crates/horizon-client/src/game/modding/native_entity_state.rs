@@ -6,11 +6,13 @@
 //! and `None` for the rest, as for a stale handle. Secondary use also reads
 //! the local client's live semantic sneak state; the other flags are server-only.
 //! Ticks lived (`Entity.tickCount`) are read for mobs, items, orbs and minecarts.
-use super::{Game, commands::Target};
-use horizon_client::mobs::{Mob, Species, sync};
+use super::{Game, api_values::TryIntoApi, commands::Target};
+use horizon_client::items::ItemStack;
+use horizon_client::mobs::{Mob, Species, Who, sync};
 use horizon_client::motion::PlayerMotion;
 use horizon_client::pose::Pose;
-use mod_api::EntityRef;
+use horizon_world::registry::BlockStateId;
+use mod_api::{EntityRef, EntityShown};
 
 /// `Pose`'s serialized names by id (`Pose.STANDING` is 0).
 pub(super) const POSES: [&str; 18] = [
@@ -605,11 +607,14 @@ impl Game<'_> {
         }
     }
     /// Whether the entity's model is hidden (`Entity.isInvisible`): the
-    /// invisibility effect on a player or a mob, a mob's or an armor stand's
-    /// flag.
+    /// invisibility effect on a player or a mob, a mob's, an armor stand's or an
+    /// item frame's flag.
     pub(super) fn entity_is_invisible(&self, entity: EntityRef) -> Option<bool> {
-        match self.native_entity_target(entity)? {
-            Target::Player => Some(self.potions.effects.get("invisibility").is_some()),
+        match self.native_entity_read_target(entity)? {
+            Target::Player => Some(
+                self.potions.effects.get("invisibility").is_some()
+                    || self.remote.as_ref().is_some_and(|r| r.own_invisible),
+            ),
             Target::Guest(conn) => Some(
                 self.command_guest(conn)?
                     .effects
@@ -621,6 +626,97 @@ impl Game<'_> {
                 Some(m.is_invisible())
             }
             Target::Stand(id) => Some(self.armor_stands.iter().find(|s| s.id == id)?.invisible),
+            Target::Frame(id) => Some(self.item_frames.iter().find(|f| f.id == id)?.invisible),
+            _ => None,
+        }
+    }
+    /// What the entity shows that only its own kind has ([`EntityShown`]).
+    pub(super) fn entity_shown(&self, entity: EntityRef, partial: f32) -> Option<EntityShown> {
+        let item = |stack: Option<&ItemStack>| {
+            let stack = stack.filter(|s| s.count > 0 && &*s.item != "minecraft:air");
+            EntityShown::Item(stack.and_then(|s| s.try_into_api().ok()))
+        };
+        let block = |state: Option<BlockStateId>| {
+            let state = state.filter(|s| !self.res.facts().is_air(*s));
+            EntityShown::Block(state.and_then(|s| s.try_into_api().ok()))
+        };
+        if self.is_logical_server() {
+            if let Some(display) = self.display(entity) {
+                return match self.display_kind(display)? {
+                    mod_api::DisplayKind::Block => Some(block(self.display_block_state(display))),
+                    mod_api::DisplayKind::Item => Some(item(self.display_item(display).as_ref())),
+                    _ => None,
+                };
+            }
+        } else if self.native_client_tracked(entity).is_some()
+            && let Some(display) = self.text_displays.get(&(entity.id() as i32))
+        {
+            use super::text_displays::Shows;
+            let (shows, state, stack) = display.shown_content();
+            return match shows {
+                Shows::Block => Some(block(state)),
+                Shows::Item => Some(item(stack)),
+                Shows::Text => None,
+            };
+        }
+        match self.native_entity_read_target(entity)? {
+            Target::Item(id) => Some(item(Some(&self.dropped.iter().find(|i| i.id == id)?.stack))),
+            Target::Frame(id) => {
+                let frame = self.item_frames.iter().find(|f| f.id == id)?;
+                Some(item(frame.item.as_ref()))
+            }
+            Target::Projectile(id) => {
+                let thrown = self.creatures.projectiles.iter().find(|p| p.id == id)?;
+                match &thrown.arrow {
+                    // A client keeps a plain arrow for any kind: its server sends no stack.
+                    Some(arrow) if arrow.spectral => {
+                        Some(item(Some(&ItemStack::new("minecraft:spectral_arrow", 1))))
+                    }
+                    Some(arrow) => Some(item(Some(&arrow.pickup_item))),
+                    None => thrown.shown_item().map(|stack| item(Some(&stack))),
+                }
+            }
+            Target::Cart(id) => {
+                let cart = self.carts.iter().find(|c| c.id == id)?;
+                Some(block(self.display_state(cart)))
+            }
+            Target::Tnt(id) => {
+                let tnt = self.tnts.iter().find(|t| t.id == id)?;
+                Some(EntityShown::Fuse(tnt.fuse as i32))
+            }
+            Target::Mob(id) => {
+                let mob = self.mobs.iter().find(|m| m.id == id)?;
+                Some(match mob.species() {
+                    Species::Creeper => EntityShown::Swelling(
+                        horizon_client::mobs::render::creeper_swelling(mob, partial),
+                    ),
+                    Species::Enderman => block(mob.extra.carried),
+                    Species::GlowSquid => {
+                        EntityShown::DarkTicks(horizon_client::mobs::aquatic::dark_ticks(mob))
+                    }
+                    Species::Slime | Species::MagmaCube | Species::SulfurCube => {
+                        EntityShown::Squish(horizon_client::mobs::cube::squish(mob, partial))
+                    }
+                    Species::Guardian | Species::ElderGuardian => {
+                        let beam = horizon_client::mobs::guardian::beam(mob, partial);
+                        let target = beam.and(mob.ai.target).and_then(|target| match target {
+                            Who::Mob(id) => Some(id),
+                            Who::Player => match &self.lan {
+                                Some(host) if host.mob_players.contains_key(&id) => host
+                                    .hub
+                                    .guest(host.mob_players[&id])
+                                    .map(|guest| guest.entity_id as u32),
+                                _ => Some(self.own_entity_id() as u32),
+                            },
+                        });
+                        EntityShown::Beam {
+                            target,
+                            scale: beam.map_or(0.0, |(_, scale)| scale),
+                        }
+                    }
+                    _ => return None,
+                })
+            }
             _ => None,
         }
     }
@@ -647,8 +743,22 @@ impl Game<'_> {
             _ => false,
         }
     }
-    /// Returns the mob's persistent glowing tag (`Entity.hasGlowingTag`).
+    /// Returns the mob's persistent glowing tag (`Entity.hasGlowingTag`); on a client, whether the
+    /// entity glows now (`Entity.isCurrentlyGlowing`).
     pub(super) fn entity_glowing(&self, entity: EntityRef) -> Option<bool> {
+        if !self.is_logical_server() {
+            return Some(match self.native_client_entity_target(entity) {
+                Some(Target::Player) => self.own_glowing(),
+                Some(Target::Mob(id)) => {
+                    let mob = self.mobs.iter().find(|m| m.id == id)?;
+                    mob.is_currently_glowing()
+                }
+                _ => {
+                    self.native_client_tracked(entity)?;
+                    self.tracked_entity_glowing(entity.id())
+                }
+            });
+        }
         match self.native_entity_body(entity)? {
             Body::Mob(m) => Some(m.glowing),
             _ => None,

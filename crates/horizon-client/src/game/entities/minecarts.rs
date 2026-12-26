@@ -2120,7 +2120,7 @@ impl Game<'_> {
 
     /// The block the cart shows: `None` for air (`AbstractMinecartRenderer`
     /// draws and stretches its culling box only for a non-air state).
-    fn display_state(&self, c: &Minecart) -> Option<BlockStateId> {
+    pub(super) fn display_state(&self, c: &Minecart) -> Option<BlockStateId> {
         shown_unless_air(self.display_state_unfiltered(c), |s| {
             self.res.facts().is_air(s)
         })

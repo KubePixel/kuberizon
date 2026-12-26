@@ -28,6 +28,15 @@ beside the bed with the normal wake animation, teleport and pose sync; the usual
 occupying a bed or playing a wake animation. The next entity sync publishes the changed pose and bed to clients.
 Villagers use `start_sleeping`/`stop_sleeping`, not the raw player position setters.
 
+## What only its own kind has
+
+`EntityRef::shown(host, partial)` answers what an entity shows of its own kind, on a server and on a client for every
+entity its server shows it: `EntityShown::Item` (a dropped item, an item frame, an item display, a thrown item, what an
+arrow gives back), `Block` (a block display, a minecart, an enderman's hands), `Swelling` (a creeper), `Fuse` (primed
+TNT), `DarkTicks` (a glow squid), `Squish` (slimes and cubes) and `Beam` (a guardian's target and charge). None for any
+other kind. `EntityRef::is_invisible` and `glowing` answer on a client too, and `ClientHost::block_shows_beam(pos)` for
+a beacon or an end gateway.
+
 ## Portals and leashes
 
 `EntityRef::portal_cooldown` takes `&dyn Host` and reads the remaining portal cooldown in ticks from the

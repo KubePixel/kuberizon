@@ -625,8 +625,9 @@ pub trait EntitiesBackend {
     /// tag); false for a player.
     #[access(WorldOnly)]
     fn entity_is_silent(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
-    /// Returns the mob's persistent glowing tag (`Entity.hasGlowingTag`).
+    /// Side: both.
+    /// Returns the mob's persistent glowing tag (`Entity.hasGlowingTag`). On a client, whether any
+    /// entity its server shows it glows now (`Entity.isCurrentlyGlowing`), the effect included.
     #[access(WorldOnly)]
     fn entity_glowing(&self, entity: EntityRef) -> Option<bool>;
     /// Side: server.
@@ -650,10 +651,10 @@ pub trait EntitiesBackend {
     /// players, counted from when the client was told of them.
     #[access(WorldOnly)]
     fn entity_tick_count(&self, entity: EntityRef) -> Option<i32>;
-    /// Side: server.
+    /// Side: both.
     /// Whether the entity's model is hidden (`Entity.isInvisible`): the
-    /// invisibility effect on a player or a mob, a mob's or an armor stand's
-    /// flag.
+    /// invisibility effect on a player or a mob, a mob's, an armor stand's or an item frame's
+    /// flag. On a client, as its server synced it. None for the kinds that keep none.
     #[access(WorldOnly)]
     fn entity_is_invisible(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.
@@ -727,6 +728,13 @@ pub trait EntitiesBackend {
     /// for no team, or a stale handle.
     #[access(WorldOnly)]
     fn entity_team(&self, entity: EntityRef) -> Option<TeamInfo>;
+    /// Side: both.
+    /// What the entity shows that only its own kind has, `partial` of the way from its last tick
+    /// to this one: a dropped item's stack, a creeper's swelling, an enderman's block; see
+    /// [`EntityShown`]. On a client, any entity its server shows it, as it draws it. None for a
+    /// kind [`EntityShown`] does not name and for a stale handle.
+    #[access(WorldOnly)]
+    fn entity_shown(&self, entity: EntityRef, partial: f32) -> Option<EntityShown>;
 }
 /// The handles' writes of the `entities` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

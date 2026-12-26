@@ -5658,3 +5658,172 @@ fn a_client_reads_every_entitys_fire_a_boats_paddles_and_a_horses_rear() {
         assert_eq!(horse.move_distance(game), None);
     });
 }
+
+/// What each kind shows of its own, whether it glows and whether it is invisible, read on a client
+/// from what its server synced.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_what_every_entity_shows() {
+    use super::super::native_entity_refs::tests::with_client_game;
+    use horizon_client::items::ItemStack;
+    use horizon_client::mobs::Mob;
+    use horizon_core::geometry::Vec3;
+    use horizon_protocol::entity_data::{Value, serializer as s};
+    use horizon_protocol::packets::play::{self, Clientbound as C};
+    use mod_api::EntityShown as Shown;
+
+    with_client_game(|game| {
+        let (client, _server) = horizon_protocol::connection::Pipe::pair();
+        game.connect_local(client, "shown-client").unwrap();
+        let remote = game.remote.as_mut().unwrap();
+        remote.logged_in = true;
+        remote.entity_id = 42;
+        game.player =
+            Some(horizon_client::motion::PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+        type G<'a> = super::super::Game<'a>;
+        let track = |game: &mut G<'_>, id: i32, kind: &str| {
+            game.remote.as_mut().unwrap().entities.insert(
+                id,
+                super::Tracked {
+                    kind: kind.into(),
+                    position: [0.0; 3],
+                    codec_base: [0.0; 3],
+                    silent: false,
+                    on_fire: false,
+                    vehicle: None,
+                    owner: None,
+                    general: None,
+                },
+            );
+        };
+        let mob = |game: &mut G<'_>, id: i32, kind: &str| {
+            track(game, id, kind);
+            let kind = game.res.mob_types()[kind].clone();
+            game.mobs.push(Mob::new(id as u32, kind, Vec3::ZERO, 0.0));
+        };
+        let data = |game: &mut G<'_>, id: i32, values: Vec<(u8, i32, Value)>| {
+            game.handle_packet(C::SetEntityData(play::SetEntityData { id, values }))
+                .unwrap();
+        };
+        let shown = |game: &G<'_>, id: u32| game.entity(id).unwrap().shown(game, 0.5);
+        let name = |shown: Option<Shown>| match shown {
+            Some(Shown::Item(stack)) => {
+                stack.and_then(|s| mod_api::__private::item_key_id(s.item()))
+            }
+            other => panic!("{other:?} is no item"),
+        };
+        let registry = game.pack.assets.registry;
+        let glowstone = registry.default_state("minecraft:glowstone").unwrap();
+        use super::super::api_values::TryIntoApi;
+        let block = Some(Shown::Block(Some(glowstone.try_into_api().unwrap())));
+        let state = |s: horizon_world::registry::BlockStateId| Value::Id(s.0 as i32);
+
+        // The mobs, by the data their server sends.
+        for (id, kind) in [
+            (60, "creeper"),
+            (61, "enderman"),
+            (62, "glow_squid"),
+            (63, "magma_cube"),
+            (64, "guardian"),
+            (65, "cow"),
+        ] {
+            mob(game, id, &format!("minecraft:{kind}"));
+        }
+        assert_eq!(shown(game, 60), Some(Shown::Swelling(0.0)));
+        let creeper = game.mobs.iter_mut().find(|m| m.id == 60).unwrap();
+        (creeper.previous_swell, creeper.swell) = (13, 15);
+        assert_eq!(shown(game, 60), Some(Shown::Swelling(0.5)));
+        assert_eq!(shown(game, 61), Some(Shown::Block(None)));
+        let enderman = game.mobs.iter_mut().find(|m| m.id == 61).unwrap();
+        enderman.extra.carried = Some(glowstone);
+        assert_eq!(shown(game, 61), block);
+        let squid = game.mobs.iter_mut().find(|m| m.id == 62).unwrap();
+        horizon_client::mobs::aquatic::set_dark_ticks(squid, 100);
+        assert_eq!(shown(game, 62), Some(Shown::DarkTicks(100)));
+        let cube = game.mobs.iter_mut().find(|m| m.id == 63).unwrap();
+        (cube.anim.vo[0], cube.anim.v[0]) = (0.0, -0.5);
+        assert_eq!(shown(game, 63), Some(Shown::Squish(-0.25)));
+        let none = Shown::Beam {
+            target: None,
+            scale: 0.0,
+        };
+        assert_eq!(shown(game, 64), Some(none.clone()));
+        for (target, id) in [(65, 65), (42, 42)] {
+            data(game, 64, vec![(17, s::INT, Value::Int(target))]);
+            let Some(Shown::Beam { target, scale }) = shown(game, 64) else {
+                panic!("a guardian shows its beam");
+            };
+            assert_eq!(target, Some(id));
+            assert!((scale - 0.5 / 80.0).abs() < 1e-6, "{scale}");
+        }
+        data(game, 64, vec![(17, s::INT, Value::Int(0))]);
+        assert_eq!(shown(game, 64), Some(none));
+        assert_eq!(shown(game, 65), None);
+
+        // Displays and what is no mob.
+        track(game, 70, "minecraft:block_display");
+        track(game, 71, "minecraft:item_display");
+        track(game, 72, "minecraft:text_display");
+        use super::super::text_displays::{RemoteTextDisplay, Shows};
+        for (id, shows) in [(70, Shows::Block), (71, Shows::Item), (72, Shows::Text)] {
+            let display = RemoteTextDisplay::new(shows, [0.0; 3], 0.0);
+            game.text_displays.insert(id, display);
+        }
+        assert_eq!(shown(game, 70), Some(Shown::Block(None)));
+        data(game, 70, vec![(23, s::BLOCK_STATE, state(glowstone))]);
+        assert_eq!(shown(game, 70), block);
+        assert_eq!(name(shown(game, 71)), None);
+        assert_eq!(shown(game, 72), None);
+
+        track(game, 80, "minecraft:item_frame");
+        game.item_frames.push(horizon_client::entities::ItemFrame {
+            attachment_lifetime: Default::default(),
+            join: Default::default(),
+            id: 80,
+            pos: [0, 64, 0],
+            facing: 3,
+            glow: false,
+            item: None,
+            rotation: 0,
+            drop_chance: 1.0,
+            fixed: false,
+            invisible: false,
+            check_interval: 0,
+            custom_name: None,
+            random: horizon_core::random::EntityRandom::own(
+                horizon_core::random::LegacyRandom::new(1),
+            ),
+        });
+        assert_eq!(name(shown(game, 80)), None);
+        game.item_frames.iter_mut().last().unwrap().item =
+            Some(ItemStack::new("minecraft:torch", 1));
+        assert_eq!(name(shown(game, 80)), Some("minecraft:torch"));
+
+        // Invisible and glowing: shared flags 5 and 6, the local player's own too.
+        for id in [42, 60, 65, 80] {
+            let entity = game.entity(id as u32).unwrap();
+            assert_eq!(entity.is_invisible(game), Some(false), "{id}");
+            assert_eq!(entity.glowing(game), Some(false), "{id}");
+            data(game, id, vec![(0, s::BYTE, Value::Byte(0x60))]);
+            assert_eq!(entity.is_invisible(game), Some(true), "{id}");
+            assert_eq!(entity.glowing(game), Some(true), "{id}");
+        }
+        assert!(game.entity(99).is_none());
+
+        // A gateway's beam: its first 200 ticks, and 40 after it lets something through.
+        let gateway = horizon_client::block_entity_anim::EndGateway {
+            age: 200,
+            teleport_cooldown: 0,
+        };
+        let at = [1, 70, 1];
+        assert!(!game.block_shows_beam(at));
+        game.be_anims.gateways.insert(at, gateway);
+        assert!(!game.block_shows_beam(at));
+        game.be_anims.gateways.get_mut(&at).unwrap().age = 199;
+        assert!(game.block_shows_beam(at));
+        let mut entered = gateway;
+        assert!(entered.trigger_event(1, 0));
+        game.be_anims.gateways.insert(at, entered);
+        assert!(game.block_shows_beam(at));
+    });
+}

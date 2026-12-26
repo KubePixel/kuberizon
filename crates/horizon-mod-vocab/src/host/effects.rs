@@ -197,6 +197,14 @@ pub trait EffectsClientHost {
     #[access(WorldOnly)]
     #[default_on_unavailable]
     fn set_dynamic_lights(&mut self, lights: Vec<DynamicLight>) -> bool;
+    /// Side: client.
+    /// Whether the block at `pos` of the level this client shows draws a beam now: a beacon on a
+    /// pyramid with an open sky (`BeaconBlockEntity.getBeamSections`), an end gateway that has just
+    /// appeared or let something through (`TheEndGatewayBlockEntity.isSpawning`, `isCoolingDown`).
+    /// False for any other block, one not loaded, and on a server.
+    #[access(WorldOnly)]
+    #[default_on_unavailable]
+    fn block_shows_beam(&self, pos: [i32; 3]) -> bool;
 }
 /// The handles' client reads of the `effects` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

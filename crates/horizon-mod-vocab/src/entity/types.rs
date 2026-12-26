@@ -1416,6 +1416,39 @@ impl ApplyEffectTickEvent<'_> {
     }
 }
 
+/// What an entity shows that only its own kind has (`EntityRef::shown`).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum EntityShown {
+    /// The stack of a dropped item (`ItemEntity.getItem`), an item frame (`ItemFrame.getItem`), an
+    /// item display (`ItemDisplay.getItemStack`) or a thrown item (`ThrowableItemProjectile.getItem`
+    /// and the fireballs' `Fireball.getItem`), and what an arrow gives when it is picked up
+    /// (`AbstractArrow.getPickupItemStackOrigin`: on a client a plain or a spectral arrow, which is
+    /// all its server tells it). None for an empty one.
+    Item(Option<ItemStack>),
+    /// The block of a block display (`BlockDisplay.getBlockState`), a minecart
+    /// (`AbstractMinecart.getDisplayBlockState`) or an enderman's hands
+    /// (`EnderMan.getCarriedBlock`). None for air.
+    Block(Option<BlockState>),
+    /// `Creeper.getSwelling`: how far its fuse is, past 1 in the last two ticks.
+    Swelling(f32),
+    /// `PrimedTnt.getFuse`: the ticks left.
+    Fuse(i32),
+    /// `GlowSquid.getDarkTicksRemaining`: how long a hit still dims it.
+    DarkTicks(i32),
+    /// `AbstractCubeMob.squish` of a slime, a magma cube or a sulfur cube: above 0 as it stretches
+    /// in a jump, below as it lands.
+    Squish(f32),
+    /// A guardian's or an elder guardian's beam (`Guardian.getActiveAttackTarget`).
+    Beam {
+        /// The entity it is fixed on, by id; None without a beam.
+        target: Option<u32>,
+        /// `Guardian.getAttackAnimationScale`: from 0 to 1 as it charges.
+        scale: f32,
+    },
+}
+
 #[cfg(test)]
 mod apply_effect_tick_tests {
     use super::*;
