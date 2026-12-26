@@ -10,7 +10,12 @@ impl Game<'_> {
 
     pub(super) fn reset_client_world(&mut self, seed: i64) {
         self.destroying.clear();
+        // Which states the mods' block hooks answer for is the client's, not a level's.
+        let positional = self.world.positional.clone();
+        let shape_states = self.world.shape_states.clone();
         self.world = Game::world_for_mods(self.res.facts().air, seed);
+        self.world.positional = positional;
+        self.world.shape_states = shape_states;
     }
 }
 
@@ -32,6 +37,20 @@ mod tests {
             game.destroy_block_progress(-11, [2, 64, 1], 3);
             game.reset_client_world(0);
             assert!(game.destroying.is_empty());
+        });
+    }
+
+    /// `C::Login` fills the tables of the states that block hooks answer for, then makes the
+    /// level: its world has them too, as after every change of dimension.
+    #[test]
+    #[ignore = "daily"]
+    fn a_new_client_world_keeps_the_block_hook_tables() {
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            game.world.positional = [true, false].into();
+            game.world.shape_states = [false, true].into();
+            game.reset_client_world(0);
+            assert_eq!(game.world.positional[..], [true, false]);
+            assert_eq!(game.world.shape_states[..], [false, true]);
         });
     }
 }
