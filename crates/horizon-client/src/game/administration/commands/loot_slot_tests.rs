@@ -1,5 +1,6 @@
 use crate::game::commands::items::Slot;
 use crate::game::{Audio, Game, Options, Progress, Settings, load_resources};
+use horizon_client::mobs::finalize;
 
 fn with_game(check: impl FnOnce(&mut Game<'_>)) {
     let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
@@ -395,6 +396,50 @@ fn commands_reach_the_inventory_a_mob_carries() {
             r#"execute if entity @e[tag=villager,nbt={{Inventory:[{{id:"minecraft:dirt",count:1}}]}}]"#
         );
         assert!(game.run_command(&saved));
+    });
+}
+
+/// `AttributeCommand` reads the entity's own `AttributeMap`: the armor and toughness it was
+/// summoned with, what its code sets (`Rabbit.setVariant(EVIL)`: 8) and a `data merge`.
+#[test]
+#[ignore = "daily"]
+fn attribute_reads_a_mobs_own_armor() {
+    with_game(|game| {
+        assert!(game.run_command("difficulty easy"));
+        let own = r#"attributes:[{id:"minecraft:armor",base:12d,modifiers:[{id:"t:more",amount:3d,operation:"add_value"}]},{id:"minecraft:armor_toughness",base:4d}]"#;
+        for (kind, tag, data) in [
+            ("vindicator", "v", own),
+            ("zombie", "z", "Age:0"),
+            ("husk", "h", "Age:0"),
+        ] {
+            let (ok, said) = run(
+                game,
+                &format!("summon {kind} 8 200 8 {{Tags:[{tag}],NoAI:1b,NoGravity:1b,{data}}}"),
+            );
+            assert!(ok, "{said}");
+        }
+        let get = |game: &mut Game<'_>, tag: &str, what: &str, value: &str| {
+            let (ok, said) = run(
+                game,
+                &format!("attribute @e[tag={tag},limit=1] minecraft:{what}"),
+            );
+            assert!(ok && said.contains(value), "{tag} {what}: {said}");
+        };
+        get(game, "v", "armor get", "15.0");
+        get(game, "v", "armor base get", "12.0");
+        get(game, "v", "armor modifier value get t:more", "3.0");
+        get(game, "v", "armor_toughness get", "4.0");
+        get(game, "z", "armor get", "2.0");
+        assert!(game.run_command(
+            r#"data merge entity @e[tag=v,limit=1] {attributes:[{id:"minecraft:armor",base:5d}]}"#
+        ));
+        // `AttributeInstance.apply` keeps the modifiers the entry does not name.
+        get(game, "v", "armor base get", "5.0");
+        get(game, "v", "armor get", "8.0");
+        // `Rabbit.setVariant(EVIL)` sets the base in code, with no saved entry.
+        let own = game.mobs.iter_mut().find(|m| m.kind.id == "minecraft:husk");
+        finalize::set_base(own.unwrap(), finalize::Attr::Armor, 8.0);
+        get(game, "h", "armor base get", "8.0");
     });
 }
 

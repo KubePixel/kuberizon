@@ -1304,10 +1304,22 @@ impl Game<'_> {
                     | "minecraft:friction_modifier"
             ) || self.sulfur_archetype_attribute(t, attribute))
         {
+            let catalog = &self.motion.attributes;
             let mob = self.mobs.iter_mut().find(|m| m.id == id)?;
             if mob.extra.armor_attributes.is_none() {
-                mob.extra.armor_attributes =
-                    self.motion.attributes.create(&mob.kind.id).map(Box::new);
+                let mut map = catalog.create(&mob.kind.id)?;
+                // What its own code set (a killer bunny's armor) and what it was loaded with.
+                let own = mob.extra.attributes.as_deref().and_then(|own| {
+                    let base = |(a, _): &&(finalize::Attr, f64)| *a == finalize::Attr::Armor;
+                    own.bases.iter().find(base).map(|(_, base)| *base)
+                });
+                if let (Some(base), Some(armor)) = (own, catalog.id("minecraft:armor")) {
+                    let _ = map.edit(armor, |value, observer| {
+                        value.set_base_value(base, observer)
+                    });
+                }
+                mob.extra.live.seed(&mut map, catalog);
+                mob.extra.armor_attributes = Some(Box::new(map));
             }
             return mob.extra.armor_attributes.as_deref_mut();
         }
@@ -1383,7 +1395,17 @@ impl Game<'_> {
         let gear = match target {
             Target::Mob(mob) => self.mobs.iter().find(|m| m.id == mob).map(|m| {
                 let enchantments = &self.stations().enchantments;
-                finalize::equipment_modifiers(m, attribute, world_items!(self), enchantments)
+                let mut gear =
+                    finalize::equipment_modifiers(m, attribute, world_items!(self), enchantments);
+                // The modifiers its own code keeps (a closed shulker's `covered`).
+                if attribute == "minecraft:armor"
+                    && let Some(own) = m.extra.attributes.as_deref()
+                {
+                    let armor = |x: &&finalize::Modifier| x.attr == finalize::Attr::Armor;
+                    let own = own.modifiers.iter().filter(armor);
+                    gear.extend(own.map(|x| (x.id.to_string(), x.amount, x.op)));
+                }
+                gear
             }),
             _ => None,
         };
