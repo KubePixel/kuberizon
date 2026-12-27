@@ -2586,6 +2586,13 @@ impl Game<'_> {
         self.exec.native_command_raw.clone()
     }
 
+    /// `CommandSourceStack.getEntity` for the mod command whose listeners are running.
+    pub(super) fn mod_command_executor(&mut self) -> Option<mod_api::EntityRef> {
+        mod_api::content::crash::current_native_call()
+            .filter(|call| call.hook == "run_mod_command")?;
+        self.native_command_entity_target(self.source_entity()?)
+    }
+
     /// Dispatch raw input before parsing a registered player command.
     fn run_registered_player_command(&mut self, line: &str, permission: u8) -> bool {
         if !mod_api::__private::listened(mod_api::HookId::RegisteredPlayerCommand) {

@@ -94,6 +94,13 @@ pub trait PlayersServerHost {
     #[access(WorldOnly)]
     fn mod_command_raw(&self) -> Option<String>;
     /// Side: server.
+    /// The entity the mod command whose `run_mod_command` listeners are running executes as
+    /// (`CommandSourceStack.getEntity`), after `execute as`: the player who typed it otherwise, and
+    /// None for the console, a command block and outside a listener. `event.source` stays the
+    /// origin, whose permission counts.
+    #[access(WorldOnly)]
+    fn mod_command_executor(&mut self) -> Option<EntityRef>;
+    /// Side: server.
     /// Read a real player's inventory by UUID. Reads live slots when they are online,
     /// or the existing player file after pending saves finish. Refuses while the
     /// player is joining, dead or swapped out.

@@ -202,7 +202,8 @@ mod tests {
     #[ignore = "daily"]
     fn a_console_command_executes_in_the_level_execute_in_names() {
         use std::sync::{Arc, Mutex};
-        type Heard = Arc<Mutex<Vec<(mod_api::CommandSource, CommandInvocation)>>>;
+        type Run = (mod_api::CommandSource, CommandInvocation, Option<u32>);
+        type Heard = Arc<Mutex<Vec<Run>>>;
         struct Where(Heard);
         #[mod_api::__subscriptions]
         impl mod_api::Hooks for Where {
@@ -215,10 +216,12 @@ mod tests {
             }
             fn run_mod_command(
                 &self,
-                _: &mut dyn mod_api::ServerHost,
+                host: &mut dyn mod_api::ServerHost,
                 event: &mut mod_api::RunModCommandEvent<'_>,
             ) -> mod_api::Flow {
-                (self.0.lock().unwrap()).push((event.source.clone(), event.command.clone()));
+                let executor = host.mod_command_executor().map(|entity| entity.id());
+                let run = (event.source.clone(), event.command.clone(), executor);
+                self.0.lock().unwrap().push(run);
                 mod_api::Flow::Cancel
             }
         }
@@ -235,9 +238,16 @@ mod tests {
                     game.register_native_commands();
                     assert!(game.native_run_command("where"));
                     assert!(game.native_run_command("execute in minecraft:the_nether run where"));
+                    // `execute as` changes who runs it, not whose command it is.
+                    let guest = &game.lan.as_ref().unwrap().hub.guests[0];
+                    let (id, name) = (guest.entity_id as u32, guest.name.clone());
+                    assert!(game.native_run_command(&format!("execute as {name} run where")));
+                    assert_eq!(game.mod_command_executor(), None, "outside a listener");
                     let heard = heard.lock().unwrap();
-                    assert_eq!(heard.len(), 2);
-                    for (source, _) in heard.iter() {
+                    assert_eq!(heard.len(), 3);
+                    let executors: Vec<_> = heard.iter().map(|run| run.2).collect();
+                    assert_eq!(executors, [None, None, Some(id)]);
+                    for (source, ..) in heard.iter() {
                         assert!(
                             matches!(source, mod_api::CommandSource::Console { .. }),
                             "{source:?}"

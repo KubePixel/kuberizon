@@ -1,0 +1,3 @@
+ids = ["method:prelude::PlayersServerHost::mod_command_executor"]
+why = "Additive host method: a run_mod_command listener reads the entity after execute as, without changing CommandInvocation's layout or the run_mod_command fingerprint."
+migrate = "Additive. None outside a run_mod_command listener and for a source without an entity."

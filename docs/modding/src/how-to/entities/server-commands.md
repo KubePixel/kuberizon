@@ -260,6 +260,9 @@ last and the mod splitting what it needs from that text: `//undo <text>` for
 `/corecarol skip now`. Vanilla has no reachable node after a greedy argument either, so a
 trailing word would never be matched there.
 
+Inside `run_mod_command`, `event.source` is where the command came from and `host.mod_command_executor()` the entity it
+runs as: after `execute as Alex run mycommand` from the console, Alex.
+
 `player_command` provides player-only pre-execution cancellation (NeoForge's `CommandEvent`), including vanilla commands.
 
 When the usages a mod registers change at runtime, call
