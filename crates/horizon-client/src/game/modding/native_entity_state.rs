@@ -135,8 +135,26 @@ impl Game<'_> {
         })
     }
     /// Whether the entity touched water at its last fluid update
-    /// (`Entity.isInWater`): players and mobs.
+    /// (`Entity.isInWater`): players and mobs; on a client, every entity it shows.
     pub(super) fn entity_is_in_water(&self, entity: EntityRef) -> Option<bool> {
+        if !self.is_logical_server() {
+            let target = self.native_client_entity_target(entity);
+            return match target.and_then(|t| self.native_target_body(t)) {
+                Some(Body::Player(p)) => Some(p.fluids.was_touching_water),
+                Some(Body::Mob(m)) => Some(m.fluids.in_water),
+                // The client keeps no fluid state of the other kinds: the water at their box now.
+                _ => {
+                    let [lo, hi] = self
+                        .entity_bounding_box(entity)?
+                        .map(|[x, y, z]| super::Vec3::new(x, y, z));
+                    Some(
+                        self.mob_world_base(&[])
+                            .fluids(super::Aabb::new(lo, hi), lo.y)
+                            .in_water,
+                    )
+                }
+            };
+        }
         match self.native_own_state_body(entity)? {
             Body::Player(p) => Some(p.fluids.was_touching_water),
             Body::Mob(m) => Some(m.fluids.in_water),

@@ -573,7 +573,8 @@ pub trait EntitiesBackend {
     /// Side: both.
     /// Whether the entity touched water at its last fluid update
     /// (`Entity.isInWater`): players and mobs.
-    /// On a client, the local player's own (`LocalPlayer`'s); None for any other entity there.
+    /// On a client, every entity it shows: the local player's and the mobs' last fluid update, and
+    /// for the rest (an item, a boat, an arrow) the water at its box when asked.
     #[access(WorldOnly)]
     fn entity_is_in_water(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.

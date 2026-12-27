@@ -302,7 +302,7 @@ What a rider's pose follows is read from the vehicle: `rowing_time(host, side, p
 (`AbstractBoat.getRowingTime`, 0 left, 1 right) and `stand_anim(host, partial)` how far a horse has reared, 0 to 1
 (`AbstractHorse.getStandAnim`). `fall_distance(host)` is `Entity.fallDistance`: on a client the local player's own count,
 above 0 while its attack would crit. `passengers(host)` lists who rides an entity in the server's order: the first one in
-a boat rows. `experience_orb_value(host)` is an orb's points and `arrow_color(host)` a tipped arrow's colour, for a
+a boat rows. `is_in_water(host)` answers for every entity shown, for the wake of a swimming cow or a boat. `experience_orb_value(host)` is an orb's points and `arrow_color(host)` a tipped arrow's colour, for a
 trail as wide or as coloured as they are. `projectile_owner(host)` is who threw a pearl or shot an arrow, if this client shows them too.
 
 `client_attack_target` receives a mutable `targets` list before an ordinary melee click

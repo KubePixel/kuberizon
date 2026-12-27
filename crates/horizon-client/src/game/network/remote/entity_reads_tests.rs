@@ -86,6 +86,41 @@ fn a_client_reads_an_orbs_value_and_a_tipped_arrows_colour() {
     });
 }
 
+/// `Entity.isInWater` of what the server shows: water touches the box, deflated by 0.001. A source
+/// is 8/9 high.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_which_entities_are_in_water() {
+    joined(|game| {
+        let water = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:water")
+            .unwrap();
+        for chunk in [(3, 0), (3, -1), (4, 0), (4, -1)] {
+            let chunk = horizon_client::chunk::Chunk::empty(chunk.0, chunk.1);
+            game.streaming.insert_remote(&mut game.world, chunk);
+        }
+        add(game, 50, "minecraft:pig", 0);
+        add(game, 52, "minecraft:pig", 0);
+        add(game, 54, "minecraft:oak_boat", 0);
+        add(game, 60, "minecraft:oak_boat", 0);
+        for x in [49, 50, 53, 54] {
+            for z in [-1, 0] {
+                game.world.set(x, 64, z, water).unwrap();
+            }
+        }
+        game.tick_remote_entities(true);
+        let read = |game: &Game<'_>, id| game.entity(id).unwrap().is_in_water(game);
+        assert_eq!(read(game, 50), Some(true));
+        assert_eq!(read(game, 52), Some(false));
+        assert_eq!(read(game, 54), Some(true));
+        assert_eq!(read(game, 60), Some(false));
+        assert_eq!(read(game, ME as u32), Some(false));
+    });
+}
+
 /// `Projectile.recreateFromPacket`: the owner is the entity the packet's data names, of those the
 /// client has by then; 0 is nobody. `FishingHook` names itself without one.
 #[test]
