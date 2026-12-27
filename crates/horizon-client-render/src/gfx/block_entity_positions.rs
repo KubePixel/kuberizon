@@ -55,6 +55,7 @@ impl Renderer {
         if fading.is_none() && !self.section_uploaded.contains_key(&key) {
             let now = std::time::Instant::now();
             self.section_uploaded.insert(key, now);
+            self.mod_terrain.young.uploaded(key);
             self.newest_upload = Some(now);
         }
         self.release_section(key);

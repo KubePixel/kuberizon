@@ -82,6 +82,7 @@ pub(crate) mod skull_models;
 pub(crate) mod special_model_renderers;
 pub(crate) mod star_mesh;
 pub(crate) mod terrain_draw;
+pub(crate) mod terrain_section;
 pub(crate) mod title_request;
 pub(crate) mod types;
 /// Buttons and text fields for mod screens.

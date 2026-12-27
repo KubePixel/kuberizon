@@ -704,6 +704,8 @@ mod looks;
 pub use looks::PartLooks;
 mod mod_celestial;
 pub mod mod_pipelines;
+mod mod_terrain;
+pub use mod_terrain::{SectionLook, YoungSection};
 pub mod native_entity;
 mod native_executor;
 mod native_material;
@@ -2181,6 +2183,8 @@ pub struct Renderer {
     /// When each section was first uploaded (`RenderSection.uploadedTime`): kept across meshing
     /// it again, gone with its column. Sections that fade in over far terrain are not in it.
     section_uploaded: FxHashMap<SectionKey, std::time::Instant>,
+    /// What mods change of the sections coming in (`Hooks::terrain_sections`).
+    mod_terrain: mod_terrain::ModTerrain,
     /// When `section_uploaded` last gained a section: once the fade time has passed since,
     /// every section is whole and frames skip the per-section lookups.
     newest_upload: Option<std::time::Instant>,
@@ -5401,6 +5405,7 @@ impl Renderer {
             block_entity_membership_revisions: Default::default(),
             block_entity_marks: Default::default(),
             section_uploaded: Default::default(),
+            mod_terrain: Default::default(),
             newest_upload: None,
             newest_lod_fade: None,
             block_entity_revision: next_block_entity_revision(),
@@ -6757,12 +6762,11 @@ impl Renderer {
     ) -> impl Iterator<Item = &([i32; 3], u32)> {
         let fade = self.chunk_fade_millis(fade_seconds);
         let now = std::time::Instant::now();
-        let all = !self.sections_fading_in(fade, now);
+        let all = !self.sections_fading_in(fade, now) && !self.mod_terrain.young.changed();
         self.block_entities
             .iter()
             .filter(move |(key, _)| {
-                all || chunk_visibility(self.section_elapsed_ms(**key, now), fade)
-                    >= CHUNK_VISIBILITY_THRESHOLD
+                all || self.shown(**key, fade, now) >= CHUNK_VISIBILITY_THRESHOLD
             })
             .flat_map(|(_, blocks)| blocks)
     }
@@ -6819,13 +6823,12 @@ impl Renderer {
         let fade = self.chunk_fade_millis(fade_seconds);
         let now = Instant::now();
         // No section uploaded within the fade: all are whole, none is looked up.
-        let all = !self.sections_fading_in(fade, now);
+        let all = !self.sections_fading_in(fade, now) && !self.mod_terrain.young.changed();
         let min_y = self.layout.min_y();
         self.block_entities
             .iter()
             .filter(move |(key, _)| {
-                all || chunk_visibility(self.section_elapsed_ms(**key, now), fade)
-                    >= CHUNK_VISIBILITY_THRESHOLD
+                all || self.shown(**key, fade, now) >= CHUNK_VISIBILITY_THRESHOLD
             })
             .filter_map(move |(key, blocks)| {
                 let origin = DVec3::new(
@@ -6877,6 +6880,12 @@ impl Renderer {
             pos[2] >> 4,
         );
         self.shadow_visible.iter().any(|v| v.key == key)
+    }
+    /// How much of the section at `key` shows: a mod's answer, or `chunk_visibility`.
+    fn shown(&self, key: SectionKey, fade_ms: u64, now: std::time::Instant) -> f32 {
+        let look = self.mod_terrain.young.look(key);
+        look.and_then(|look| look.visibility)
+            .unwrap_or_else(|| chunk_visibility(self.section_elapsed_ms(key, now), fade_ms))
     }
     /// Milliseconds since `key` was uploaded; a section not in `section_uploaded` is old.
     fn section_elapsed_ms(&self, key: SectionKey, now: std::time::Instant) -> u64 {
@@ -9595,7 +9604,20 @@ impl Renderer {
         // still switch GPU culling off.
         let radius = (frame.detail_distance / 16.0) as i32;
         let displaced = self.executor.is_some_and(|c| c.displacement);
+        // Sections mods change (`mod_terrain`) draw from the CPU's lists, untouched by culling that
+        // tests them where they stand, and through pipelines of their own where the stock ones
+        // would shade them.
+        let changed = !frame.title && self.mod_terrain.young.changed();
+        self.mod_terrain.on = changed
+            && self.mod_terrain.built()
+            && !pack_terrain
+            && self.external.is_none()
+            && self.executor.is_none()
+            && shadow_view.is_none()
+            && !self.improved_transparency_runs();
+        let modded = self.mod_terrain.on;
         let mut gpu_frame = self.gpu_culling.is_some()
+            && !changed
             && !msaa_on
             && !frame.title
             && !pack_terrain
@@ -9836,10 +9858,16 @@ impl Renderer {
         let listed = visible.len() + visible_lods.len();
         let viewed = listed + shadow_visible.len();
         let instances = viewed + self.world_views.sections.sections().count();
+        // In stock instances: a mod's take several each.
+        let units = if modded {
+            mod_terrain::INSTANCE_UNITS
+        } else {
+            1
+        };
         // A buffer a frame grows keeps the old one until the new one is made (#13624): without
         // the room for it, the frame is given up and nothing is recorded with what failed.
-        if instances as u64 > self.instance_capacity {
-            let capacity = (instances as u64).next_power_of_two();
+        if instances as u64 * units > self.instance_capacity {
+            let capacity = (instances as u64 * units).next_power_of_two();
             let usage = wgpu::BufferUsages::VERTEX
                 | wgpu::BufferUsages::COPY_DST
                 | wgpu::BufferUsages::STORAGE;
@@ -9877,25 +9905,50 @@ impl Renderer {
             }
             section_visibility(uploaded.get(&key), fade_ms, now)
         };
+        // A changed section's own visibility and place, where the stock pipelines draw it.
+        let young = &self.mod_terrain.young;
+        let instance = move |origin: [f32; 3], code: u32, key: SectionKey| {
+            let look = if changed && !modded {
+                young.look(key)
+            } else {
+                None
+            };
+            match look {
+                Some(look) => look.instance(origin, code, visibility(key)),
+                None => section_instance(origin, code, visibility(key)),
+            }
+        };
         self.origins.extend(
             visible
                 .iter()
                 .map(|v| {
                     let code = fade_code(sections.get(v.slot), &v.key);
-                    section_instance(v.origin, code, visibility(v.key))
+                    instance(v.origin, code, v.key)
                 })
                 .chain(visible_lods.iter().map(|v| lod::instance(v.origin, v.fade)))
-                .chain(
-                    shadow_visible
-                        .iter()
-                        .map(|v| section_instance(v.origin, 0, visibility(v.key))),
-                )
+                .chain(shadow_visible.iter().map(|v| instance(v.origin, 0, v.key)))
                 .chain(self.world_views.sections.sections().map(|v| {
                     let code = fade_code(sections.get(v.slot), &v.key);
-                    section_instance(v.origin, code, visibility(v.key))
+                    instance(v.origin, code, v.key)
                 })),
         );
-        if !self.origins.is_empty() {
+        if modded {
+            let keys = (visible.iter().map(|v| Some(v.key)))
+                .chain(visible_lods.iter().map(|_| None))
+                .chain(shadow_visible.iter().map(|v| Some(v.key)))
+                .chain(self.world_views.sections.sections().map(|v| Some(v.key)));
+            let instances: Vec<_> = (self.origins.iter().zip(keys))
+                .map(|(&stock, key)| {
+                    mod_terrain::Instance::new(stock, key.and_then(|key| young.look(key)))
+                })
+                .collect();
+            self.uploads.buffer(
+                &mut encoder,
+                &self.instances,
+                0,
+                bytemuck::cast_slice(&instances),
+            );
+        } else if !self.origins.is_empty() {
             self.uploads.buffer(
                 &mut encoder,
                 &self.instances,
@@ -9938,6 +9991,7 @@ impl Renderer {
             .as_mut()
             .filter(|c| {
                 self.cull_on
+                    && !changed
                     && !msaa_on
                     && !frame.title
                     && !pack_terrain
@@ -9957,6 +10011,7 @@ impl Renderer {
                     .page_buffers()
                     .all(|(page, _)| page < visbuffer::MAX_PAGES))
             && !gpu_frame
+            && !changed
             && !msaa_on
             && !frame.title
             && !pack_terrain
@@ -9974,7 +10029,7 @@ impl Renderer {
         // then the cutout ones (`Part`), each solid pass drawing its own:
         // `[..opaque_draws]`, then the rest; phase 2 likewise. A fading list's
         // quads all draw in the cutout pass.
-        let split_solid = tiled_solid_gpu(&self.info) && !msaa_on;
+        let split_solid = tiled_solid_gpu(&self.info) && !msaa_on && !modded;
         let parts = |fading: bool| -> &'static [(u8, Quads)] {
             match (split_solid, fading) {
                 (false, _) => &[(0, Quads::All)],
@@ -11260,6 +11315,7 @@ impl Renderer {
         let flat_frame = match &mut self.flat {
             Some(flat)
                 if self.flat_on
+                    && !modded
                     && !mesh_frame
                     // They copy the CPU's lists alone (GPU culling is never offered
                     // where vanilla frames draw flat).
@@ -11303,10 +11359,7 @@ impl Renderer {
                             .filter_map(|v| {
                                 let section = sections.get(v.slot);
                                 let code = fade_code(section, &v.key);
-                                Some((
-                                    section.flat_id?,
-                                    section_instance(v.origin, code, visibility(v.key)),
-                                ))
+                                Some((section.flat_id?, instance(v.origin, code, v.key)))
                             })
                             .chain(visible_lods.iter().filter_map(|v| {
                                 let id = lods[&v.key].drawn().flat_id?;
@@ -11335,10 +11388,7 @@ impl Renderer {
                     }
                     let section = sections.get(v.slot);
                     let code = fade_code(section, &v.key);
-                    Some((
-                        section.flat_id?,
-                        section_instance(v.origin, code, visibility(v.key)),
-                    ))
+                    Some((section.flat_id?, instance(v.origin, code, v.key)))
                 }),
             );
             // No room to grow the origins (#13624): the mesh draws would read past them.
@@ -11778,15 +11828,19 @@ impl Renderer {
         let msaa = self.msaa.passes();
         // Without HDR output, the solid shaders without its lighting (`SolidPipeline`).
         let hdr = self.hdr.is_some();
-        let solid_pipeline = material.map_or(self.solid.antialiased(hdr, msaa.is_some()), |m| {
+        // The mods' pipelines (`modded`) are for frames with no material.
+        let own = self.mod_terrain.pipelines();
+        let solid = own.map_or(&self.solid, |p| &p.solid);
+        let solid_pipeline = material.map_or(solid.antialiased(hdr, msaa.is_some()), |m| {
             let multisampled = m.msaa.filter(|_| msaa.is_some());
             multisampled.map_or(m.solid, |(solid, _)| solid)
         });
         // Two solid passes only where a discard costs the GPU its hidden surface
         // removal: Apple's tiled GPUs, behind Metal. Elsewhere the second pass
         // would double the solid draw calls and vertex work for nothing.
-        let split_solid = tiled_solid_gpu(&self.info) && !msaa_on;
-        let translucent_pipeline = material.map_or(&self.translucent, |m| m.translucent);
+        let split_solid = tiled_solid_gpu(&self.info) && !msaa_on && !modded;
+        let translucent = own.map_or(&self.translucent, |p| &p.translucent);
+        let translucent_pipeline = material.map_or(translucent, |m| m.translucent);
         let pack_flat = material.and_then(|m| m.flat);
         let pack_flat_msaa = material
             .filter(|_| msaa.is_some())

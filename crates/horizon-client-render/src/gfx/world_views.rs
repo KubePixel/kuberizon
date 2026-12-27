@@ -287,9 +287,11 @@ impl Renderer {
             pass.draw(0..3, 0..1);
         }
         let flat = self.flat.as_ref().filter(|_| lists.flat);
-        let flipped = view
-            .mirror
-            .then(|| flat.map_or(&self.world_views.flipped, |f| &f.flipped));
+        let own = self.mod_terrain.pipelines();
+        let flipped = view.mirror.then(|| match own {
+            Some(own) => &own.flipped,
+            None => flat.map_or(&self.world_views.flipped, |f| &f.flipped),
+        });
         let vertices = || super::flat_vertices(&self.arena, self.translucent_arena.as_ref());
         let [solid, translucent, end] = self.world_views.sections.draws[k];
         match flat {
@@ -302,7 +304,9 @@ impl Renderer {
             }
             None => {
                 pass.set_pipeline(
-                    flipped.map_or(self.solid.get(lists.hdr), |f| f.solid.get(lists.hdr)),
+                    (flipped.map(|f| &f.solid))
+                        .unwrap_or(own.map_or(&self.solid, |p| &p.solid))
+                        .get(lists.hdr),
                 );
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.set_vertex_buffer(1, self.instances.slice(..));
@@ -348,7 +352,10 @@ impl Renderer {
                 flat.draw(&mut pass, flat.view_calls(k)[1], vertices());
             }
             None => {
-                pass.set_pipeline(flipped.map_or(&self.translucent, |f| &f.translucent));
+                pass.set_pipeline(
+                    (flipped.map(|f| &f.translucent))
+                        .unwrap_or(own.map_or(&self.translucent, |p| &p.translucent)),
+                );
                 pass.set_vertex_buffer(1, self.instances.slice(..));
                 let (first, count) = (translucent, end - translucent);
                 // `flipped`'s translucent pipeline takes the vertex buffer.

@@ -60,6 +60,7 @@ impl Renderer {
             block_entity_membership_revisions,
             block_entity_marks,
             section_uploaded,
+            mod_terrain,
             newest_upload,
             newest_lod_fade,
             light_blocks,
