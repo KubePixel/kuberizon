@@ -507,14 +507,15 @@ impl Game<'_> {
                         return;
                     }
                 }
-                self.as_guest(conn, |g| {
-                    if changed
-                        && g.using
-                            .is_some_and(|(slot, _)| slot != crate::game::shield::OFFHAND_SLOT)
-                    {
-                        g.stop_active_item_use();
-                    }
-                });
+                // Only a use needs the guest's turn: one taken here would put its new armour on its
+                // attributes before its tick (`detectEquipmentUpdates`).
+                if changed
+                    && (self.lan.as_ref())
+                        .and_then(|host| host.play.get(&conn)?.using)
+                        .is_some_and(|(slot, _)| slot != crate::game::shield::OFFHAND_SLOT)
+                {
+                    self.as_guest(conn, |g| g.stop_active_item_use());
+                }
                 let Some(host) = self.lan.as_mut() else {
                     return;
                 };
