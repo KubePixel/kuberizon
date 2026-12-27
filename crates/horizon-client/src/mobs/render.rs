@@ -191,7 +191,30 @@ pub fn shown_draw(
         } else {
             overlay
         };
-    Some((tinted(color, shown.tint_color(slot)), overlay))
+    let color = tinted(color, shown.tint_color(slot));
+    Some((faded(color, shown.opacity(slot)), overlay))
+}
+/// A vertex colour with its alpha times `opacity` over 255.
+fn faded(color: u32, opacity: u8) -> u32 {
+    color & 0xFF_FFFF | (color >> 24) * u32::from(opacity) / 255 << 24
+}
+/// [`faded`] on every vertex, which then draw as the translucent render types do.
+pub fn fade_vertices(vertices: &mut [Vertex], opacity: u8) {
+    if opacity != 255 {
+        for v in &mut *vertices {
+            v.color = faded(v.color, opacity);
+        }
+        mark_oit(vertices);
+    }
+}
+/// A slot's draws tinted and faded as `shown` says.
+pub fn show_vertices(
+    vertices: &mut [Vertex],
+    shown: &mod_api::EquipmentRender,
+    slot: mod_api::EquipmentRenderSlot,
+) {
+    tint_vertices(vertices, shown.tint_color(slot));
+    fade_vertices(vertices, shown.opacity(slot));
 }
 /// DyeColor.getTextureDiffuseColor (RGB).
 pub const DYE: [u32; 16] = [
@@ -2827,7 +2850,12 @@ fn render_visible(
     // The worn armour's layers (and their emissive overlays, full bright).
     for (part, uv, color, layer_overlay, glows) in extra {
         let light = if *glows { FULL_BRIGHT } else { light };
+        let start = out.len();
         draw(part, base, &poses, *uv, *color, light, *layer_overlay, out);
+        // A mod's `render_worn_equipment` faded it: the armour's own colours are opaque.
+        if color >> 24 != 0xFF {
+            mark_oit(&mut out[start..]);
+        }
     }
     // One Poses refilled for every layer (armour draws up to seven): it keeps
     // its maps' capacity. Only borrow from the pool when this mob actually has layers or swirl.
@@ -2928,6 +2956,7 @@ fn render_visible(
             }
             None => (layer_color, overlay),
         };
+        let translucent = translucent || layer.worn.is_some_and(|slot| shown.opacity(slot) != 255);
         let start = out.len();
         let first_job = skin.as_deref().map(|skin| skin.frame.jobs.len());
         put_sprites(

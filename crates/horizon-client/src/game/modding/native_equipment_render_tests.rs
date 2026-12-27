@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex};
 struct Wish {
     hide: Vec<(Worn, Drawn)>,
     tint: Vec<(Worn, u32)>,
+    fade: Vec<(Worn, u8)>,
+    fade_cape: Option<u8>,
     asked: Vec<u32>,
 }
 
@@ -33,6 +35,12 @@ impl Hooks for Equip {
         }
         for &(slot, rgb) in &wish.tint {
             event.equipment.tint(slot, rgb);
+        }
+        for &(slot, opacity) in &wish.fade {
+            event.equipment.fade(slot, opacity);
+        }
+        if let Some(opacity) = wish.fade_cape {
+            event.equipment.fade_cape(opacity);
         }
     }
 }
@@ -165,5 +173,68 @@ fn a_mod_hides_this_windows_players_held_item() {
             .hide
             .push((Worn::MainHand, Drawn::Base));
         assert_eq!(held(game, true).len(), without.len());
+    });
+}
+
+/// `fade` and `fade_cape`: the player's boots, wings, held item and cape draw with the opacity a mod
+/// gives them, marked as the translucent render types are, and the body and what was not faded stay.
+#[test]
+#[ignore = "daily"]
+fn a_mod_fades_what_this_windows_player_wears_and_holds() {
+    use horizon_client::gfx::OIT_ENTITY;
+    let wish: Arc<Mutex<Wish>> = Arc::default();
+    with_equip(&wish, |game| {
+        let wear = |game: &mut Game<'_>, chest: Option<&str>, boots: bool, stick: bool| {
+            let stack = |item: &str| ItemStack::new(item, 1);
+            game.armor[1] = chest.map(stack);
+            game.armor[3] = boots.then(|| stack("minecraft:iron_boots"));
+            game.inventory[game.selected] = stick.then(|| stack("minecraft:stick"));
+            own_player_frame(game);
+            game.player_model.as_mut().unwrap().cape = Some("entity/equipment/wings/elytra".into());
+            let mut out = Vec::new();
+            game.player_model_geometry(CAMERA, 1.0, None, &mut out);
+            out
+        };
+        let elytra = Some("minecraft:elytra");
+        let slots = [
+            (Worn::Feet, wear(game, elytra, false, true).len()),
+            (Worn::Elytra, wear(game, None, true, true).len() - 24),
+            (Worn::MainHand, wear(game, elytra, true, false).len()),
+        ];
+        let opaque = wear(game, elytra, true, true);
+        let faded = |out: &[Vertex]| {
+            // The idle sway moves the light on a face between two frames: opacities alone compare.
+            let changed = opaque
+                .iter()
+                .zip(out)
+                .filter(|(a, b)| a.color >> 24 != b.color >> 24);
+            changed
+                .inspect(|(a, b)| {
+                    // 255 * 128 / 255 = 128.
+                    assert_eq!((a.color >> 24, b.color >> 24), (255, 128));
+                    assert!(b.layer & OIT_ENTITY != 0);
+                })
+                .count()
+        };
+        for (slot, without) in slots {
+            *wish.lock().unwrap() = Wish {
+                fade: vec![(slot, 128)],
+                ..Default::default()
+            };
+            let out = wear(game, elytra, true, true);
+            assert_eq!(out.len(), opaque.len());
+            assert_eq!(faded(&out), opaque.len() - without, "{slot:?}");
+        }
+        // The cape under wings is not drawn; alone it fades by itself.
+        *wish.lock().unwrap() = Wish::default();
+        let caped = wear(game, None, false, false);
+        wish.lock().unwrap().fade_cape = Some(128);
+        let out = wear(game, None, false, false);
+        let see_through = out
+            .iter()
+            .zip(&caped)
+            .filter(|(a, b)| a.color >> 24 != b.color >> 24);
+        // PlayerCapeModel's one box.
+        assert_eq!(see_through.count(), 24);
     });
 }

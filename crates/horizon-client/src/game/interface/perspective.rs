@@ -1369,7 +1369,7 @@ impl Game<'_> {
             overlay,
             out,
         );
-        horizon_client::mobs::render::tint_vertices(&mut out[start..], shown.tint_color(wings));
+        horizon_client::mobs::render::show_vertices(&mut out[start..], &shown, wings);
     }
     /// `WingsLayer` draws through `EquipmentLayerRenderer.renderLayers`: the
     /// armour glint when the worn elytra `hasFoil()`.
@@ -1547,6 +1547,8 @@ impl Game<'_> {
         if look.modded {
             horizon_client::mobs::render::mark_oit(&mut out[start..]);
         }
+        let shown = horizon_client::mobs::render::shown_equipment();
+        horizon_client::mobs::render::fade_vertices(&mut out[start..], shown.cape_opacity());
     }
     /// `Deadmau5EarsLayer` (`AbstractClientPlayer.showExtraEars`): the ears
     /// of a player whose profile name is `deadmau5`, in the player's skin.

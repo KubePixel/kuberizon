@@ -252,7 +252,7 @@ impl Game<'_> {
             let color = render::abgr(render::dye(index));
             render::draw(flag, m, &flag_poses, r, color, light, 0, out);
         }
-        render::tint_vertices(&mut out[start..], shown.tint_color(worn));
+        render::show_vertices(&mut out[start..], &shown, worn);
     }
     /// `BlockModelRenderState.submit` of a block state's baked model, as every block layer of
     /// a mob draws it (`CarriedBlockLayer`, `MushroomCowMushroomLayer`, `SnowGolemHeadLayer`,
@@ -605,11 +605,11 @@ impl Game<'_> {
                 continue;
             };
             let (t, light) = (drawn.pose, drawn.light);
-            // A tinted item is drawn on the CPU, where its colours are multiplied.
-            let tint = shown.tint_color(worn_hand);
+            // A tinted or faded item is drawn on the CPU, where its colours are multiplied.
             if lit
                 && drawn.tint == 0xFF_FFFF
-                && tint == 0xFF_FFFF
+                && shown.tint_color(worn_hand) == 0xFF_FFFF
+                && shown.opacity(worn_hand) == 255
                 && let Some(skinned) = skin.as_deref_mut()
                 && self.skin_item_into(&state, t, light, skinned)
             {
@@ -621,7 +621,7 @@ impl Game<'_> {
             } else {
                 self.submit_item_unlit(&state, t, light, out);
             }
-            render::tint_vertices(&mut out[start..], tint);
+            render::show_vertices(&mut out[start..], &shown, worn_hand);
             render::tint_vertices(&mut out[start..], drawn.tint);
         }
     }
@@ -846,7 +846,7 @@ impl Game<'_> {
                 false => mob.id,
             };
             self.worn_skull_drawn(kind, &profile, wearer, alpha as f32, pose, light, own, out);
-            render::tint_vertices(&mut out[start..], shown.tint_color(worn));
+            render::show_vertices(&mut out[start..], &shown, worn);
             return;
         }
         use horizon_assets::item_model::DisplayContext;
@@ -873,7 +873,7 @@ impl Game<'_> {
         } else {
             self.submit_item_unlit(&state, pose, light, out);
         }
-        render::tint_vertices(&mut out[start..], shown.tint_color(worn));
+        render::show_vertices(&mut out[start..], &shown, worn);
     }
 }
 

@@ -59,14 +59,16 @@ const UNTINTED: u32 = 0xFF_FFFF;
 
 /// How a mod lets a living entity's worn and held items draw this frame
 /// (`render_worn_equipment`): by [`EquipmentRenderSlot`], a [`EquipmentRenderPart`] hidden or a
-/// colour multiplied in. It starts with everything shown and untinted; what one mod hides or
-/// tints, the next sees and adds to. Nothing allocated.
+/// colour multiplied in, or drawn see-through. It starts with everything shown, untinted and opaque;
+/// what one mod hides, tints or fades, the next sees and adds to. Nothing allocated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
 #[non_exhaustive]
 pub struct EquipmentRender {
-    /// One bit for each slot and part: `slot * 3 + part`.
+    /// One bit for each slot and part: `slot * 3 + part`. The high byte is what the cape lost of
+    /// its opacity.
     hidden: u32,
-    /// Each slot's tint, `0xRRGGBB`, white when untinted.
+    /// Each slot's tint, `0xRRGGBB`, white when untinted. The high byte is what the slot lost of
+    /// its opacity: 0 for a slot that is opaque, as mods built before [`Self::fade`] leave it.
     tints: [u32; 8],
 }
 
@@ -77,7 +79,7 @@ impl Default for EquipmentRender {
 }
 
 impl EquipmentRender {
-    /// Everything shown and untinted.
+    /// Everything shown, untinted and opaque.
     pub const fn new() -> Self {
         Self {
             hidden: 0,
@@ -108,7 +110,7 @@ impl EquipmentRender {
         let old = self.tints[slot as usize];
         let channel =
             |shift: u32| ((((old >> shift) & 0xFF) * ((rgb >> shift) & 0xFF)) / 255) << shift;
-        self.tints[slot as usize] = channel(16) | channel(8) | channel(0);
+        self.tints[slot as usize] = old & !UNTINTED | channel(16) | channel(8) | channel(0);
     }
 
     /// The colour `slot` is multiplied by, `0xRRGGBB`: `0xFFFFFF` when untinted.
@@ -116,10 +118,38 @@ impl EquipmentRender {
         self.tints[slot as usize] & UNTINTED
     }
 
-    /// Nothing hidden and nothing tinted: every slot draws as vanilla draws it.
-    pub fn is_empty(&self) -> bool {
-        (self.hidden & 0xFF_FFFF) == 0 && self.tints.iter().all(|t| (t & UNTINTED) == UNTINTED)
+    /// Draws `slot` see-through: its opacity times `opacity` over 255, 0 to 255, for the piece and
+    /// all that is drawn over it, its glint and trim too. Pixels under a tenth of the full opacity
+    /// are not drawn, as in all entity drawing. A second fade multiplies the first.
+    pub fn fade(&mut self, slot: EquipmentRenderSlot, opacity: u8) {
+        fade_high_byte(&mut self.tints[slot as usize], opacity);
     }
+
+    /// The opacity `slot` draws with: 255 unless a mod faded it.
+    pub fn opacity(&self, slot: EquipmentRenderSlot) -> u8 {
+        !(self.tints[slot as usize] >> 24) as u8
+    }
+
+    /// [`Self::fade`] for a player's cape (`CapeLayer`), which is worn in no slot.
+    pub fn fade_cape(&mut self, opacity: u8) {
+        fade_high_byte(&mut self.hidden, opacity);
+    }
+
+    /// The opacity the cape draws with: 255 unless a mod faded it.
+    pub fn cape_opacity(&self) -> u8 {
+        !(self.hidden >> 24) as u8
+    }
+
+    /// Nothing hidden, tinted or faded: every slot draws as vanilla draws it.
+    pub fn is_empty(&self) -> bool {
+        self.hidden == 0 && self.tints.iter().all(|t| *t == UNTINTED)
+    }
+}
+
+/// Multiplies the opacity whose loss is `bits`' high byte by `opacity` over 255.
+fn fade_high_byte(bits: &mut u32, opacity: u8) {
+    let left = (255 - (*bits >> 24)) * u32::from(opacity) / 255;
+    *bits = *bits & 0xFF_FFFF | (255 - left) << 24;
 }
 
 #[cfg(test)]
@@ -174,5 +204,31 @@ mod tests {
         let mut white = EquipmentRender::new();
         white.tint(Slot::Body, 0x00FF_FFFF);
         assert!(white.is_empty(), "white tints nothing");
+    }
+
+    /// Fades multiply, keep a slot's tint and hidden parts, and leave the other slots and the cape.
+    #[test]
+    fn fades_multiply_slot_by_slot_and_the_cape_has_its_own() {
+        let mut shown = EquipmentRender::new();
+        shown.tint(Slot::Chest, 0x80_FF_40);
+        shown.fade(Slot::Chest, 128);
+        assert!(!shown.is_empty());
+        assert_eq!(shown.opacity(Slot::Chest), 128);
+        assert_eq!(shown.tint_color(Slot::Chest), 0x80_FF_40);
+        shown.tint(Slot::Chest, 0xFF_FFFF);
+        // 128 * 128 / 255 = 64.
+        shown.fade(Slot::Chest, 128);
+        assert_eq!(shown.opacity(Slot::Chest), 64);
+        assert_eq!(shown.opacity(Slot::Legs), 255);
+        assert_eq!(shown.cape_opacity(), 255);
+        shown.fade_cape(0);
+        shown.hide(Slot::Head, Part::Trim);
+        assert_eq!(shown.cape_opacity(), 0);
+        assert!(shown.hides(Slot::Head, Part::Trim));
+        assert!(!shown.hides(Slot::OffHand, Part::Trim));
+        let mut opaque = EquipmentRender::new();
+        opaque.fade(Slot::Body, 255);
+        opaque.fade_cape(255);
+        assert!(opaque.is_empty(), "a full opacity fades nothing");
     }
 }

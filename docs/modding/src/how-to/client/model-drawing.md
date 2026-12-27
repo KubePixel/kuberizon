@@ -481,8 +481,11 @@ fn render_worn_equipment(&self, _: &dyn ClientHost, event: &mut RenderWornEquipm
 - `tint(slot, rgb)` multiplies the colour the slot draws in by `0xRRGGBB`, channel by channel; the
   high byte is ignored. It reaches the piece, its dyed and emissive layers and its trim, not its
   glint. A second tint, from the same mod or the next, multiplies the first.
+- `fade(slot, opacity)` draws the slot see-through, its glint and trim with it: 128 of 255 is half.
+  `fade_cape(opacity)` does it for a player's cape, which is worn in no slot. With the body's colour in
+  `render_entity_models` a whole player fades, as a camera close behind it wants. Fades multiply.
 - Only what Horizon draws for a slot changes: a mob's armour has no trim drawn and a body armour no
-  glint, so hiding those does nothing. The body, its other layers, the cape and the mods' layers
+  glint, so hiding those does nothing. The body, its other layers and the mods' layers
   stay; hide model parts with `render_living_pre`.
 - It holds for this frame and this entity only. The screens' previews of the player (the
   inventory's) are drawn as vanilla draws them.
