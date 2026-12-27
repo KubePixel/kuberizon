@@ -56,7 +56,7 @@ records real NBT removal entries for default components; it is not an unknown-va
 The display name and lore are the `minecraft:custom_name` and `minecraft:lore` components.
 `ItemStack::set_display(host, Some(&name), &lore)` writes them from `Text` values, converted
 to component NBT by `host.text_to_nbt(&text)`; `None` removes the name and an empty lore slice
-removes the lore. A refused text returns `TextFormError` and changes nothing. Vanilla draws a
+removes the lore. `set_custom_name(host, Some(&name))` writes the name alone, as an anvil does. A refused text returns `TextFormError` and changes nothing. Vanilla draws a
 custom name in italics unless its style sets `italic: false`.
 
 They read back with `stack.display_name(host)` (an `Option<Text>`, `None` for a stack with no name of its

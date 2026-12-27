@@ -438,6 +438,29 @@ impl ItemStack {
         }
         Some(stack)
     }
+    fn put_custom_name(&mut self, host: &dyn crate::Host, name: Option<Tag>) {
+        match name {
+            Some(name) => {
+                let _ = self.set_component_value("minecraft:custom_name", name);
+            }
+            None => {
+                let default = host.item_default_component(self.item, "minecraft:custom_name");
+                self.remove_component_value("minecraft:custom_name", default.is_some());
+            }
+        }
+    }
+    /// Sets the stack's shown name alone (`stack.set(DataComponents.CUSTOM_NAME, name)`), None
+    /// removing it, and leaves its lore as it is: a stack an anvil gave the same name stacks with it.
+    /// The name is written and refused as [`set_display`](Self::set_display)'s.
+    pub fn set_custom_name(
+        &mut self,
+        host: &dyn crate::Host,
+        name: Option<&crate::Text>,
+    ) -> Result<(), crate::TextFormError> {
+        let name = name.map(|name| host.text_to_nbt(name)).transpose()?;
+        self.put_custom_name(host, name);
+        Ok(())
+    }
     /// Sets the stack's shown name and lore (`minecraft:custom_name`, `minecraft:lore`), as
     /// Bukkit's `ItemMeta.displayName` and `lore` do: None removes the name, an empty `lore`
     /// removes the lore. The texts become component NBT through the host
@@ -460,15 +483,7 @@ impl ItemStack {
             .iter()
             .map(|line| host.text_to_nbt(line))
             .collect::<Result<Vec<_>, _>>()?;
-        match name {
-            Some(name) => {
-                let _ = self.set_component_value("minecraft:custom_name", name);
-            }
-            None => {
-                let default = host.item_default_component(self.item, "minecraft:custom_name");
-                self.remove_component_value("minecraft:custom_name", default.is_some());
-            }
-        }
+        self.put_custom_name(host, name);
         if lore.is_empty() {
             let default = host.item_default_component(self.item, "minecraft:lore");
             self.remove_component_value("minecraft:lore", default.is_some());
@@ -641,6 +656,24 @@ mod tests {
         }
     }
     crate::impl_host_areas!(TextNbt, except(text, items));
+
+    #[test]
+    fn set_custom_name_touches_only_the_name() {
+        let mut named = ItemStack::of(ItemKey(0));
+        let mut anvil = named.clone();
+        anvil
+            .set_component_value("minecraft:custom_name", Tag::String("Sword".into()))
+            .unwrap();
+        let sword = crate::Text::literal("Sword");
+        named.set_custom_name(&TextNbt, Some(&sword)).unwrap();
+        assert_eq!(named, anvil);
+        let lines = [crate::Text::literal("one")];
+        named.set_display(&TextNbt, Some(&sword), &lines).unwrap();
+        named.set_custom_name(&TextNbt, None).unwrap();
+        let mut lore = ItemStack::of(ItemKey(0));
+        lore.set_display(&TextNbt, None, &lines).unwrap();
+        assert_eq!(named, lore);
+    }
 
     #[test]
     fn set_display_writes_and_clears_the_name_and_lore_components() {
