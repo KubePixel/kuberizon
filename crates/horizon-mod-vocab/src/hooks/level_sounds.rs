@@ -16,12 +16,16 @@ pub trait Hooks {
     /// requests ask here too. Canceling a sound does not cancel its action or prediction.
     /// Server and client requests are separate:
     /// `HostSide` identifies which one is being edited. UI and sound-engine-only
-    /// playback do not ask this hook. Both sides.
+    /// playback do not ask this hook. On the server `entity` is the mob whose own sound it is
+    /// (`Mob.playAmbientSound`, `LivingEntity.playHurtSound`, `Raider`'s celebration, a step): the one
+    /// that stood exactly at `position` during the tick. None for any other sound, for a player's and
+    /// on a client, whose packets carry no entity. Both sides.
     #[hook(
         side = "both",
         contract = "cancel",
         out = "cancel",
         neoforge = "PlayLevelSoundEvent.AtPosition",
+        version = 2,
         cancellable = true
     )]
     fn play_level_sound_at_position(
@@ -33,6 +37,7 @@ pub trait Hooks {
         pitch: &mut f32,
         original_volume: f32,
         original_pitch: f32,
+        entity: Option<u32>,
         cancel: &mut bool,
     );
     /// A sound bound to `entity` is about to play (NeoForge's

@@ -8,3 +8,4 @@ horizon-client game::remote::fall_sound::tests::a_mod_hears_its_own_player_land_
 horizon-client game::remote::relative_teleport_tests::a_mod_hears_where_the_server_put_its_player lib daily resources
 horizon-client game::remote::entity_reads_tests::a_mod_turns_the_needle_of_a_held_compass lib daily resources
 horizon-client game::native_living_writes::tests::a_mod_keeps_a_player_off_anothers_locator_bar lib daily resources
+horizon-client game::level_sounds::tests::a_mob_sound_names_its_mob lib daily resources

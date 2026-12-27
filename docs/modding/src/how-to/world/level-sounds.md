@@ -7,6 +7,9 @@ source, volume and pitch describe that side's request, and original volume and
 pitch remain available after edits. Returning `Flow::Cancel` suppresses that
 request. A server cancellation sends no packet, so there is no client request.
 
+A mob's own sounds (ambient, hurt, celebrating) are `AtPosition` requests whose `event.entity` names the mob on the
+server, so a mod can mute one mob or answer what it said.
+
 Incoming sound packets, including `/playsound`, ask the client level hooks.
 An entity-sound packet stays bound to its emitter. UI clicks, engine-local
 sounds and `ClientHost::play_local_sound` do not ask these level hooks; the

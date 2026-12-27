@@ -209,6 +209,18 @@ impl Game<'_> {
         }
     }
 
+    /// The mob an `Entity.playSound` at `at` came from: the sounds are asked at the end of the tick,
+    /// so the one that is there or began the tick there, to the bit.
+    fn sounding_mob(&self, level: mod_api::LevelRef, at: [f64; 3]) -> Option<u32> {
+        if !self.is_logical_server() || level.dimension() != self.native_level_key() {
+            return None;
+        }
+        let there = |p: horizon_core::geometry::Vec3| [p.x, p.y, p.z] == at;
+        let mut mobs = self.mobs.iter();
+        mobs.find(|m| there(m.position) || there(m.previous))
+            .map(|m| m.id)
+    }
+
     /// `ServerLevel.playSeededSound`'s `EventHooks.onPlaySoundAtEntity` or
     /// `onPlaySoundAtPosition`: `play_level_sound_at_entity` when the sound's
     /// emitter is an entity a mod can name, `play_level_sound_at_position`
@@ -263,6 +275,7 @@ impl Game<'_> {
             ),
             None => {
                 let level = self.level(dimension)?;
+                let entity = self.sounding_mob(level, at);
                 self.native_play_level_sound_at_position(
                     mod_api::__private::PlayLevelSoundAtPositionCall {
                         level,
@@ -273,6 +286,7 @@ impl Game<'_> {
                         pitch: &mut pitch_now,
                         original_volume: volume,
                         original_pitch: pitch,
+                        entity,
                         cancel: &mut cancel,
                     },
                 );
@@ -451,6 +465,69 @@ mod tests {
                 assert!(game.bound_sounds.is_empty());
             });
         });
+    }
+
+    type Voices = Arc<Mutex<Vec<(String, Option<u32>)>>>;
+    struct Voice(Voices);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Voice {
+        fn play_level_sound_at_position(
+            &self,
+            _: HostSide<'_>,
+            e: &mut mod_api::PlayLevelSoundAtPositionEvent,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push((e.sound.to_string(), e.entity));
+            mod_api::Flow::Continue
+        }
+    }
+
+    /// `Mob.playAmbientSound` and `LivingEntity.playHurtSound` play at the mob's feet: two pillagers
+    /// a hundredth of a block apart are told apart, also after the walk of the same tick.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mob_sound_names_its_mob() {
+        let heard = Voices::default();
+        let mods = vec![mod_api::ModEntry::new(
+            "voice",
+            Box::new(Voice(heard.clone())),
+        )]
+        .into();
+        mod_platform::testing::with_mods(mods, || {
+            with_game(|game| {
+                host(game);
+                let (a, _rx) = guest(21, 21, [1.0, 64.0, 2.0]);
+                game.lan.as_mut().unwrap().hub.guests.push(a);
+                for (id, x) in [(50, 2.0), (51, 2.01)] {
+                    let kind = game
+                        .res
+                        .mob_types()
+                        .get("minecraft:pillager")
+                        .unwrap()
+                        .clone();
+                    let at = Vec3::new(x, 64.0, 2.0);
+                    game.mobs.push(Mob::new(id, kind, at, 0.0));
+                }
+                let mut events = Vec::new();
+                game.mobs[1].voice("entity.pillager.ambient", &mut events);
+                game.mobs[0].voice("entity.pillager.hurt", &mut events);
+                game.handle_mob_events(events).unwrap();
+                let from = game.mobs[1].position;
+                game.mobs[1].previous = from;
+                game.mobs[1].position.x += 0.35;
+                let chest = Some([2.5, 64.5, 2.5]);
+                game.audio
+                    .play("minecraft:block.chest.open", chest, 0.5, 1.0);
+                game.lan_broadcast_effects();
+            });
+        });
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                ("minecraft:entity.pillager.ambient".into(), Some(51)),
+                ("minecraft:entity.pillager.hurt".into(), Some(50)),
+                ("minecraft:block.chest.open".into(), None),
+            ]
+        );
     }
 
     /// `PlayLevelSoundEvent`: the tick's sounds are asked at a position, a
