@@ -78,6 +78,8 @@ pub struct Boat {
     /// `Entity.remainingFireTicks` (`Fire` in its save): burning while
     /// positive, a fire block's cooldown while negative.
     pub fire_ticks: i32,
+    /// `Entity.wasTouchingWater`; none before the first tick, which never splashes.
+    pub touching_water: Option<bool>,
     /// `Entity.ticksFrozen` (`TicksFrozen` in its save): powder snow builds
     /// it up (`InsideBlockEffectType.FREEZE`); only a living entity melts it.
     pub ticks_frozen: i32,
@@ -197,6 +199,7 @@ impl Boat {
             hurt_dir: 1,
             damage: 0.0,
             fire_ticks: 0,
+            touching_water: None,
             ticks_frozen: 0,
             no_gravity: false,
             paddles: [0.0; 2],

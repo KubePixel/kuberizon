@@ -719,6 +719,9 @@ impl Game<'_> {
 
             'boat: {
                 let p = self.boats[i].position;
+                if ticking(p.x.floor() as i32, p.z.floor() as i32) {
+                    self.boat_water_entry(i);
+                }
                 if Some(id) == self.riding
                     || driven.contains(&id)
                     || !ticking(p.x.floor() as i32, p.z.floor() as i32)
@@ -904,6 +907,51 @@ impl Game<'_> {
             return;
         }
         self.boats.update(i, |b| column.push(&mut b.velocity));
+    }
+    /// `Entity.updateFluidInteraction` in boat `i`'s `baseTick`: entering water after its first
+    /// tick runs `Entity.doWaterSplashEffect`, at the motion its driver has if it has one
+    /// (none while it rides).
+    pub(super) fn boat_water_entry(&mut self, i: usize) {
+        let b = &self.boats[i];
+        let (id, at, velocity) = (b.id, b.position, b.velocity);
+        let water = horizon_client::entities::update_entity_fluids(
+            b.bounds(),
+            at,
+            at.y + HEIGHT,
+            &mut { velocity },
+            &self.world,
+            &self.res.motion().fluids,
+            &self.loop_context,
+        )
+        .0 > 0.0;
+        let was = b.touching_water;
+        if was != Some(water) {
+            self.boats.update(i, |b| b.touching_water = Some(water));
+        }
+        if !water || was != Some(false) {
+            return;
+        }
+        let kind = self.boats[i].entity_type();
+        let speed = if self.boats[i].paddle_controller {
+            Vec3::ZERO
+        } else {
+            velocity
+        };
+        let mut splashes = Vec::new();
+        self.boats.update(i, |b| {
+            horizon_client::entities::water_splash_effect(
+                at,
+                speed,
+                WIDTH as f32,
+                &mut b.random,
+                &mut |splash| splashes.push(splash),
+            );
+        });
+        self.water_splash_of(id, &kind, at, velocity, splashes);
+        if !self.options.execution_role.is_client() {
+            let ctx = self.who_context(None, None);
+            self.post_game_event("minecraft:splash", [at.x, at.y, at.z], ctx);
+        }
     }
     /// `AbstractBoat.onAboveBubbleColumn`: whether the splash comes up, one
     /// time in a hundred for a boat that is not under water.

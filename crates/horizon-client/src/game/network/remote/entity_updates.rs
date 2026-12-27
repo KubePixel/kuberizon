@@ -47,6 +47,11 @@ impl Game<'_> {
             t.velocity = v;
         } else if let Some(o) = self.orbs.iter_mut().find(|o| o.id == id as u32) {
             o.velocity = v;
+        } else if let Some(i) = self.boats.iter().position(|b| b.id == id as u32) {
+            // The boat this client drives moves by its own speed.
+            if !self.controls_boat(id as u32) {
+                self.boats.update(i, |b| b.velocity = v);
+            }
         } else if let Some(i) = self.carts.iter().position(|c| c.id == id as u32) {
             self.carts.update(i, |c| c.velocity = v);
         } else if let Some(i) = self

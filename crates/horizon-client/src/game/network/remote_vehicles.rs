@@ -854,6 +854,7 @@ impl Game<'_> {
     pub(super) fn tick_remote_boat_bubbles(&mut self) {
         for i in 0..self.boats.len() {
             let driven = self.controls_boat(self.boats[i].id);
+            self.boat_water_entry(i);
             if !driven {
                 // `AbstractBoat.tick`: the non-authoritative copy carries no
                 // cached motion into the next time this player drives it.

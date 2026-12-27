@@ -1,3 +1,4 @@
 # Client entity hooks for Fabric mods' mixin targets (hurt animation, swing, client entity tick, water splash, player pose): boots a loopback client Game on the prepared data.
 horizon-client game::remote::tests::client_entity_mod_hooks_tests::a_client_tells_hurt_animations_and_lets_a_mod_cancel_swings lib daily game-boot
 horizon-client game::remote::tests::client_entity_mod_hooks_tests::a_client_tells_entity_ticks_splashes_and_takes_a_mods_pose lib daily game-boot
+horizon-client game::remote::tests::client_entity_mod_hooks_tests::a_client_tells_the_splash_of_whatever_falls_into_water lib daily game-boot

@@ -65,7 +65,10 @@ impl mod_api::Hooks for Probe {
         _: &mut dyn mod_api::ClientHost,
         e: &mut mod_api::EntityWaterSplashEvent<'_>,
     ) -> mod_api::Flow {
-        heard(format!("splash {} {}", e.entity, e.kind));
+        heard(format!(
+            "splash {} {} {:.2}",
+            e.entity, e.kind, e.velocity[1]
+        ));
         flow()
     }
     fn player_pose(
@@ -254,16 +257,104 @@ fn a_client_tells_entity_ticks_splashes_and_takes_a_mods_pose() {
             };
             CANCEL.store(true, Ordering::Relaxed);
             assert_eq!(splash(game), 0, "a cancelled splash draws nothing");
-            assert!(take_calls().contains(&"splash 5 minecraft:pig".to_owned()));
+            assert!(take_calls().contains(&"splash 5 minecraft:pig 0.00".to_owned()));
             CANCEL.store(false, Ordering::Relaxed);
             assert!(splash(game) > 0, "vanilla's splash draws its particles");
-            assert!(take_calls().contains(&"splash 5 minecraft:pig".to_owned()));
+            assert!(take_calls().contains(&"splash 5 minecraft:pig 0.00".to_owned()));
 
             CRAWL.store(true, Ordering::Relaxed);
             game.tick().unwrap();
             let player = game.player.as_ref().unwrap();
             assert_eq!(player.pose, Pose::Swimming);
             assert_eq!(player.dimensions.height, 0.6, "the box follows the pose");
+        },
+    );
+}
+
+/// What falls into a pool tells its splash with the speed it had: a mob that moves in by the
+/// server's steps, a boat, a dropped item and an arrow; a cancelled one draws nothing.
+#[test]
+#[ignore = "daily"]
+fn a_client_tells_the_splash_of_whatever_falls_into_water() {
+    with_client(
+        "a_client_tells_the_splash_of_whatever_falls_into_water",
+        |game| {
+            let water = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:water")
+                .unwrap();
+            for x in 0..16 {
+                for z in 0..16 {
+                    for y in 66..70 {
+                        game.world.set(x, y, z, water).unwrap();
+                    }
+                }
+            }
+            let falls = [
+                (5, "minecraft:cow", 3.5),
+                (6, "minecraft:oak_boat", 6.5),
+                (8, "minecraft:item", 9.5),
+                (9, "minecraft:arrow", 12.5),
+            ];
+            let mut fall = |cancel: bool| {
+                CANCEL.store(cancel, Ordering::Relaxed);
+                for (id, kind, x) in falls {
+                    add(game, id, kind, [x, 71.0, 8.5]);
+                }
+                let stone = horizon_client::items::ItemStack::new("minecraft:stone", 1);
+                let stone = game.to_network(&Some(stone));
+                game.remote_item_data(8, &stone);
+                game.particles.clear();
+                game.particles.camera = [8.5, 72.0, 8.5];
+                take_calls();
+                let mut y = 71.0;
+                for _ in 0..8 {
+                    y -= 0.5;
+                    for (id, kind, x) in falls.into_iter().take(2) {
+                        let velocity = [0.0, -0.5, 0.0];
+                        game.handle_packet(C::SetEntityMotion(play::SetEntityMotion {
+                            id,
+                            velocity,
+                        }))
+                        .unwrap_or_else(|e| panic!("{kind}: {e}"));
+                        game.handle_packet(C::EntityPositionSync(play::EntityPositionSync {
+                            id,
+                            path: play::PositionPath::Linear([x, y, 8.5]),
+                            yaw: 0.0,
+                            pitch: 0.0,
+                            on_ground: false,
+                        }))
+                        .unwrap();
+                    }
+                    game.tick().unwrap();
+                }
+                let splashes: Vec<String> = take_calls()
+                    .into_iter()
+                    .filter(|c| c.starts_with("splash "))
+                    .collect();
+                for (id, _, _) in falls {
+                    game.handle_packet(C::RemoveEntities(play::RemoveEntities { ids: vec![id] }))
+                        .unwrap();
+                }
+                (splashes, game.particles.len())
+            };
+            let (told, drawn) = fall(false);
+            for (id, kind, _) in falls {
+                let of: Vec<_> = (told.iter())
+                    .filter(|c| c.starts_with(&format!("splash {id} {kind} ")))
+                    .collect();
+                assert_eq!(of.len(), 1, "{kind}: {told:?}");
+                let speed: f64 = of[0].rsplit(' ').next().unwrap().parse().unwrap();
+                assert!(speed < -0.1, "{kind} fell in: {told:?}");
+            }
+            let (again, cancelled) = fall(true);
+            assert_eq!(again.len(), 4, "{again:?}");
+            assert!(
+                drawn > cancelled + 100,
+                "{drawn} drawn, {cancelled} cancelled"
+            );
         },
     );
 }

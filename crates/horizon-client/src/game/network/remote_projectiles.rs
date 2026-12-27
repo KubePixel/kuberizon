@@ -899,12 +899,9 @@ impl Game<'_> {
             projectiles.for_each_mut(|p| match p.kind {
                 ProjectileKind::Arrow { .. } => {
                     let _ = horizon_client::arrows::tick_client(p, &arrow_scene);
-                    if let Some(a) = p.arrow.as_mut() {
-                        arrow_events.extend(
-                            std::mem::take(&mut a.events)
-                                .into_iter()
-                                .map(|event| (p.position, event)),
-                        );
+                    let events = p.arrow.as_mut().map(|a| std::mem::take(&mut a.events));
+                    if let Some(events) = events.filter(|events| !events.is_empty()) {
+                        arrow_events.push((p.id, p.entity_type(), p.previous, p.position, events));
                     }
                 }
                 ProjectileKind::ShulkerBullet { .. } => remote_bullet_tick(p, &world),
@@ -923,8 +920,27 @@ impl Game<'_> {
             tridents,
             horizon_client::join_seq::RestoreOrder::SurvivorsFirst,
         );
-        for (at, event) in arrow_events {
-            self.arrow_event(at, event);
+        for (id, kind, from, at, mut events) in arrow_events {
+            use horizon_client::arrows::{ArrowEvent, ArrowParticle};
+            // `Entity.doWaterSplashEffect` ends the tick: as many bubbles as splashes after them
+            // (`tick_client` leaves its sound out).
+            let splashes = events.iter().enumerate().filter_map(|(i, e)| match e {
+                ArrowEvent::Particle {
+                    kind: ArrowParticle::Splash,
+                    velocity,
+                    ..
+                } => Some((i, *velocity)),
+                _ => None,
+            });
+            let count = splashes.clone().count();
+            if let Some((end, v)) = splashes.last()
+                && self.entity_water_splash(id, kind, [from.x, from.y, from.z], [v.x, v.y, v.z])
+            {
+                events.drain((end + 1).saturating_sub(2 * count)..=end);
+            }
+            for event in events {
+                self.arrow_event(at, event);
+            }
         }
         let portal = ParticleOptions::simple(ParticleType::Portal);
         for (at, speed) in pearl_sparks {

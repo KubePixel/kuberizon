@@ -755,8 +755,17 @@ impl Game<'_> {
         // Entity.doWaterSplashEffect on this window: Level.addParticle draws
         // the bubbles and splashes. ClientLevel.playSeededSound drops
         // Entity.playSound, so the sound stays the server's.
-        for splash in entered {
-            self.apply_item_splash(splash);
+        for (id, splashes) in entered {
+            use horizon_client::entities::ItemSplash;
+            // The sound is where the item was, the last particle goes as fast as it did.
+            if let (
+                Some(&ItemSplash::Sound { at, .. }),
+                Some(&ItemSplash::Particle { velocity, .. }),
+            ) = (splashes.first(), splashes.last())
+            {
+                let [at, v] = [at, velocity].map(|[x, y, z]| Vec3::new(x, y, z));
+                self.water_splash_of(id, "minecraft:item", at, v, splashes);
+            }
         }
         let _ = self.handle_mob_events_reusable(&mut mob_fx);
         if let Some(r) = self.remote.as_mut() {
