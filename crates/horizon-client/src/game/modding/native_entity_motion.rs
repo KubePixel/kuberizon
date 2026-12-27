@@ -300,7 +300,11 @@ impl Game<'_> {
     /// The height of the entity's eyes above its feet (`Entity.getEyeHeight`).
     /// API 379.
     pub(super) fn entity_eye_height(&self, entity: EntityRef) -> Option<f64> {
-        Some(self.target_eye_height(self.native_entity_read_target(entity)?))
+        match self.native_entity_read_target(entity) {
+            Some(target) => Some(self.target_eye_height(target)),
+            // A client's display is in no entity list, and is 0 by 0.
+            None => self.native_client_display_bounds(entity).map(|_| 0.0),
+        }
     }
     /// Where the entity's eyes are (`Entity.getEyePosition`). API
     /// 379.

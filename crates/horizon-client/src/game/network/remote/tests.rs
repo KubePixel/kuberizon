@@ -5796,6 +5796,10 @@ fn a_client_reads_what_every_entity_shows() {
             game.display_light_override(entity)
         };
         assert_eq!(light(game, 70), None);
+        let display = game.entity(70).unwrap();
+        assert_eq!(display.eye_height(game), Some(0.0));
+        assert!(display.position(game).is_some());
+        assert_eq!(display.eye_position(game), display.position(game));
         data(game, 70, vec![(16, s::INT, Value::Int(0x00F0_0030))]);
         assert_eq!(light(game, 70), Some((3, 15)));
         assert_eq!(light(game, 73), None, "no display");
