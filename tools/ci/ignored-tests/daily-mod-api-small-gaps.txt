@@ -5,3 +5,4 @@ horizon-client game::remote::movement_input_tests::local_rotation_tests::a_mod_a
 horizon-client game::remote::entity_reads_tests::a_client_reads_an_orbs_value_and_a_tipped_arrows_colour lib daily resources
 horizon-client game::remote::entity_reads_tests::a_client_reads_which_entities_are_in_water lib daily resources
 horizon-client game::remote::fall_sound::tests::a_mod_hears_its_own_player_land_once lib daily resources
+horizon-client game::remote::relative_teleport_tests::a_mod_hears_where_the_server_put_its_player lib daily resources

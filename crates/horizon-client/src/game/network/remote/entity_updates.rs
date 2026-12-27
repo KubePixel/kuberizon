@@ -287,6 +287,13 @@ impl Game<'_> {
         // attack strength starts again.
         self.stop_remote_mining();
         self.mining = None;
+        self.native_client_player_position(mod_api::__private::ClientPlayerPositionCall {
+            position: [position.x, position.y, position.z],
+            yaw,
+            pitch,
+            relative_yaw: p.relatives & rel::Y_ROT != 0,
+            relative_pitch,
+        });
         Ok(())
     }
 }

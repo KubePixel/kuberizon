@@ -78,3 +78,67 @@ fn a_relative_teleport_shifts_the_old_position_by_its_offset() {
         assert_eq!(game.previous_position, Vec3::new(1.5, 64.0, 2.5));
     });
 }
+
+type Placed = std::sync::Arc<std::sync::Mutex<Vec<([f64; 3], [f32; 2], [bool; 2])>>>;
+struct Follows(Placed);
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for Follows {
+    fn client_player_position(
+        &self,
+        host: &mut dyn mod_api::ClientHost,
+        event: &mut mod_api::ClientPlayerPositionEvent,
+    ) {
+        let me = host.local_player().unwrap().entity();
+        assert_eq!(me.position(host), Some(event.position), "already there");
+        self.0.lock().unwrap().push((
+            event.position,
+            [event.yaw, event.pitch],
+            [event.relative_yaw, event.relative_pitch],
+        ));
+    }
+}
+
+/// `PositionMoveRotation.calculateAbsolute`: a `/tp` with a look sets both angles, an ender pearl adds
+/// 0 to them (`Relative.ROTATION`). A rider is not moved, so nothing is told.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_where_the_server_put_its_player() {
+    let placed = Placed::default();
+    let mods = vec![mod_api::ModEntry::new(
+        "follows",
+        Box::new(Follows(placed.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        with_client_game(|game| {
+            let _server = crate::game::native_client_session::tests::logged_client(game);
+            let start = Vec3::new(0.5, 64.0, 0.5);
+            let player = horizon_client::motion::PlayerMotion::new(game.motion, start).unwrap();
+            game.player = Some(player);
+            let mut packet = play::PlayerPosition {
+                teleport: 1,
+                position: [10.5, 70.0, -3.5],
+                delta: [0.0; 3],
+                yaw: 90.0,
+                pitch: 20.0,
+                relatives: 0,
+            };
+            game.handle_packet(C::PlayerPosition(packet.clone()))
+                .unwrap();
+            (packet.position, packet.yaw, packet.pitch) = ([1.0, 65.0, 2.0], 0.0, 0.0);
+            packet.relatives = relative::Y_ROT | relative::X_ROT;
+            game.handle_packet(C::PlayerPosition(packet.clone()))
+                .unwrap();
+            game.riding = Some(99);
+            game.handle_packet(C::PlayerPosition(packet)).unwrap();
+        })
+    });
+    let look = [90.0, 20.0];
+    assert_eq!(
+        *placed.lock().unwrap(),
+        [
+            ([10.5, 70.0, -3.5], look, [false, false]),
+            ([1.0, 65.0, 2.0], look, [true, true]),
+        ]
+    );
+}
