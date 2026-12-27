@@ -531,6 +531,10 @@ argb, blend, depth)`: `SpriteBlend::Alpha` lays it over by its alpha, `SpriteBle
 particles too, with or without `minecraft:`. On a screen, and in the hand under a shader pack, a sprite quad always
 blends by alpha.
 
+`block_state(state, pos)` draws a block whole, whatever draws it: its baked model tinted for `pos` (or in its default
+colours without one) and its block-entity renderer, so a chest in a hand is a chest. `mul_pose(matrix)` moves the pose by
+any row-major 3x4 matrix, for a turn and a shear in one step.
+
 ## Text and animation in block entities
 
 `BlockEntityDrawContext::text` draws a component under the current pose in font pixels,

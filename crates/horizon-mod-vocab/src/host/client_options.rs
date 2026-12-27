@@ -114,4 +114,11 @@ pub trait ClientOptionsClientHost {
     /// slider's. 0 on a server.
     #[access(ClientSetup)]
     fn source_volume(&self, source: SoundSource) -> f32;
+    /// Side: client.
+    /// `Options.getBackgroundColor(float)`: the ARGB colour vanilla puts behind text outside the
+    /// chat, black at `opacity` unless the player chose text backgrounds everywhere
+    /// (`backgroundForChatOnly` off), then at the opacity they chose. `drawStringWithBackdrop` asks
+    /// with 0, and draws no backdrop for alpha 0.
+    #[access(ClientSetup)]
+    fn text_background_color(&self, opacity: f32) -> u32;
 }

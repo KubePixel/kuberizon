@@ -597,6 +597,14 @@ impl BlockEntityDraw {
     pub fn still(&mut self) {
         self.spins.push((self.vertices.len(), None));
     }
+    /// The pose moved by `matrix` (row-major 3x4), unless a number in it is not finite.
+    pub(in crate::game) fn mul_pose(&mut self, matrix: [f32; 12]) -> bool {
+        let finite = matrix.iter().all(|v| v.is_finite());
+        if finite {
+            self.apply(crate::world_geometry::row_major_3x4(matrix));
+        }
+        finite
+    }
     fn apply(&mut self, m: Mat4) {
         if let Some(pose) = self.poses.last_mut() {
             *pose *= m;
@@ -1466,6 +1474,30 @@ impl Game<'_> {
         self.block_model_vertices(id, 42, pose, draw.light, true, &mut draw.vertices);
         draw.glint_from(start);
         true
+    }
+
+    /// `state` whole: its baked model tinted for `pos`, then its block-entity renderer's.
+    pub(in crate::game) fn native_draw_block_state(
+        &self,
+        draw: &mut BlockEntityDraw,
+        state: BlockStateId,
+        pos: Option<[i32; 3]>,
+    ) -> bool {
+        let (pose, light) = (draw.pose(), draw.light);
+        let start = draw.vertices.len();
+        let out = &mut draw.vertices;
+        match pos {
+            Some(pos) => {
+                let tint = |index| self.block_tint_color(state, index, pos);
+                self.tinted_block_model_vertices(state, 42, pose, |_| light, true, tint, out);
+            }
+            None => self.block_model_vertices(state, 42, pose, light, true, out),
+        }
+        // A vertex's light is sixteen times each level, the sky's first; a block's has the sky's high.
+        let [sky, block, ..] = light.to_le_bytes();
+        self.special_block_model(state, pose, sky & 0xF0 | block >> 4, out);
+        draw.glint_from(start);
+        draw.vertices.len() > start
     }
 
     /// `block`'s state with `properties`, the rest default.

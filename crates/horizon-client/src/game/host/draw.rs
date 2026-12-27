@@ -505,6 +505,16 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
         self.game
             .native_draw_block(&mut *self.surface, block, properties)
     }
+    fn mul_pose(&mut self, matrix: [f32; 12]) -> bool {
+        self.surface.mul_pose(matrix)
+    }
+    fn block_state(&mut self, state: BlockState, pos: Option<[i32; 3]>) -> bool {
+        let Ok(state) = state.try_into_engine(&()) else {
+            return false;
+        };
+        self.game
+            .native_draw_block_state(&mut *self.surface, state, pos)
+    }
     fn breaking_block(&mut self, block: BlockKey, properties: &[(&str, &str)], stage: u8) -> bool {
         let Some(block) = mod_api::__private::block_key_id(block) else {
             return false;

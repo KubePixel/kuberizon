@@ -791,6 +791,19 @@ pub trait BlockEntityDrawContext {
     ) -> bool {
         unimplemented!("BlockEntityDrawContext::draw_smooth_quad")
     }
+    /// Moves what is drawn next by `matrix`, a row-major 3x4 one in blocks (`PoseStack.mulPose`):
+    /// a shear, or a turn and a scale at once. False, with the pose as it was, for a number that
+    /// is not finite.
+    fn mul_pose(&mut self, matrix: [f32; 12]) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_mul_pose")
+    }
+    /// Draws `state` whole, as `BlockRenderDispatcher.renderSingleBlock` does: its baked model, its
+    /// tinted faces in the block's colours at `pos` (`BlockColors`, the biome's) or in its default
+    /// ones without a `pos`, and what its block-entity renderer draws of one just placed, a closed
+    /// chest, a shulker box, a conduit. False for a state that draws nothing.
+    fn block_state(&mut self, state: BlockState, pos: Option<[i32; 3]>) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_block_state")
+    }
 }
 /// What `block_screen_effect_draw` draws with, one per hook call: quads in camera space, in
 /// blocks, with `+x` right, `+y` up and the camera at the origin looking down `-z`. It is the
