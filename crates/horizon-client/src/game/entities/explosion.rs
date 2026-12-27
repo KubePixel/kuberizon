@@ -104,6 +104,11 @@ impl RayWorld for ColliderRays<'_, '_> {
         mode: RayBlockMode,
     ) -> io::Result<VoxelShape> {
         if let Some(data) = &self.clip_data {
+            if mode == RayBlockMode::Visual
+                && let Some(shape) = super::perspective::visual_ray_shape(data.facts, state)?
+            {
+                return Ok(shape);
+            }
             if data.behaviours.data(state).dynamic_shape {
                 return Err(io::Error::other("dynamic ray shape unsupported"));
             }

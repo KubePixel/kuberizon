@@ -115,7 +115,7 @@ fn existing_fieldless_enum_layouts_match_baseline() {
     );
     assert_eq!(
         <crate::world::types::ClipBlock as Wire>::layout(&mut vec![]),
-        0x7debbb35f44e1e9a,
+        0xccf9fdc4c2ef70b5,
         "ClipBlock"
     );
     assert_eq!(

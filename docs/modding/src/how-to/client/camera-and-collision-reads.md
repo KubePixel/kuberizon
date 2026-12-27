@@ -90,6 +90,9 @@ first-person hand and the HUD stay level. It is a hook of its own rather than a 
 `camera_shake`'s sum of every mod's turns and offsets applies whole, as a Java mod's `Camera` mixin turns and
 moves the camera: Distortion Effects does not scale it and the engine does not bound it.
 
+To keep a camera of your own out of walls, clip from the eyes with `level.clip(host, from, to, ClipBlock::Visual,
+ClipFluid::None)`: it stops where vanilla's third-person camera does, and not at glass.
+
 ## Hurt feedback
 
 Use `hurt_camera` to change vanilla's camera reaction itself. Multiply the event's `strength` to scale

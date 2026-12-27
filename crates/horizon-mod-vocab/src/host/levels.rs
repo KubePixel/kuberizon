@@ -656,7 +656,7 @@ pub trait LevelsBackend {
         kind: BlockShapeKind,
     ) -> Option<Vec<[f64; 6]>>;
     /// Side: both.
-    /// Clip an empty-context ray against collider or outline shapes; `fluids` picks which fluid
+    /// Clip an empty-context ray against collider, outline or visual shapes; `fluids` picks which fluid
     /// blocks also stop it (`ClipContext.Fluid`).
     /// None on failed reads, dynamic shapes, invalid rays or traversal limits, and for a ray
     /// that enters a column the level doesn't hold. On a client, the level it shows or a

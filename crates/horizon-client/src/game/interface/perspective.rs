@@ -79,9 +79,21 @@ pub(super) fn ray_interaction_shape(
     ))
 }
 
-/// `Level.clip` with `ClipContext.Block.VISUAL` and no fluids:
-/// `BlockBehaviour.getVisualShape` is the collision shape except for the
-/// blocks that override it.
+/// `BlockBehaviour.getVisualShape` of a block that overrides it; None for the others, whose visual
+/// shape is their collision shape.
+pub(super) fn visual_ray_shape(
+    facts: &BlockFacts,
+    state: BlockStateId,
+) -> io::Result<Option<VoxelShape>> {
+    Ok(match horizon_client::mobs::visual_shape(facts, state) {
+        VisualShape::Empty => Some(VoxelShape::empty()),
+        VisualShape::Block => Some(VoxelShape::block()),
+        VisualShape::Outline(boxes) => Some(ray_shape_from_boxes(boxes)?),
+        VisualShape::Collision => None,
+    })
+}
+
+/// `Level.clip` with `ClipContext.Block.VISUAL` and no fluids.
 struct VisualRays<'a, 'r> {
     inner: super::explosion::ColliderRays<'a, 'r>,
     facts: &'a BlockFacts,
@@ -102,25 +114,8 @@ impl RayWorld for VisualRays<'_, '_> {
         p: BlockPos,
         _: RayBlockMode,
     ) -> io::Result<VoxelShape> {
-        match horizon_client::mobs::visual_shape(self.facts, state) {
-            VisualShape::Empty => return Ok(VoxelShape::empty()),
-            VisualShape::Block => return Ok(VoxelShape::block()),
-            VisualShape::Outline(boxes) => {
-                let mut shape = VoxelShape::empty();
-                for b in boxes {
-                    let b = b.map(f64::from);
-                    let part = VoxelShape::from_box(Aabb::new(
-                        Vec3::new(b[0], b[1], b[2]),
-                        Vec3::new(b[3], b[4], b[5]),
-                    ))
-                    .map_err(|e| io::Error::other(format!("{e:?}")))?;
-                    shape = shape
-                        .join(&part, ShapeOp::OR)
-                        .map_err(|e| io::Error::other(format!("{e:?}")))?;
-                }
-                return Ok(shape);
-            }
-            VisualShape::Collision => {}
+        if let Some(shape) = visual_ray_shape(self.facts, state)? {
+            return Ok(shape);
         }
         self.inner.block_shape(state, p, RayBlockMode::Collider)
     }

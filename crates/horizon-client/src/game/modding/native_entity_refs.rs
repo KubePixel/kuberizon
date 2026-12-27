@@ -1160,6 +1160,7 @@ impl Game<'_> {
         let mode = match blocks {
             ClipBlock::Collider => RayBlockMode::Collider,
             ClipBlock::Outline => RayBlockMode::Outline,
+            ClipBlock::Visual => RayBlockMode::Visual,
             _ => unreachable!("ClipBlock: unhandled variant"),
         };
         let fluid = match fluids {
@@ -4488,6 +4489,27 @@ pub(super) mod tests {
                 )
                 .unwrap();
             assert!(miss.miss);
+            // `getVisualShape`: a camera sees through tinted glass, which collides as a whole
+            // block, and a fence stops the view at 16 of the 24 pixels it collides with: the last
+            // ray enters its block at 64.95 and meets the post at 65.29.
+            for (block, end, visual_miss) in [
+                ("minecraft:tinted_glass", 64.5, true),
+                ("minecraft:powder_snow", 64.5, true),
+                ("minecraft:oak_fence", 64.5, false),
+                ("minecraft:oak_fence", 66.3, true),
+                ("minecraft:stone", 64.5, false),
+            ] {
+                let state = game.pack.assets.registry.default_state(block).unwrap();
+                game.world.set(1, 64, 0, state).unwrap();
+                let ray = |mode| {
+                    let hit = level.clip(game, from, [2.5, end, 0.5], mode, Fluid::None);
+                    hit.unwrap().miss
+                };
+                assert_eq!(ray(Block::Visual), visual_miss, "{block} to {end}");
+                if block != "minecraft:powder_snow" {
+                    assert!(!ray(Block::Collider), "{block} to {end}");
+                }
+            }
             let inside = level
                 .clip(
                     game,

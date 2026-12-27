@@ -1155,6 +1155,10 @@ pub enum ClipBlock {
     Collider,
     /// Outline.
     Outline,
+    /// What blocks the view (`ClipContext.Block.VISUAL`, a camera's or a mob's sight): the collider,
+    /// but nothing for glass, tinted glass, panes, bars, copper grates and powder snow, a whole block
+    /// for soul sand and mud, and the outline for fences and snow layers.
+    Visual,
 }
 
 /// Fluid mode for a level ray (`ClipContext.Fluid`).
