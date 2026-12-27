@@ -55,6 +55,37 @@ fn a_client_reads_an_end_crystals_time() {
     });
 }
 
+/// `ExperienceOrb.DATA_VALUE` (8) and `Arrow.ID_EFFECT_COLOR` (11), as the server syncs them: the
+/// colour of an arrow of swiftness is 0x33EBFF, opaque on the wire, and a plain arrow's is -1.
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_an_orbs_value_and_a_tipped_arrows_colour() {
+    use horizon_protocol::entity_data::{Value, serializer};
+    joined(|game| {
+        add(game, 50, "minecraft:experience_orb", 0);
+        add(game, 51, "minecraft:arrow", 0);
+        add(game, 52, "minecraft:arrow", 0);
+        let [orb, tipped, plain] = [50, 51, 52].map(|id| game.entity(id).unwrap());
+        assert_eq!(plain.arrow_color(game), None);
+        for (id, index, value) in [
+            (50, 8, 2477),
+            (51, 11, 0xFF33_EBFF_u32 as i32),
+            (52, 11, -1),
+        ] {
+            game.handle_packet(C::SetEntityData(play::SetEntityData {
+                id,
+                values: vec![(index, serializer::INT, Value::Int(value))],
+            }))
+            .unwrap();
+        }
+        assert_eq!(orb.experience_orb_value(game), Some(2477));
+        assert_eq!(tipped.arrow_color(game), Some(0x33_EBFF));
+        assert_eq!(plain.arrow_color(game), None);
+        assert_eq!(orb.arrow_color(game), None);
+        assert_eq!(tipped.experience_orb_value(game), None);
+    });
+}
+
 /// `Projectile.recreateFromPacket`: the owner is the entity the packet's data names, of those the
 /// client has by then; 0 is nobody. `FishingHook` names itself without one.
 #[test]

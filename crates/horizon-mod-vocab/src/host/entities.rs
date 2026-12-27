@@ -693,6 +693,18 @@ pub trait EntitiesBackend {
     #[access(WorldOnly)]
     fn entity_end_crystal_time(&self, entity: EntityRef) -> Option<i32>;
     /// Side: both.
+    /// The points of one pickup of an experience orb (`ExperienceOrb.getValue`), which also picks its
+    /// size: on a client, of any orb it shows, still there in `take_item_entity`. None for another
+    /// kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_experience_orb_value(&self, entity: EntityRef) -> Option<i32>;
+    /// Side: both.
+    /// The colour of a tipped arrow's particles as `0xRRGGBB` (`Arrow.getColor`): on a client, of any
+    /// arrow it shows. None for an arrow without potion effects (vanilla's -1), a spectral one,
+    /// another kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_arrow_color(&self, entity: EntityRef) -> Option<u32>;
+    /// Side: both.
     /// Who threw or shot a projectile or cast a fishing hook (`Projectile.getOwner`). On a client,
     /// the entity the server named when it showed the projectile (`ClientboundAddEntityPacket`'s
     /// data), while the client has both; `ProjectileRef::owner` answers on a server only. None for

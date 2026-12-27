@@ -221,6 +221,26 @@ impl Game<'_> {
         };
         self.crystals.iter().find(|c| c.id == id).map(|c| c.time)
     }
+    /// `ExperienceOrb.getValue`.
+    pub(super) fn entity_experience_orb_value(&self, entity: EntityRef) -> Option<i32> {
+        let Target::Orb(id) = self.native_entity_read_target(entity)? else {
+            return None;
+        };
+        self.orbs.iter().find(|o| o.id == id).map(|o| o.value)
+    }
+    /// `Arrow.getColor` without its alpha; None for its -1, no potion effects.
+    pub(super) fn entity_arrow_color(&self, entity: EntityRef) -> Option<u32> {
+        let Target::Projectile(id) = self.native_entity_read_target(entity)? else {
+            return None;
+        };
+        let arrow = self.creatures.projectiles.iter().find(|p| p.id == id)?;
+        let color = if self.is_logical_server() {
+            arrow.arrow_effect_color()
+        } else {
+            arrow.arrow.as_ref()?.effect_color
+        };
+        (color != -1).then_some(color as u32 & 0xFF_FFFF)
+    }
     /// `Entity.fallDistance` of a player or a mob; on a client, the local player's.
     pub(super) fn entity_fall_distance(&self, entity: EntityRef) -> Option<f64> {
         match self.native_own_state_body(entity)? {

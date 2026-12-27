@@ -2,3 +2,4 @@
 # PACKAGE TEST TARGET daily REASON
 horizon-client game::remote::movement_input_tests::local_rotation_tests::a_mod_puts_the_local_player_on_a_seat_and_the_tick_sends_it lib daily resources
 horizon-client game::remote::movement_input_tests::local_rotation_tests::a_mod_aims_the_used_item_apart_from_the_body lib daily resources
+horizon-client game::remote::entity_reads_tests::a_client_reads_an_orbs_value_and_a_tipped_arrows_colour lib daily resources
