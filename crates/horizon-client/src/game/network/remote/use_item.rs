@@ -16,11 +16,15 @@ impl Game<'_> {
             return false;
         }
         let seq = self.next_sequence();
+        let [yaw, pitch] = self.use_item_look(match hand {
+            Hand::Main => mod_api::Hand::Main,
+            Hand::Off => mod_api::Hand::Off,
+        });
         self.send(S::UseItem(play::UseItem {
             hand: hand_id(hand),
             sequence: seq,
-            yaw: self.yaw,
-            pitch: self.pitch,
+            yaw,
+            pitch,
         }));
         let Some(info) = self.items().get(&held.item).cloned() else {
             return false;

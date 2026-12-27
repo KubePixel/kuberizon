@@ -80,6 +80,61 @@ fn a_mod_puts_the_local_player_on_a_seat_and_the_tick_sends_it() {
     });
 }
 
+struct AimedUse;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for AimedUse {
+    fn use_item_rotation(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::UseItemRotationEvent,
+    ) {
+        assert_eq!((event.yaw, event.pitch), (30.0, 10.0), "the body's look");
+        match event.hand {
+            mod_api::Hand::Main => (event.yaw, event.pitch) = (-45.0, -20.0),
+            mod_api::Hand::Off => event.pitch = f32::NAN,
+        }
+    }
+}
+
+/// `new ServerboundUseItemPacket(hand, sequence, yRot, xRot)`: a mod changes the two angles, and
+/// the body stays as it was.
+#[test]
+#[ignore = "daily"]
+fn a_mod_aims_the_used_item_apart_from_the_body() {
+    let mods = vec![mod_api::ModEntry::new("aimed_use", Box::new(AimedUse))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_client_game(|game| {
+            let mut server = Connection::local(logged_client(game));
+            finish_login(&mut server);
+            game.title = None;
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+            (game.yaw, game.pitch) = (30.0, 10.0);
+            let pearl = || {
+                Some(horizon_client::items::ItemStack::new(
+                    "minecraft:ender_pearl",
+                    1,
+                ))
+            };
+            game.inventory[game.selected] = pearl();
+            game.offhand = pearl();
+            for (hand, sent) in [
+                (horizon_client::first_person::Hand::Main, [-45.0, -20.0]),
+                (horizon_client::first_person::Hand::Off, [30.0, 10.0]),
+            ] {
+                game.remote_use_item(hand);
+                let look = loop {
+                    let (id, payload) = server.recv().unwrap();
+                    if let S::UseItem(p) = S::decode(id, &payload).unwrap() {
+                        break [p.yaw, p.pitch];
+                    }
+                };
+                assert_eq!(look, sent, "{hand:?}");
+                assert_eq!((game.yaw, game.pitch), (30.0, 10.0));
+            }
+        });
+    });
+}
+
 /// The move packets the client sent before a fence, as (kind, yaw, pitch).
 fn sent_moves(
     game: &crate::game::Game<'_>,

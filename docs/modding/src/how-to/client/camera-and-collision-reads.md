@@ -63,6 +63,8 @@ next tick. NaN or infinity returns `NotFinite` and changes nothing; outside a wo
 `NoWorld`. The server sees an ordinary client look, at tick granularity, as from a mouse.
 `ClientHost::set_local_position(position)` moves the local player's feet there (`Entity.setPos`), for a mod that
 seats the player on a block: the same sync tells the server, which may refuse the move as any other.
+`use_item_rotation` changes only the look an item is used with, so a pearl flies to the crosshair of a camera beside
+the player while the body does not turn.
 `calculate_player_turn` changes how far the mouse turns the view; `set_local_rotation` sets it directly. `player_turn` fires before the view turns at all, with the turn's (`xo`, `yo`) in `Entity.turn` units (0.15 degrees each): change either to redirect the turn, or set `cancelled` to leave the view where it is. It catches every look source — mouse, pad, arrow keys and an agent's `turn` — where `calculate_player_turn` only shapes the mouse path.
 
 `ClientHost::set_camera_type(type)` is a queued client-only effect and takes `&self`, so
