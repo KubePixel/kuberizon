@@ -242,7 +242,8 @@ fn walk(value: &mut Tag, path: &str, kind: Kind, default: Option<f32>) -> bool {
             return matches!(value, Tag::List(list) if list.is_empty());
         }
         return default.is_some_and(|default| match value {
-            Tag::Float(bits) => f32::from_bits(*bits) == default,
+            // `Objects.equals` of two `Float`s: a negative zero stays, for the codec to refuse.
+            Tag::Float(bits) => *bits == default.to_bits(),
             // The defaults of the whole numbers are exact in a float.
             Tag::Byte(_) | Tag::Int(_) => component_int(value) == Some(default as i32),
             _ => false,
@@ -414,5 +415,9 @@ mod tests {
         let eat = stack("[consumable={consume_seconds:5.0f}]");
         let drink = stack(r#"[consumable={consume_seconds:5.0f,animation:"drink"}]"#);
         assert!(!eat.same_item_same_components(&drink));
+        let below = super::Tag::compound([("min_reach", super::Tag::Float((-0.0f32).to_bits()))]);
+        let mut kept = below.clone();
+        super::canonicalize("minecraft:attack_range", &mut kept);
+        assert_eq!(kept, below);
     }
 }
