@@ -38,6 +38,9 @@ impl Hooks for Observe {
         assert_rules(host);
         self.0.lock().unwrap().push("about");
     }
+    fn tags_updated(&self, _: mod_api::HostSide<'_>, _: &mut mod_api::TagsUpdatedEvent) {
+        self.0.lock().unwrap().push("data");
+    }
     fn server_starting(&self, host: &mut dyn ServerHost, _: &mut mod_api::ServerStartingEvent) {
         assert_rules(host);
         self.0.lock().unwrap().push("starting");
@@ -98,8 +101,13 @@ fn early_server_game_rules_saved_and_creation_values() {
                             .unwrap();
                             game.prepare_early_game_rules(loader).unwrap()
                         };
+                        use crate::game::execution_role::ExecutionRole;
+                        game.options.execution_role = if dedicated {
+                            ExecutionRole::DedicatedServer
+                        } else {
+                            ExecutionRole::IntegratedServer
+                        };
                         game.native_server_about_to_start(dedicated);
-                        game.native_server_starting(dedicated);
                         game.finish_open_world(prepared).unwrap();
                         assert_rules(game);
                         let level = game.level(game.dim.id()).unwrap();
@@ -118,7 +126,7 @@ fn early_server_game_rules_saved_and_creation_values() {
                     });
                 },
             );
-            assert_eq!(*observed.lock().unwrap(), ["about", "starting"]);
+            assert_eq!(*observed.lock().unwrap(), ["about", "data", "starting"]);
         }
     }
 }

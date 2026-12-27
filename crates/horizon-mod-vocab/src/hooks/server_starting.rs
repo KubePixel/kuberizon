@@ -2,8 +2,9 @@
 // catalog-order: 0005
 
 pub trait Hooks {
-    /// Fired once immediately after `server_about_to_start`, before the server
-    /// accepts play, on both integrated and dedicated servers. A failed startup
+    /// Fired once after `server_about_to_start`, when the data packs are read (reload listeners
+    /// and `tags_updated` ran) and no level is open yet, before the server accepts play, on both
+    /// integrated and dedicated servers. A startup that fails to read them never fires this and
     /// still reaches `server_stopped`.
     #[hook(
         side = "server",

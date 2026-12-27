@@ -6977,6 +6977,11 @@ impl Game<'_> {
         self.announce_data_bound(mod_api::TagsUpdateCause::ServerDataLoad { reload: false });
         self.announce_data_maps_updated(mod_api::DataMapsUpdateCause::ServerReload);
         self.sync_recipe_content();
+        // MinecraftServer.runServer: the packs were read before the server object was made.
+        if !self.options.execution_role.is_client() {
+            let role = crate::game::execution_role::ExecutionRole::DedicatedServer;
+            self.native_server_starting(self.options.execution_role == role);
+        }
         reset_world_progress(&mut self.adv, &mut self.stats);
         self.prefetch_advancement_tree(&stack);
         self.restore_player_state = true;
