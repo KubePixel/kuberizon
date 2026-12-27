@@ -226,6 +226,7 @@ impl Game<'_> {
     /// `ScreenEvent.Render.Post`, after the screen's drawing and tooltips,
     /// including when Pre cancelled. Editors have their own render boundaries.
     pub(super) fn draw_screen_with_post_hook(&self, batch: &mut HudBatch) {
+        self.replace_screen_sprites(batch);
         if let Some(view) = self.screen_render_view(batch) {
             self.screen_render_end(batch, &view);
         }

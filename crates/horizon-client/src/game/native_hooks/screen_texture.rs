@@ -26,6 +26,50 @@ impl Game<'_> {
                 atlas.sprites.contains_key(name) || atlas.own_image(name).is_some()
             })
     }
+    /// Asks the mods for each sprite and sign the open screen drew since its background, and draws
+    /// theirs in place of it: the same triangles, cut from the other texture.
+    pub(in crate::game) fn replace_screen_sprites(&self, batch: &mut HudBatch) {
+        if !mod_api::__private::listened(mod_api::HookId::ScreenTexture) {
+            return;
+        }
+        let sprites = &self.gui.atlas.sprites;
+        let drawn: Vec<_> = (sprites.iter())
+            .filter(|(name, _)| {
+                ["gui/sprites/", "gui/signs/", "gui/hanging_signs/"]
+                    .iter()
+                    .any(|folder| name.starts_with(folder))
+            })
+            .collect();
+        let mut answers = std::collections::HashMap::<&str, Option<_>>::new();
+        let from = batch.background_end.min(batch.vertices.len());
+        for triangle in batch.vertices[from..].as_chunks_mut::<3>().0 {
+            if triangle.iter().any(|v| v.text != 0) {
+                continue;
+            }
+            let [u, v] = [0, 1].map(|k| triangle.iter().map(|q| q.uv[k]).sum::<f32>() / 3.0);
+            let sprite = (drawn.iter())
+                .find(|(_, r)| (r.u0..r.u1).contains(&u) && (r.v0..r.v1).contains(&v));
+            let Some((name, old)) = sprite else {
+                continue;
+            };
+            let new = answers.entry(name.as_str()).or_insert_with(|| {
+                let name = self.replaced_screen_texture(name)?;
+                sprites.get(&name).copied()
+            });
+            if let Some(new) = new {
+                for corner in triangle {
+                    let part = [
+                        (corner.uv[0] - old.u0) / (old.u1 - old.u0),
+                        (corner.uv[1] - old.v0) / (old.v1 - old.v0),
+                    ];
+                    corner.uv = [
+                        new.u0 + part[0] * (new.u1 - new.u0),
+                        new.v0 + part[1] * (new.v1 - new.v0),
+                    ];
+                }
+            }
+        }
+    }
     /// `blit` of a stock screen's `texture`, or of what a mod gives in its place: `dims` is the
     /// texture's size, which `source` and the target's size count in. `baked` keeps the stock
     /// one cut by its own pixels ([`HudBatch::texture_blit_baked`]).

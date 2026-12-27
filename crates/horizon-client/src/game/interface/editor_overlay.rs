@@ -101,6 +101,9 @@ impl Game<'_> {
         if book.is_none_or(|view| self.screen_render_begin(batch, view)) {
             self.draw_book(batch, book);
         }
+        if editor.is_some() {
+            self.replace_screen_sprites(batch);
+        }
         if let Some(view) = &view {
             self.screen_render_end(batch, view);
         }

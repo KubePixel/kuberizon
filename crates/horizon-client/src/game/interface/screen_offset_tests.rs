@@ -100,8 +100,9 @@ fn a_mod_moves_the_open_screen_and_its_mouse() {
     });
 }
 
-/// The textures it heard, and what it answers for the inventory's.
-struct Painter(Arc<Mutex<(Vec<String>, Option<String>)>>);
+/// The textures it heard, what it answers for the inventory's, and whether it gives [`BUTTON`]
+/// its own too.
+struct Painter(Arc<Mutex<(Vec<String>, Option<String>, bool)>>);
 
 #[mod_api::__subscriptions]
 impl Hooks for Painter {
@@ -110,17 +111,21 @@ impl Hooks for Painter {
         state.0.push(event.texture.to_owned());
         if event.texture == PANEL {
             *event.replacement = state.1.clone();
+        } else if event.texture == BUTTON && state.2 {
+            *event.replacement = Some("painter:panel".to_owned());
         }
     }
 }
 const PANEL: &str = "gui/container/inventory";
+/// The recipe book's button, 20 by 18, a sprite on the panel.
+const BUTTON: &str = "gui/sprites/recipe_book/button";
 
 /// `InventoryScreen.extractBackground`: blit(INVENTORY_LOCATION, leftPos, topPos, 0, 0, 176, 166,
 /// 256, 256). The same part of the mod's texture draws at the same place, whatever its size.
 #[test]
 #[ignore = "daily"]
 fn a_mod_gives_a_stock_screen_another_texture() {
-    let state = Arc::<Mutex<(Vec<String>, Option<String>)>>::default();
+    let state = Arc::<Mutex<(Vec<String>, Option<String>, bool)>>::default();
     let mods = vec![mod_api::ModEntry::new(
         "painter",
         Box::new(Painter(state.clone())),
@@ -173,9 +178,40 @@ fn a_mod_gives_a_stock_screen_another_texture() {
                 panel,
                 "not in the atlas"
             );
+            // `ImageButton.extractWidgetRenderState`: blitSprite over its 20 by 18, whole.
+            let whole = |b: [f32; 4], part| Some((b, part));
+            let (at, _) = covered(None, BUTTON).expect("the button draws");
+            assert_eq!([at[2] - at[0], at[3] - at[1]], [20.0, 18.0]);
+            state.lock().unwrap().2 = true;
+            assert_eq!(covered(None, BUTTON), None);
+            assert_eq!(
+                covered(None, "painter:panel"),
+                whole(at, [0.0, 0.0, 256.0, 256.0])
+            );
+            // Each corner keeps its place in the texture: no other shape of the screen took one.
+            let batch = game.hud_layers(SIZE);
+            let r = game.gui.atlas.sprites["painter:panel"];
+            let mut corners = 0;
+            for v in batch
+                .vertices
+                .iter()
+                .filter(|v| (r.u0..=r.u1).contains(&v.uv[0]) && (r.v0..=r.v1).contains(&v.uv[1]))
+            {
+                corners += 1;
+                let u = at[0] + (v.uv[0] - r.u0) / (r.u1 - r.u0) * 20.0;
+                let y = at[1] + (v.uv[1] - r.v0) / (r.v1 - r.v0) * 18.0;
+                assert!(
+                    (u - v.pos[0]).abs() < 0.01 && (y - v.pos[1]).abs() < 0.01,
+                    "{:?}",
+                    v.pos
+                );
+            }
+            assert_eq!(corners, 6, "two triangles");
             let heard = &state.lock().unwrap().0;
-            assert!(heard.iter().all(|name| name == PANEL), "{heard:?}");
-            assert_eq!(heard.len(), 5, "one blit a frame");
+            for name in [PANEL, BUTTON] {
+                let times = heard.iter().filter(|heard| *heard == name).count();
+                assert_eq!(times, 9, "{name} once a frame, of nine");
+            }
         });
     });
 }

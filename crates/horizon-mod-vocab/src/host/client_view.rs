@@ -509,4 +509,15 @@ pub trait ClientViewClientHost {
     /// straight up is not. None for anything else.
     #[access(WorldOnly)]
     fn firework_rocket_angled(&self, entity: u32) -> Option<bool>;
+    /// Side: client.
+    /// The coat of a horse, or the kind of a llama or trader llama (`Horse.getVariant`,
+    /// `Llama.getVariant`), by its serialized name: `white`, `creamy`, `chestnut`, `brown`,
+    /// `black`, `gray` or `dark_brown`; `creamy`, `white`, `brown` or `gray`. None for anything else.
+    #[access(WorldOnly)]
+    fn horse_variant(&self, entity: EntityRef) -> Option<&'static str>;
+    /// Side: client.
+    /// A horse's markings (`Horse.getMarkings`): `none`, `white`, `white_field`, `white_dots` or
+    /// `black_dots`. None for anything else.
+    #[access(WorldOnly)]
+    fn horse_markings(&self, entity: EntityRef) -> Option<&'static str>;
 }
