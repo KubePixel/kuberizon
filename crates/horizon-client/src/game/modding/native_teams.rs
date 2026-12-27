@@ -79,10 +79,7 @@ impl Game<'_> {
     pub(super) fn entity_team(&self, entity: EntityRef) -> Option<TeamInfo> {
         let board = &self.score.board;
         match self.native_entity_read_target(entity)? {
-            Target::Player => match &self.remote {
-                Some(remote) => board.players_team(&remote.profile_name),
-                None => self.player_team(),
-            },
+            Target::Player => self.player_team(),
             Target::Guest(conn) => board.players_team(&self.command_guest(conn)?.name),
             _ => self.mob_team(entity.id()),
         }

@@ -131,6 +131,11 @@ fn a_client_reads_the_entities_and_menu_the_server_shows_it() {
         me.name(&game as &dyn mod_api::ClientHost).as_deref(),
         Some("Steve")
     );
+    // Its team goes by that name too: `Entity.isInvisibleTo` of a team mate asks it.
+    assert!(game.player_team().is_none());
+    game.score.board.add_team("mates");
+    game.score.board.add_to_team("Steve", "mates");
+    assert_eq!(game.player_team().map(|t| t.name.as_str()), Some("mates"));
 
     // An armor stand with a custom name and a helmet.
     let uuid = 0x0011_2233_4455_6677_8899_aabb_ccdd_eeff;

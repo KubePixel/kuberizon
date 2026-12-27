@@ -754,8 +754,13 @@ impl Game<'_> {
             _ => uuid_text(root),
         })
     }
+    /// The player's own team: a server's client is in it by its profile name.
     pub(super) fn player_team(&self) -> Option<&sb::Team> {
-        self.score.board.players_team(self.acting_player_name())
+        let name = match &self.remote {
+            Some(remote) => &remote.profile_name,
+            None => self.acting_player_name(),
+        };
+        self.score.board.players_team(name)
     }
     /// The teams of the player and of the mobs on one (empty without teams).
     pub(super) fn mob_teams(&self) -> horizon_client::mobs::Teams<'_> {
