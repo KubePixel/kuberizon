@@ -92,6 +92,15 @@ pub enum GuiDraw {
     Push(Vec<PoseOp>),
     /// `pose().popMatrix()`.
     Pop,
+    /// `textHighlight(x0, y0, x1, y1, invertText)`: with `invert` the colours there are inverted,
+    /// then blue is added: the selection over text already drawn.
+    TextHighlight {
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+        invert: bool,
+    },
 }
 
 /// A JOML `Matrix3x2f` as `[m00, m01, m10, m11, m20, m21]`.
@@ -135,7 +144,9 @@ pub fn draws_top(draws: &[GuiDraw]) -> Option<i32> {
             | GuiDraw::Blit { y, .. }
             | GuiDraw::Text { y, .. }
             | GuiDraw::Item { y, .. } => Some(y),
-            GuiDraw::Fill { y0, .. } | GuiDraw::FillGradient { y0, .. } => Some(y0),
+            GuiDraw::Fill { y0, .. }
+            | GuiDraw::FillGradient { y0, .. }
+            | GuiDraw::TextHighlight { y0, .. } => Some(y0),
             GuiDraw::Push(_) | GuiDraw::Pop => None,
         })
         .min()
@@ -952,6 +963,16 @@ pub fn paint_translated(
     paint_translated_with_scratch(batch, atlas, draws, translation, &mut scratch);
 }
 
+/// The HUD's blend for a blit's pipeline.
+fn painted(blend: Blend) -> crate::hud::Blend {
+    match blend {
+        Blend::Textured => crate::hud::Blend::Alpha,
+        Blend::Vignette => crate::hud::Blend::Vignette,
+        Blend::Nausea => crate::hud::Blend::Additive,
+        Blend::Crosshair => crate::hud::Blend::Invert,
+    }
+}
+
 /// [`paint_translated`], reusing `scratch` for staged glyphs.
 fn paint_translated_with_scratch(
     batch: &mut crate::hud::HudBatch,
@@ -1039,9 +1060,7 @@ fn paint_translated_with_scratch(
                     }
                     None => batch.rect_uv(at[0], at[1], at[2], at[3], r, abgr(*color)),
                 }
-                if *blend == Blend::Crosshair {
-                    batch.invert_since(start);
-                }
+                batch.blend_since(start, painted(*blend));
             }
             GuiDraw::AtlasSprite {
                 sprite,
@@ -1063,7 +1082,7 @@ fn paint_translated_with_scratch(
             }
             GuiDraw::Blit {
                 texture,
-                blend: Blend::Textured,
+                blend,
                 x,
                 y,
                 w,
@@ -1084,8 +1103,20 @@ fn paint_translated_with_scratch(
                 r.u0 = u0;
                 r.v0 = v0;
                 batch.rect_uv(*x as f32, *y as f32, *w as f32, *h as f32, r, abgr(*color));
+                batch.blend_since(start, painted(*blend));
             }
-            GuiDraw::Blit { .. } | GuiDraw::Item { .. } => {}
+            GuiDraw::Item { .. } => {}
+            GuiDraw::TextHighlight {
+                x0,
+                y0,
+                x1,
+                y1,
+                invert,
+            } => {
+                let (x, y) = ((*x0).min(*x1) as f32, (*y0).min(*y1) as f32);
+                let size = ((x1 - x0).abs() as f32, (y1 - y0).abs() as f32);
+                batch.text_highlight(atlas, (x, y, size.0, size.1), *invert);
+            }
             GuiDraw::Fill {
                 x0,
                 y0,
@@ -1347,6 +1378,73 @@ mod tests {
             "/nonexistent/horizon-test-assets".into(),
         ))
         .unwrap()
+    }
+
+    /// A sprite and a texture draw with each pipeline's blend, and a text highlight inverts, then
+    /// adds blue (`GuiGraphicsExtractor.textHighlight`).
+    #[test]
+    fn blits_keep_their_blend_and_text_can_be_highlighted() {
+        use crate::hud::Blend as Painted;
+        let mut atlas = test_atlas();
+        let white = *atlas.sprites.values().next().unwrap();
+        for name in ["test:book", "gui/sprites/book"] {
+            atlas.sprites.insert(name.into(), white);
+        }
+        let draws = |blend| {
+            [
+                GuiDraw::Sprite {
+                    sprite: "book".into(),
+                    x: 0,
+                    y: 0,
+                    w: 8,
+                    h: 8,
+                    region: None,
+                    color: WHITE,
+                    blend,
+                },
+                GuiDraw::Blit {
+                    texture: "test:book".into(),
+                    blend,
+                    x: 8,
+                    y: 0,
+                    w: 8,
+                    h: 8,
+                    uv: [0.0; 2],
+                    src: [8; 2],
+                    tex: [16; 2],
+                    color: WHITE,
+                },
+            ]
+        };
+        for (blend, painted) in [
+            (Blend::Textured, Painted::Alpha),
+            (Blend::Vignette, Painted::Vignette),
+            (Blend::Nausea, Painted::Additive),
+            (Blend::Crosshair, Painted::Invert),
+        ] {
+            let mut batch = HudBatch::scratch([320, 240]);
+            paint(&mut batch, &atlas, &draws(blend));
+            let vertices = batch.vertices.len() as u32;
+            assert!(vertices > 0);
+            assert_eq!(batch.runs(), [(0..vertices, painted)], "{blend:?}");
+        }
+        let highlight = |invert| GuiDraw::TextHighlight {
+            x0: 12,
+            y0: 4,
+            x1: 2,
+            y1: 13,
+            invert,
+        };
+        let mut batch = HudBatch::scratch([320, 240]);
+        paint(&mut batch, &atlas, &[highlight(true)]);
+        let fills: Vec<_> = batch.runs().into_iter().map(|(_, blend)| blend).collect();
+        assert_eq!(fills, [Painted::Invert, Painted::Additive]);
+        let xs = batch.vertices.iter().map(|v| v.pos[0]);
+        assert_eq!(xs.clone().fold(f32::MAX, f32::min), 2.0);
+        assert_eq!(xs.fold(f32::MIN, f32::max), 12.0);
+        let mut batch = HudBatch::scratch([320, 240]);
+        paint(&mut batch, &atlas, &[highlight(false)]);
+        assert_eq!(batch.runs().len(), 1);
     }
 
     #[test]

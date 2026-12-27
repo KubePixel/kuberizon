@@ -117,6 +117,19 @@ macro_rules! gui_draw_value {
                 scale: *scale,
                 pivot: *pivot,
             },
+            $from::TextHighlight {
+                x0,
+                y0,
+                x1,
+                y1,
+                invert,
+            } => $to::TextHighlight {
+                x0: *x0,
+                y0: *y0,
+                x1: *x1,
+                y1: *y1,
+                invert: *invert,
+            },
             $from::Push(ops) => $to::Push(ops.clone()),
             $from::Pop => $to::Pop,
         }

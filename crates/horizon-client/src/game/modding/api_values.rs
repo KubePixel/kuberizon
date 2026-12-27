@@ -2033,6 +2033,13 @@ mod gui_draw_boundary_tests {
             },
             D::Push(vec![PoseOp::Translate(61., 62.), PoseOp::Scale(0.5, 1.5)]),
             D::Pop,
+            D::TextHighlight {
+                x0: 71,
+                y0: 72,
+                x1: 73,
+                y1: 74,
+                invert: true,
+            },
         ];
         let api = commands.try_into_api().unwrap();
         let actual: Result<Vec<D>, mod_api::text::TextFormError> = api.try_into_engine(&());

@@ -326,3 +326,9 @@ fn gui_layer_draw(&self, host: &dyn ClientHost, event: &mut GuiLayerDrawEvent<'_
 `ClientHost::map_decorations(id)` what it marks: the players' arrows, banners, frames and structures as `MapMarker`s,
 each with its type, `map/decorations/...` sprite, place in half map pixels, turn (0 to 15) and styled name. A map in an
 item frame shows those with `shown_on_frame`; one held in hand shows them all.
+
+## Blends and highlighted text
+
+`GuiDraw::Sprite` and `GuiDraw::Blit` take a `blend`: `Textured` lays the picture over by its alpha, `Vignette` darkens,
+`Nausea` adds its light and `Crosshair` inverts what is under it. `GuiDraw::TextHighlight` is the selection of a text
+box: with `invert` the text already drawn there shows in its opposite colours on blue.

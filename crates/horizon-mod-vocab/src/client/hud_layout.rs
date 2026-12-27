@@ -121,6 +121,15 @@ pub enum GuiDraw {
     Push(Vec<PoseOp>),
     /// `pose().popMatrix()`.
     Pop,
+    /// `textHighlight(x0, y0, x1, y1, invertText)`: with `invert` the colours there are inverted,
+    /// then blue is added: the selection over text already drawn.
+    TextHighlight {
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+        invert: bool,
+    },
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 // exhaustive: a closed set the game matches without a wildcard
