@@ -1206,6 +1206,16 @@ fn falling_decode_modern_boundary_keeps_shared_legacy_reader() {
         state_from_nbt(&registry, &legacy),
         registry.default_state("minecraft:gravel")
     );
+    for short in [
+        string("gravel"),
+        Tag::compound([("id", string("gravel"))]),
+        Tag::compound([("Name", string("gravel"))]),
+    ] {
+        assert_eq!(
+            state_from_nbt(&registry, &short),
+            registry.default_state("minecraft:gravel")
+        );
+    }
     for (state, expected) in [
         (string("minecraft:sand"), "minecraft:sand"),
         (

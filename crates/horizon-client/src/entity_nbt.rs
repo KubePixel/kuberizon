@@ -589,7 +589,7 @@ pub fn state_to_nbt(registry: &BlockRegistry, state: BlockStateId) -> Tag {
 /// legacy `{Name, Properties}`). A name the registry knows only as a block
 /// reads as its default state, and one it does not know at all as `None`.
 pub fn state_from_nbt(registry: &BlockRegistry, tag: &Tag) -> Option<BlockStateId> {
-    let state = match tag.get("Name") {
+    let mut state = match tag.get("Name") {
         Some(Tag::String(name)) => BlockState {
             name: name.to_string_lossy(),
             properties: match tag.get("Properties") {
@@ -605,6 +605,10 @@ pub fn state_from_nbt(registry: &BlockRegistry, tag: &Tag) -> Option<BlockStateI
         },
         _ => BlockState::from_nbt(tag).ok()?,
     };
+    // An identifier's namespace may be left out: `glowstone`.
+    state.name = horizon_core::identifier::Identifier::parse(&state.name)
+        .ok()?
+        .to_string();
     registry
         .id(&state)
         .or_else(|| registry.default_state(&state.name))
