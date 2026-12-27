@@ -5791,6 +5791,14 @@ fn a_client_reads_what_every_entity_shows() {
         assert_eq!(shown(game, 70), block);
         assert_eq!(name(shown(game, 71)), None);
         assert_eq!(shown(game, 72), None);
+        let light = |game: &Game, id| {
+            let entity = game.entity(id).unwrap();
+            game.display_light_override(entity)
+        };
+        assert_eq!(light(game, 70), None);
+        data(game, 70, vec![(16, s::INT, Value::Int(0x00F0_0030))]);
+        assert_eq!(light(game, 70), Some((3, 15)));
+        assert_eq!(light(game, 73), None, "no display");
 
         track(game, 80, "minecraft:item_frame");
         game.item_frames.push(horizon_client::entities::ItemFrame {

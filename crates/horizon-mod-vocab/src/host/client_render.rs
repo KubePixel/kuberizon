@@ -42,6 +42,17 @@ pub trait ClientRenderClientHost {
     #[access(WorldOnly)]
     fn refresh_biome_colors(&mut self);
     /// Side: client.
+    /// Vanilla's `LevelRenderer.allChanged`, as F3+A: every loaded section is dropped and built again, and
+    /// comes in anew (`terrain_sections` and the shader's `age` start over). For a change that no other
+    /// refresh sees, such as another way to come in; not every frame, as it takes the workers a few seconds.
+    #[access(WorldOnly)]
+    fn rebuild_terrain(&mut self);
+    /// Side: client.
+    /// `Display.getBrightnessOverride` of a display this client is told of: block and sky light, 0 to 15 each.
+    /// None without one, for another kind of entity or a stale handle.
+    #[access(WorldOnly)]
+    fn display_light_override(&self, entity: EntityRef) -> Option<(u8, u8)>;
+    /// Side: client.
     /// NeoForge's `IBlockEntityExtension.requestModelDataUpdate`: the model data of the mod block
     /// entity at `pos` changed, ask `block_model_data` again and remesh the sections that can show
     /// it. Batched: the answer is asked once at the end of the tick however many requests came,

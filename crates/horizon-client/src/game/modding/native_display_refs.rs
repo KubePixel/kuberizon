@@ -48,6 +48,11 @@ fn entry(kind: DisplayKind, tag: &Tag, id: u8) -> Option<Value> {
     find(tag, false).or_else(|| find(&Tag::Compound(Compound::new()), true))
 }
 
+/// `Brightness.unpack`: block and sky light, None for no override.
+fn unpack_light(packed: i32) -> Option<(u8, u8)> {
+    (packed != -1).then_some((((packed >> 4) & 15) as u8, ((packed >> 20) & 15) as u8))
+}
+
 fn floats(values: &[f32]) -> Tag {
     Tag::List(values.iter().map(|x| Tag::Float(x.to_bits())).collect())
 }
@@ -243,8 +248,14 @@ impl Game<'_> {
 
     /// `Display.getBrightnessOverride`: block and sky light, 0 to 15 each, or None for no override.
     pub(super) fn display_brightness(&self, display: DisplayRef) -> Option<(u8, u8)> {
-        let packed = self.display_int(display, None, 16)?;
-        (packed != -1).then_some((((packed >> 4) & 15) as u8, ((packed >> 20) & 15) as u8))
+        unpack_light(self.display_int(display, None, 16)?)
+    }
+
+    /// `ClientHost::display_light_override`: [`Self::display_brightness`] of a client's own copy.
+    pub(super) fn display_light_override(&self, entity: EntityRef) -> Option<(u8, u8)> {
+        self.native_client_tracked(entity)?;
+        let id = i32::try_from(entity.id()).ok()?;
+        unpack_light(self.text_displays.get(&id)?.data.brightness)
     }
 
     /// `Display.setBrightnessOverride`; None clears the override. False for a
