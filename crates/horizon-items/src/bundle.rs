@@ -181,7 +181,16 @@ impl Contents {
     /// `getTooltipImage`) need the item **and** the component: a bundle with
     /// it removed, or another item carrying it, is a plain item.
     pub fn of(items: &Items, stack: &ItemStack) -> Option<Self> {
-        let mut contents = Self::from_stack(items, stack)?;
+        Self::cleaned(items, Self::from_stack(items, stack)?)
+    }
+
+    /// The contents of any stack that carries the component, whatever its item: what an item
+    /// handler over `minecraft:bundle_contents` moves, which asks no `BundleItem`.
+    pub fn of_component(items: &Items, stack: &ItemStack) -> Option<Self> {
+        Self::cleaned(items, Self::raw(items, stack)?)
+    }
+
+    fn cleaned(items: &Items, mut contents: Self) -> Option<Self> {
         // `BundleContents.Mutable` materializes each saved `ItemStackTemplate`.
         if crate::item_data::clean_stacks(&mut contents.items, &items.component_defaults) {
             contents.weight = contents_weight(items, &contents.items);
@@ -193,6 +202,10 @@ impl Contents {
         if !is_bundle_item(items, stack) {
             return None;
         }
+        Self::raw(items, stack)
+    }
+
+    fn raw(items: &Items, stack: &ItemStack) -> Option<Self> {
         let inside = contents_of(items, stack)?.to_vec();
         let weight = contents_weight(items, &inside);
         let selected = stack.data().map_or(-1, |d| d.bundle_selected.0);

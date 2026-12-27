@@ -45,7 +45,7 @@ impl Game<'_> {
         slot: usize,
         item: &ItemStack,
     ) -> Option<(u32, ItemStack)> {
-        let mut bundle = Bundle::of(self.res.items(), stack)?;
+        let mut bundle = Bundle::of_component(self.res.items(), stack)?;
         if stack.count == 0 {
             return None;
         }
@@ -83,7 +83,7 @@ impl Game<'_> {
         let mut changed = stack.clone();
         changed.count = 1;
         changed.data_mut().bundle_selected = horizon_items::item_data::BundleSelected(-1);
-        let mut bundle = Bundle::of(self.res.items(), &changed)?;
+        let mut bundle = Bundle::of_component(self.res.items(), &changed)?;
         let Some(mut out) = bundle.remove_one(self.res.items()) else {
             return Some((None, changed));
         };
