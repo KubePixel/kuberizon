@@ -1486,7 +1486,8 @@ impl Game<'_> {
                 if self.remote.is_none() {
                     return Err("not connected to a server".into());
                 }
-                self.leave_server(None)?;
+                // The pause menu's way out, so the mods are asked (`world_leaving`).
+                self.close_world()?;
                 ok()
             }
             "save" | "save-all" => {
