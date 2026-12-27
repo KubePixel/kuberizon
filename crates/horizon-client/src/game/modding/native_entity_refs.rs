@@ -2074,6 +2074,8 @@ pub(super) mod tests {
         use std::sync::Arc;
 
         with_game(|game| {
+            // A world installs its features when it opens; the fixture opens none.
+            game.install_live_features();
             game.options.dedicated = Some(Vec::new());
             game.world
                 .chunks

@@ -1095,8 +1095,7 @@ mod tests {
     #[ignore = "daily"]
     fn resource_pack_overrides_mod_and_vanilla() {
         use std::fs;
-        let vanilla =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/horizon-client/26.3");
+        let vanilla = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
         assert!(
             vanilla.join("facts.json").is_file(),
             "prepared vanilla data required"

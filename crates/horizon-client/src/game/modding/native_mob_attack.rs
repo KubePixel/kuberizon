@@ -76,7 +76,7 @@ mod tests {
     use mod_api::{EntityRef, WorldEpoch};
 
     /// A zombie (id 12) hits a zombie (id 13) for its 3.0 attack damage, and the struck one loses
-    /// exactly that; a mob that names itself, a dragon and a stale handle are refused.
+    /// what its 2 armour lets through (`CombatRules.getDamageAfterAbsorb`: 3 x (1 - 0.5 / 25)); a mob that names itself, a dragon and a stale handle are refused.
     #[test]
     #[ignore = "daily"]
     fn a_mob_blow_hits_the_target_with_its_own_attack_damage() {
@@ -93,9 +93,9 @@ mod tests {
                 .push(Mob::new(13, zombie, Vec3::new(4.5, 65.0, 3.5), 0.0));
             let attacker = game.mob(game.entity(12).unwrap()).unwrap();
             let victim = game.living(game.entity(13).unwrap()).unwrap();
-            let before = game.mobs[1].health;
+            let after = game.mobs[1].health - 2.94;
             assert!(game.mob_attack(attacker, victim));
-            assert_eq!(game.mobs[1].health, before - 3.0);
+            assert_eq!(game.mobs[1].health, after);
             let itself = game.living(game.entity(12).unwrap()).unwrap();
             assert!(!game.mob_attack(attacker, itself));
             let stale = MobRef::new(EntityRef::new(
@@ -103,7 +103,7 @@ mod tests {
                 12,
             ));
             assert!(!game.mob_attack(stale, victim));
-            assert_eq!(game.mobs[1].health, before - 3.0);
+            assert_eq!(game.mobs[1].health, after);
         });
     }
 }

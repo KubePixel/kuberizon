@@ -704,13 +704,14 @@ mod tests {
                     assert_eq!(finalize::base_value(m, Attr::MaxHealth), 20.0);
                     assert_eq!(m.custom_name.as_deref(), Some("Bacon"));
                     assert_eq!(game.tags_of(Target::Mob(spawned)), ["test:tagged"]);
+                    // Inside the game: its item registry is what builds a snapshot.
+                    let (kind, base, head) = seen.lock().unwrap().take().expect("the hook ran");
+                    assert_eq!(kind, Ok(id("minecraft:pig")));
+                    assert_eq!(base, Ok(20.0));
+                    assert_eq!(head, Ok(Some(pumpkin())));
                 });
             },
         );
-        let (kind, base, head) = seen.lock().unwrap().take().expect("the hook ran");
-        assert_eq!(kind, Ok(id("minecraft:pig")));
-        assert_eq!(base, Ok(20.0));
-        assert_eq!(head, Ok(Some(pumpkin())));
     }
 
     /// A handle kept past its hook reads `Expired`, and the next call's

@@ -3123,6 +3123,14 @@ mod tests {
         );
         std::fs::remove_dir_all(package.join("data")).unwrap();
         write("assets/srv/lang/en_us.json", "{}");
+        // A prepared root's reports, which the generated root is built from.
+        for (file, text) in [
+            ("facts.json", r#"{"states":[],"defaults":{}}"#),
+            ("gameplay-facts.json", r#"{"states":[]}"#),
+            ("items.json", "{}"),
+        ] {
+            std::fs::write(base.join(file), text).unwrap();
+        }
         sources.select(&f.0, &enabled);
         let overlay = content_overlay(&base, &sources, &f.0.join("jars")).unwrap();
         assert_eq!(

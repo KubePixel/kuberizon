@@ -2225,7 +2225,10 @@ fn a_guests_tool_that_breaks_on_a_block_is_gone_and_the_mods_hear_it() {
             .as_mut()
             .unwrap()
             .hub
-            .update_guest(12, |g| g.inventory[selected] = Some(pickaxe.clone()))
+            .update_guest(12, |g| {
+                g.inventory[selected] = Some(pickaxe.clone());
+                g.on_ground = true;
+            })
             .unwrap();
         game.lan_guest_packet(
             12,
@@ -2236,8 +2239,13 @@ fn a_guests_tool_that_breaks_on_a_block_is_gone_and_the_mods_hear_it() {
                 sequence: 1,
             }),
         );
-        // The client releases the button at the end of its dig: STOP_DESTROY_BLOCK, then the
-        // server's delayed break runs out over the ticks.
+        // The client releases the button at the end of its dig, 23 ticks for stone and a wooden
+        // pickaxe (2 / 1.5 / 30 a tick, a fifth of it off the ground). A STOP before 70 % leaves
+        // `delayedDestroyPos`, whose progress counts the dig's start tick, not the ticks spent:
+        // it can stand for ever.
+        for _ in 0..23 {
+            game.tick().unwrap();
+        }
         game.lan_guest_packet(
             12,
             S::PlayerAction(play::PlayerAction {
@@ -2247,12 +2255,6 @@ fn a_guests_tool_that_breaks_on_a_block_is_gone_and_the_mods_hear_it() {
                 sequence: 2,
             }),
         );
-        for _ in 0..400 {
-            if game.world.block(pos[0], pos[1], pos[2]) != stone {
-                break;
-            }
-            game.tick().unwrap();
-        }
         assert_ne!(
             game.world.block(pos[0], pos[1], pos[2]),
             stone,

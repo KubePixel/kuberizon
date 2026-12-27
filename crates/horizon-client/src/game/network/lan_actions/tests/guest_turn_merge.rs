@@ -54,6 +54,13 @@ fn game_of<'a>(
     )
     .unwrap();
     game.build_registries();
+    // As the content load does: `/effect clear` asks the mods with an effect's key.
+    mod_api::__private::resolve_effects(
+        horizon_client_core::potions::all_effects()
+            .map(|def| horizon_client_core::potions::namespaced(def.id)),
+        |id| horizon_client_core::potions::effect(id).map(|def| def.index),
+    )
+    .unwrap();
     game.set_allow_commands(true);
     for x in 0..2 {
         game.world
@@ -119,6 +126,8 @@ fn game_of<'a>(
         // The client has loaded: until then the player is invulnerable and its actions ignored.
         guest.load_timeout = 0;
         game.lan.as_mut().unwrap().hub.guests.push(guest);
+        // As a join does: the next entity is not given the guest's id.
+        game.next_entity = game.next_entity.max(conn + 1);
     }
     (game, received)
 }

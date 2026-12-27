@@ -62,6 +62,8 @@ fn actual_player_save_tracks_mutable_body_and_keeps_guest_context() {
         assert!(game.run_command("tick freeze"));
         assert!(game.clock.frozen());
         let clock = game.world.game_time;
+        // A player's data carries its tracker, so the first read of it loads the saved one.
+        game.load_warden_tracker();
         let tracker = (game.sculk.tracker, game.sculk.tracker_loaded);
         let mut failures = Vec::new();
         let initial = game.player_nbt().expect("actual owner getter");

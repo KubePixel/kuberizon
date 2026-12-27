@@ -100,6 +100,17 @@ fn a_vetoed_kill_keeps_the_mob_and_a_later_kill_dies_once_isolated() {
             let later = deaths(game, |g| g.tick_creature_entities().unwrap());
             assert_eq!((calls(&probe).len(), later), (0, vec![]), "nothing more");
             assert!(game.mobs.iter().any(|m| m.id == pig && m.alive()));
+            // `LivingEntity.hurtServer`: more than 10 ticks of the cooldown left let only a harder
+            // blow through, and none is harder than a `/kill`.
+            let posted = deaths(game, |g| assert!(run(g, &format!("kill {PIG}")).0));
+            assert_eq!(
+                (calls(&probe).len(), posted),
+                (0, vec![]),
+                "still cooling down"
+            );
+            for _ in 0..10 {
+                game.tick_creature_entities().unwrap();
+            }
             // Allowed: one call, one event, one loot drop, and no more next tick.
             probe.veto.store(false, Ordering::Relaxed);
             let posted = deaths(game, |g| assert!(run(g, &format!("kill {PIG}")).0));
