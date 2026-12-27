@@ -192,8 +192,8 @@ pub(super) fn player_type_with_document(
 /// `player_type` from the document: the model and its layers from one parse.
 fn load_player_type(models: &horizon_client::mobs::EntityModelDocument) -> Option<Arc<MobType>> {
     models.model("minecraft:player#main").map(|model| {
-        // PlayerModel's slim arms, for slim skins, and PlayerCapeModel.
-        let layers = ["player_slim#main", "player#cape"]
+        // PlayerModel's slim arms, for slim skins, PlayerCapeModel and PlayerEarsModel.
+        let layers = ["player_slim#main", "player#cape", "player#ears"]
             .into_iter()
             .filter_map(|key| {
                 let model = models.model(&format!("minecraft:{key}"))?;
@@ -975,7 +975,8 @@ impl Game<'_> {
             if !self.own_invisible() && !horizon_client::mobs::render::hides_cape(m, &hidden) {
                 self.player_cape_geometry(m, &look, chest, camera, alpha as f32, packed, out);
             }
-            if shows(Layer::Ears) {
+            if shows(Layer::Ears) && !hidden.contains_named(horizon_client::mobs::render::EARS_PART)
+            {
                 self.player_ears_geometry(m, &name, camera, alpha as f32, packed, out);
             }
             if shows(Layer::Cosmetics) {

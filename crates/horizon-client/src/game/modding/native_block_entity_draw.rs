@@ -239,6 +239,8 @@ pub struct BlockEntityDraw {
     glint: bool,
     /// The entity drawn, whose render data `render_data` reads.
     subject: Option<u32>,
+    /// The root of the drawn entity's model (`to_model`).
+    model: Option<Mat4>,
     /// The drawn block entity's render data (`extract_block_entity_render_state`), which
     /// `render_data` reads when there is no `subject`.
     data: mod_api::RenderData,
@@ -386,6 +388,7 @@ impl BlockEntityDraw {
             records: Vec::new(),
             glint: false,
             subject: None,
+            model: None,
             data: mod_api::RenderData::default(),
             flat: false,
         }
@@ -402,6 +405,18 @@ impl BlockEntityDraw {
     pub(super) fn with_subject(mut self, id: u32) -> Self {
         self.subject = Some(id);
         self
+    }
+    /// Draws a living entity whose model stands at `model`.
+    pub(super) fn with_model(mut self, model: Mat4) -> Self {
+        self.model = Some(model);
+        self
+    }
+    /// The pose moved to the drawn entity's model, if it has one.
+    pub(in crate::game) fn to_model(&mut self) -> bool {
+        if let (Some(model), Some(pose)) = (self.model, self.poses.last_mut()) {
+            *pose = model;
+        }
+        self.model.is_some()
     }
     pub(super) fn subject(&self) -> Option<u32> {
         self.subject
@@ -1014,6 +1029,7 @@ impl Game<'_> {
             records: Vec::new(),
             glint: false,
             subject: None,
+            model: None,
             data: mod_api::RenderData::default(),
             flat: false,
         }
@@ -1228,6 +1244,52 @@ impl Game<'_> {
             tint,
         );
         draw.glint_from(start);
+        true
+    }
+
+    /// A blended quad with a normal and a colour of its own at each corner.
+    pub(in crate::game) fn native_draw_smooth_quad(
+        &self,
+        draw: &mut BlockEntityDraw,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        normals: [[f32; 3]; 4],
+        uv: [[f32; 2]; 4],
+        colors: [u32; 4],
+    ) -> bool {
+        let Some(&rect) = self.gui.atlas.sprites.get(sprite_name(sprite)) else {
+            return false;
+        };
+        let pose = draw.pose();
+        let at = corners.map(|c| pose.transform_point3(Vec3::from_array(c)));
+        let uv = uv.map(|corner| corner.map(|t| t / 16.0));
+        if !draw.takes(at, uv) || !normals.as_flattened().iter().all(|n| n.is_finite()) {
+            return false;
+        }
+        // Normals turn by the inverse transpose (`PoseStack.Pose.normal`).
+        let turn = glam::Mat3::from_mat4(pose).inverse().transpose();
+        let start = draw.vertices.len();
+        for i in 0..4 {
+            let normal = (turn * Vec3::from_array(normals[i])).normalize_or(Vec3::Y);
+            let brightness = match draw.flat {
+                true => 1.0,
+                false => diffuse(normal, draw.lights),
+            };
+            draw.vertices.push(Vertex {
+                pos: at[i].to_array(),
+                uv: [
+                    rect.u0 + (rect.u1 - rect.u0) * uv[i][0],
+                    rect.v0 + (rect.v1 - rect.v0) * uv[i][1],
+                ],
+                layer: 0,
+                color: shaded(colors[i], brightness) & 0xFF_FFFF | colors[i] & 0xFF00_0000,
+                light: draw.light,
+                normal: [0; 4],
+                glint_uv: [0.0; 2],
+            });
+        }
+        draw.glint_from(start);
+        horizon_client::mobs::render::mark_oit(&mut draw.vertices[start..]);
         true
     }
 
@@ -1668,6 +1730,7 @@ mod tests {
             records: Vec::new(),
             glint: false,
             subject: None,
+            model: None,
             data: mod_api::RenderData::default(),
             flat: false,
         }

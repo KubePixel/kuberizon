@@ -768,6 +768,29 @@ pub trait BlockEntityDrawContext {
     ) -> Result<f32, TextFormError> {
         unimplemented!("BlockEntityDrawContext::draw_text_on")
     }
+    /// Moves the pose to where vanilla's `RenderLayer.submit` finds it, in a living entity's own draw
+    /// (an entity layer, `render_living_post`, `render_player_post`): the root of its model as this
+    /// frame poses it, after `LivingEntityRenderer.setupRotations` (lying asleep, falling over dead,
+    /// swimming, gliding, spinning with riptide) and the model's scale, in blocks with +y down,
+    /// -z ahead and +x its left. [`push`](Self::push) first to come back. False with nothing moved
+    /// anywhere else.
+    fn to_model(&mut self) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_to_model")
+    }
+    /// [`quad`](Self::quad) for a bent surface, blended (`RenderTypes.entityTranslucent`): each corner
+    /// has its own normal under the pose, which the light runs smoothly between, its own place in
+    /// the sprite in texels of 16 per side, and its own `0xAARRGGBB` colour. A pixel under a tenth of
+    /// the full opacity is not drawn. False for an unknown sprite or a number that is not finite.
+    fn smooth_quad(
+        &mut self,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        normals: [[f32; 3]; 4],
+        uv: [[f32; 2]; 4],
+        colors: [u32; 4],
+    ) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_smooth_quad")
+    }
 }
 /// What `block_screen_effect_draw` draws with, one per hook call: quads in camera space, in
 /// blocks, with `+x` right, `+y` up and the camera at the origin looking down `-z`. It is the

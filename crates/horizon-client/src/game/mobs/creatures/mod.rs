@@ -8713,6 +8713,7 @@ impl Game<'_> {
                 self.avatar_layers_geometry(mob, who, cape, camera, alpha as f32, packed, out);
                 if is_player
                     && !invisible
+                    && !hidden.contains_named(horizon_client::mobs::render::EARS_PART)
                     && let Some((_, name)) = self
                         .remote_player_names()
                         .into_iter()

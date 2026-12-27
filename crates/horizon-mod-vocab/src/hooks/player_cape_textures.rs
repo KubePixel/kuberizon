@@ -4,9 +4,10 @@ pub trait Hooks {
     /// The cape and the wings of a player this frame (`AvatarRenderState.skin` and `showCape`, as
     /// `AvatarRenderer.extractRenderState` leaves them): asked once a frame for each player drawn,
     /// other players and this window's own, after its `render_player_pre` and `render_living_pre`
-    /// were not canceled, and for each picture of a player on a screen (the inventory's,
-    /// `DrawContext::entity`). Client-side. `player` is its render state and `who` its name and
-    /// whether it is this window's own.
+    /// were not canceled, for each mannequin (`who` has its profile's name, empty without one), and
+    /// for each picture of a player on a screen (the inventory's, `DrawContext::entity`).
+    /// Client-side. `player` is its render state and `who` its name and whether it is this
+    /// window's own.
     /// `cape` is the texture `CapeLayer` draws, none for a player without one: the name of an atlas
     /// sprite, which `BlockEntityDrawContext::quad` and `model_part` take in `render_player_post`,
     /// so a mod that draws the cape itself keeps the name and sets `show_cape` false. Set it to a texture of the mod's

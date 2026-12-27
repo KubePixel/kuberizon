@@ -630,6 +630,20 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
             background,
         ))
     }
+    fn to_model(&mut self) -> bool {
+        self.surface.to_model()
+    }
+    fn smooth_quad(
+        &mut self,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        normals: [[f32; 3]; 4],
+        uv: [[f32; 2]; 4],
+        colors: [u32; 4],
+    ) -> bool {
+        self.game
+            .native_draw_smooth_quad(&mut *self.surface, sprite, corners, normals, uv, colors)
+    }
     fn terrain_model(
         &mut self,
         model: ModelRef,

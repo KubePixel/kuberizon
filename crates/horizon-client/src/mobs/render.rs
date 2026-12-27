@@ -2542,8 +2542,10 @@ pub const CAPE_PART: &str = "cape";
 pub fn hides_cape(m: &Mob, hidden: &mod_api::HiddenParts) -> bool {
     m.kind.layer("player#cape").is_some() && hidden.contains_named(CAPE_PART)
 }
-// Validate names against this frame's model before mutating its body poses; the cape is a
-// part of the cape layer's model (`hides_cape`), which the body's poses don't hold.
+/// `Deadmau5EarsLayer`'s part, by the name `HiddenParts` calls it: hidden, the player draws no ears.
+pub const EARS_PART: &str = "ears";
+// Validate names against this frame's model before mutating its body poses; the cape and the
+// ears are parts of their layers' models (`hides_cape`), which the body's poses don't hold.
 // Return the borrowed name so a repeated refusal never allocates an error string.
 fn hide_parts<'a>(
     poses: &mut Poses,
@@ -2551,7 +2553,7 @@ fn hide_parts<'a>(
     has_cape: bool,
 ) -> Result<(), &'a str> {
     for name in hidden.names() {
-        if poses.pose_of(name).is_none() && !(has_cape && name == CAPE_PART) {
+        if poses.pose_of(name).is_none() && !(has_cape && matches!(name, CAPE_PART | EARS_PART)) {
             return Err(name);
         }
     }

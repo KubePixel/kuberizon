@@ -374,7 +374,18 @@ impl Game<'_> {
         // `isModelPartShown(PlayerModelPart.CAPE)`, the first bit.
         let mut show_cape = mob.extra.hidden_model_parts & 1 == 0;
         let own = mob.cape.as_deref();
-        let who = who.filter(|_| mod_api::__private::listened(HookId::PlayerCapeTextures));
+        // A mannequin wears its profile's skin as a player does.
+        let mannequin = || {
+            (mob.species() == horizon_client::mobs::Species::Mannequin).then(|| PlayerRender {
+                name: (mob.profile.as_ref())
+                    .and_then(|profile| profile.name.as_deref())
+                    .unwrap_or_default(),
+                local: false,
+            })
+        };
+        let who = mod_api::__private::listened(HookId::PlayerCapeTextures)
+            .then(|| who.or_else(mannequin))
+            .flatten();
         let Some(who) = who else {
             return CapeLook {
                 cape: own.map(Cow::Borrowed),
@@ -690,7 +701,10 @@ impl Game<'_> {
             std::mem::take(out),
         )
         .animated(self.animation_time())
-        .with_subject(render.id);
+        .with_subject(render.id)
+        .with_model(horizon_client::mobs::render::base_transform(
+            mob, partial, camera,
+        ));
         hook(&render, &mut draw);
         *out = draw.into_vertices();
     }

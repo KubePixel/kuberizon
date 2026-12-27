@@ -41,6 +41,14 @@ the game time and the entity's light. Every entity of a target shares the one la
 per-entity values out of it. A layer has no `Host`; one that needs the world reads it in a hook and
 keeps what it read.
 
+Vanilla's `RenderLayer` starts at the model instead: `draw.to_model()` moves the pose there, turned over
+as models are (+y down, -z ahead), lying down asleep, falling over dead or flat in a glide with the body.
+Call `push` first and `pop` after. A bent, see-through surface (a cloth, a ribbon) is
+`smooth_quad(sprite, corners, normals, uv, colors)`, each corner with its own normal and colour.
+
+`render_player_pre` hides vanilla's own layers by name: `event.hidden.hide_named("cape")`, and `"ears"`
+for the one player who has them.
+
 ## 2. Add it
 
 ```rust,ignore
