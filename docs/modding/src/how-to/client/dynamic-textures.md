@@ -50,7 +50,9 @@ The calls are on the client host. Create, update and free change the game's atla
 budget only reads, so a shared `&dyn ClientHost` is enough for it.
 
 - **`create_dynamic_texture(id, width, height, rgba)`** makes the image. From then on its id is a GUI sprite of
-  `width` x `height` pixels, and its pixels reach the GPU with the next frame.
+  `width` x `height` pixels, and its pixels reach the GPU with the next frame. With an empty `rgba` it starts
+  transparent: make a large image so and paint the parts that change. 2048 x 2048 pixels are 16 MiB, about 30 ms of
+  the 100 ms a wasm mod's hook has, and an unoptimized game takes over 100 ms for 1 MiB.
 - **`update_dynamic_texture(id, width, height, rgba)`** gives it new pixels. The size may change: the image stays
   where it is when the new size fits there, and moves when it is larger. Update when the image changed, not every
   frame: each update copies the pixels and uploads the image.

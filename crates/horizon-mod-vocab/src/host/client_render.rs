@@ -95,9 +95,14 @@ pub trait ClientRenderClientHost {
     /// and `texture`, `WorldDrawContext::textured_quads` and `screen_texture` draw it as any other;
     /// what needs a place in the atlas does not find it: `gui_sprite`, inline text objects, capes.
     ///
+    /// With an empty `rgba` the image starts transparent. Make a large one so and paint the parts
+    /// that change with [`update_dynamic_texture_part`](Self::update_dynamic_texture_part): 2048 x
+    /// 2048 pixels are 16 MiB, about 30 ms of the 100 ms a wasm mod's hook has, and more than all
+    /// of it in an unoptimized game.
+    ///
     /// Refused by name, with nothing changed and nothing allocated, as [`DynamicTextureError`]
     /// lists: `Unavailable` when the atlas has no page, `NotOwned` for an id outside the mod's
-    /// namespaces, `BadSize` for a side of 0 or pixels that are not `width * height * 4` bytes,
+    /// namespaces, `BadSize` for a side of 0 or pixels, if any, that are not `width * height * 4` bytes,
     /// `TooLarge` for a side past [`DYNAMIC_TEXTURE_MAX_SIDE`], `NameTaken` for an id that
     /// already names an image or a GUI sprite in either of its forms (`ns:path` and
     /// `ns:gui/sprites/path`), and `OverBudget` past the mod's [`DYNAMIC_TEXTURE_MOD_IMAGES`]

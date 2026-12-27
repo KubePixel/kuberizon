@@ -348,7 +348,7 @@ impl DynamicTextures {
     /// (the left on a tie) and its later ones follow it there, so a second mod always gets the
     /// half the first does not use, and a mod shares a half only when both halves hold other
     /// mods' images as it takes one. An image the half has no room for, or longer than
-    /// [`PAGE_SIDE`], gets a texture of its own. Every refusal comes before the pixels are copied,
+    /// [`PAGE_SIDE`], gets a texture of its own. No pixels make it transparent. Every refusal comes before the pixels are copied,
     /// and changes nothing.
     pub fn create(
         &mut self,
@@ -362,7 +362,10 @@ impl DynamicTextures {
             .dynamic_texture_page
             .ok_or(DynamicTextureError::Unavailable)?;
         let owner = owned(owner, id)?;
-        let bytes = self.sized(size, rgba.len())?;
+        let bytes = match rgba {
+            [] => self.area(size)?,
+            _ => self.sized(size, rgba.len())?,
+        };
         self.rebind(atlas);
         let name = id.to_string();
         if clashes(&name, |key| {
@@ -374,6 +377,14 @@ impl DynamicTextures {
         if held.images >= self.limits.images || held.bytes + bytes > self.limits.bytes {
             return Err(DynamicTextureError::OverBudget);
         }
+        let clear;
+        let rgba = match rgba {
+            [] => {
+                clear = vec![0; bytes as usize];
+                &clear
+            }
+            _ => rgba,
+        };
         let image = Image {
             owner: owner.into(),
             space: self.alloc(page, self.side(owner), size),
@@ -593,21 +604,26 @@ impl DynamicTextures {
             size: room,
         })
     }
-    /// The bytes of a `[width, height]` image of `len` bytes: `BadSize` for a side of 0 or
-    /// pixels that are not `width * height * 4` bytes, `TooLarge` past the longest side. The
-    /// sides are checked before the bytes are counted, so the count cannot overflow.
-    fn sized(&self, [width, height]: [u32; 2], len: usize) -> Result<u64, DynamicTextureError> {
+    /// The bytes of a `[width, height]` image of `len` bytes: [`Self::area`]'s, `BadSize` when
+    /// `len` is another count.
+    fn sized(&self, size: [u32; 2], len: usize) -> Result<u64, DynamicTextureError> {
+        let bytes = self.area(size)?;
+        if bytes != len as u64 {
+            return Err(DynamicTextureError::BadSize);
+        }
+        Ok(bytes)
+    }
+    /// The bytes of a `[width, height]` image: `BadSize` for a side of 0, `TooLarge` past the
+    /// longest side. The sides are checked before the bytes are counted, so the count cannot
+    /// overflow.
+    fn area(&self, [width, height]: [u32; 2]) -> Result<u64, DynamicTextureError> {
         if width == 0 || height == 0 {
             return Err(DynamicTextureError::BadSize);
         }
         if width > self.limits.side || height > self.limits.side {
             return Err(DynamicTextureError::TooLarge);
         }
-        let bytes = u64::from(width) * u64::from(height) * 4;
-        if bytes != len as u64 {
-            return Err(DynamicTextureError::BadSize);
-        }
-        Ok(bytes)
+        Ok(u64::from(width) * u64::from(height) * 4)
     }
 }
 
@@ -784,6 +800,22 @@ mod tests {
         let third = fill(&mut textures, &mut atlas, "c", [32, 32], &emoji);
         assert_eq!(third, (1024, OverBudget));
         assert_eq!(in_page(&atlas, "c"), 0, "a third mod shares the left half");
+    }
+
+    /// An image made without pixels is transparent, within the same limits.
+    #[test]
+    fn an_image_without_pixels_starts_transparent() {
+        let mut atlas = atlas(ORIGIN);
+        let mut textures = DynamicTextures::default();
+        let mut create = |name, size| textures.create(&mut atlas, Some("a"), &id(name), size, &[]);
+        assert_eq!(create("a:sheet", [2049, 1]), Err(TooLarge));
+        assert_eq!(create("a:sheet", [2048, 0]), Err(BadSize));
+        create("a:sheet", [2048, 2048]).unwrap();
+        assert_eq!(create("a:other", [2048, 2048]), Err(OverBudget));
+        let picture = atlas.own_image("a:sheet").unwrap();
+        assert_eq!(picture.size(), [2048, 2048]);
+        assert_eq!(picture.part([2047, 2047, 1, 1], [1, 1]), [0; 4]);
+        assert_eq!(textures.budget(&atlas, Some("a")).unwrap().bytes, 4 << 20);
     }
 
     /// One 2048 x 2048 image leaves 4 MiB for small ones: it is 256 squares of 128 x 128, each repainted alone.
