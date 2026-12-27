@@ -439,12 +439,14 @@ pub(super) fn mob_meta_sync(
     // Mob.DATA_MOB_FLAGS_ID: no AI 1, left-handed 2, aggressive 4 (what
     // draws a vindicator's axe, a skeleton's drawn bow, a piglin's raised
     // weapon).
-    let flags =
-        i8::from(m.no_ai) | i8::from(m.extra.left_handed) << 1 | i8::from(m.ai.aggressive) << 2;
-    if flags != 0 {
-        meta.push((15, serializer::BYTE, Value::Byte(flags)));
+    if m.species() != Species::Mannequin {
+        let flags =
+            i8::from(m.no_ai) | i8::from(m.extra.left_handed) << 1 | i8::from(m.ai.aggressive) << 2;
+        if flags != 0 {
+            meta.push((15, serializer::BYTE, Value::Byte(flags)));
+        }
+        defaults.push((15, serializer::BYTE, Value::Byte(0)));
     }
-    defaults.push((15, serializer::BYTE, Value::Byte(0)));
     // AgeableMob.DATA_BABY_ID (and Zombie's, Zoglin's, Piglin's).
     if let Some(index) = baby_index(m.species()) {
         if m.is_baby() {
@@ -828,9 +830,19 @@ pub(super) fn mob_meta_sync(
             }
             defaults.push((18, serializer::BOOLEAN, Value::Bool(false)));
         }
-        // Mannequin.DATA_PROFILE, DATA_IMMOVABLE and DATA_DESCRIPTION (after Avatar's two):
+        // Avatar.DATA_PLAYER_MAIN_HAND and DATA_PLAYER_MODE_CUSTOMISATION (the parts shown, 0
+        // unless sent), then Mannequin.DATA_PROFILE, DATA_IMMOVABLE and DATA_DESCRIPTION:
         // `updateDescription` keeps the last as a component, or none when hidden.
         "minecraft:mannequin" => {
+            if e.main_hand_left {
+                meta.push((15, serializer::HUMANOID_ARM, Value::Id(0)));
+            }
+            defaults.push((15, serializer::HUMANOID_ARM, Value::Id(1)));
+            let shown = !e.hidden_model_parts & 0x7F;
+            if shown != 0 {
+                meta.push((16, serializer::BYTE, Value::Byte(shown as i8)));
+            }
+            defaults.push((16, serializer::BYTE, Value::Byte(0)));
             if let Some(profile) = &m.profile {
                 meta.push((
                     17,
@@ -4628,6 +4640,44 @@ mod tests {
                 Value::OptUuid(None)
             )));
         }
+    }
+
+    /// `Avatar`'s two entries of a mannequin: its main arm and the layers it shows. It is no
+    /// `Mob`, so its entry 15 is never the mob flags.
+    #[test]
+    fn a_mannequin_sends_its_main_arm_and_shown_layers() {
+        super::super::native_entity_refs::tests::with_game(|game| {
+            let kind = game.res.mob_types().get("minecraft:mannequin").unwrap();
+            let at = horizon_core::geometry::Vec3::new(0.5, 70.0, 0.5);
+            let mut m = Mob::new(12, kind.clone(), at, 0.0);
+            m.no_ai = true;
+            let hub = meta_hub("MannequinMetaTest");
+            let sent = |m: &Mob| {
+                let (mut meta, mut defaults) = (Vec::new(), Vec::new());
+                super::mob_meta(m, &hub, None, 0, &mut meta, &mut defaults);
+                meta.retain(|e| matches!(e.0, 15 | 16));
+                defaults.retain(|e| matches!(e.0, 15 | 16));
+                (meta, defaults)
+            };
+            let (meta, defaults) = sent(&m);
+            assert_eq!(meta, [(16, serializer::BYTE, Value::Byte(0x7F))]);
+            assert_eq!(
+                defaults,
+                [
+                    (15, serializer::HUMANOID_ARM, Value::Id(1)),
+                    (16, serializer::BYTE, Value::Byte(0)),
+                ]
+            );
+            m.extra.main_hand_left = true;
+            m.extra.hidden_model_parts = 1 << 1 | 1 << 6;
+            assert_eq!(
+                sent(&m).0,
+                [
+                    (15, serializer::HUMANOID_ARM, Value::Id(0)),
+                    (16, serializer::BYTE, Value::Byte(0x3D)),
+                ]
+            );
+        });
     }
 
     /// A mod's custom name and its visibility reach the tracking players
