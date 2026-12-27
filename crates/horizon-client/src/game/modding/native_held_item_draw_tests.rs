@@ -126,3 +126,42 @@ fn a_mod_restyles_what_a_mob_holds() {
         assert_eq!(draw(game).len(), 0);
     });
 }
+
+/// The inventory's player box and the world draw the same sword; only the box is a screen's.
+#[test]
+#[ignore = "daily"]
+fn a_mod_tells_the_inventorys_player_from_the_worlds() {
+    struct Where(Arc<Mutex<Vec<bool>>>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Where {
+        fn held_item_draw(&self, host: &dyn mod_api::ClientHost, _: &mut HeldItemDrawEvent<'_>) {
+            self.0.lock().unwrap().push(host.drawing_on_screen());
+        }
+    }
+    let asked: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let mods = vec![mod_api::ModEntry::new(
+        "where",
+        Box::new(Where(asked.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        super::native_entity_refs::tests::with_client_game(|game| {
+            let kind = game.res.player_type().clone().unwrap();
+            let mut player = Mob::new(0, kind, Vec3::ZERO, 0.0);
+            let sword = ItemStack::new("minecraft:iron_sword", 1);
+            let hand = horizon_items::equipment::MAINHAND;
+            player.extra.set_slot_stack(hand, Some(sword.clone()));
+            let mut out = Vec::new();
+            let camera = glam::DVec3::ZERO;
+            game.held_item_geometry(&player, camera, 1.0, 0xF0, true, None, &mut out);
+            // The window's own player: its hand is the hotbar's.
+            game.player_model = Some(player);
+            game.inventory[game.selected] = Some(sword);
+            let scale = game.settings.gui_scale_inputs();
+            let mut batch = horizon_client::hud::HudBatch::new([854, 480], scale);
+            game.draw_player_preview(&mut batch, 0.0, 0.0, 49.0, 70.0, 30.0, 0.0625);
+            assert_eq!(*asked.lock().unwrap(), [false, true]);
+            assert!(!game.drawing_on_screen(), "put back after the box");
+        });
+    });
+}

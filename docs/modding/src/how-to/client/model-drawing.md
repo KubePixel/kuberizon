@@ -449,6 +449,9 @@ fn held_item_draw(&self, _: &dyn ClientHost, event: &mut HeldItemDrawEvent<'_>) 
 }
 ```
 
+The inventory's player and a mod's `gui_entity` ask it too: `host.drawing_on_screen()` is true for those, so a mod can
+leave its outline out of a screen.
+
 ## Where the held item's tip shows
 
 `ClientHost::first_person_item_tip(hand)` is the world position where the tip of the first-person item showed in

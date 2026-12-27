@@ -154,6 +154,11 @@ pub fn in_gui<R>(draw: impl FnOnce() -> R) -> R {
     draw()
 }
 
+/// Whether an [`in_gui`] draw is running.
+pub fn is_in_gui() -> bool {
+    IN_GUI.get()
+}
+
 /// A part an animation names: its `Poses` name and its first slot.
 struct Bound {
     name: String,

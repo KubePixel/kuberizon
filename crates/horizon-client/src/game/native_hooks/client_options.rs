@@ -30,6 +30,10 @@ impl Game<'_> {
     pub(in crate::game) fn text_background_color(&self, opacity: f32) -> u32 {
         self.settings.text_background(opacity)
     }
+    /// Whether what draws now is a screen's entity (`ClientHost::drawing_on_screen`).
+    pub(in crate::game) fn drawing_on_screen(&self) -> bool {
+        horizon_client::mobs::cem_anim::is_in_gui()
+    }
     /// A snapshot of the current GUI and accessibility preferences.
     pub(in crate::game) fn gui_options(&self) -> ClientGuiOptions {
         gui_options_snapshot(&self.settings)

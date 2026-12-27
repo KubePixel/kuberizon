@@ -520,4 +520,10 @@ pub trait ClientViewClientHost {
     /// `black_dots`. None for anything else.
     #[access(WorldOnly)]
     fn horse_markings(&self, entity: EntityRef) -> Option<&'static str>;
+    /// Side: client.
+    /// Asked from `held_item_draw`: whether the hand belongs to an entity a screen draws (the
+    /// inventory's player, a mod's `gui_entity`; `PictureInPictureRenderer`), not to the world's.
+    /// False outside a draw.
+    #[access(ClientSetup)]
+    fn drawing_on_screen(&self) -> bool;
 }

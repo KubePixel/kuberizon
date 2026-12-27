@@ -1168,7 +1168,9 @@ impl Game<'_> {
         self.player_elytra_geometry(&m, &look, chest, camera, 1.0, 240 | 240 << 8, &mut verts);
         let wings = wings_start..verts.len();
         self.shoulder_parrots_geometry(&m, camera, 1.0, 240 | 240 << 8, &mut verts);
-        self.held_item_geometry(&m, camera, 1.0, 240 | 240 << 8, false, None, &mut verts);
+        horizon_client::mobs::cem_anim::in_gui(|| {
+            self.held_item_geometry(&m, camera, 1.0, 240 | 240 << 8, false, None, &mut verts);
+        });
         self.head_item_geometry(&m, camera, 1.0, 240 | 240 << 8, false, &mut verts);
         // The armour a mod draws with a model of its own, as the world draws it.
         self.mod_armor_model_geometry(

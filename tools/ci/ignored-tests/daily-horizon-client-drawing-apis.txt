@@ -3,6 +3,7 @@ horizon-client game::fireworks::impact::tests::a_client_reads_whether_a_rocket_w
 horizon-client game::gui_gradient_tests::a_mod_highlights_text_as_a_text_box_does lib daily resources
 horizon-client game::native_client_block_changed_tests::a_mod_hears_a_block_of_the_clients_level_change lib daily resources
 horizon-client game::native_equine_reads::tests::a_client_reads_a_horses_look lib daily resources
+horizon-client game::native_held_item_draw_tests::a_mod_tells_the_inventorys_player_from_the_worlds lib daily resources
 horizon-client game::native_layer_pose_tests::a_mannequin_wears_a_mods_cape lib daily resources
 horizon-client game::native_layer_pose_tests::a_mod_hides_the_named_players_own_ears lib daily resources
 horizon-client game::native_layer_pose_tests::a_mods_layer_starts_at_the_model_as_vanillas_do lib daily resources
