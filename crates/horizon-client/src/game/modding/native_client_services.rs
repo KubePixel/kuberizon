@@ -72,7 +72,7 @@ impl Game<'_> {
         horizon_client::ui::nine_slice(
             batch,
             &self.gui.atlas,
-            sprite,
+            &self.gui.atlas.key_of(sprite),
             rect[0],
             rect[1],
             rect[2],

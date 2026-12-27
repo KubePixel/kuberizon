@@ -69,6 +69,7 @@ impl Game<'_> {
         argb: u32,
     ) -> bool {
         let atlas = &self.gui.atlas;
+        let sprite = &*atlas.key_of(sprite);
         if !atlas.sprites.contains_key(sprite) {
             return false;
         }

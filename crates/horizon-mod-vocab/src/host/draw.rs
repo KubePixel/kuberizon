@@ -104,7 +104,9 @@ pub trait DrawContext {
     fn gui_paint(&mut self, draws: &[GuiDraw]) -> Result<(), TextFormError> {
         unimplemented!("DrawContext::gui_paint")
     }
-    /// Vanilla's nine-slice widget rendering. `color` is ARGB, as `fill` uses.
+    /// Vanilla's nine-slice widget rendering. `color` is ARGB, as `fill` uses. `sprite` is a
+    /// texture's name (`gui/sprites/widget/slider`) or a GUI sprite's id
+    /// (`minecraft:widget/slider`), here and in `tiled_sprite`.
     fn gui_nine_slice(&mut self, sprite: &str, rect: [f32; 4], color: u32) {
         unimplemented!("DrawContext::gui_nine_slice")
     }

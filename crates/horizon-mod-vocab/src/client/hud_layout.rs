@@ -66,7 +66,8 @@ pub enum GuiDraw {
         color: u32,
     },
     /// `blit(pipeline, texture, x, y, u, v, w, h, srcW, srcH, texW, texH,
-    /// color)`; `texture` is the path under `textures/` without `.png`.
+    /// color)`; `texture` is the path under `textures/` without `.png`. It repeats where
+    /// `uv` and `src` pass its edges.
     Blit {
         texture: Cow<'static, str>,
         blend: Blend,

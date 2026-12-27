@@ -962,6 +962,29 @@ fn painted(blend: Blend) -> crate::hud::Blend {
     }
 }
 
+/// One axis of a blit of `src` texels from `from` in a texture `tex` long, which repeats
+/// past its edges: each piece's start and end in the drawn rectangle, then in the
+/// texture, all as fractions.
+fn repeats(from: f32, src: i32, tex: i32) -> SmallVec<[[f32; 4]; 1]> {
+    let (len, size) = (src as f32, tex as f32);
+    let inside = from >= 0.0 && from + len <= size;
+    // shortcut: 4096 repeats at most, or one stretched piece; raise it if a GUI ever needs more.
+    if inside || src <= 0 || tex <= 0 || !from.is_finite() || len / size > 4096.0 {
+        return smallvec![[0.0, 1.0, from / size, (from + len) / size]];
+    }
+    let first = from.rem_euclid(size);
+    let mut pieces = SmallVec::new();
+    let mut at = 0.0;
+    while at < len {
+        let start = if at == 0.0 { first } else { 0.0 };
+        let end = (at + size - start).min(len);
+        pieces.push([at / len, end / len, start / size, (start + end - at) / size]);
+        // `first` can round up to `size`: an empty piece, then on from the texture's start.
+        at = if end > at { end } else { f32::MIN_POSITIVE };
+    }
+    pieces
+}
+
 /// [`paint_translated`], reusing `scratch` for staged glyphs.
 fn paint_translated_with_scratch(
     batch: &mut crate::hud::HudBatch,
@@ -1081,17 +1104,25 @@ fn paint_translated_with_scratch(
                 tex,
                 color,
             } => {
-                let Some(mut r) = atlas.sprites.get(texture.as_ref()).copied() else {
+                let Some(r) = atlas.sprites.get(atlas.key_of(texture).as_ref()).copied() else {
                     continue;
                 };
                 let (du, dv) = (r.u1 - r.u0, r.v1 - r.v0);
-                let u0 = r.u0 + du * uv[0] / tex[0] as f32;
-                let v0 = r.v0 + dv * uv[1] / tex[1] as f32;
-                r.u1 = r.u0 + du * (uv[0] + src[0] as f32) / tex[0] as f32;
-                r.v1 = r.v0 + dv * (uv[1] + src[1] as f32) / tex[1] as f32;
-                r.u0 = u0;
-                r.v0 = v0;
-                batch.rect_uv(*x as f32, *y as f32, *w as f32, *h as f32, r, abgr(*color));
+                for [y0, y1, v0, v1] in repeats(uv[1], src[1], tex[1]) {
+                    for [x0, x1, u0, u1] in repeats(uv[0], src[0], tex[0]) {
+                        let mut part = r;
+                        (part.u0, part.u1) = (r.u0 + du * u0, r.u0 + du * u1);
+                        (part.v0, part.v1) = (r.v0 + dv * v0, r.v0 + dv * v1);
+                        batch.rect_uv(
+                            *x as f32 + *w as f32 * x0,
+                            *y as f32 + *h as f32 * y0,
+                            *w as f32 * (x1 - x0),
+                            *h as f32 * (y1 - y0),
+                            part,
+                            abgr(*color),
+                        );
+                    }
+                }
                 batch.blend_since(start, painted(*blend));
             }
             GuiDraw::Item { .. } => {}
@@ -1356,6 +1387,60 @@ mod tests {
             "/nonexistent/horizon-test-assets".into(),
         ))
         .unwrap()
+    }
+
+    /// A texture repeats past its edges, and vanilla's answers with its namespace too.
+    #[test]
+    fn a_blit_repeats_its_texture() {
+        assert_eq!(repeats(4.0, 8, 16)[..], [[0.0, 1.0, 0.25, 0.75]]);
+        assert_eq!(
+            repeats(8.0, 32, 16)[..],
+            [
+                [0.0, 0.25, 0.5, 1.0],
+                [0.25, 0.75, 0.0, 1.0],
+                [0.75, 1.0, 0.0, 0.5]
+            ]
+        );
+        assert_eq!(
+            repeats(-4.0, 8, 16)[..],
+            [[0.0, 0.5, 0.75, 1.0], [0.5, 1.0, 0.0, 0.25]]
+        );
+        assert!(repeats(-1e-9, 32, 16).len() <= 4);
+        assert_eq!(repeats(0.0, i32::MAX, 1).len(), 1);
+        let mut atlas = test_atlas();
+        let white = *atlas.sprites.values().next().unwrap();
+        for name in ["gui/line", "gui/sprites/widget/bar", "test:gui/line"] {
+            atlas.sprites.insert(name.into(), white);
+        }
+        for (name, key) in [
+            ("minecraft:gui/line", "gui/line"),
+            ("gui/line", "gui/line"),
+            ("minecraft:widget/bar", "gui/sprites/widget/bar"),
+            ("minecraft:gui/sprites/widget/bar", "gui/sprites/widget/bar"),
+            ("test:gui/line", "test:gui/line"),
+            ("test:none", "test:none"),
+        ] {
+            assert_eq!(atlas.key_of(name), key);
+        }
+        let mut batch = HudBatch::scratch([320, 240]);
+        let line = GuiDraw::Blit {
+            texture: "minecraft:gui/line".into(),
+            blend: Blend::Textured,
+            x: 0,
+            y: 0,
+            w: 80,
+            h: 2,
+            uv: [0.0; 2],
+            src: [80, 2],
+            tex: [32, 2],
+            color: WHITE,
+        };
+        paint(&mut batch, &atlas, &[line]);
+        let quad = batch.vertices.len() / 3;
+        let ends: Vec<f32> = (batch.vertices.chunks(quad))
+            .map(|q| q.iter().map(|v| v.pos[0]).fold(0.0, f32::max))
+            .collect();
+        assert_eq!(ends, [32.0, 64.0, 80.0]);
     }
 
     /// A sprite and a texture draw with each pipeline's blend.
