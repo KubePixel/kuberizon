@@ -1,7 +1,8 @@
-//! Terrain sections as mods change them while they come in (`Hooks::terrain_sections`): what
-//! each answer changes, and the pipelines that draw it.
+//! Terrain sections as mods change them while they come in (`Hooks::terrain_sections`), and the
+//! functions a mod gives the terrain's shader (`set_terrain_shader`): what each changes, and the
+//! pipelines that draw it.
 //!
-//! A frame with a changed section draws the terrain from the CPU's section lists through copies
+//! A frame with a changed section or a mod's functions draws the terrain from the CPU's section lists through copies
 //! of the terrain pipelines whose instances also carry a transform, a visibility and a colour.
 //! Their shader is terrain.wgsl with a few lines replaced ([`shader`]), so the stock one stays as it
 //! is. Where another program shades the terrain (a shader pack, improved transparency), the
@@ -9,6 +10,8 @@
 use super::section_fade::{section_instance, section_visibility};
 use super::{Renderer, SectionKey, SolidPipeline, TERRAIN_ATTRIBUTES, world_views};
 use crate::fast_hash::FxHashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 /// What a mod changes of a section that is coming in.
@@ -99,7 +102,8 @@ impl Young {
 }
 
 /// One section's instance for [`Pipelines`]: the stock one, then the rows of its transform, then
-/// its colour (`0xFFRRGGBB`, 0 for the fog's) and its visibility (below 0 for vanilla's).
+/// its colour (`0xFFRRGGBB`, 0 for the fog's), its visibility (below 0 for vanilla's) and the
+/// seconds since its first upload.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(super) struct Instance {
@@ -112,7 +116,7 @@ pub(super) struct Instance {
 pub(super) const INSTANCE_UNITS: u64 = (std::mem::size_of::<Instance>() / 16) as u64;
 
 impl Instance {
-    pub(super) fn new(stock: [f32; 4], look: Option<&SectionLook>) -> Self {
+    pub(super) fn new(stock: [f32; 4], look: Option<&SectionLook>, age: f32) -> Self {
         let visibility = look.and_then(|l| l.visibility).unwrap_or(-1.0);
         let mix = look.and_then(|l| l.mix);
         Self {
@@ -121,11 +125,19 @@ impl Instance {
             look: [
                 mix.map_or(0, |rgb| 0xFF00_0000 | rgb),
                 visibility.to_bits(),
-                0,
+                age.min(OLD).to_bits(),
                 0,
             ],
         }
     }
+}
+
+/// The age of a section that has none, an hour: far terrain, or one that took its place.
+const OLD: f32 = 3600.0;
+
+/// The seconds since a section was first uploaded.
+pub(super) fn age(uploaded: Option<&Instant>, now: Instant) -> f32 {
+    uploaded.map_or(OLD, |at| now.saturating_duration_since(*at).as_secs_f32())
 }
 
 /// What the shader's copy adds to terrain.wgsl.
@@ -135,21 +147,62 @@ struct HorizonSection { x: vec4<f32>, y: vec4<f32>, z: vec4<f32>, look: vec4<u32
 var<private> horizon_section: HorizonSection;
 // Its `look`, in the fragment stage.
 var<private> horizon_look: vec4<u32>;
-fn horizon_position(position: vec3<f32>, origin: vec3<f32>) -> vec3<f32> {
+// The point's place from the camera, in both stages.
+var<private> horizon_at: vec3<f32>;
+struct TerrainPoint {
+    // From the camera, in blocks, along the world's axes.
+    position: vec3<f32>,
+    // From the section's lowest corner, in blocks.
+    block: vec3<f32>,
+    // How much of the section shows here, 0 to 1, and the colour it comes out of.
+    visibility: f32,
+    fade: vec3<f32>,
+    // Seconds since the section's first mesh came, at most 3600.
+    age: f32,
+    // Seconds of game time, from 0 again every 1200.
+    time: f32,
+}
+fn horizon_point(block: vec3<f32>, visibility: f32, look: vec4<u32>) -> TerrainPoint {
+    var fade = globals.fog_color.rgb;
+    if look.x != 0u { fade = unpack4x8unorm(look.x).bgr; }
+    return TerrainPoint(horizon_at, block, visibility, fade, bitcast<f32>(look.z),
+        globals.time.x * 1200.0);
+}
+fn horizon_position(position: vec3<f32>, origin: vec3<f32>, w: f32) -> vec3<f32> {
     let p = vec4(position, 1.0);
-    return origin + vec3(dot(horizon_section.x, p), dot(horizon_section.y, p),
+    horizon_at = origin + vec3(dot(horizon_section.x, p), dot(horizon_section.y, p),
         dot(horizon_section.z, p));
+    horizon_at = terrain_position(horizon_point(position,
+        horizon_visibility(instance_visibility(w)), horizon_section.look));
+    return horizon_at;
 }
 fn horizon_visibility(vanilla: f32) -> f32 {
     let given = bitcast<f32>(horizon_section.look.y);
     return select(given, vanilla, given < 0.0);
 }
 fn horizon_fade(in: TerrainOut, color: vec4<f32>) -> vec4<f32> {
-    var out_of = globals.fog_color.rgb;
-    if horizon_look.x != 0u { out_of = unpack4x8unorm(horizon_look.x).bgr; }
-    return vec4(mix(out_of, color.rgb, in.visibility), color.a);
+    return terrain_color(horizon_point(in.local, in.visibility, horizon_look), color);
 }
 ";
+
+/// The functions a mod can give in [`ADDED`]'s place for them, as vanilla has them: each its
+/// name, then the whole of it.
+const FUNCTIONS: [(&str, &str); 2] = [
+    (
+        "terrain_position",
+        "
+fn terrain_position(point: TerrainPoint) -> vec3<f32> { return point.position; }
+",
+    ),
+    (
+        "terrain_color",
+        "
+fn terrain_color(point: TerrainPoint, color: vec4<f32>) -> vec4<f32> {
+    return vec4(mix(point.fade, color.rgb, point.visibility), color.a);
+}
+",
+    ),
+];
 
 /// terrain.wgsl's lines that [`shader`] replaces: how often each is there, and what takes its
 /// place.
@@ -165,25 +218,28 @@ const REPLACED: [(&str, usize, &str); 6] = [
     (
         "let pos = position + origin;",
         1,
-        "let pos = horizon_position(position, origin);",
+        "let pos = horizon_position(position, origin, w);",
     ),
     (
         "@location(4) @interpolate(flat) e: vec4<u32>,",
         1,
         "@location(4) @interpolate(flat) e: vec4<u32>,
-    @location(5) @interpolate(flat) f: vec4<u32>,",
+    @location(5) @interpolate(flat) f: vec4<u32>,
+    @location(6) g: vec3<f32>,",
     ),
     (
         "w.b = vec4(o.local, o.visibility);",
         1,
         "w.b = vec4(o.local, horizon_visibility(o.visibility));
-    w.f = horizon_section.look;",
+    w.f = horizon_section.look;
+    w.g = horizon_at;",
     ),
     (
         "o.emissive_layer = w.e.w;",
         1,
         "o.emissive_layer = w.e.w;
-    horizon_look = w.f;",
+    horizon_look = w.f;
+    horizon_at = w.g;",
     ),
     (
         "color = mix(globals.fog_color * vec4(1.0, 1.0, 1.0, color.a), color, in.visibility);",
@@ -192,14 +248,105 @@ const REPLACED: [(&str, usize, &str); 6] = [
     ),
 ];
 
-/// The terrain shader whose sections carry an [`Instance`].
-fn shader() -> String {
+/// The terrain shader whose sections carry an [`Instance`], with a mod's `functions`.
+fn shader(functions: Option<&str>) -> String {
     let mut source = super::terrain_shader();
     for (line, count, new) in REPLACED {
         debug_assert_eq!(source.matches(line).count(), count, "{line}");
         source = source.replace(line, new);
     }
-    source + ADDED
+    source += ADDED;
+    let functions = functions.unwrap_or_default();
+    // Vanilla's stands for each one the mod left out: a name used before its parenthesis.
+    for (name, vanilla) in FUNCTIONS {
+        if !functions.contains(&format!("fn {name}(")) {
+            source += vanilla;
+        }
+    }
+    source + functions
+}
+
+/// Whether [`shader`] takes a mod's `functions`, or why not, by the line of theirs.
+fn check(functions: &str) -> Result<(), String> {
+    if !FUNCTIONS
+        .iter()
+        .any(|(name, _)| functions.contains(&format!("fn {name}(")))
+    {
+        return Err("neither `fn terrain_position(` nor `fn terrain_color(` in it".into());
+    }
+    let source = shader(Some(functions));
+    let before = source.len() - functions.len();
+    let located =
+        |at: Option<usize>, message: String| match at.and_then(|at| at.checked_sub(before)) {
+            Some(at) => format!(
+                "line {}: {message}",
+                functions[..at].matches('\n').count() + 1
+            ),
+            None => message,
+        };
+    let start = |span: naga::Span| span.to_range().map(|range| range.start);
+    let module = naga::front::wgsl::parse_str(&source).map_err(|e| {
+        let at = e.labels().next().and_then(|(span, _)| start(span));
+        located(at, e.message().to_owned())
+    })?;
+    naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::all(),
+    )
+    .validate(&module)
+    .map(drop)
+    .map_err(|e| {
+        let at = e.spans().next().and_then(|(span, _)| start(*span));
+        let mut message = e.as_inner().to_string();
+        let mut source = std::error::Error::source(e.as_inner());
+        while let Some(inner) = source {
+            message += &format!(": {inner}");
+            source = inner.source();
+        }
+        located(at, message)
+    })
+}
+
+/// The mod whose functions the terrain draws with, and them.
+type Given = (Option<String>, Arc<str>);
+static GIVEN: Mutex<Option<Given>> = Mutex::new(None);
+/// Goes up each time [`GIVEN`] changes, so a renderer sees that its pipelines are old.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Mod `owner` gives the terrain's shader its functions, or takes them back with `None`. Refused
+/// with nothing changed: ones that do not compile, and any while another mod's are there.
+pub fn set_terrain_shader(owner: Option<&str>, functions: Option<&str>) -> Result<(), String> {
+    if let Some(functions) = functions {
+        check(functions)?;
+    }
+    let mut given = GIVEN.lock().unwrap_or_else(PoisonError::into_inner);
+    change(&mut given, owner, functions).map(|changed| {
+        if changed {
+            GENERATION.fetch_add(1, Ordering::Relaxed);
+        }
+    })
+}
+
+/// [`set_terrain_shader`] on `given`: whether it changed.
+fn change(
+    given: &mut Option<Given>,
+    owner: Option<&str>,
+    functions: Option<&str>,
+) -> Result<bool, String> {
+    match (&*given, functions) {
+        (Some((other, _)), Some(_)) if other.as_deref() != owner => {
+            return Err(format!(
+                "the terrain already draws with the functions of {}",
+                other.as_deref().unwrap_or("the game")
+            ));
+        }
+        (Some((other, _)), None) if other.as_deref() != owner => return Ok(false),
+        (Some((_, old)), Some(new)) if **old == *new => return Ok(false),
+        (None, None) => return Ok(false),
+        _ => {}
+    }
+    *given = functions.map(|text| (owner.map(Into::into), text.into()));
+    Ok(true)
 }
 
 /// The terrain pipelines that read an [`Instance`], for the CPU's section lists.
@@ -210,7 +357,7 @@ pub(super) struct Pipelines {
 }
 
 impl Pipelines {
-    fn new(r: &Renderer) -> Result<Self, String> {
+    fn new(r: &Renderer, functions: Option<&str>) -> Result<Self, String> {
         let device = &r.device;
         // A backend may turn the shader down where it takes the stock one: the sections then
         // draw through that.
@@ -218,7 +365,7 @@ impl Pipelines {
         let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Mod terrain"),
-            source: wgpu::ShaderSource::Wgsl(shader().into()),
+            source: wgpu::ShaderSource::Wgsl(shader(functions).into()),
         });
         let layout = |groups: &[Option<&wgpu::BindGroupLayout>]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -340,8 +487,13 @@ impl Pipelines {
 #[derive(Default)]
 pub(super) struct ModTerrain {
     pub(super) young: Young,
-    /// Built with the first question to the mods; the inner none is a device that refused them.
+    /// Built with the first question to the mods or their first functions; the inner none is a
+    /// device that refused them.
     pipelines: Option<Option<Pipelines>>,
+    /// The [`GENERATION`] the pipelines were built for.
+    generation: u64,
+    /// They have a mod's functions in them.
+    pub(super) functions: bool,
     /// This frame's terrain draws through them.
     pub(super) on: bool,
 }
@@ -357,6 +509,49 @@ impl ModTerrain {
 }
 
 impl Renderer {
+    /// Builds the terrain's pipelines again when a mod gave its shader functions or took them
+    /// back, before a frame draws with them.
+    pub(super) fn follow_terrain_shader(&mut self) {
+        let generation = GENERATION.load(Ordering::Relaxed);
+        if self.mod_terrain.generation == generation {
+            return;
+        }
+        self.mod_terrain.generation = generation;
+        let given = GIVEN.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if given.is_some() || self.mod_terrain.pipelines.is_some() {
+            self.build_mod_terrain(given);
+        }
+    }
+    /// Builds them, without the mod's functions where the device refuses those.
+    fn build_mod_terrain(&mut self, given: Option<Given>) {
+        // A backend's shader translator can panic where it should refuse.
+        let build = |functions: Option<&str>| {
+            crate::crash::contain(|| Pipelines::new(self, functions))
+                .unwrap_or_else(|panic| Err(format!("translator panicked: {panic}")))
+        };
+        let with = given.and_then(|(owner, text)| match build(Some(&*text)) {
+            Ok(built) => Some(built),
+            Err(error) => {
+                let owner = owner.as_deref().unwrap_or("the game");
+                log::warn!(
+                    "Horizon: the terrain draws without {owner}'s shader functions: {error}"
+                );
+                None
+            }
+        });
+        let functions = with.is_some();
+        let built = with.or_else(|| match build(None) {
+            Ok(built) => Some(built),
+            Err(error) => {
+                log::warn!(
+                    "Horizon: sections mods change draw without their colour, turn or scale: {error}"
+                );
+                None
+            }
+        });
+        self.mod_terrain.pipelines = Some(built);
+        self.mod_terrain.functions = functions;
+    }
     /// The sections still coming in, for the mods to change with [`Self::set_section_looks`]
     /// before the frame is drawn. The first call begins to keep them: without one no section is.
     pub fn young_sections(&mut self, fade_seconds: f32) -> Vec<YoungSection> {
@@ -366,13 +561,7 @@ impl Renderer {
             return Vec::new();
         }
         if self.mod_terrain.pipelines.is_none() {
-            let built = Pipelines::new(self);
-            if let Err(error) = &built {
-                log::warn!(
-                    "Horizon: sections mods change draw without their colour, turn or scale: {error}"
-                );
-            }
-            self.mod_terrain.pipelines = Some(built.ok());
+            self.build_mod_terrain(None);
         }
         let fade_ms = self.chunk_fade_millis(fade_seconds);
         self.mod_terrain.young.ask(
@@ -404,15 +593,54 @@ mod tests {
         for (line, count, _) in REPLACED {
             assert_eq!(stock.matches(line).count(), count, "{line}");
         }
-        let source = shader();
-        assert!(!source.contains("let pos = position + origin;"));
-        let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{e}"));
-        naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::all(),
-        )
-        .validate(&module)
-        .unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(!shader(None).contains("let pos = position + origin;"));
+        // Vanilla's own functions, given as a mod would.
+        let vanilla = FUNCTIONS.map(|(_, text)| text).concat();
+        assert_eq!(check(&vanilla), Ok(()));
+    }
+
+    const CURVED: &str = "fn terrain_position(point: TerrainPoint) -> vec3<f32> {
+    let flat = point.position;
+    return flat - vec3(0.0, dot(flat.xz, flat.xz) / 512.0, 0.0);
+}
+";
+
+    /// Either function alone is enough; what does not compile is refused by the mod's own line.
+    #[test]
+    fn a_mods_functions_are_checked() {
+        assert_eq!(check(CURVED), Ok(()));
+        let lined = "fn terrain_color(point: TerrainPoint, color: vec4<f32>) -> vec4<f32> {
+    let shown = fract(point.block.y * 2.0) < min(point.age, 1.0) + 0.0 * point.time;
+    return vec4(select(point.fade, color.rgb, shown), color.a);
+}
+";
+        assert_eq!(check(lined), Ok(()));
+        assert_eq!(check(&(CURVED.to_owned() + lined)), Ok(()));
+        let wrong = check(&CURVED.replace("512.0", "nothing")).unwrap_err();
+        assert!(wrong.starts_with("line 3: "), "{wrong}");
+        // The right name with another type is no vanilla function's.
+        assert!(check("fn terrain_position(p: vec3<f32>) -> vec3<f32> { return p; }").is_err());
+        let other = check("fn position(point: TerrainPoint) -> f32 { return 1.0; }").unwrap_err();
+        assert!(other.contains("terrain_position"), "{other}");
+    }
+
+    /// One mod's functions at a time: another's are refused until the first takes them back.
+    #[test]
+    fn one_mods_functions_draw_at_a_time() {
+        let mut given = None;
+        assert_eq!(change(&mut given, Some("a"), None), Ok(false));
+        assert_eq!(change(&mut given, Some("a"), Some("one")), Ok(true));
+        assert_eq!(change(&mut given, Some("a"), Some("one")), Ok(false));
+        assert!(
+            change(&mut given, Some("b"), Some("two"))
+                .unwrap_err()
+                .ends_with("of a")
+        );
+        assert_eq!(change(&mut given, Some("b"), None), Ok(false));
+        assert_eq!(change(&mut given, Some("a"), Some("two")), Ok(true));
+        assert_eq!(given.as_ref().map(|(_, text)| &**text), Some("two"));
+        assert_eq!(change(&mut given, Some("a"), None), Ok(true));
+        assert!(given.is_none());
     }
 
     const LOOK: SectionLook = SectionLook {
@@ -440,11 +668,14 @@ mod tests {
         );
         assert_eq!((std::mem::size_of::<Instance>(), INSTANCE_UNITS), (80, 5));
         let stock = section_instance(origin, 0, 0.75);
-        let given = Instance::new(stock, Some(&LOOK));
+        let given = Instance::new(stock, Some(&LOOK), 1.5);
         assert_eq!((given.stock, given.rows), (stock, LOOK.transform));
-        assert_eq!(given.look, [0xFF11_2233, 0.25_f32.to_bits(), 0, 0]);
-        let whole = Instance::new(stock, None);
-        assert_eq!(whole.look, [0, (-1.0_f32).to_bits(), 0, 0]);
+        assert_eq!(
+            given.look,
+            [0xFF11_2233, 0.25_f32.to_bits(), 1.5_f32.to_bits(), 0]
+        );
+        let whole = Instance::new(stock, None, f32::MAX);
+        assert_eq!(whole.look, [0, (-1.0_f32).to_bits(), OLD.to_bits(), 0]);
         assert_eq!(whole.rows, mod_api::TerrainSection::IN_PLACE);
     }
 

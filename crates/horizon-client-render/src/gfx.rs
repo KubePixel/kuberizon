@@ -705,7 +705,7 @@ pub use looks::PartLooks;
 mod mod_celestial;
 pub mod mod_pipelines;
 mod mod_terrain;
-pub use mod_terrain::{SectionLook, YoungSection};
+pub use mod_terrain::{SectionLook, YoungSection, set_terrain_shader};
 pub mod native_entity;
 mod native_executor;
 mod native_material;
@@ -9579,6 +9579,7 @@ impl Renderer {
                 .as_ref()
                 .and_then(|p| p.1.as_ref())
                 .is_some_and(|p| p.has_terrain());
+        self.follow_terrain_shader();
         // `LevelRenderer.extractSectionDrawGroups`' fade-in time, for the instances.
         let fade_ms = self.chunk_fade_millis(frame.chunk_fade);
         // GPU culling's fading sections, decided at `fades.now`: before the gate, the record
@@ -9607,8 +9608,9 @@ impl Renderer {
         // Sections mods change (`mod_terrain`) draw from the CPU's lists, untouched by culling that
         // tests them where they stand, and through pipelines of their own where the stock ones
         // would shade them.
-        let changed = !frame.title && self.mod_terrain.young.changed();
-        self.mod_terrain.on = changed
+        let looks = !frame.title && self.mod_terrain.young.changed();
+        self.mod_terrain.on = !frame.title
+            && (looks || self.mod_terrain.functions)
             && self.mod_terrain.built()
             && !pack_terrain
             && self.external.is_none()
@@ -9616,6 +9618,7 @@ impl Renderer {
             && shadow_view.is_none()
             && !self.improved_transparency_runs();
         let modded = self.mod_terrain.on;
+        let changed = looks || modded;
         let mut gpu_frame = self.gpu_culling.is_some()
             && !changed
             && !msaa_on
@@ -9939,7 +9942,8 @@ impl Renderer {
                 .chain(self.world_views.sections.sections().map(|v| Some(v.key)));
             let instances: Vec<_> = (self.origins.iter().zip(keys))
                 .map(|(&stock, key)| {
-                    mod_terrain::Instance::new(stock, key.and_then(|key| young.look(key)))
+                    let age = mod_terrain::age(key.and_then(|key| uploaded.get(&key)), now);
+                    mod_terrain::Instance::new(stock, key.and_then(|key| young.look(key)), age)
                 })
                 .collect();
             self.uploads.buffer(

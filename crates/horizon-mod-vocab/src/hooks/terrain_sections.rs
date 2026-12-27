@@ -35,6 +35,22 @@ fn terrain_sections(&self, _: &dyn ClientHost, event: &mut TerrainSectionsEvent<
         section.done = t >= 1.0;
     }
 }
+```
+
+For an effect inside a section, give the terrain's shader functions of your own once, with
+`host.set_terrain_shader(Some(WGSL))`: `terrain_position` moves each corner and `terrain_color`
+colours each pixel, both told the section's age and visibility. Sections that build up from the
+ground, and a world that curves away:
+
+```wgsl
+fn terrain_color(point: TerrainPoint, color: vec4<f32>) -> vec4<f32> {
+    if point.block.y > point.age * 16.0 { discard; }
+    return color;
+}
+fn terrain_position(point: TerrainPoint) -> vec3<f32> {
+    let p = point.position;
+    return p - vec3(0.0, dot(p.xz, p.xz) / 2048.0, 0.0);
+}
 ```"#]
     fn terrain_sections(camera: [f64; 3], sections: &mut Vec<TerrainSection>);
 }

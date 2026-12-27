@@ -318,4 +318,28 @@ pub trait ClientRenderClientHost {
         size: [u32; 2],
         rgba: &[u8],
     ) -> Result<(), DynamicTextureError>;
+    /// Side: client.
+    /// Give the terrain's shader functions of this mod's own, in WGSL, from the next frame on;
+    /// `None` takes them back. One or both of:
+    ///
+    /// - `fn terrain_position(point: TerrainPoint) -> vec3<f32>`, for each corner: where it is
+    ///   drawn, in blocks from the camera. Vanilla's is `point.position`.
+    /// - `fn terrain_color(point: TerrainPoint, color: vec4<f32>) -> vec4<f32>`, for each pixel:
+    ///   its lit texel before the fog, in place of vanilla's fade-in,
+    ///   `vec4(mix(point.fade, color.rgb, point.visibility), color.a)`.
+    ///
+    /// `TerrainPoint` has `position` (from the camera) and `block` (from the section's lowest
+    /// corner), in blocks, `visibility` (0 to 1) and `fade`, the colour it comes out of, as the
+    /// `terrain_sections` hook left them, `age`, seconds since the section's first mesh came (3600
+    /// at most, and for far terrain), and `time`, seconds of game time that start over every 1200.
+    /// Start any other name with the mod's id. A function that does not compile is refused with
+    /// its line and why, and nothing changes; one the graphics device refuses is logged and the
+    /// terrain draws as before. One mod's at a time: refused while another's is there.
+    ///
+    /// Terrain blocks and fluids alone: entities, block entities and the block outline stay where
+    /// they are, and a section is culled where it stands. Not under a shader pack or Improved
+    /// Transparency. While one is set the terrain draws without GPU culling. The pipelines are
+    /// built in the frame after: set it once, not each tick.
+    #[access(PublishedResources)]
+    fn set_terrain_shader(&mut self, functions: Option<&str>) -> Result<(), String>;
 }
