@@ -550,6 +550,53 @@ fn a_mod_scales_or_cancels_the_damage_tilt_of_the_view_bob() {
     });
 }
 
+/// `view_bob`: a mod's strength multiplies the walking bob (`GameRenderer.bobView`): none leaves a
+/// still view, a half is the bob of half the steps, a value that is no number is vanilla's, and with
+/// View Bobbing off nobody is asked.
+#[test]
+#[ignore = "daily"]
+fn a_mod_scales_the_walking_bob() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    struct Bob(Arc<AtomicU32>, Arc<AtomicU32>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Bob {
+        fn view_bob(&self, _: &dyn ClientHost, event: &mut mod_api::ViewBobEvent) {
+            assert_eq!(event.strength, 1.0);
+            event.strength = f32::from_bits(self.0.load(Ordering::SeqCst));
+            self.1.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let (strength, asked) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
+    let bob = Bob(strength.clone(), asked.clone());
+    let mods: mod_api::Mods = vec![ModEntry::new("bob", Box::new(bob))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_client_game(|game| {
+            joined_client(game);
+            game.settings.view_bobbing = true;
+            // The bob after a tick at `speed` blocks a tick is 0.4 times it, up to 0.1.
+            let mut view = |speed: f64, scale: f32| {
+                strength.store(scale.to_bits(), Ordering::SeqCst);
+                game.avatar = Default::default();
+                game.avatar.add_walked(0.5, 0.0);
+                game.avatar.update_bob(true, [speed, 0.0, 0.0]);
+                game.avatar.update_bob(true, [speed, 0.0, 0.0]);
+                game.bob_matrix(0.0)
+            };
+            let still = view(0.0, 1.0);
+            assert_eq!(asked.load(Ordering::SeqCst), 0, "a still player's view has no bob");
+            let vanilla = view(0.1, 1.0);
+            assert!(!close(&vanilla, &still));
+            assert!(close(&view(0.1, 0.0), &still));
+            assert!(close(&view(0.1, 0.5), &view(0.05, 1.0)));
+            assert!(close(&view(0.1, f32::NAN), &vanilla));
+            let before = asked.load(Ordering::SeqCst);
+            game.settings.view_bobbing = false;
+            assert!(close(&game.bob_matrix(0.0), &still));
+            assert_eq!(asked.load(Ordering::SeqCst), before);
+        });
+    });
+}
+
 /// Whether two view matrices agree to float noise.
 fn close(a: &glam::Mat4, b: &glam::Mat4) -> bool {
     a.to_cols_array()

@@ -281,12 +281,26 @@ impl Game<'_> {
                 hurt.hurt_dir = hurt_dir % 360.0;
             }
         }
+        let mut bob = self.avatar.interpolated_bob(partial);
+        if self.settings.view_bobbing
+            && bob != 0.0
+            && mod_api::__private::listened(mod_api::HookId::ViewBob)
+        {
+            let mut strength = 1.0;
+            self.native_view_bob(mod_api::__private::ViewBobCall {
+                partial_tick: partial,
+                strength: &mut strength,
+            });
+            if (bob * strength).is_finite() {
+                bob *= strength;
+            }
+        }
         let state = BobState {
             // Omitting the living state skips all of bobHurt, including the death twist.
             living: (!canceled).then_some(hurt),
             player: Some((
                 self.avatar.backwards_interpolated_walk_distance(partial),
-                self.avatar.interpolated_bob(partial),
+                bob,
             )),
         };
         glam::Mat4::from_cols_array(&bob_matrix(&state, strength, self.settings.view_bobbing).m)

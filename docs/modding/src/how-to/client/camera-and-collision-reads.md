@@ -100,6 +100,9 @@ the Damage Tilt setting, or set `hurt_dir` to `0.0` for a straight roll. Cancel 
 damage tilt and death twist for both the world and the first-person hand. The callback does not
 change damage, walking bob, or additive `camera_shake`.
 
+`view_bob(partial_tick, strength)` scales the walking bob the same way: `event.strength *= 0.5` halves
+how far the view and the hand sway, and 0 stills them while the player's View Bobbing option stays on.
+
 `heart_blink` changes the blink argument of the vanilla heart draw without replacing the health
 layout or changing its history. From a writable client callback, `host.show_action_bar(text)` shows
 a styled `Text` above this client's hotbar. It works on servers without operator access and does

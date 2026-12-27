@@ -15,6 +15,7 @@ horizon-client game::neoforge_coverage_client_tests::a_mod_hears_the_respawn_rep
 horizon-client game::neoforge_coverage_client_tests::a_mod_hides_the_item_in_a_frame_and_leaves_the_frame lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_renames_or_hides_a_name_tag lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_rewrites_or_cancels_the_chat_the_server_receives lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_mod_scales_the_walking_bob lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_scales_or_cancels_the_damage_tilt_of_the_view_bob lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_sets_the_third_person_camera_distance_within_range lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_shakes_the_camera_by_its_whole_pose lib daily resources
