@@ -77,7 +77,9 @@ pub trait MenusClientHost {
     fn local_player(&self) -> Option<PlayerRef>;
     /// Side: client.
     /// The live menu shown by the current container screen (including the normal player
-    /// inventory), or `None` without a supported open container screen. On the creative
+    /// inventory), or `None` without a supported open container screen. Also while the mod's own
+    /// screen shows in its place (`screen_opening` answered `ModScreen`): a lectern's has its book
+    /// in slot 0 and its page in data slot 0. On the creative
     /// screen it is the inventory menu: all of it while the inventory tab shows, only its
     /// hotbar on an item tab, whose items on show are not menu slots.
     #[access(WorldOnly)]
@@ -239,8 +241,8 @@ pub trait MenusClientBackendMut {
     /// Side: client.
     /// Close the local player's open container screen as Escape does
     /// (`AbstractContainerScreen.onClose`, `LocalPlayer.closeContainer`): the
-    /// server is told (`ContainerClose`) and the screen goes. Refuses stale
-    /// menus, non-client hosts and a menu whose screen is not open, such as
+    /// server is told (`ContainerClose`) and the screen goes, a mod's own shown in its place
+    /// too. Refuses stale menus, non-client hosts and a menu whose screen is not open, such as
     /// the inventory menu while playing. A server closes a menu with `close_container`.
     #[access(WorldOnly)]
     fn menu_close(&mut self, menu: MenuRef) -> bool;

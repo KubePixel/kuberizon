@@ -188,6 +188,69 @@ fn menu_title_snapshot_follows_packet_and_close_paths() {
         assert!(game.test_observed_title().is_none());
     });
 }
+/// A mod's own screen in place of the lectern's reads its book and page, presses its buttons and
+/// closes its menu.
+#[test]
+#[ignore = "daily"]
+fn a_mods_screen_shows_the_lecterns_menu() {
+    use horizon_core::nbt::Tag;
+    use horizon_protocol::packets::play::{self, Clientbound as C};
+
+    struct Reader;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Reader {
+        fn screen_opening(
+            &self,
+            _: &dyn mod_api::ClientHost,
+            event: &mut mod_api::ScreenOpeningEvent<'_>,
+        ) -> Option<mod_api::ScreenOpening> {
+            (event.new.id == "lectern").then_some(mod_api::ScreenOpening::ModScreen)
+        }
+    }
+    let mods = vec![mod_api::ModEntry::new("reader", Box::new(Reader))].into();
+    mod_platform::testing::with_mods(mods, || {
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "lectern-reader").unwrap();
+            spawn_menu_test(game);
+            game.remote.as_mut().unwrap().level_load.finish();
+            let at = horizon_core::geometry::Vec3::new(0.0, 64.0, 0.0);
+            let player = horizon_client::motion::PlayerMotion::new(game.motion, at);
+            game.player = Some(player.unwrap());
+            game.title = None;
+            let menus = &game.remote.as_ref().unwrap().builtin;
+            let lectern = menus.get("minecraft:menu").unwrap();
+            let menu = lectern.id("minecraft:lectern").unwrap();
+            game.handle_packet(C::OpenScreen(play::OpenScreen {
+                container: 7,
+                menu,
+                title: Tag::String("Lectern".into()),
+            }))
+            .unwrap();
+            assert!(game.screen == super::super::Screen::Mod && game.book.is_none());
+            let book = horizon_client::items::ItemStack::new("minecraft:written_book", 1);
+            game.set_menu_slot(7, 0, Some(book.clone()));
+            game.handle_packet(C::ContainerSetData(play::ContainerSetData {
+                container: 7,
+                id: 0,
+                value: 3,
+            }))
+            .unwrap();
+            let host = &*game as &dyn mod_api::ClientHost;
+            let open = host.screen_menu().expect("the lectern's menu");
+            assert_eq!(open.kind(host), Some(Some("minecraft:lectern".to_owned())));
+            assert_eq!(open.data(host, 0), Some(3));
+            assert_eq!(game.menu_slot_count(open), Some(1));
+            assert_eq!(game.menu_slot(open, 0), Some(Some(book)));
+            assert_eq!(game.menu_slot(open, 1), None);
+            assert!(game.menu_click_button(open, 2));
+            assert!(game.menu_close(open));
+            assert!(game.screen == super::super::Screen::Playing);
+            assert!(game.remote.as_ref().unwrap().menu.as_ref().is_none());
+            assert!(!game.menu_click_button(open, 2), "a stale menu");
+        });
+    });
+}
 #[test]
 #[ignore = "daily"]
 fn stopping_a_retained_client_dig_aborts_only_once() {

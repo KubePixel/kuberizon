@@ -2201,6 +2201,8 @@ pub(super) struct ClientMenu {
     data: Vec<i16>,
     /// `AbstractContainerMenu.lastSlots`: what `screen_slot_changed` last told of each slot.
     told: Vec<Option<ItemStack>>,
+    /// `LecternMenu`'s one slot: its screen has no inventory slots to keep it in.
+    pub(in crate::game) lectern_book: Option<ItemStack>,
 }
 
 impl ClientMenu {
@@ -2234,6 +2236,7 @@ impl ClientMenu {
         self.current = current;
         self.data.clear();
         self.told.clear();
+        self.lectern_book = None;
     }
 
     pub(super) fn as_ref(&self) -> Option<&(i32, String)> {

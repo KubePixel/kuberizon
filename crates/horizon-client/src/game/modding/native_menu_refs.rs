@@ -18,6 +18,9 @@ use mod_api::{
     DragKind, EntityRef, MenuClick, MenuRef, MenuSlotBacking, MouseButton, PlayerRef, SwapWith,
 };
 
+/// The one menu whose screen shows no slots.
+const LECTERN: &str = "minecraft:lectern";
+
 /// What `Game::menu_player_items` finds.
 struct MenuPlayerItems<'a> {
     inventory: &'a [Option<ItemStack>],
@@ -63,10 +66,14 @@ impl Game<'_> {
     /// menus, non-client hosts and a menu whose screen is not open, such as
     /// the inventory menu while playing.
     pub(super) fn menu_close(&mut self, menu: MenuRef) -> bool {
-        if self.is_logical_server()
-            || self.screen != super::Screen::Inventory
-            || self.native_client_menu_name(menu).is_none()
-        {
+        if self.is_logical_server() || self.native_client_menu_name(menu).is_none() {
+            return false;
+        }
+        if self.mod_screen_over_menu() {
+            self.close_mod_screen();
+            return self.screen != super::Screen::Mod;
+        }
+        if self.screen != super::Screen::Inventory {
             return false;
         }
         self.close_container();
@@ -151,8 +158,14 @@ impl Game<'_> {
             && !self.remote_loading()
     }
 
+    /// Whether a mod's own screen shows in place of the menu's the server opened.
+    fn mod_screen_over_menu(&self) -> bool {
+        self.screen == super::Screen::Mod
+            && (self.remote.as_ref()).is_some_and(|remote| remote.menu.as_ref().is_some())
+    }
+
     pub(super) fn screen_menu(&self) -> Option<MenuRef> {
-        self.container_screen_visible().then_some(())?;
+        (self.container_screen_visible() || self.mod_screen_over_menu()).then_some(())?;
         self.local_client_menu()
     }
 
@@ -263,7 +276,10 @@ impl Game<'_> {
     pub(in crate::game) fn local_client_menu(&self) -> Option<MenuRef> {
         let remote = self.remote.as_ref()?;
         let open = remote.menu.as_ref();
-        Self::inventory_screen_slot(open.map_or("inventory", |entry| entry.1.as_str()), 0)?;
+        let name = open.map_or("inventory", |entry| entry.1.as_str());
+        if name != LECTERN {
+            Self::inventory_screen_slot(name, 0)?;
+        }
         Some(mod_api::__private::game::menu_ref(
             self.local_player()?,
             open.map_or(0, |entry| entry.0),
@@ -394,6 +410,9 @@ impl Game<'_> {
     pub(super) fn menu_slot_count(&self, menu: MenuRef) -> Option<usize> {
         if self.remote.is_some() {
             let name = self.native_client_menu_name(menu)?;
+            if name == LECTERN {
+                return Some(1);
+            }
             Self::inventory_screen_slot(name, 0)?;
             return Some(
                 (0..)
@@ -465,6 +484,10 @@ impl Game<'_> {
     pub(super) fn menu_slot(&self, menu: MenuRef, slot: usize) -> Option<Option<ItemStack>> {
         if self.remote.is_some() {
             let name = self.native_client_menu_name(menu)?;
+            if name == LECTERN {
+                let book = || self.remote.as_ref()?.menu.lectern_book.clone();
+                return (slot == 0).then(book);
+            }
             let index = Self::inventory_screen_slot(name, i32::try_from(slot).ok()?)?;
             return Some(self.slot_view(index));
         }

@@ -2434,6 +2434,14 @@ impl Game<'_> {
                 return;
             }
             if self.screen == Screen::Playing && self.title.is_none() {
+                // The menu it showed in place of its own screen goes too (`closeContainer`).
+                if self
+                    .remote
+                    .as_ref()
+                    .is_some_and(|r| r.menu.as_ref().is_some())
+                {
+                    self.remote_close_container();
+                }
                 self.capture(true);
             }
         }

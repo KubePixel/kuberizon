@@ -128,6 +128,9 @@ impl Game<'_> {
         let menu = self.open_menu_name(container);
         if menu == "minecraft:lectern" {
             if slot == 0 {
+                if let Some(r) = self.remote.as_mut() {
+                    r.menu.lectern_book.clone_from(&item);
+                }
                 self.remote_lectern_book(item);
             }
             return;
