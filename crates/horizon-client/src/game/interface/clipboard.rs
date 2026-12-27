@@ -112,6 +112,101 @@ impl Game<'_> {
             }
         }
     }
+    /// A key pressed on a title page.
+    pub(in crate::game) fn title_key_press(
+        &mut self,
+        event_loop: &dyn EventLoopCtl,
+        physical: PhysicalKey,
+        text: Option<&str>,
+    ) -> Result<()> {
+        // `TabNavigationBar.keyPressed` comes before the open
+        // tab's own widgets: Ctrl plus a digit or Tab picks a
+        // tab instead of reaching them.
+        if let PhysicalKey::Code(key) = physical {
+            let ctrl = self.has_control_down_with_quirk();
+            let shift = self.has_shift_down();
+            let tab = self
+                .title
+                .as_mut()
+                .and_then(|t| t.tab_bar_key(key, ctrl, shift));
+            if let Some(sound) = tab {
+                if sound {
+                    self.audio.play_button_click();
+                }
+                return Ok(());
+            }
+        }
+        let (w, h) = self.gui_size();
+        match physical {
+            // `WorldListEntry.keyPressed`: Space joins too, with the button click sound.
+            PhysicalKey::Code(code @ (KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space))
+                if code != KeyCode::Space
+                    || self.title.as_mut().is_some_and(|t| {
+                        !t.has_caret_field() && (t.list_focused() || t.focused_button.is_some())
+                    }) =>
+            {
+                let (action, sound) = self
+                    .title
+                    .as_mut()
+                    .map_or((Action::None, false), |t| t.confirm_key_size((w, h)));
+                self.save_title_options();
+                if sound {
+                    self.audio.play_button_click();
+                }
+                self.title_action(event_loop, action)?;
+            }
+            PhysicalKey::Code(
+                key @ (KeyCode::Backspace
+                | KeyCode::Delete
+                | KeyCode::ArrowLeft
+                | KeyCode::ArrowRight
+                | KeyCode::Home
+                | KeyCode::End),
+            ) if self.title.as_mut().is_some_and(|t| t.has_caret_field()) => {
+                let (ctrl, shift) = (self.has_control_down(), self.has_shift_down());
+                if let Some(t) = self.title.as_mut() {
+                    t.field_key(key, ctrl, shift);
+                }
+            }
+            PhysicalKey::Code(
+                key @ (KeyCode::ArrowLeft
+                | KeyCode::ArrowRight
+                | KeyCode::ArrowUp
+                | KeyCode::ArrowDown),
+            ) => {
+                let shift = self.has_shift_down();
+                if let Some(t) = self.title.as_mut() {
+                    t.arrow_key(key, (w, h), shift);
+                }
+            }
+            PhysicalKey::Code(key)
+                if self
+                    .title
+                    .as_mut()
+                    .is_some_and(|t| t.page_missing_mods(key, (w, h))) => {}
+            PhysicalKey::Code(KeyCode::Backspace) => self.title_edit(None, true),
+            PhysicalKey::Code(KeyCode::Tab) => {
+                let shift = self.has_shift_down();
+                if let Some(t) = self.title.as_mut() {
+                    t.tab_dir(shift, (w, h));
+                }
+            }
+            PhysicalKey::Code(KeyCode::Escape) => {
+                if let Some(t) = self.title.as_mut() {
+                    t.escape();
+                    self.reopen_data_packs(event_loop)?;
+                }
+                self.save_title_options();
+            }
+            PhysicalKey::Code(KeyCode::F5) => {
+                if let Some(t) = self.title.as_mut() {
+                    t.refresh_servers();
+                }
+            }
+            _ => self.title_edit(text, false),
+        }
+        Ok(())
+    }
     /// Typing or a backspace in a title-screen field. A field that still only
     /// appends replaces a Select All selection before the edit.
     pub(super) fn title_edit(&mut self, typed: Option<&str>, backspace: bool) {

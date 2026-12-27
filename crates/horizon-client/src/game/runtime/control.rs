@@ -846,6 +846,16 @@ impl Game<'_> {
                     }
                     return ok();
                 }
+                // A title page takes the keys as from the window; `type` is for its text.
+                if self.title_input_active() {
+                    let action = arg(2)?;
+                    self.press_modifier_key(key, action != "up");
+                    if action != "up" && !self.screen_key_pressed(key, action == "repeat") {
+                        let physical = winit::keyboard::PhysicalKey::Code(key);
+                        self.title_key_press(event_loop, physical, None)?;
+                    }
+                    return ok();
+                }
                 self.require_world()?;
                 // KeyboardHandler.keyPress: the open screen's narration hears it.
                 super::narrator::narrate_key(&mut self.narration, key, arg(2)? != "up");
@@ -2126,6 +2136,41 @@ mod tests {
                 assert_eq!(response, Some(json!({ "queued": 96 })));
                 assert!(game.particles.is_empty(), "nothing has drained the queue");
             }
+        });
+    }
+
+    /// `key` on a title page does what the window's key does there; a held Shift is let go.
+    #[test]
+    #[ignore = "daily"]
+    fn the_title_takes_keys() {
+        struct NoLoop;
+        impl EventLoopCtl for NoLoop {
+            fn exit(&self) {}
+            fn set_control_flow(&self, _: winit::event_loop::ControlFlow) {}
+        }
+        let dir = tempfile::tempdir().unwrap();
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let mut title = game.new_title(dir.path().to_owned());
+            title.enter_singleplayer();
+            game.title = Some(title);
+            game.screen = Screen::Playing;
+            // no world yet: it opens the create screen
+            let main = |game: &Game<'_>| {
+                let mode = &game.title.as_ref().unwrap().mode;
+                matches!(mode, horizon_client::title::Mode::Main)
+            };
+            assert!(!main(game));
+            let (reply, _) = std::sync::mpsc::channel();
+            let key = |game: &mut Game<'_>, line: &str| {
+                game.control_command(line, &reply, &NoLoop).unwrap();
+            };
+            key(game, "key shift down");
+            assert!(game.has_shift_down());
+            key(game, "key shift up");
+            assert!(!game.has_shift_down());
+            assert!(!main(game));
+            key(game, "key esc tap");
+            assert!(main(game));
         });
     }
 

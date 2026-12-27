@@ -3,3 +3,4 @@
 horizon-client game::remote::tests::a_client_reads_what_every_entity_shows lib daily resources
 horizon-client game::native_block_entity_refs::tests::a_client_lists_the_block_entities_it_is_shown lib daily resources
 horizon-client game::native_title_request::tests::a_mod_orders_the_open_list_again lib daily resources
+horizon-client game::control::tests::the_title_takes_keys lib daily resources
