@@ -75,7 +75,8 @@ pub(super) fn reaches_in(
     let Some(locator) = locator() else {
         return Vec::new();
     };
-    reaching(chunk, pos, wanted, &|x, z| Some(locator.starts_at(x, z))).unwrap_or_default()
+    let starts = |x, z| Some(locator.starts_at(x, z));
+    reaching(&chunk.structure_refs, pos, wanted, &starts).unwrap_or_default()
 }
 
 /// [`structures_reaching_in`] for a read that loads and builds nothing: from the starts the
@@ -91,21 +92,48 @@ pub(super) fn cached_structures_reaching_in(
         return Some(Vec::new());
     }
     let locator = locator()?;
-    reaching(chunk, pos, &|_| true, &|x, z| {
-        locator.cached_starts_at(x, z)
-    })
+    let starts = |x, z| locator.cached_starts_at(x, z);
+    reaching(&chunk.structure_refs, pos, &|_| true, &starts)
 }
 
-/// The structures `chunk` refers to that hold `pos` by either read ([`Reach`]); `starts`
+/// [`cached_structures_reaching_in`] that builds what it lacks. The references of a chunk that
+/// isn't loaded are `ChunkGenerator.createReferences`': the starts within 8 chunks whose box
+/// reaches the chunk.
+pub(super) fn built_structures_reaching_in(
+    world: &horizon_client::world::World,
+    locator: &horizon_client::vanillagen::VanillaTerrain,
+    pos: [i32; 3],
+) -> Vec<Reach> {
+    let (cx, cz) = (pos[0] >> 4, pos[2] >> 4);
+    let starts = |x, z| Some(locator.starts_at(x, z));
+    if let Some(chunk) = world.chunks.get(&(cx, cz)) {
+        return reaching(&chunk.structure_refs, pos, &|_| true, &starts).unwrap_or_default();
+    }
+    let mut refs = Vec::new();
+    for (x, z) in (cx - 8..=cx + 8).flat_map(|x| (cz - 8..=cz + 8).map(move |z| (x, z))) {
+        for start in locator.starts_at(x, z) {
+            let reaches = |axis: usize, chunk: i32| {
+                let (min, max) = (start.bounding_box.min[axis], start.bounding_box.max[axis]);
+                min <= chunk * 16 + 15 && max >= chunk * 16
+            };
+            if reaches(0, cx) && reaches(2, cz) {
+                refs.push((Arc::from(&*start.name), (x, z)));
+            }
+        }
+    }
+    reaching(&refs, pos, &|_| true, &starts).unwrap_or_default()
+}
+
+/// The structures the references `refs` name that hold `pos` by either read ([`Reach`]); `starts`
 /// gives a chunk's starts. None when it can't give those of a chunk a wanted reference names.
 fn reaching(
-    chunk: &horizon_client::chunk::Chunk,
+    refs: &[(Arc<str>, (i32, i32))],
     pos: [i32; 3],
     wanted: &dyn Fn(&str) -> bool,
     starts: &dyn Fn(i32, i32) -> Option<Vec<Arc<StructureStart>>>,
 ) -> Option<Vec<Reach>> {
     let mut out: Vec<Reach> = Vec::new();
-    for (id, (sx, sz)) in &chunk.structure_refs {
+    for (id, (sx, sz)) in refs {
         if !wanted(id) {
             continue;
         }
@@ -188,7 +216,10 @@ mod tests {
         ));
         let mut chunk = Chunk::empty(home.x, home.z);
         chunk.structure_refs = vec![(Arc::from("minecraft:shipwreck"), (home.x, home.z))];
-        let at = |pos| reaching(&chunk, pos, &|_| true, &|_, _| Some(vec![start.clone()])).unwrap();
+        let at = |pos| {
+            let starts = |_, _| Some(vec![start.clone()]);
+            reaching(&chunk.structure_refs, pos, &|_| true, &starts).unwrap()
+        };
         let reach = |in_box, in_piece| {
             vec![Reach {
                 name: "minecraft:shipwreck".into(),

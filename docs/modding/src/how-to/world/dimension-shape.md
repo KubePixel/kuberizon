@@ -182,6 +182,8 @@ when it is parked. Obtain a chunk with `host.chunk(level, pos)`, then call
 `chunk.watchers(host)` to ask which players were sent it and have it inside their
 view distance; fake players watch nothing.
 
+`level.structures_at(host, pos)` lists the structures at a loaded position, and `level.structures_at_loading(host, pos)` at
+any, working out the starts it needs.
 `level.find_nearest_structure(host, structure, StructureSearch::new(origin, radius))` searches
 for a structure id or `#tag` and returns its structure and locate position. This is a
 synchronous, `/locate`-cost search, not a cheap loaded-chunk lookup: cache results and avoid

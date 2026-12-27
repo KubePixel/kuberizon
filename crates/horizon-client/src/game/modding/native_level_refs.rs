@@ -217,6 +217,27 @@ impl Game<'_> {
         )
     }
 
+    /// [`level_structures_at`](Self::level_structures_at) that builds the starts it needs.
+    pub(super) fn level_structures_at_loading(
+        &self,
+        level: LevelRef,
+        pos: [i32; 3],
+    ) -> Option<Vec<mod_api::StructureAt>> {
+        if let Some(held) = self.level_structures_at(level, pos) {
+            return Some(held);
+        }
+        let world = self.native_level_world(level)?;
+        let locator = if level.dimension() == self.dim.key() {
+            self.end.locator()
+        } else {
+            self.levels.parked_locator_of(level.dimension_id())
+        }?;
+        let found = super::structures::built_structures_reaching_in(world, &locator, pos);
+        let at =
+            |r: super::structures::Reach| mod_api::StructureAt::new(r.name, r.in_box, r.in_piece);
+        Some(found.into_iter().map(at).collect())
+    }
+
     /// `Biome.getTemperature(pos, seaLevel)`: the biome `level_biome_at` selects, with its
     /// modifier and the height cooling, as the level's weather reads it. On a client, by the
     /// biome table its server sent, which `live_features` is not.
@@ -4024,6 +4045,22 @@ mod environment_read_tests {
             };
             let unloaded = [in_box[0], in_box[1], in_box[2]];
             assert_eq!(overworld.structures_at(game, unloaded), None);
+            // The same answers without the chunk, and none where no start reaches.
+            for (pos, in_piece) in [(in_piece, true), (in_box, false)] {
+                let at = StructureAt::new(village.to_owned(), true, in_piece);
+                assert_eq!(overworld.structures_at_loading(game, pos), Some(vec![at]));
+            }
+            let above = [in_box[0], start.bounding_box.max[1] + 1, in_box[2]];
+            assert_eq!(
+                overworld.structures_at_loading(game, above),
+                Some(Vec::new())
+            );
+            assert!(
+                game.world
+                    .chunks
+                    .get(&(in_box[0] >> 4, in_box[2] >> 4))
+                    .is_none()
+            );
 
             refer(game, in_piece);
             refer(game, in_box);

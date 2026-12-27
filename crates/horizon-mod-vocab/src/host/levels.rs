@@ -158,6 +158,19 @@ pub trait LevelsBackend {
     #[access(WorldOnly)]
     fn level_structures_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<Vec<StructureAt>>;
     /// Side: server.
+    /// [`level_structures_at`](Self::level_structures_at) at any position, as vanilla answers after
+    /// `getChunk(x, z, ChunkStatus.STRUCTURE_REFERENCES)`: a chunk that isn't loaded refers to the
+    /// starts within 8 chunks whose box reaches it. It works those starts out on the server thread and
+    /// generates no terrain; the first ask of a region can take many milliseconds, so ask for a
+    /// command, not each tick. None on a client, for a stale level and for one whose generator
+    /// has no structures to look up (a mod's or a flat one).
+    #[access(WorldOnly)]
+    fn level_structures_at_loading(
+        &self,
+        level: LevelRef,
+        pos: [i32; 3],
+    ) -> Option<Vec<StructureAt>>;
+    /// Side: server.
     /// The block entities in the box from `min` to `max`, maxima exclusive, in the chunks of it
     /// that are loaded (`LevelChunk.getBlockEntities` over those chunks; Paper's
     /// `Chunk.getTileEntities`): each one's position and type id, sorted by position (x, then y,
