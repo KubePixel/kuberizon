@@ -72,7 +72,7 @@ impl Game<'_> {
     }
 
     /// The block entities in the box `min` to `max` (maxima exclusive) of an open server
-    /// level, in its loaded chunks, sorted by position (`LevelChunk.getBlockEntities` over the
+    /// level or the one a client shows, in its loaded chunks, sorted by position (`LevelChunk.getBlockEntities` over the
     /// box's chunks). None for an empty box, one wholly outside the level's height and one over
     /// more than 64 chunks.
     pub(super) fn level_block_entities(
@@ -81,7 +81,7 @@ impl Game<'_> {
         min: [i32; 3],
         max: [i32; 3],
     ) -> Option<Vec<mod_api::BlockEntityAt>> {
-        let world = self.native_level_world(level)?;
+        let world = self.native_level_read_world(level)?;
         if (0..3).any(|axis| min[axis] >= max[axis]) {
             return None;
         }
@@ -936,6 +936,30 @@ mod tests {
             assert_eq!(listed(game, [0, -100, 0], [16, -64, 16]), None, "below");
             assert!(listed(game, [0, 0, 0], [128, 1, 128]).is_some(), "8 by 8");
             assert_eq!(listed(game, [0, 0, 0], [129, 1, 128]), None, "9 by 8");
+        });
+    }
+
+    /// A client lists those of the level it shows, once it is in it.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_lists_the_block_entities_it_is_shown() {
+        use super::super::native_entity_refs::tests::with_client_game;
+        with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "listing-client").unwrap();
+            game.remote.as_mut().unwrap().logged_in = true;
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let chest = game.pack.assets.registry.default_state("minecraft:chest");
+            game.world.set(1, 64, 1, chest.unwrap()).unwrap();
+            game.world
+                .block_entities
+                .insert((1, 64, 1), BlockEntity::Chest(vec![None; 27]));
+            let level = game.native_client_level().unwrap();
+            let found = game.level_block_entities(level, [0, -64, 0], [16, 320, 16]);
+            let found: Vec<_> = found.unwrap().into_iter().map(|b| (b.pos, b.id)).collect();
+            assert_eq!(found, [([1, 64, 1], "minecraft:chest".to_owned())]);
         });
     }
 

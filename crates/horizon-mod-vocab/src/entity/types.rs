@@ -1428,8 +1428,9 @@ pub enum EntityShown {
     /// all its server tells it). None for an empty one.
     Item(Option<ItemStack>),
     /// The block of a block display (`BlockDisplay.getBlockState`), a minecart
-    /// (`AbstractMinecart.getDisplayBlockState`) or an enderman's hands
-    /// (`EnderMan.getCarriedBlock`). None for air.
+    /// (`AbstractMinecart.getDisplayBlockState`), an enderman's hands
+    /// (`EnderMan.getCarriedBlock`) or a falling block (`FallingBlockEntity.getBlockState`).
+    /// None for air.
     Block(Option<BlockState>),
     /// `Creeper.getSwelling`: how far its fuse is, past 1 in the last two ticks.
     Swelling(f32),

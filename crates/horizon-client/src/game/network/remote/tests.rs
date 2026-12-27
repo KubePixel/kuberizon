@@ -5769,6 +5769,23 @@ fn a_client_reads_what_every_entity_shows() {
             let display = RemoteTextDisplay::new(shows, [0.0; 3], 0.0);
             game.text_displays.insert(id, display);
         }
+        assert!(game.spawn_remote_projectile(
+            "minecraft:falling_block",
+            &play::AddEntity {
+                id: 73,
+                uuid: 73,
+                kind: 0,
+                position: [0.5, 70.0, 0.5],
+                velocity: [0.0; 3],
+                pitch: 0,
+                yaw: 0,
+                head_yaw: 0,
+                data: glowstone.0 as i32,
+            },
+            (0.0, 0.0),
+        ));
+        track(game, 73, "minecraft:falling_block");
+        assert_eq!(shown(game, 73), block);
         assert_eq!(shown(game, 70), Some(Shown::Block(None)));
         data(game, 70, vec![(23, s::BLOCK_STATE, state(glowstone))]);
         assert_eq!(shown(game, 70), block);

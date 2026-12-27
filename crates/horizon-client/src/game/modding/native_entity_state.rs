@@ -718,6 +718,9 @@ impl Game<'_> {
                 let cart = self.carts.iter().find(|c| c.id == id)?;
                 Some(block(self.display_state(cart)))
             }
+            Target::Falling(id) => {
+                Some(block(Some(self.falling.iter().find(|f| f.id == id)?.state)))
+            }
             Target::Tnt(id) => {
                 let tnt = self.tnts.iter().find(|t| t.id == id)?;
                 Some(EntityShown::Fuse(tnt.fuse as i32))

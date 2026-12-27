@@ -170,12 +170,12 @@ pub trait LevelsBackend {
         level: LevelRef,
         pos: [i32; 3],
     ) -> Option<Vec<StructureAt>>;
-    /// Side: server.
+    /// Side: both.
     /// The block entities in the box from `min` to `max`, maxima exclusive, in the chunks of it
     /// that are loaded (`LevelChunk.getBlockEntities` over those chunks; Paper's
     /// `Chunk.getTileEntities`): each one's position and type id, sorted by position (x, then y,
-    /// then z). Reads the level in place or parked and loads nothing; a block entity out for its
-    /// own tick is not listed during that tick. None on a client, for a stale or unavailable
+    /// then z). Reads any open server level, or the one a client shows, and loads nothing; a block
+    /// entity out for its own tick is not listed during that tick. None for a stale or unavailable
     /// level, for an empty box (a minimum not below its maximum), for one wholly outside the
     /// level's height and for one over more than 64 chunks.
     #[access(WorldOnly)]

@@ -32,10 +32,10 @@ Villagers use `start_sleeping`/`stop_sleeping`, not the raw player position sett
 
 `EntityRef::shown(host, partial)` answers what an entity shows of its own kind, on a server and on a client for every
 entity its server shows it: `EntityShown::Item` (a dropped item, an item frame, an item display, a thrown item, what an
-arrow gives back), `Block` (a block display, a minecart, an enderman's hands), `Swelling` (a creeper), `Fuse` (primed
+arrow gives back), `Block` (a block display, a minecart, an enderman's hands, a falling block), `Swelling` (a creeper), `Fuse` (primed
 TNT), `DarkTicks` (a glow squid), `Squish` (slimes and cubes) and `Beam` (a guardian's target and charge). None for any
 other kind. `EntityRef::is_invisible` and `glowing` answer on a client too, and `ClientHost::block_shows_beam(pos)` for
-a beacon or an end gateway.
+a beacon or an end gateway, whose places `LevelRef::block_entities` lists on both sides.
 
 ## Portals and leashes
 

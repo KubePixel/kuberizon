@@ -1,3 +1,4 @@
 # A client reads what its server's entities show, on a game with prepared resources.
 # PACKAGE TEST TARGET daily REASON
 horizon-client game::remote::tests::a_client_reads_what_every_entity_shows lib daily resources
+horizon-client game::native_block_entity_refs::tests::a_client_lists_the_block_entities_it_is_shown lib daily resources
