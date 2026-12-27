@@ -183,7 +183,7 @@ pub enum HostEvent {
     /// A guest left (state to save, entities to drop).
     Left(Box<Guest>),
     Packet(u32, Box<S>),
-    /// `handleClientTickEnd`'s movement reset, queued behind the packets that came
+    /// `handleClientTickEnd`'s movement reset for a rider, queued behind the packets that came
     /// before it: a `MoveVehicle` the game dispatches after the drain sets the rider's
     /// known movement first, and the reset keeps it for that tick (vanilla runs both
     /// handlers in packet order on the main thread). The position flag and the
@@ -4546,12 +4546,18 @@ impl Hub {
                     // to the game: a MoveVehicle of this drain sets the movement when
                     // the game dispatches it, and the reset must keep that move for the
                     // tick, not zero it before the move runs (vanilla's main thread
-                    // handles the two in packet order). The position flag and the
-                    // anticheat tick end have no queued move to wait for.
+                    // handles the two in packet order). A player's own moves are made in
+                    // this drain, so theirs resets here: behind it, the end of an earlier
+                    // client tick would take the move of the next. The position flag and
+                    // the anticheat tick end have no queued move to wait for.
                     self.guests.update(i, |g| {
                         g.position_this_tick = false;
                     });
-                    events.push(HostEvent::TickEnd(conn));
+                    if self.guests[i].vehicle.is_some() {
+                        events.push(HostEvent::TickEnd(conn));
+                    } else {
+                        self.client_tick_end(conn);
+                    }
                     self.anticheat_tick_end(i, events);
                 }
                 // ServerGamePacketListenerImpl.handleRecipeBookSeenRecipePacket:
@@ -4762,7 +4768,7 @@ impl Hub {
     }
 
     /// `handleClientTickEnd`'s movement reset (`ServerGamePacketListenerImpl.java:2256`),
-    /// applied by the game when it reaches the queued [`HostEvent::TickEnd`]: after the
+    /// for a rider applied by the game when it reaches the queued [`HostEvent::TickEnd`]: after the
     /// `MoveVehicle` packets queued before it, so a rider's move of the tick is kept and
     /// only a tick with no move of either zeroes the known movement. A guest that left
     /// mid-drain has nothing to reset.
