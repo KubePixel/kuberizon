@@ -76,6 +76,8 @@ impl Young {
     ) -> Vec<YoungSection> {
         let looks = self.looks.get_or_insert_default();
         looks.retain(|key, _| uploaded.contains_key(key));
+        // With none left nobody answers, so what the gone ones changed ends here.
+        self.changed = looks.values().any(Option::is_some);
         looks
             .keys()
             .map(|&key| YoungSection {
@@ -705,9 +707,12 @@ mod tests {
         young.answer([(a, Some(LOOK), false), (b, None, true)].into_iter());
         assert!(young.changed() && young.look(a) == Some(&LOOK) && young.look(b).is_none());
         assert_eq!(young.ask(&uploaded, 750, -64, now).len(), 1);
-        // Its column gone, it is forgotten; and an answer of vanilla's own changes nothing.
+        assert!(young.changed(), "it keeps its look until answered again");
+        // Its column gone, it is forgotten with its look; and an answer of vanilla's own
+        // changes nothing.
         uploaded.remove(&a);
         assert!(young.ask(&uploaded, 750, -64, now).is_empty());
+        assert!(!young.changed());
         young.answer([(b, None, false)].into_iter());
         assert!(!young.changed());
     }
