@@ -187,6 +187,18 @@ pub trait Commands {
         )
     }
     /// Side: server.
+    /// [`feedback`](Self::feedback) with `CommandSourceStack.sendSuccess`'s second argument: with
+    /// `broadcast_to_ops` the other operators read the gray `[name: line]` copy too, and a dedicated
+    /// server's log has it, by the `send_command_feedback` and `log_admin_commands` game rules. For a
+    /// command that changed something. Refuses what `feedback` does.
+    fn feedback_logged(&mut self, line: Text, broadcast_to_ops: bool) -> Result<(), TextFormError> {
+        crate::world::phase::unprovided(
+            "Commands::feedback_logged",
+            "feedback_logged",
+            crate::world::phase::LoadAccess::WorldOnly,
+        )
+    }
+    /// Side: server.
     /// Runs `line` (no slash) as the server's console does: permission
     /// level 4, from the overworld's spawn, with no output. A teleport to
     /// another level (`execute in minecraft:the_nether run tp Alex 0 70 0`)

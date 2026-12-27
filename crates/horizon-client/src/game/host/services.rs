@@ -77,7 +77,19 @@ impl Commands for Game<'_> {
     }
     fn feedback(&mut self, line: Text) -> Result<(), mod_api::text::TextFormError> {
         mod_api::__private::check_access("feedback", mod_api::__private::LoadAccess::WorldOnly);
-        self.native_feedback(line.try_into_engine(&())?);
+        self.native_feedback(line.try_into_engine(&())?, false);
+        Ok(())
+    }
+    fn feedback_logged(
+        &mut self,
+        line: Text,
+        broadcast_to_ops: bool,
+    ) -> Result<(), mod_api::text::TextFormError> {
+        mod_api::__private::check_access(
+            "feedback_logged",
+            mod_api::__private::LoadAccess::WorldOnly,
+        );
+        self.native_feedback(line.try_into_engine(&())?, broadcast_to_ops);
         Ok(())
     }
     fn detach_reply(&mut self) -> Option<mod_api::CommandReplyHandle> {

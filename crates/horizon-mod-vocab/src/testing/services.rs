@@ -37,6 +37,9 @@ impl Commands for FakeCommands {
         self.feedback.push(line);
         Ok(())
     }
+    fn feedback_logged(&mut self, line: Text, _: bool) -> Result<(), crate::text::TextFormError> {
+        self.feedback(line)
+    }
 }
 
 // no wire: in-process testing harness state, not a mod boundary payload.

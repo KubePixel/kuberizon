@@ -2006,14 +2006,17 @@ impl Game<'_> {
     }
     /// A command's success feedback, routed to its originating source using
     /// vanilla's silence, send-command-feedback and block/cart track-output rules.
-    pub(super) fn native_feedback(&mut self, line: Text) {
+    pub(super) fn native_feedback(&mut self, line: Text, broadcast_to_ops: bool) {
         let source = self.command_source.unwrap_or_else(|| self.player_source());
         self.with_source(
             super::commands::execute::Source {
                 dimension: source.origin_dimension,
                 ..source
             },
-            |game| game.feedback_unbroadcast(line),
+            |game| match broadcast_to_ops {
+                true => game.feedback(line),
+                false => game.feedback_unbroadcast(line),
+            },
         );
     }
     /// The player whose action or command a hook hears, as their state is
@@ -2988,7 +2991,9 @@ mod tests {
                     block.track_output = track;
                     block.last_output = None;
                 }
-                game.with_source(source, |game| game.native_feedback(Text::literal("answer")));
+                game.with_source(source, |game| {
+                    game.native_feedback(Text::literal("answer"), false);
+                });
                 let Some(BlockEntity::CommandBlock(block)) =
                     game.world.block_entities.get(&(1, 64, 1))
                 else {
@@ -3003,10 +3008,27 @@ mod tests {
                     block: None,
                     ..source
                 },
-                |game| game.native_feedback(Text::literal("silent")),
+                |game| game.native_feedback(Text::literal("silent"), true),
             );
             assert!(game.chat_capture.take().unwrap().is_empty());
             assert!(game.command_source.is_none());
+            // `sendSuccess(line, allowLogging)`: only a logged one goes to the operators, as
+            // `chat.type.admin`; the silent one above did not either.
+            assert!(game.admin_feedback.is_empty());
+            for (logged, copies) in [(false, 0), (true, 1)] {
+                let source = Source {
+                    silent: false,
+                    ..game.server_source()
+                };
+                game.with_source(source, |game| {
+                    game.native_feedback(Text::literal("answer"), logged);
+                });
+                assert_eq!(game.admin_feedback.len(), copies);
+            }
+            assert_eq!(
+                game.admin_feedback[0].0.translation_key(),
+                Some("chat.type.admin")
+            );
             game.as_guest(12, |game| {
                 let source = game.server_source();
                 game.with_source(source, |game| {
