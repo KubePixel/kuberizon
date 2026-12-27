@@ -279,6 +279,7 @@ impl Game<'_> {
             let light = self.world.light(key.0, key.1, key.2);
             let seed =
                 i64::from(self.pack.item_renderer.item_id(&stack.item)) + i64::from(stack.damage);
+            let start = out.len();
             for copy in item_render::cluster_poses(
                 &state,
                 pose,
@@ -287,6 +288,7 @@ impl Game<'_> {
             ) {
                 self.submit_item_world(&state, copy, vertex_light(light), out);
             }
+            self.drawn_block_entity_items([key.0, key.1, key.2], start, camera, alpha as f32, out);
         }
     }
 }

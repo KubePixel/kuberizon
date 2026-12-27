@@ -555,6 +555,12 @@ heads. Name the skin by the sprite `player_skin_sprite` or `head_item_skin` give
 `skin_pixels`, and set the meshes once for each skin, not each frame. They follow the pose, the hurt colour and Skin
 Customization by themselves, and go when the player leaves the world.
 
+## Lids
+
+`lid_openness(pos, openness, turn)` changes how far open a chest, an ender chest or a shulker box is drawn this frame:
+`event.openness = ease(event.openness)` gives the lid a curve of its own, past 1 to overshoot. `turn` is the part of
+its turn a shulker box's lid has made, for one that rises without turning.
+
 ## Copycat faces
 
 Ask `block_sprites` for the material's side faces, then use each face's `texture` and

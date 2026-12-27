@@ -1133,6 +1133,8 @@ pub enum AnimKind {
 pub struct BlockAnim {
     /// `ShulkerBoxBlockEntity` progress and progressOld.
     pub shulker: (f32, f32),
+    /// How much of its turn a shulker box's lid has made, where a mod parts it from its progress.
+    pub shulker_turn: Option<f32>,
     /// `BellBlockEntity.ticks` and the click direction while `shaking`.
     pub bell_ticks: i32,
     pub bell_shake: Option<&'static str>,
@@ -3542,11 +3544,14 @@ impl BlockEntityRenderer {
                     return;
                 };
                 // ShulkerBoxModel.setupAnim(getProgress(partial)): the lid rises and turns.
-                let (progress, old) = (scene.anim)(pos, AnimKind::Shulker).shulker;
+                let anim = (scene.anim)(pos, AnimKind::Shulker);
+                let (progress, old) = anim.shulker;
                 let progress = old + scene.partial * (progress - old);
+                let turn = anim.shulker_turn.unwrap_or(progress);
                 if world_aligned
                     && !crumbling
                     && progress == 0.0
+                    && turn == 0.0
                     && lights == diffuse_lights(scene.nether)
                     && let Some(closed) = &shapes.closed_shulkers
                 {
@@ -3602,7 +3607,7 @@ impl BlockEntityRenderer {
                         p[0] = 0.0;
                         p[1] = 24.0 - progress * 0.5 * 16.0;
                         p[2] = 0.0;
-                        p[4] = 270.0 * progress * (PI / 180.0);
+                        p[4] = 270.0 * turn * (PI / 180.0);
                     }
                 };
                 draw_part(model, "root", m, &lid, paint, out);

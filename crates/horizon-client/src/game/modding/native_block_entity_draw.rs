@@ -966,6 +966,28 @@ impl Game<'_> {
         Self::pose_vertices(pose, pos, camera, &mut out[start..]);
     }
 
+    /// The items a vault or a campfire at `pos` shows were drawn as `out[start..]`: what its
+    /// renderer drew besides a model is asked of the mods as any block entity's.
+    pub(in crate::game) fn drawn_block_entity_items(
+        &self,
+        pos: [i32; 3],
+        start: usize,
+        camera: DVec3,
+        partial: f32,
+        out: &mut Vec<Vertex>,
+    ) {
+        use mod_api::{__private::listened, HookId};
+        let submit = listened(HookId::VanillaBlockEntitySubmit);
+        if !submit && !listened(HookId::BlockEntityPose) {
+            return;
+        }
+        let state = self.world.block(pos[0], pos[1], pos[2]).0;
+        if submit {
+            self.mod_vanilla_block_entity(pos, state, start, camera, partial, out);
+        }
+        self.pose_block_entity(pos, state, start, camera, out);
+    }
+
     /// `block_overlay_pose`: the pose a mod gives the crack and the outline of the block at
     /// `pos` this frame, None while it is the identity (or not finite) or no mod listens.
     pub(in crate::game) fn block_overlay_pose(

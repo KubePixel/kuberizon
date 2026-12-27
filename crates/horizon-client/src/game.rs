@@ -5981,7 +5981,7 @@ impl Game<'_> {
         self.vault_geometry(camera, alpha, &mut out);
         // `CampfireRenderer`.
         self.mark_entity(out.len(), "");
-        self.campfire_geometry(camera, &mut out);
+        self.campfire_geometry(camera, alpha, &mut out);
         self.brushable_geometry(camera, &mut out);
         self.shelf_geometry(camera, &mut out);
         self.mark_entity(out.len(), "minecraft:ominous_item_spawner");
@@ -6195,7 +6195,17 @@ impl Game<'_> {
                 );
                 !self.block_entity_occluded(bounds)
             };
-            let anim = |p: [i32; 3], kind| self.block_anim_for(p, kind, alpha as f32);
+            let lid_hook = mod_api::__private::listened(mod_api::HookId::LidOpenness);
+            let anim = |p: [i32; 3], kind| {
+                let mut anim = self.block_anim_for(p, kind, alpha as f32);
+                if lid_hook && kind == crate::block_entity_render::AnimKind::Shulker {
+                    let (now, old) = anim.shulker;
+                    let [open, turn] = self.drawn_lid(p, old + alpha as f32 * (now - old));
+                    anim.shulker = (open, open);
+                    anim.shulker_turn = Some(turn);
+                }
+                anim
+            };
             let scene = BlockEntityScene {
                 camera,
                 spyglass_outline: self.camera_type.is_first_person() && self.scoping(),
@@ -6211,7 +6221,7 @@ impl Game<'_> {
                 translucent_sprites: &self.gui.atlas.translucent,
                 atlas_revision: self.gui.atlas.revision,
                 nether: self.nether_lighting(),
-                lid: &|p: [i32; 3]| self.chest_lid(p, alpha as f32),
+                lid: &|p: [i32; 3]| self.drawn_lid(p, self.chest_lid(p, alpha as f32))[0],
                 sign: &|p| match self.world.block_entities.get(&(p[0], p[1], p[2])) {
                     Some(BlockEntity::Sign(sign)) => Some(sign),
                     _ => None,
@@ -6225,7 +6235,8 @@ impl Game<'_> {
                 dynamic_visible: Some(&dynamic_visible),
             };
             let block_entity_cache = CacheOptions {
-                shulker_boxes: self.settings.horizon.cache_shulker_boxes,
+                // A lid a mod moves is posed afresh.
+                shulker_boxes: self.settings.horizon.cache_shulker_boxes && !lid_hook,
                 signs: self.settings.horizon.cache_signs,
                 decorated_pots: self.settings.horizon.cache_decorated_pots,
                 bells: self.settings.horizon.cache_bells,

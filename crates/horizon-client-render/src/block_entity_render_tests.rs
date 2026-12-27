@@ -733,8 +733,10 @@ fn shulker_cache_tracks_settled_poses_and_does_not_freeze_opening_animation() {
     let world = World::new(BlockStateId(0), 1);
     let sprites = sprites("entity/shulker/shulker");
     let pose = Cell::new((0.0, 0.0));
+    let turn = Cell::new(None);
     let anim = |_: [i32; 3], _| BlockAnim {
         shulker: pose.get(),
+        shulker_turn: turn.get(),
         ..Default::default()
     };
     let scene = Scene {
@@ -798,6 +800,27 @@ fn shulker_cache_tracks_settled_poses_and_does_not_freeze_opening_animation() {
     assert_same_vertices(&open, &render_uncached(&scene));
     assert_eq!(renderer.static_geometry.lock().unwrap().len, 1);
     assert_same_vertices(&open, &render_cached(&scene));
+
+    // ShulkerBoxModel.setupAnim: lid.setPos(0, 24 - progress * 0.5 * 16, 0) and yRot = 270 degrees
+    // * progress. A turn of its own keeps the height.
+    turn.set(Some(0.0));
+    let risen = render_uncached(&scene);
+    pose.set((0.0, 0.0));
+    turn.set(Some(1.0));
+    let turned = render_uncached(&scene);
+    let lid = closed.len() / 2..closed.len();
+    // From the camera, the block's middle is at (-1.5, 3.5).
+    let (cx, cz) = (-1.5, 3.5);
+    for i in lid {
+        let (shut, up, round) = (closed[i].pos, risen[i].pos, turned[i].pos);
+        assert_eq!([up[0], up[2]], [shut[0], shut[2]]);
+        assert!((up[1] - shut[1] - 0.5).abs() < 1e-5, "{up:?} {shut:?}");
+        assert!((round[1] - shut[1]).abs() < 1e-5);
+        let (x, z) = (shut[0] - cx, shut[2] - cz);
+        let (rx, rz) = (round[0] - cx, round[2] - cz);
+        // Three quarters round, one way or the other as the model stands upside down.
+        assert!((rx.abs() - z.abs()).abs() < 1e-5 && (rz.abs() - x.abs()).abs() < 1e-5);
+    }
 }
 
 #[test]

@@ -147,7 +147,7 @@ impl Game<'_> {
     /// turned to `Direction.from2DDataValue((i + facing) % 4)`, laid flat
     /// (90° about X), at a corner and three eighths of its size, drawn as a
     /// FIXED item seeded by the block's position plus the slot.
-    pub(super) fn campfire_geometry(&self, camera: glam::DVec3, out: &mut Vec<Vertex>) {
+    pub(super) fn campfire_geometry(&self, camera: glam::DVec3, alpha: f64, out: &mut Vec<Vertex>) {
         for (key, entity) in self
             .world
             .block_entities
@@ -180,6 +180,7 @@ impl Game<'_> {
             };
             let light = vertex_light(self.world.light(key.0, key.1, key.2));
             let packed = BlockPos::new(key.0, key.1, key.2).pack();
+            let start = out.len();
             for (i, stack) in c.items.iter().enumerate() {
                 let Some(stack) = stack else {
                     continue;
@@ -199,6 +200,7 @@ impl Game<'_> {
                     * glam::Mat4::from_scale(glam::Vec3::splat(0.375));
                 self.submit_item_world(&item, pose, light, out);
             }
+            self.drawn_block_entity_items([key.0, key.1, key.2], start, camera, alpha as f32, out);
         }
     }
 

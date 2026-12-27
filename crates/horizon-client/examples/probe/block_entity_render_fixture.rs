@@ -316,6 +316,7 @@ pub fn main() -> Result<()> {
             .collect();
         let anim = BlockAnim {
             shulker: (float(&case["progress"]), float(&case["progressOld"])),
+            shulker_turn: None,
             bell_ticks: int(&case["bellTicks"]),
             bell_shake: case["shake"].as_str().map(intern),
             conduit: (
