@@ -826,6 +826,19 @@ impl WorldDrawContext for GameWorldDrawContext<'_, '_> {
         self.game
             .native_world_draw_model(&mut *self.surface, model, instance, shade)
     }
+    fn draw_block_lit(
+        &mut self,
+        state: BlockState,
+        pos: [i32; 3],
+        instance: &ModelInstance,
+        shade: TerrainShade,
+    ) -> Result<(), InstanceError> {
+        let state = state
+            .try_into_engine(&())
+            .map_err(|_| InstanceError::Model(mod_api::ModelError::UnknownModel))?;
+        self.game
+            .native_world_draw_state(&mut *self.surface, state, pos, instance, shade)
+    }
     fn draw_item_lit(
         &mut self,
         stack: &ItemStack,

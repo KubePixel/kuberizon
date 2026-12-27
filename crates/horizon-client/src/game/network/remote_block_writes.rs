@@ -24,6 +24,11 @@ impl Game<'_> {
             self.forget_moving_piston(at);
             self.moving_pistons_stale = true;
         }
+        if previous != state && mod_api::__private::listened(mod_api::HookId::ClientBlockChanged) {
+            let (old, new) = (previous, state);
+            let call = crate::game::native_hooks::ClientBlockChangedCall { pos, old, new };
+            self.native_client_block_changed(call);
+        }
         // No event values or level adapter while no part listens: one flag check.
         if !mod_api::__private::has_scoped_hook(mod_api::HookId::OnBlockStateChange) {
             return;

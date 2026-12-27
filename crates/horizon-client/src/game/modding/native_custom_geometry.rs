@@ -1456,6 +1456,28 @@ mod tests {
             }
             cx.draw_model_lit(stone, &copy(-5.0), TerrainShade::Model)
                 .unwrap();
+            // The same block by its state draws the same quads.
+            let mut by_state = WorldGeometry::default();
+            by_state.reset([far, 70.0, 0.0], Mat4::IDENTITY, [0.0; 2]);
+            by_state.take_block_entities_from_now();
+            let mut by_model = WorldGeometry::default();
+            by_model.reset([far, 70.0, 0.0], Mat4::IDENTITY, [0.0; 2]);
+            by_model.take_block_entities_from_now();
+            let registry = &game.pack.assets.registry;
+            let ice_state = registry.default_state("minecraft:ice").unwrap();
+            game.native_world_draw_state(
+                &mut by_state,
+                ice_state,
+                [0; 3],
+                &copy(-5.0),
+                TerrainShade::Model,
+            )
+            .unwrap();
+            context(game, &mut by_model)
+                .draw_model_lit(ice, &copy(-5.0), TerrainShade::Model)
+                .unwrap();
+            let quads = |draw: &mut WorldGeometry| format!("{:?}", draw.take_block_entities());
+            assert_eq!(quads(&mut by_state), quads(&mut by_model));
             assert!(cx.draw_item_lit(
                 &diamond,
                 ItemDisplayContext::Fixed,

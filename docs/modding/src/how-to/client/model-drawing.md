@@ -555,6 +555,12 @@ heads. Name the skin by the sprite `player_skin_sprite` or `head_item_skin` give
 `skin_pixels`, and set the meshes once for each skin, not each frame. They follow the pose, the hurt colour and Skin
 Customization by themselves, and go when the player leaves the world.
 
+## Blocks that move
+
+To move a block a player or the server just changed (a door that swings, a block that drops into its place), listen to
+`client_block_changed(pos, old, new)` and draw the state with `WorldDrawContext::draw_block_lit(state, pos, instance,
+shade)`: its own model, whichever mod or pack made it, in the variant and tint it has at `pos`, moved by `instance`.
+
 ## Lids
 
 `lid_openness(pos, openness, turn)` changes how far open a chest, an ender chest or a shulker box is drawn this frame:

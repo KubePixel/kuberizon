@@ -1032,4 +1032,17 @@ pub trait WorldDrawContext {
     ) -> bool {
         unimplemented!("WorldDrawContext::textured_quads")
     }
+    /// [`Self::draw_model_lit`] of the model a block in `state` rests with at `pos`: the variant
+    /// its position picks, and its tinted faces in the block's colour there (`BlockColors`, the
+    /// biome's) times `instance`'s tint. For a block that moves whose model the mod cannot name
+    /// beforehand, another mod's or a resource pack's. Nothing is drawn for a block without one.
+    fn draw_block_lit(
+        &mut self,
+        state: BlockState,
+        pos: [i32; 3],
+        instance: &ModelInstance,
+        shade: TerrainShade,
+    ) -> Result<(), InstanceError> {
+        unimplemented!("WorldDrawContext::draw_block_lit")
+    }
 }

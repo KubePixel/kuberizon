@@ -6,7 +6,7 @@
 //! to near because the pass writes no depth for them.
 use super::{
     Game,
-    minecarts::{emit_model_faces, scale_tint_alpha},
+    minecarts::{PreparedModelFace, emit_model_faces, scale_tint_alpha},
     native_block_entity_draw::BlockEntityDraw,
     native_scene::{face_shade, shaded},
 };
@@ -208,13 +208,66 @@ impl Game<'_> {
             .standalone_geometry
             .faces(fields.slot)
             .ok_or(InstanceError::Model(ModelError::UnknownModel))?;
+        let translucent = self
+            .standalone_geometry
+            .instance_slot(fields.slot)
+            .is_some_and(|slot| slot.translucent);
+        let tint = |index| (index >= 0).then_some(copy.tint & 0xFF_FFFF);
+        self.draw_lit_faces(draw, faces, translucent, tint, copy, shade)
+    }
+
+    /// `WorldDrawContext::draw_block_lit`.
+    pub(in crate::game) fn native_world_draw_state(
+        &self,
+        draw: &mut WorldGeometry,
+        state: horizon_world::registry::BlockStateId,
+        pos: [i32; 3],
+        copy: &ModelInstance,
+        shade: TerrainShade,
+    ) -> Result<(), InstanceError> {
+        validate_instances(std::slice::from_ref(copy))?;
+        let mut models = Vec::new();
+        let at = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
+        (self.pack.render.model_catalog)
+            .models_at(state, at, &mut models)
+            .map_err(|_| InstanceError::Model(ModelError::UnknownModel))?;
+        let sprites = &self.gui.atlas.sprites;
+        let faces: Vec<_> = (models.iter().flat_map(|model| &model.faces))
+            .filter_map(|face| {
+                let sprite = sprites.get(self.pack.layer_names.get(&face.layer)?)?;
+                Some(PreparedModelFace::new(&face.quad, *sprite))
+            })
+            .collect();
+        let translucent = (models.iter().flat_map(|model| &model.faces)).any(|f| f.translucent);
+        let tint = |index| {
+            let [r, g, b] = [16, 8, 0].map(|shift| {
+                let block = self
+                    .block_tint_color(state, index, pos)
+                    .unwrap_or(0xFF_FFFF);
+                (block >> shift & 255) * (copy.tint >> shift & 255) / 255
+            });
+            (index >= 0).then_some(r << 16 | g << 8 | b)
+        };
+        self.draw_lit_faces(draw, &faces, translucent, tint, copy, shade)
+    }
+
+    /// `faces` as `copy` places and lights them, shaded by `shade`.
+    fn draw_lit_faces(
+        &self,
+        draw: &mut WorldGeometry,
+        faces: &[PreparedModelFace],
+        translucent: bool,
+        tint: impl Fn(i32) -> Option<u32>,
+        copy: &ModelInstance,
+        shade: TerrainShade,
+    ) -> Result<(), InstanceError> {
         let at = (DVec3::from(copy.origin) - DVec3::from(draw.camera())).as_vec3();
         let mut quads = Vec::new();
         emit_model_faces(
             faces.iter().map(|face| (*face, pack_light(copy.light))),
             Mat4::from_translation(at) * row_major_3x4(copy.transform),
             true,
-            |index| (index >= 0).then_some(copy.tint & 0xFF_FFFF),
+            tint,
             &mut quads,
         );
         scale_tint_alpha(&mut quads, faces, copy.tint);
@@ -231,10 +284,6 @@ impl Game<'_> {
                 }
             }
         }
-        let translucent = self
-            .standalone_geometry
-            .instance_slot(fields.slot)
-            .is_some_and(|slot| slot.translucent);
         if translucent {
             draw.translucent_quads(&quads)
         } else {
