@@ -112,12 +112,8 @@ fn use_effects_component_recipe_decodes_defaults_bounds_and_matches() {
         .unwrap()
         .other("minecraft:use_effects")
         .unwrap();
-    assert_eq!(decoded.get("can_sprint"), Some(&Tag::Byte(0)));
-    assert_eq!(decoded.get("interact_vibrations"), Some(&Tag::Byte(1)));
-    assert_eq!(
-        decoded.get("speed_multiplier"),
-        Some(&Tag::Float(0.2_f32.to_bits())),
-    );
+    // `optionalFieldOf(name, default)` writes no field that holds its default.
+    assert_eq!(decoded, &Tag::compound([] as [(&str, Tag); 0]));
     let mut stack = ItemStack::new("minecraft:stick", 1);
     for payload in [
         None,

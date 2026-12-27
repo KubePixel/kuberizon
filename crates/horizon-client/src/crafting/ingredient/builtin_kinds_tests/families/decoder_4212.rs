@@ -88,14 +88,8 @@ fn attack_range_persistent_codec_matches_recipes_without_candidate_allocations()
             .data()
             .unwrap()
             .other("minecraft:attack_range"),
-        Some(&Tag::compound([
-            ("min_reach", Tag::Float(0.0f32.to_bits())),
-            ("max_reach", Tag::Float(3.0f32.to_bits())),
-            ("min_creative_reach", Tag::Float(0.0f32.to_bits())),
-            ("max_creative_reach", Tag::Float(5.0f32.to_bits())),
-            ("hitbox_margin", Tag::Float(0.3f32.to_bits())),
-            ("mob_factor", Tag::Float(1.0f32.to_bits())),
-        ]))
+        // `optionalFieldOf(name, default)` writes no field that holds its default.
+        Some(&Tag::compound([] as [(&str, Tag); 0]))
     );
     let full = compile(
         json!({"minecraft:attack_range":{"min_reach":1,"max_reach":2,
