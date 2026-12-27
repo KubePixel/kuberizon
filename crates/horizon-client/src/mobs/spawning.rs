@@ -151,9 +151,7 @@ pub(in crate::mobs) mod tests {
     use crate::mobs::finalize::{Attr, has_modifier, value};
 
     pub(in crate::mobs) fn types() -> Option<crate::mobs::MobTypes> {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/horizon-client")
-            .join(horizon_core::VANILLA_VERSION);
+        let root = crate::test_resources::root();
         if !root.join("items.json").exists() {
             return None;
         }
@@ -219,9 +217,7 @@ pub(in crate::mobs) mod tests {
         static LEVEL: std::sync::OnceLock<std::sync::Mutex<Level>> = std::sync::OnceLock::new();
         let mut level = LEVEL
             .get_or_init(|| {
-                let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../.local/horizon-client")
-                    .join(horizon_core::VANILLA_VERSION);
+                let root = crate::test_resources::root();
                 let defaults = horizon_world::item_defaults::read(&root).unwrap();
                 std::sync::Mutex::new(Level {
                     registries: crate::mobs::finalize::SpawnRegistries::load(&root),

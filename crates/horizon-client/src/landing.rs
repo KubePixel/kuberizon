@@ -818,9 +818,7 @@ mod tests {
     fn datapack_damage_landing_uses_world_armor_tags_and_exhaustion() {
         use crate::{assets::Assets, motion::MotionResources, world::World};
         use horizon_world::loot::PackOverlay;
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/horizon-client")
-            .join(horizon_core::VANILLA_VERSION);
+        let root = crate::test_resources::root();
         let assets = Assets::load(&root).unwrap();
         let render = assets
             .reload(&horizon_assets::resource_source::ResourceRoot::directory(

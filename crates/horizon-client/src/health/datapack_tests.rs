@@ -4,9 +4,7 @@ use super::*;
 #[ignore = "daily"]
 fn datapack_damage_new_world_drops_a_removed_resource_root_definition() {
     use horizon_world::loot::PackOverlay;
-    let prepared = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.local/horizon-client")
-        .join(horizon_core::VANILLA_VERSION);
+    let prepared = crate::test_resources::root();
     let root = std::env::temp_dir().join(format!("horizon-damage-root-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("data/demo/damage_type")).unwrap();
@@ -46,9 +44,7 @@ fn datapack_damage_new_world_drops_a_removed_resource_root_definition() {
 #[test]
 #[ignore = "daily"]
 fn datapack_damage_initial_snapshot_uses_the_prepared_worlds_features() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.local/horizon-client")
-        .join(horizon_core::VANILLA_VERSION);
+    let root = crate::test_resources::root();
     let world =
         std::env::temp_dir().join(format!("horizon-damage-features-{}", std::process::id()));
     let pack = world.join("datapacks/feature_damage");
@@ -99,9 +95,7 @@ fn datapack_damage_initial_snapshot_uses_the_prepared_worlds_features() {
 #[ignore = "daily"]
 fn datapack_damage_uses_custom_identity_armor_fire_and_reloaded_tags() {
     use horizon_world::loot::PackOverlay;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.local/horizon-client")
-        .join(horizon_core::VANILLA_VERSION);
+    let root = crate::test_resources::root();
     let assets = crate::assets::Assets::load(&root).unwrap();
     let resources = crate::motion::MotionResources::load(&root, &assets).unwrap();
     let files = vec![

@@ -1,11 +1,31 @@
 //! Shared item-data producer for tests and standalone probes, not a runtime API.
 
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use horizon_world::{
     item_defaults::ItemData,
     native_load_context::{DataLoadOrigin, LoadContext, LoadInputs, LoopContext, LoopSide},
 };
+
+/// The prepared game files: `HORIZON_RESOURCES`, else the checkout's `.local`.
+#[allow(
+    dead_code,
+    reason = "standalone probes that include this file name their own root"
+)]
+pub(crate) fn root() -> PathBuf {
+    std::env::var_os("HORIZON_RESOURCES").map_or_else(
+        || {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../.local/horizon-client")
+                .join(horizon_core::VANILLA_VERSION)
+        },
+        PathBuf::from,
+    )
+}
 
 pub(crate) fn item_data(
     root: &Path,
