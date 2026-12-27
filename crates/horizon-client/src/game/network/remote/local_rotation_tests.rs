@@ -35,6 +35,51 @@ pub(super) fn finish_login(server: &mut Connection) {
     server.recv().unwrap(); // Finish configuration.
 }
 
+/// `LocalPlayer.setPos`: the player stands there at once, the frame eases from where it was, and
+/// the tick's own sync tells the server.
+#[test]
+#[ignore = "daily"]
+fn a_mod_puts_the_local_player_on_a_seat_and_the_tick_sends_it() {
+    mod_platform::testing::with_mods(Vec::new().into(), || {
+        with_client_game(|game| {
+            assert!(!game.set_local_position([0.0; 3]), "no world");
+            let mut server = Connection::local(logged_client(game));
+            finish_login(&mut server);
+            game.title = None;
+            let start = Vec3::new(0.5, 64.0, 0.5);
+            let mut player = PlayerMotion::new(game.motion, start).unwrap();
+            player.velocity = Vec3::new(0.0, -0.0784, 0.0);
+            game.player = Some(player);
+            game.previous_position = start;
+            game.remote_send_state(0);
+            for bad in [f64::NAN, f64::INFINITY] {
+                assert!(!game.set_local_position([0.5, bad, 0.5]));
+            }
+            // The seat of a stair facing north: 0.4 behind its middle.
+            assert!(game.set_local_position([2.5, 64.5, 3.9]));
+            let player = game.player.as_ref().unwrap();
+            assert_eq!(player.position, Vec3::new(2.5, 64.5, 3.9));
+            assert_eq!(player.velocity, Vec3::new(0.0, -0.0784, 0.0));
+            assert_eq!(game.previous_position, start);
+            game.send(S::Punch(horizon_protocol::packets::Empty));
+            game.remote_send_state(0);
+            game.send(S::Punch(horizon_protocol::packets::Empty));
+            let (mut fences, mut sent) = (0, Vec::new());
+            while fences < 2 {
+                let (id, payload) = server.recv().unwrap();
+                match S::decode(id, &payload).unwrap() {
+                    S::Punch(_) => fences += 1,
+                    S::MovePlayerPos(p) => sent.push((fences, [p.x, p.y, p.z])),
+                    S::MovePlayerPosRot(p) => sent.push((fences, [p.x, p.y, p.z])),
+                    _ => {}
+                }
+            }
+            // The first is the join's own sync, the second this one's: none from the call itself.
+            assert_eq!(sent, [(0, [0.5, 64.0, 0.5]), (1, [2.5, 64.5, 3.9])]);
+        });
+    });
+}
+
 /// The move packets the client sent before a fence, as (kind, yaw, pitch).
 fn sent_moves(
     game: &crate::game::Game<'_>,

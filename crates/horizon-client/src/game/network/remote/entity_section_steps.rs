@@ -43,7 +43,7 @@ impl Game<'_> {
         }
     }
 
-    pub(super) fn remote_entity_section_step(&mut self, id: u32, from: Vec3, to: Vec3) {
+    pub(in crate::game) fn remote_entity_section_step(&mut self, id: u32, from: Vec3, to: Vec3) {
         self.entity_section_step(id, [from.x, from.y, from.z], [to.x, to.y, to.z]);
     }
 }

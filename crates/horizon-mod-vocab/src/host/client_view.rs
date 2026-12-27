@@ -197,6 +197,15 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn set_local_rotation(&mut self, yaw: f32, pitch: f32) -> Result<(), LocalRotationError>;
     /// Side: client.
+    /// Moves the local player's feet to `position` (`Entity.setPos`), through blocks as vanilla's
+    /// does: velocity, look and fall distance stay, and the frame eases there from the last tick's
+    /// position. Sends no packet of its own: this client tick's player sync tells the server, which
+    /// judges the move as any other and may put the player back when it is too far or into a block.
+    /// A rider is put back on its seat by its vehicle's next tick. False, changing nothing, outside a
+    /// client world and for a value that is not finite.
+    #[access(WorldOnly)]
+    fn set_local_position(&mut self, position: [f64; 3]) -> bool;
+    /// Side: client.
     /// The entity the view follows (`Minecraft.getCameraEntity`): the entity a server attached
     /// the camera to, else the local player. None outside a client world.
     #[access(ClientSetup)]

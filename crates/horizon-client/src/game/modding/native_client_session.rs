@@ -174,6 +174,23 @@ impl Game<'_> {
         Ok(())
     }
 
+    /// `Entity.setPos` of the local player by a client mod: the previous position stays, so the
+    /// frame eases there, and the tick's player sync (`remote_send_state`) sends the move.
+    pub(in crate::game) fn set_local_position(&mut self, position: [f64; 3]) -> bool {
+        if self.native_session().is_none() || !position.iter().all(|v| v.is_finite()) {
+            return false;
+        }
+        let Some(player) = self.player.as_mut() else {
+            return false;
+        };
+        let to = horizon_core::geometry::Vec3::new(position[0], position[1], position[2]);
+        let from = std::mem::replace(&mut player.position, to);
+        if let Ok(id) = u32::try_from(self.own_entity_id()) {
+            self.remote_entity_section_step(id, from, to);
+        }
+        true
+    }
+
     /// Existing local frame counters; None outside a logged-in client world.
     /// This read collects no history and sends nothing anywhere.
     pub(super) fn native_client_frame_stats(&self) -> Option<ClientFrameStats> {
