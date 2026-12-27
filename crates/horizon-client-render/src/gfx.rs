@@ -9888,6 +9888,12 @@ impl Renderer {
             self.instances = buffer;
         }
         self.origins.clear();
+        if changed {
+            // Not in a GPU frame: `visible` leaves out what GPU culling draws.
+            self.mod_terrain
+                .young
+                .drawn(visible.iter().map(|v| v.key), now);
+        }
         let (sections, retiring) = (&self.sections, &self.lod_retiring);
         laps.lap("r_cameras");
         // `LevelRenderer.extractSectionDrawGroups`: each section's `getVisibility`. Once
@@ -9943,7 +9949,8 @@ impl Renderer {
             let instances: Vec<_> = (self.origins.iter().zip(keys))
                 .map(|(&stock, key)| {
                     let age = mod_terrain::age(key.and_then(|key| uploaded.get(&key)), now);
-                    mod_terrain::Instance::new(stock, key.and_then(|key| young.look(key)), age)
+                    let look = key.and_then(|key| young.look(key));
+                    mod_terrain::Instance::new(stock, look, age, key)
                 })
                 .collect();
             self.uploads.buffer(

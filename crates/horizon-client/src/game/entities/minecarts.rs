@@ -2433,10 +2433,20 @@ pub(super) struct PreparedModelFace {
 }
 
 impl PreparedModelFace {
-    /// How bright terrain draws it by its side alone (`BlockModelLighter`, no ambient occlusion).
-    pub(in crate::game) fn block_shade(&self, nether: bool) -> f32 {
+    /// How bright terrain draws it by its side alone (`BlockModelLighter`, no ambient occlusion),
+    /// turned by `transform`: between two sides, each counts by the square of its share.
+    pub(in crate::game) fn block_shade(&self, nether: bool, transform: glam::Mat4) -> f32 {
+        use horizon_assets::model::Direction as D;
         self.shade.map_or(1.0, |side| {
-            horizon_client::mesher::cardinal_shade(nether, side)
+            let side = horizon_client::item_render::direction_vector(side);
+            let normal = transform.transform_vector3(side).normalize_or(side);
+            let y = if normal.y > 0.0 { D::Up } else { D::Down };
+            [D::East, y, D::South]
+                .map(|side| horizon_client::mesher::cardinal_shade(nether, side))
+                .into_iter()
+                .zip((normal * normal).to_array())
+                .map(|(shade, share)| shade * share)
+                .sum()
         })
     }
     pub(super) fn new(

@@ -980,8 +980,9 @@ pub trait WorldDrawContext {
     }
     /// Draw one copy of the resolved `model` in the world, writing depth, as a block that moves is
     /// drawn: `instance` places, tints, lights and overlays it. [`TerrainShade::Model`] shades its
-    /// faces by their side in the model as terrain does (1, 0.8, 0.6 and 0.5), however the copy is
-    /// turned, so it matches the resting block but for ambient occlusion; `Entity` shades it as
+    /// faces by the side they look to once `instance` turned them, as terrain does (1, 0.8, 0.6 and
+    /// 0.5, and between them on the way), so it matches the resting block at both ends of a turn but
+    /// for ambient occlusion; `Entity` shades it as
     /// [`Self::draw_model_instances`] does. A model with a translucent face is taken: the view's
     /// translucent copies draw after its other entities, far to near, before the world's water and
     /// glass. Each copy is built on the CPU: draw many equal opaque ones with

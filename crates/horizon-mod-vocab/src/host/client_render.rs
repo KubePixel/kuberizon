@@ -361,7 +361,9 @@ pub trait ClientRenderClientHost {
     /// `TerrainPoint` has `position` (from the camera) and `block` (from the section's lowest
     /// corner), in blocks, `visibility` (0 to 1) and `fade`, the colour it comes out of, as the
     /// `terrain_sections` hook left them, `age`, seconds since the section's first mesh came (3600
-    /// at most, and for far terrain), and `time`, seconds of game time that start over every 1200.
+    /// at most, and for far terrain), `time`, seconds of game time that start over every 1200, and
+    /// `section`, the section's coordinates, each from 0 to 1023 and over again (0 for far
+    /// terrain): the same for all its points, whatever the camera does.
     /// Start any other name with the mod's id. A function that does not compile is refused with
     /// its line and why, and nothing changes; one the graphics device refuses is logged and the
     /// terrain draws as before. One mod's at a time: refused while another's is there.
@@ -372,4 +374,12 @@ pub trait ClientRenderClientHost {
     /// built in the frame after: set it once, not each tick.
     #[access(PublishedResources)]
     fn set_terrain_shader(&mut self, functions: Option<&str>) -> Result<(), String>;
+    /// Side: client.
+    /// Seconds since the section whose lowest corner is `origin` (`TerrainSection::origin`) was
+    /// first in view, for land that comes in when the player first looks at it. None before that,
+    /// and for a section the `terrain_sections` hook does not list. Counted while a mod changes
+    /// some section or the terrain's shader: one that waits to be seen keeps `visibility` 0 (or
+    /// its start) and `done` false until then.
+    #[access(WorldOnly)]
+    fn terrain_section_seen(&self, origin: [i32; 3]) -> Option<f32>;
 }

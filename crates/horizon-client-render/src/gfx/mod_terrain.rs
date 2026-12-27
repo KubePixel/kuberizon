@@ -49,6 +49,8 @@ pub struct YoungSection {
 #[derive(Default)]
 pub(super) struct Young {
     looks: Option<FxHashMap<SectionKey, Option<SectionLook>>>,
+    /// When each of them was first in view, in a frame drawn from the CPU's lists.
+    seen: FxHashMap<SectionKey, Instant>,
     changed: bool,
 }
 
@@ -57,6 +59,15 @@ impl Young {
     pub(super) fn uploaded(&mut self, key: SectionKey) {
         if let Some(looks) = &mut self.looks {
             looks.insert(key, None);
+            self.seen.remove(&key);
+        }
+    }
+    /// A frame draws these sections.
+    pub(super) fn drawn(&mut self, keys: impl Iterator<Item = SectionKey>, now: Instant) {
+        if let Some(looks) = self.looks.as_ref().filter(|looks| !looks.is_empty()) {
+            for key in keys.filter(|key| looks.contains_key(key)) {
+                self.seen.entry(key).or_insert(now);
+            }
         }
     }
     /// Whether any section draws otherwise than vanilla's.
@@ -76,6 +87,7 @@ impl Young {
     ) -> Vec<YoungSection> {
         let looks = self.looks.get_or_insert_default();
         looks.retain(|key, _| uploaded.contains_key(key));
+        self.seen.retain(|key, _| looks.contains_key(key));
         // With none left nobody answers, so what the gone ones changed ends here.
         self.changed = looks.values().any(Option::is_some);
         looks
@@ -104,8 +116,8 @@ impl Young {
 }
 
 /// One section's instance for [`Pipelines`]: the stock one, then the rows of its transform, then
-/// its colour (`0xFFRRGGBB`, 0 for the fog's), its visibility (below 0 for vanilla's) and the
-/// seconds since its first upload.
+/// its colour (`0xFFRRGGBB`, 0 for the fog's), its visibility (below 0 for vanilla's), the
+/// seconds since its first upload and its coordinates ([`section_bits`]).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(super) struct Instance {
@@ -117,8 +129,19 @@ pub(super) struct Instance {
 /// How many stock instances one [`Instance`] takes in the instance buffer.
 pub(super) const INSTANCE_UNITS: u64 = (std::mem::size_of::<Instance>() / 16) as u64;
 
+/// A section's coordinates for the shader, each from 0 to 1023 and over again.
+fn section_bits((x, y, z): SectionKey) -> u32 {
+    let low = |at: i32| at as u32 & 1023;
+    low(x) | low(y) << 10 | low(z) << 20
+}
+
 impl Instance {
-    pub(super) fn new(stock: [f32; 4], look: Option<&SectionLook>, age: f32) -> Self {
+    pub(super) fn new(
+        stock: [f32; 4],
+        look: Option<&SectionLook>,
+        age: f32,
+        key: Option<SectionKey>,
+    ) -> Self {
         let visibility = look.and_then(|l| l.visibility).unwrap_or(-1.0);
         let mix = look.and_then(|l| l.mix);
         Self {
@@ -128,7 +151,7 @@ impl Instance {
                 mix.map_or(0, |rgb| 0xFF00_0000 | rgb),
                 visibility.to_bits(),
                 age.min(OLD).to_bits(),
-                0,
+                key.map_or(0, section_bits),
             ],
         }
     }
@@ -163,12 +186,14 @@ struct TerrainPoint {
     age: f32,
     // Seconds of game time, from 0 again every 1200.
     time: f32,
+    // The section's coordinates, each from 0 to 1023 and over again; 0 for far terrain.
+    section: vec3<f32>,
 }
 fn horizon_point(block: vec3<f32>, visibility: f32, look: vec4<u32>) -> TerrainPoint {
     var fade = globals.fog_color.rgb;
     if look.x != 0u { fade = unpack4x8unorm(look.x).bgr; }
     return TerrainPoint(horizon_at, block, visibility, fade, bitcast<f32>(look.z),
-        globals.time.x * 1200.0);
+        globals.time.x * 1200.0, vec3<f32>(vec3(look.w, look.w >> 10u, look.w >> 20u) & vec3(1023u)));
 }
 fn horizon_position(position: vec3<f32>, origin: vec3<f32>, w: f32) -> vec3<f32> {
     let p = vec4(position, 1.0);
@@ -573,6 +598,13 @@ impl Renderer {
             Instant::now(),
         )
     }
+    /// Seconds since the section at `origin`, still coming in, was first in view.
+    pub fn section_seen(&self, origin: [i32; 3]) -> Option<f32> {
+        let [x, y, z] = origin;
+        let key = (x >> 4, (y - self.layout.min_y()) >> 4, z >> 4);
+        let seen = self.mod_terrain.young.seen.get(&key);
+        seen.map(|at| at.elapsed().as_secs_f32())
+    }
     /// The mods' answers: a section's look (none for vanilla's), and whether it is done.
     pub fn set_section_looks(
         &mut self,
@@ -612,7 +644,7 @@ mod tests {
     fn a_mods_functions_are_checked() {
         assert_eq!(check(CURVED), Ok(()));
         let lined = "fn terrain_color(point: TerrainPoint, color: vec4<f32>) -> vec4<f32> {
-    let shown = fract(point.block.y * 2.0) < min(point.age, 1.0) + 0.0 * point.time;
+    let shown = fract(point.block.y * 2.0) < min(point.age, 1.0) + point.section.x * point.time;
     return vec4(select(point.fade, color.rgb, shown), color.a);
 }
 ";
@@ -670,13 +702,18 @@ mod tests {
         );
         assert_eq!((std::mem::size_of::<Instance>(), INSTANCE_UNITS), (80, 5));
         let stock = section_instance(origin, 0, 0.75);
-        let given = Instance::new(stock, Some(&LOOK), 1.5);
+        let given = Instance::new(stock, Some(&LOOK), 1.5, Some((1, 4, -2)));
         assert_eq!((given.stock, given.rows), (stock, LOOK.transform));
         assert_eq!(
             given.look,
-            [0xFF11_2233, 0.25_f32.to_bits(), 1.5_f32.to_bits(), 0]
+            [
+                0xFF11_2233,
+                0.25_f32.to_bits(),
+                1.5_f32.to_bits(),
+                1 | 4 << 10 | 1022 << 20
+            ]
         );
-        let whole = Instance::new(stock, None, f32::MAX);
+        let whole = Instance::new(stock, None, f32::MAX, None);
         assert_eq!(whole.look, [0, (-1.0_f32).to_bits(), OLD.to_bits(), 0]);
         assert_eq!(whole.rows, mod_api::TerrainSection::IN_PLACE);
     }
@@ -706,13 +743,18 @@ mod tests {
         );
         young.answer([(a, Some(LOOK), false), (b, None, true)].into_iter());
         assert!(young.changed() && young.look(a) == Some(&LOOK) && young.look(b).is_none());
+        // Only its first frame in view counts, and one that is done is not kept.
+        for at in [now, now + Duration::from_secs(1)] {
+            young.drawn([a, b].into_iter(), at);
+        }
+        assert_eq!(young.seen.iter().collect::<Vec<_>>(), [(&a, &now)]);
         assert_eq!(young.ask(&uploaded, 750, -64, now).len(), 1);
         assert!(young.changed(), "it keeps its look until answered again");
         // Its column gone, it is forgotten with its look; and an answer of vanilla's own
         // changes nothing.
         uploaded.remove(&a);
         assert!(young.ask(&uploaded, 750, -64, now).is_empty());
-        assert!(!young.changed());
+        assert!(!young.changed() && young.seen.is_empty());
         young.answer([(b, None, false)].into_iter());
         assert!(!young.changed());
     }

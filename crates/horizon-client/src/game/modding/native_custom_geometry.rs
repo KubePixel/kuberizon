@@ -1429,7 +1429,7 @@ mod tests {
             let (stone, ice) = (model("minecraft:block/stone"), model("minecraft:block/ice"));
             let far = 8_000_000.0;
             let light = LightCoords::new(3, 12).unwrap();
-            // Turned a quarter about y: a north face looks west and keeps a north face's 0.8.
+            // Turned a quarter about y: a north face looks west and gets a west face's 0.6.
             let turned = rows(Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2));
             let copy = |z: f64| {
                 ModelInstance::new([far, 70.0, z], turned, 0xFFFF_FFFF, light, Overlay::NONE)
@@ -1515,8 +1515,8 @@ mod tests {
                 if normal.x.abs() > 0.9 {
                     assert_eq!(
                         quad[0].color & 255,
-                        204,
-                        "a side turned west keeps its shade"
+                        153,
+                        "a side turned west gets its shade"
                     );
                 }
             }

@@ -3,6 +3,9 @@
 use super::Game;
 
 impl Game<'_> {
+    pub(in crate::game) fn terrain_section_seen(&self, origin: [i32; 3]) -> Option<f32> {
+        self.renderer.as_ref()?.section_seen(origin)
+    }
     pub(in crate::game) fn set_terrain_shader(
         &mut self,
         functions: Option<&str>,

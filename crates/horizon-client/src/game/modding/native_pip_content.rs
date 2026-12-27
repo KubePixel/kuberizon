@@ -272,6 +272,7 @@ impl Game<'_> {
         );
         scale_tint_alpha(&mut quads, faces, copy.tint);
         let nether = self.streaming.nether_shading;
+        let turn = row_major_3x4(copy.transform);
         for (face, quad) in faces.iter().zip(quads.as_chunks_mut::<4>().0) {
             for v in quad {
                 v.layer = pack_overlay(copy.overlay);
@@ -280,7 +281,7 @@ impl Game<'_> {
                     v.normal = [0, 0, 0, 1];
                 }
                 if shade == TerrainShade::Model {
-                    v.color = shaded(v.color, face.block_shade(nether));
+                    v.color = shaded(v.color, face.block_shade(nether, turn));
                 }
             }
         }
