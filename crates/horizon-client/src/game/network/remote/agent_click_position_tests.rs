@@ -35,6 +35,13 @@ fn an_agent_click_after_a_client_move_sends_the_position_first() {
         game.mouse_mapping(MouseButton::Right, false, Source::Agent)
             .unwrap();
         assert_eq!(move_before_use(&sent(&mut reader)), (Some(80.0), true));
+        // Moved again in the same tick (a mod's answer to the click): the server takes one position a
+        // tick, so that one goes out with the next.
+        game.player.as_mut().unwrap().position = Vec3::new(0.5, 81.0, 0.5);
+        game.remote_send_state(0);
+        assert_eq!(move_before_use(&sent(&mut reader)).0, None);
+        game.remote_send_state(0);
+        assert_eq!(move_before_use(&sent(&mut reader)).0, Some(81.0));
         // A player's own click sends nothing extra: its move goes out at the end of the tick.
         game.player.as_mut().unwrap().position = Vec3::new(0.5, 90.0, 0.5);
         game.mouse_mapping(MouseButton::Right, true, Source::Keyboard)

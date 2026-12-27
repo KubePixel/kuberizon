@@ -98,10 +98,14 @@ impl Game<'_> {
         let Some(r) = self.remote.as_mut() else {
             return;
         };
+        if r.agent_moved {
+            return;
+        }
         if let Some(packet) = r
             .position_sender
             .update(pos, (yaw, pitch), on_ground, collision)
         {
+            r.agent_moved = true;
             self.send(packet);
         }
     }
@@ -146,6 +150,7 @@ impl Game<'_> {
                 }));
             }
         };
+        let agent_moved = std::mem::take(&mut r.agent_moved);
         let mut moved_or_rotated = false;
         if riding {
             // LocalPlayer.sendChanges: a passenger sends its look, then the
@@ -168,6 +173,7 @@ impl Game<'_> {
             // LocalPlayer.sendPosition: no move while the view is another
             // entity's (the server keeps the player on it).
             if controls_camera
+                && !agent_moved
                 && let Some(packet) =
                     r.position_sender
                         .update(pos, (yaw, pitch), on_ground, collision)

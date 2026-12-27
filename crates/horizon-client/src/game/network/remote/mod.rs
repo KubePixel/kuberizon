@@ -595,6 +595,8 @@ pub(super) struct Remote {
     /// teleport, so a prediction made before it keeps its block but not its snap.
     last_teleport_sequence: i32,
     pub(super) position_sender: horizon_client::player_sync::PositionSender,
+    /// An agent's click already sent this tick's position: the server refuses a second one.
+    agent_moved: bool,
     last_input: u8,
     was_sprinting: bool,
     /// The slot the server last heard (`MultiPlayerGameMode.carriedIndex`): a cell, so `send` can
