@@ -425,7 +425,14 @@ impl Text {
     }
     /// Component.translatable(key, args) in the current language.
     pub fn translate(key: &str, args: &[Text]) -> Self {
-        let mut t = format_translatable(key, None, args);
+        Self::translated(format_translatable(key, None, args), key, args)
+    }
+    /// [`Self::translate`] with the template `lookup` has for `key` (the key itself without one).
+    pub fn translate_by(lookup: &dyn Fn(&str) -> Option<String>, key: &str, args: &[Text]) -> Self {
+        let template = lookup(key).unwrap_or_else(|| key.to_owned());
+        Self::translated(format_translation(&template, args), key, args)
+    }
+    fn translated(mut t: Self, key: &str, args: &[Text]) -> Self {
         let mut c = Map::new();
         c.insert("translate".into(), key.into());
         if !args.is_empty() {

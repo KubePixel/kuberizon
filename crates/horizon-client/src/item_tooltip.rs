@@ -43,16 +43,15 @@ fn format_amount(value: f64) -> String {
 /// `operation` is the modifier's operation id (0: added value, 1 and 2:
 /// multiplied); `display` is how the attribute reads its amounts (NeoForge's
 /// `IAttributeExtension.toValueComponent`).
-fn modifier_line(
+fn modifier_text(
     translate: &dyn Fn(&str) -> Option<String>,
     attribute: &str,
     amount: f64,
     operation: usize,
     total: bool,
     display: Display,
-) -> Option<String> {
-    let text = |key: &str| translate(key).unwrap_or_else(|| key.to_owned());
-    let name = || crate::text::Text::literal(text(&format!("attribute.name.{attribute}")));
+) -> Option<Text> {
+    let name = || Text::translate_by(translate, &format!("attribute.name.{attribute}"), &[]);
     if display == Display::Boolean {
         let state = if amount.is_nan() {
             "invalid"
@@ -66,7 +65,7 @@ fn modifier_line(
             "invalid"
         };
         let key = format!("horizon.attribute.modifier.{state}");
-        return Some(crate::text::format_translation(&text(&key), &[name()]).plain());
+        return Some(Text::translate_by(translate, &key, &[name()]));
     }
     // `PercentageAttribute`: an added value reads as a percentage too.
     let percent = display == Display::Percentage && operation == 0;
@@ -91,13 +90,22 @@ fn modifier_line(
     // A percentage reads through the multiplied operations' percent translation.
     let form = if percent { 1 } else { operation };
     // TranslatableContents: `%s` and numbered `%1$s` arguments, `%%` a percent sign.
-    Some(
-        crate::text::format_translation(
-            &text(&format!("attribute.modifier.{kind}.{form}")),
-            &[crate::text::Text::literal(format_amount(shown)), name()],
-        )
-        .plain(),
-    )
+    Some(Text::translate_by(
+        translate,
+        &format!("attribute.modifier.{kind}.{form}"),
+        &[Text::literal(format_amount(shown)), name()],
+    ))
+}
+/// [`modifier_text`] as it reads.
+fn modifier_line(
+    translate: &dyn Fn(&str) -> Option<String>,
+    attribute: &str,
+    amount: f64,
+    operation: usize,
+    total: bool,
+    display: Display,
+) -> Option<String> {
+    modifier_text(translate, attribute, amount, operation, total, display).map(|t| t.plain())
 }
 
 /// `Attribute.getStyle`: the colour of a line for an attribute whose value
@@ -319,10 +327,7 @@ pub fn attribute_lines_filtered(
             if std::mem::take(&mut first) {
                 lines.push((Text::legacy(""), u32::MAX));
                 lines.push((
-                    Text::legacy(
-                        &translate(&format!("item.modifiers.{group}"))
-                            .unwrap_or_else(|| format!("item.modifiers.{group}")),
-                    ),
+                    Text::translate_by(translate, &format!("item.modifiers.{group}"), &[]),
                     rgba(170, 170, 170, 255),
                 ));
             }
@@ -341,7 +346,7 @@ pub fn attribute_lines_filtered(
                     _ => None,
                 })
                 .or(player_base.and(style.player_base).filter(|_| declared_base));
-            if let Some(line) = modifier_line(
+            if let Some(line) = modifier_text(
                 translate,
                 path,
                 amount + base.unwrap_or(0.0),
@@ -357,14 +362,11 @@ pub fn attribute_lines_filtered(
                     advanced,
                 });
                 let (line, color) = if base.is_some() {
-                    let line = said.base_line.take().map_or_else(
-                        || Text::legacy(&format!(" {line}")),
-                        |text| Text::literal(" ").append(text),
-                    );
+                    let line = Text::literal(" ").append(said.base_line.take().unwrap_or(line));
                     (line, rgba(0, 170, 0, 255))
                 } else {
                     (
-                        said.line.take().unwrap_or_else(|| Text::legacy(&line)),
+                        said.line.take().unwrap_or(line),
                         attribute_color(path, *amount > 0.0, style.tooltip.sentiment),
                     )
                 };
@@ -2560,6 +2562,26 @@ mod tests {
         let recipe = attribute_lines(&modifiers, None, &lang);
         assert_eq!(recipe[2], ("+6 Attack Damage".into(), blue));
         assert_eq!(recipe[3], ("-2.4 Attack Speed".into(), red));
+        // The lines are translatable, as the game's: a mod finds them by their keys.
+        let texts = attribute_lines_filtered(
+            &modifiers,
+            Some([2.0, 6.0]),
+            &AttributeFilter::default(),
+            false,
+            &lang,
+            &|_| None,
+            &|_| AttributeFormat::default(),
+        );
+        assert_eq!(
+            texts[1].0.component(),
+            serde_json::json!({"translate": "item.modifiers.mainhand"})
+        );
+        let base = texts[2].0.component();
+        assert_eq!(base["extra"][0]["translate"], "attribute.modifier.equals.0");
+        assert_eq!(
+            base["extra"][0]["with"][1]["translate"],
+            "attribute.name.attack_damage"
+        );
         let custom_base = attribute_lines(&modifiers, Some([2.0, 6.0]), &lang);
         assert_eq!(custom_base[2].0, " 8 Attack Damage");
         assert_eq!(custom_base[3].0, " 3.6 Attack Speed");
