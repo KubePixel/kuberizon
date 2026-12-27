@@ -394,6 +394,12 @@ impl SpecialHost for Host<'_, '_> {
             |location| self.sprites.contains_key(location),
         ))
     }
+    fn player_head_model(
+        &self,
+        skin: &str,
+    ) -> Option<std::sync::Arc<horizon_client::block_entity_render::ModelPart>> {
+        self.game.skin_mesh_skull(skin)
+    }
 }
 
 /// `ItemOwner` of an entity holding or showing an item.

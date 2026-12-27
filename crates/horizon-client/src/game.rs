@@ -1686,6 +1686,8 @@ struct Game<'a> {
     /// 3D skin layers: each player's outer layer as one slab per painted
     /// texel, built once per (skin, slim) (`mobs::skin_layers`).
     skin_3d: RefCell<skin_models::SkinModels>,
+    /// Mods' meshes for skins (`set_skin_meshes`).
+    skin_meshes: native_skin_meshes::SkinMeshStore,
     /// Runtime trim slots and the last completed preparation for this atlas.
     trim_slots: horizon_client::trims::TrimSlots,
     cart_models: minecarts::CartModels,
@@ -12052,6 +12054,7 @@ impl<'a> Game<'a> {
             skin_slots: horizon_client::skins::SkinSlots::new(horizon_client::hud::SKIN_SLOTS),
             cosmetics: Default::default(),
             skin_3d: Default::default(),
+            skin_meshes: Default::default(),
             trim_slots: Default::default(),
             cart_models: prepared.cart_models,
             riding: None,

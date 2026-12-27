@@ -61,7 +61,7 @@ impl Game<'_> {
         *out = draw.into_vertices();
         if hidden {
             out.drain(own);
-        } else if hat_hidden && matches!(skull.kind, "player" | "zombie") && own.len() == 2 * CUBE {
+        } else if hat_hidden && matches!(skull.kind, "player" | "zombie") && own.len() > CUBE {
             // `SkullModel.createHumanoidHeadLayer`: the head's cube, then its child the hat's.
             out.drain(own.start + CUBE..own.end);
         }

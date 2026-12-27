@@ -547,6 +547,14 @@ holds that clock; `/tick freeze` holds the level partial at 1 and stops texture 
 Camera motion during a freeze does not spin a part backwards. Server time updates do
 not reset animation. Held-arm, hand, mob and scene draws use this same level partial.
 
+## Skin layers with depth
+
+`set_skin_meshes(skin, Some(meshes))` draws a mod's faces in place of a skin's outer cubes on every model that wears
+it: players, mannequins, the player in a screen, the bare first-person arm and, with `skull_hat`, worn and held player
+heads. Name the skin by the sprite `player_skin_sprite` or `head_item_skin` gives, read its texels with
+`skin_pixels`, and set the meshes once for each skin, not each frame. They follow the pose, the hurt colour and Skin
+Customization by themselves, and go when the player leaves the world.
+
 ## Copycat faces
 
 Ask `block_sprites` for the material's side faces, then use each face's `texture` and

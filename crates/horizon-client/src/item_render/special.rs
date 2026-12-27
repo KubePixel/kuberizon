@@ -574,7 +574,9 @@ pub(super) fn submit(
                 .flatten()
                 .unwrap_or_else(|| "entity/player/slim/steve".to_owned());
             // `PlayerHeadSpecialRenderer`: the skin's `entityTranslucent` render type.
-            if let (Some(p), Some(r)) = (renderer.part("player"), sprites.get(&skin).copied()) {
+            let own = host.player_head_model(&skin);
+            let model = own.as_deref().or_else(|| renderer.part("player"));
+            if let (Some(p), Some(r)) = (model, sprites.get(&skin).copied()) {
                 draw(
                     p,
                     "root",

@@ -135,6 +135,13 @@ pub struct Part {
     pub children: Vec<Part>,
 }
 impl Part {
+    /// The part `name` in this tree.
+    pub fn find(&self, name: &str) -> Option<&Part> {
+        if self.name == name {
+            return Some(self);
+        }
+        self.children.iter().find_map(|child| child.find(name))
+    }
     /// Marks every polygon as drawn by a back-face-culling render type.
     pub(super) fn set_cull_back(&mut self) {
         for poly in &mut self.polygons {

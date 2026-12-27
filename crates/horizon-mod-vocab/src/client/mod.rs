@@ -67,6 +67,7 @@ pub mod particles;
 #[doc(hidden)]
 pub mod player_chat;
 pub(crate) mod posed_parts;
+pub(crate) mod skin_meshes;
 pub(crate) mod render_data;
 pub(crate) mod recording;
 pub(crate) mod environment_effect;

@@ -178,6 +178,10 @@ pub trait SpecialHost {
     fn player_skin(&self, _profile: &Value) -> Option<String> {
         None
     }
+    /// A mod's model of the player heads that wear `skin` (`set_skin_meshes`).
+    fn player_head_model(&self, _skin: &str) -> Option<Arc<ModelPart>> {
+        None
+    }
     /// Draws the code-drawn special model `call` (what the host's `special_model_parts` prepared:
     /// a mod's `SpecialItemDrawer` and the stack) under `pose` in the `display` context, adding
     /// its quads to `sink`. Nothing draws by default.
@@ -1717,6 +1721,21 @@ impl ItemRenderer {
     /// `Item.getId` (0 when the registry report is missing).
     pub fn item_id(&self, item: &str) -> i32 {
         self.item_ids.get(item).copied().unwrap_or(0)
+    }
+    /// The player head's model with `hat` in place of its hat's cube.
+    pub fn player_head_with_hat(&self, hat: Vec<[[f32; 5]; 4]>) -> Option<ModelPart> {
+        fn hat_of(part: &mut ModelPart) -> Option<&mut ModelPart> {
+            part.children.iter_mut().find_map(|(name, child)| {
+                if name == "hat" {
+                    Some(child)
+                } else {
+                    hat_of(child)
+                }
+            })
+        }
+        let mut model = self.part("player")?.clone();
+        hat_of(&mut model)?.polygons = hat;
+        Some(model)
     }
     pub(crate) fn part(&self, key: &str) -> Option<&ModelPart> {
         self.parts.get(key)

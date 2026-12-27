@@ -6,6 +6,7 @@ impl Game<'_> {
     /// connection, whichever way out runs first.
     pub(in crate::game) fn client_logging_out(&mut self) {
         self.client_session_data.clear();
+        self.skin_meshes = Default::default();
         let Some(remote) = self.remote.as_mut().filter(|r| !r.logged_out) else {
             return;
         };

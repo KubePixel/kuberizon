@@ -12,7 +12,8 @@ pub trait Hooks {
     /// and its face looks to -z. What it draws is kept whatever the mod sets.
     ///
     /// Set `hat_hidden` to leave out a `player` or `zombie` head's second layer (the `hat` part),
-    /// to draw it in 3D instead, and `hidden` to leave out the whole head. Not asked for a head
+    /// to draw it in 3D instead (for worn heads and items, `ClientHost::set_skin_meshes` does it
+    /// once), and `hidden` to leave out the whole head. Not asked for a head
     /// drawn as an item: in a hand `held_item_draw` hides it and draws in its place
     /// (`ClientHost::head_item_skin` gives its skin). Client-side.
     #[hook(

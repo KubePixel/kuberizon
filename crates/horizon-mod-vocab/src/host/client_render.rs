@@ -319,6 +319,20 @@ pub trait ClientRenderClientHost {
         rgba: &[u8],
     ) -> Result<(), DynamicTextureError>;
     /// Side: client.
+    /// Draws `meshes` in place of cubes on every model that wears the skin sprite `skin`
+    /// (`player_skin_sprite`'s, or [`Self::head_item_skin`]'s for a player head), as a mod does that
+    /// swaps `ModelPart.render` of a skin's outer layer for one with depth. The faces go through all
+    /// the part goes through: its pose, the hurt colour, the opacity of a player only its team sees,
+    /// the glowing outline, Skin Customization and what `render_player_pre` hides. So they show on
+    /// players, mannequins, the player drawn in a screen, the bare first-person arm, and, with
+    /// [`SkinMeshes::skull_hat`], player heads worn or drawn as an item (a placed one is
+    /// `skull_draw`'s). Set once for a skin, not each frame: they stay until set anew, until None
+    /// takes them away, or until the player leaves the world. False with nothing changed for more
+    /// than [`SKIN_MESH_POLYGONS`](crate::SKIN_MESH_POLYGONS) faces, a number that is not finite, a
+    /// 513th skin, and None for a skin without meshes.
+    #[access(WorldOnly)]
+    fn set_skin_meshes(&mut self, skin: &str, meshes: Option<SkinMeshes>) -> bool;
+    /// Side: client.
     /// Give the terrain's shader functions of this mod's own, in WGSL, from the next frame on;
     /// `None` takes them back. One or both of:
     ///

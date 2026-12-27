@@ -184,12 +184,20 @@ impl Game<'_> {
                 return;
             }
         }
-        let Some((_, r, slim)) = self.first_person_arm_skin() else {
+        let Some((skin, r, slim)) = self.first_person_arm_skin() else {
             return;
         };
-        let Some(arm) = self.res.player_arm(slim, left).as_ref() else {
+        let Some(mut arm) = self.res.player_arm(slim, left).as_ref() else {
             return;
         };
+        // A mod's meshes for the skin (`set_skin_meshes`).
+        let meshes = self
+            .player_model
+            .as_ref()
+            .and_then(|m| self.skin_mesh_model(&m.kind, skin, slim));
+        if let Some(own) = meshes.as_ref().and_then(|m| m.find(&arm.name)) {
+            arm = own;
+        }
         let z_rot = if left { -0.1 } else { 0.1 };
         let pose = |p: &horizon_client::mobs::Part| {
             let mut pose = p.pose;

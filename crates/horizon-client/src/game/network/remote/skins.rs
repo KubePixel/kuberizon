@@ -165,6 +165,9 @@ impl Game<'_> {
         slim: bool,
     ) -> Option<std::sync::Arc<horizon_client::mobs::Part>> {
         use horizon_client::mobs::skin_layers;
+        if let Some(model) = self.skin_mesh_model(kind, skin, slim) {
+            return Some(model);
+        }
         if !self.settings.extras.three_d_skin_layers {
             return None;
         }
@@ -396,8 +399,13 @@ impl Game<'_> {
         for (i, skin, slim) in resolved {
             let skin = skin.filter(|s| !s.starts_with("skins/") || self.again_skin(s));
             // Resolution and atlas uploads do not insert or remove mobs.
+            let slim = slim && skin.is_some();
+            let kind = &self.mobs[i].kind;
+            let drawn = skin.as_deref().unwrap_or(&kind.texture);
+            let skin_3d = self.skin_mesh_model(kind, drawn, slim);
             let mob = &mut self.mobs[i];
-            mob.slim = slim && skin.is_some();
+            mob.slim = slim;
+            mob.skin_3d = skin_3d;
             mob.skin = skin;
         }
     }
