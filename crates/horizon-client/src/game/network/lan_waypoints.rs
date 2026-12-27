@@ -5,6 +5,8 @@ use horizon_client::{
     items::ItemStack,
     lan::waypoints::{self, HIDING_HEADS, PLAYER_RANGE},
 };
+use horizon_protocol::packets::play::{Clientbound as C, WaypointId, waypoint_operation};
+use std::collections::HashMap;
 
 /// `waypoint_transmit_range`: hidden by crouching, invisibility or a head worn,
 /// else the player's attribute value (`/attribute ... waypoint_transmit_range
@@ -143,6 +145,10 @@ impl Game<'_> {
                 host.waypoints.remove(&level);
             }
         }
+        self.refuse_waypoints(&mut out);
+        let Some(host) = self.lan.as_mut() else {
+            return;
+        };
         // Each receiver's packets are together: the guest is found once and its connection
         // locked once for the run, the packets in the order they were made.
         let mut rest = &out[..];
@@ -152,6 +158,58 @@ impl Game<'_> {
                 g.send_waypoints(&rest[..run]);
             }
             rest = &rest[run..];
+        }
+    }
+
+    /// `waypoint_tracked`: takes out what a mod keeps from a viewer. A vanilla client has to hold a
+    /// waypoint to update it, so a refused one is untracked and one given back tracked anew.
+    fn refuse_waypoints(&mut self, out: &mut Vec<(u32, waypoints::Sent)>) {
+        let Some(host) = self.lan.as_mut() else {
+            return;
+        };
+        if !mod_api::__private::listened(mod_api::HookId::WaypointTracked)
+            && host.waypoints_refused.is_empty()
+        {
+            return;
+        }
+        let guests = host.hub.guests.iter();
+        let viewers: HashMap<u32, u128> = guests.map(|g| (g.conn, g.uuid)).collect();
+        let mut refused = std::mem::take(&mut host.waypoints_refused);
+        refused.retain(|(conn, _)| viewers.contains_key(conn));
+        out.retain_mut(|(conn, sent)| {
+            let C::TrackedWaypoint(packet) = sent.packet() else {
+                return true;
+            };
+            let (&WaypointId::Uuid(waypoint), Some(&viewer)) = (&packet.id, viewers.get(conn))
+            else {
+                return true;
+            };
+            let pair = (*conn, waypoint);
+            if packet.operation == waypoint_operation::UNTRACK {
+                return !refused.remove(&pair);
+            }
+            let mut cancel = false;
+            self.native_waypoint_tracked(mod_api::__private::WaypointTrackedCall {
+                viewer,
+                waypoint,
+                cancel: &mut cancel,
+            });
+            let known = packet.operation == waypoint_operation::UPDATE;
+            if cancel {
+                // Also for a first TRACK: a jump of two blocks tracks anew what the viewer holds,
+                // and a client ignores the removal of a waypoint it has not.
+                *sent = waypoints::untrack(waypoint);
+                return refused.insert(pair);
+            }
+            if refused.remove(&pair) && known {
+                let mut packet = packet.clone();
+                packet.operation = waypoint_operation::TRACK;
+                *sent = C::TrackedWaypoint(packet).into();
+            }
+            true
+        });
+        if let Some(host) = self.lan.as_mut() {
+            host.waypoints_refused = refused;
         }
     }
 }

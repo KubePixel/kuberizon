@@ -669,6 +669,12 @@ fn waypoint(source: u128, operation: i32, icon: &Icon, target: WaypointTarget) -
     })
 }
 
+/// `ClientboundTrackedWaypointPacket.removeWaypoint` of `source`.
+pub fn untrack(source: u128) -> Sent {
+    let (icon, target) = (Icon::default(), WaypointTarget::Empty);
+    waypoint(source, waypoint_operation::UNTRACK, &icon, target).into()
+}
+
 /// One tick's players, the receivers' views, and the packets for their connections.
 struct Tick<'a> {
     s: Shared<'a>,

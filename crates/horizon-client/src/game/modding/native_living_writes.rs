@@ -943,6 +943,80 @@ mod tests {
         });
     }
 
+    struct HiddenPlayers(std::sync::Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for HiddenPlayers {
+        fn waypoint_tracked(
+            &self,
+            _: &mut dyn mod_api::ServerHost,
+            event: &mut mod_api::WaypointTrackedEvent,
+        ) -> mod_api::Flow {
+            assert_ne!(event.viewer, event.waypoint);
+            if event.viewer == 13 && self.0.load(std::sync::atomic::Ordering::Relaxed) {
+                return mod_api::Flow::Cancel;
+            }
+            mod_api::Flow::Continue
+        }
+    }
+
+    /// A refused waypoint never shows for the viewer, one refused later is taken back, and one given
+    /// back is tracked before it is updated: vanilla's `ClientWaypointManager.updateWaypoint` has no
+    /// answer for a waypoint it does not hold.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_keeps_a_player_off_anothers_locator_bar() {
+        use horizon_protocol::packets::play::{
+            Clientbound as C, WaypointId, waypoint_operation as op,
+        };
+        let hide = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let hidden = Box::new(HiddenPlayers(hide.clone()));
+        let mods = vec![mod_api::ModEntry::new("hidden_players", hidden)].into();
+        mod_platform::testing::with_mods(mods, || {
+            with_game(|game| {
+                guest_server(game, false, true);
+                let (_, seen) = guest(game, 12);
+                let (_, observer) = guest(game, 13);
+                for conn in [12, 13] {
+                    let hub = &mut game.lan.as_mut().unwrap().hub;
+                    hub.update_guest(conn, |g| g.ticks = 5).unwrap();
+                }
+                let step = |game: &mut super::super::Game<'_>, x: f64| {
+                    let hub = &mut game.lan.as_mut().unwrap().hub;
+                    hub.update_guest(12, |g| g.position[0] += x).unwrap();
+                    game.lan_update_waypoints();
+                    [&seen, &observer].map(|rx| -> Vec<(i32, u128)> {
+                        let sent = packets(rx);
+                        let of = |p: &C| match p {
+                            C::TrackedWaypoint(w) => match w.id {
+                                WaypointId::Uuid(id) => Some((w.operation, id)),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        sent.iter().filter_map(of).collect()
+                    })
+                };
+                let show = |on: bool| hide.store(!on, std::sync::atomic::Ordering::Relaxed);
+                let to_observer = |operation| [vec![], vec![(operation, 12)]];
+                let first = [vec![(op::TRACK, 13)], vec![(op::UNTRACK, 12)]];
+                assert_eq!(step(game, 0.0), first);
+                assert_eq!(step(game, 1.0), [vec![], vec![]]);
+                show(true);
+                assert_eq!(step(game, 1.0), to_observer(op::TRACK));
+                assert_eq!(step(game, 1.0), to_observer(op::UPDATE));
+                show(false);
+                assert_eq!(step(game, 1.0), to_observer(op::UNTRACK));
+                assert_eq!(step(game, 1.0), [vec![], vec![]]);
+                show(true);
+                assert_eq!(step(game, 1.0), to_observer(op::TRACK));
+                // `EntityBlockConnection.isBroken`: two blocks at once track anew what is held.
+                assert_eq!(step(game, 2.0), to_observer(op::TRACK));
+                show(false);
+                assert_eq!(step(game, 2.0), to_observer(op::UNTRACK));
+            });
+        });
+    }
+
     #[test]
     fn a_huge_stuck_count_ticks_without_overflow() {
         let mut stuck = Stuck {

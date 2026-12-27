@@ -229,6 +229,9 @@ in place of the player's name, `None` when there is none (`Option<Option<String>
 An outer `None` means a stale or unavailable player for all three, a client or an
 unjoinable world for `hidden`, and no server list for `nickname`.
 
+`waypoint_tracked` is asked before a player is shown, or moves, on another's locator bar: `Flow::Cancel` keeps them
+off it, for a bar of the mod's own or a hidden team.
+
 ## The server list
 
 Changing what the server list shows (a MOTD with colours or a random line, an icon, fake counts, a hidden player list):
