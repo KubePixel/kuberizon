@@ -354,6 +354,10 @@ impl Game<'_> {
             m.velocity
         };
     }
+    pub(in crate::game) fn firework_rocket_angled(&self, entity: u32) -> Option<bool> {
+        let rocket = self.rockets.iter().find(|r| r.id == entity)?;
+        Some(rocket.angled)
+    }
     pub(super) fn tick_rockets(&mut self) {
         let targets = if self.rockets.is_empty() {
             Vec::new()

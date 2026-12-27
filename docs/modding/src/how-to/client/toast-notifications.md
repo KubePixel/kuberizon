@@ -47,3 +47,8 @@ is HUD content, not a queued toast, and is not filtered by this hook.
 the toasts keep their slots, timers and sounds, and show again the first frame the mod lets them.
 `kind` is the family: download, narrator and chat-safety notices are `System`, the Now Playing toast
 `Other`. The pause screen's song label and the title screen's own notices are not asked.
+
+## The item of an advancement's toast
+
+`advancement_toast_item(advancement, offset, rotation)` moves and turns the item in vanilla's advancement toast each
+frame, by GUI pixels and radians about its centre. The toast and its text stay where they are.

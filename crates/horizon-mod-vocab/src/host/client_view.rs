@@ -503,4 +503,10 @@ pub trait ClientViewClientHost {
     /// open. Sends nothing.
     #[access(ClientSetup)]
     fn local_inventory_slot(&self, slot: u32) -> Option<ItemStack>;
+    /// Side: client.
+    /// Whether the firework rocket `entity` was shot at an angle, from a crossbow or a dispenser
+    /// (`FireworkRocketEntity.isShotAtAngle`), and so is drawn along its flight; one that flies
+    /// straight up is not. None for anything else.
+    #[access(WorldOnly)]
+    fn firework_rocket_angled(&self, entity: u32) -> Option<bool>;
 }

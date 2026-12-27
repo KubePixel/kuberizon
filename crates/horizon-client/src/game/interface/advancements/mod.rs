@@ -56,6 +56,8 @@ pub(super) struct Toast {
     frame: Frame,
     title: Text,
     description: Option<Text>,
+    /// The advancement's id; empty for a recipe.
+    advancement: String,
     slide: Slide,
     /// `ToastInstance.firstSlotIndex`: the 32-pixel slot it stacks in once it
     /// leaves the queue.
@@ -75,6 +77,7 @@ impl Toast {
             frame: Frame::Task,
             title: Text::translate("recipe.toast.title", &[]),
             description: Some(Text::translate("recipe.toast.description", &[])),
+            advancement: String::new(),
             slide: Slide::default(),
             slot: None,
             recipes: items,
@@ -1423,6 +1426,7 @@ impl Game<'_> {
                         frame: d.frame,
                         title: Text::translate(toast_label(d.frame).0, &[]),
                         description: Some(text_of(&d.title)),
+                        advancement: String::new(),
                         slide: Slide::default(),
                         slot: None,
                         recipes: Vec::new(),
@@ -2799,7 +2803,8 @@ impl Game<'_> {
         self.add_toast_for(toast, None);
     }
     /// `AdvancementToast` for advancement `a`: the hook is told the advancement too.
-    fn add_toast_of_advancement(&mut self, toast: Toast, a: &adv::Advancement) {
+    fn add_toast_of_advancement(&mut self, mut toast: Toast, a: &adv::Advancement) {
+        toast.advancement.clone_from(&a.id);
         let info = super::native_command_reads::advancement_info(a);
         self.add_toast_for(toast, info.as_ref());
     }
@@ -2874,7 +2879,18 @@ impl Game<'_> {
                 }
             }
         }
+        let start = batch.vertices.len();
         self.draw_item(batch, icon, x + 8.0, y + 8.0);
+        if mod_api::__private::listened(mod_api::HookId::AdvancementToastItem) {
+            let (mut offset, mut rotation) = ([0.0; 2], 0.0);
+            self.native_advancement_toast_item(mod_api::__private::AdvancementToastItemCall {
+                advancement: &t.advancement,
+                offset: &mut offset,
+                rotation: &mut rotation,
+            });
+            let pose = super::inventory_slots::ItemPose::asked(offset, 1.0, rotation);
+            super::inventory_slots::pose_item_since(batch, start, x + 8.0, y + 8.0, pose);
+        }
     }
 }
 /// The toast's frame label and its colour (`AdvancementToast`: -30465, pink,
@@ -3096,6 +3112,7 @@ impl Game<'_> {
                         frame: d.frame,
                         title: Text::translate(toast_label(d.frame).0, &[]),
                         description: Some(text_of(&d.title)),
+                        advancement: String::new(),
                         slide: Slide::default(),
                         slot: None,
                         recipes: Vec::new(),
@@ -3193,6 +3210,7 @@ mod tests {
                     frame: Frame::Challenge,
                     title: Text::translate("advancements.toast.challenge", &[]),
                     description: Some(Text::literal(name)),
+                    advancement: String::new(),
                     slide: Slide::default(),
                     slot: None,
                     recipes: vec![],
@@ -3313,6 +3331,7 @@ mod tests {
                     frame: Frame::Goal,
                     title: Text::translate(toast_label(Frame::Goal).0, &[]),
                     description: Some(Text::literal("Getting an Upgrade")),
+                    advancement: String::new(),
                     slide: Slide::default(),
                     slot: None,
                     recipes: Vec::new(),
@@ -3330,6 +3349,74 @@ mod tests {
                 "none"
             ]
         );
+    }
+
+    /// `advancement_toast_item`: a mod turns the item of one advancement's toast a quarter about
+    /// its centre and lifts it, and nothing else of the toast moves.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_moves_the_item_of_an_advancement_toast() {
+        use mod_api::{AdvancementToastItemEvent, ClientHost, Hooks, ModEntry};
+        struct Sway;
+        #[mod_api::__subscriptions]
+        impl Hooks for Sway {
+            fn advancement_toast_item(
+                &self,
+                _: &dyn ClientHost,
+                event: &mut AdvancementToastItemEvent<'_>,
+            ) {
+                if event.advancement == "minecraft:story/root" {
+                    *event.offset = [0.0, -2.0];
+                    event.rotation = std::f32::consts::FRAC_PI_2;
+                }
+            }
+        }
+        let drawn = |id: &str| {
+            let mut all: Vec<[f32; 2]> = Vec::new();
+            super::super::native_entity_refs::tests::with_client_game(|game| {
+                game.adv.toasts.clear();
+                game.adv.toasts.push_back(Toast {
+                    icon: ItemStack::new("minecraft:diamond", 1),
+                    frame: Frame::Task,
+                    title: Text::translate("advancements.toast.task", &[]),
+                    description: Some(Text::literal("one line")),
+                    advancement: id.to_owned(),
+                    slide: Slide::default(),
+                    slot: Some(0),
+                    recipes: vec![],
+                    changed: false,
+                    last_changed: 0,
+                });
+                let scale = horizon_client::hud::GuiScale {
+                    requested: 1,
+                    unicode: false,
+                };
+                let mut batch = HudBatch::new([640, 480], scale);
+                game.adv.toasts[0].slide.portion = 1.0;
+                game.draw_toast(&mut batch, 0, 0.0, 1.0);
+                all = batch.vertices.iter().map(|v| v.pos).collect();
+            });
+            all
+        };
+        let mods: mod_api::Mods = vec![ModEntry::new("sway", Box::new(Sway))].into();
+        let (still, moved) = mod_platform::testing::with_mods(mods, || {
+            (
+                drawn("minecraft:story/other"),
+                drawn("minecraft:story/root"),
+            )
+        });
+        assert_eq!(still.len(), moved.len());
+        let changed = (still.iter().zip(&moved))
+            .position(|(a, b)| a != b)
+            .unwrap();
+        // Fully in, 160 wide at the right edge: the item's centre is 16 in from its corner.
+        let (cx, cy) = (640.0 - 160.0 + 16.0, 16.0);
+        assert!(changed > 4, "the panel comes first, and stays");
+        for (a, b) in still.iter().zip(&moved).skip(changed) {
+            let turned = [cx - (a[1] - cy), cy + (a[0] - cx) - 2.0];
+            let off = (turned[0] - b[0]).abs() + (turned[1] - b[1]).abs();
+            assert!(off < 1e-3, "{a:?} {b:?}");
+        }
     }
 
     /// `toast_render_pre`: a mod hiding the advancement toasts draws none of them this frame
@@ -3369,6 +3456,7 @@ mod tests {
                     frame: Frame::Task,
                     title: Text::translate("advancements.toast.task", &[]),
                     description: Some(Text::literal(name)),
+                    advancement: String::new(),
                     slide: Slide::default(),
                     slot: None,
                     recipes: vec![],

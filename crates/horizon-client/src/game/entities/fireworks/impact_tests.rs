@@ -117,3 +117,17 @@ fn rockets_skip_misses_deflections_and_a_closed_gate_but_keep_lifetime_expiry() 
         });
     }
 }
+
+/// `FireworkRocketEntity.isShotAtAngle` (DATA_SHOT_AT_ANGLE, false until the server says so).
+#[test]
+#[ignore = "daily"]
+fn a_client_reads_whether_a_rocket_was_shot_at_an_angle() {
+    crate::game::native_entity_refs::tests::with_client_game(|game| {
+        launch(game, 20);
+        let up = Rocket::remote(72, Vec3::new(0.5, 64.5, 0.5), Vec3::new(0.0, 0.05, 0.0));
+        game.rockets.push(up);
+        assert_eq!(game.firework_rocket_angled(71), Some(true));
+        assert_eq!(game.firework_rocket_angled(72), Some(false));
+        assert_eq!(game.firework_rocket_angled(73), None);
+    });
+}
