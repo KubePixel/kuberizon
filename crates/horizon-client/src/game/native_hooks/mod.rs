@@ -9,9 +9,9 @@
 /// Generated dispatch entry points, not hand-written hook implementations.
 mod fire;
 pub(in crate::game) use fire::{
-    BlockDropsCall, BlockScreenEffectDrawCall, ConnectsToCall, EntityChangeBlockPreCall,
-    EntityDrawCall, ItemAfterVerticalCollisionCall, OnDestroyedByPlayerCall, OnRemoveCall,
-    UpdateShapeCall,
+    BlockDropsCall, BlockScreenEffectDrawCall, ClientBlockLandingCall, ConnectsToCall,
+    EntityChangeBlockPreCall, EntityDrawCall, ItemAfterVerticalCollisionCall,
+    OnDestroyedByPlayerCall, OnRemoveCall, UpdateShapeCall,
 };
 pub(in crate::game) use held_item_draw::HeldItemDraw;
 pub(in crate::game) use loading_overlay_render::LoadingOverlayFrame;

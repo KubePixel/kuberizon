@@ -113,7 +113,8 @@ template block writes still call the rotation Part at their placed world positio
 
 ## Landing writes
 
-`BlockPart::fall_on` runs at vanilla's landing moment on a read-only level random host.
+`BlockPart::fall_on` runs at vanilla's landing moment on a read-only level random host, on the server. A client mod
+hears its own player land with `client_block_landing`, for what only that screen shows.
 Request a deferred write with `event.request(LandingWrite::SetBlock(state))`, where `state`
 is an API `BlockState`, or `LandingWrite::DestroyBlock { drop }`. The game checks the
 complete write batch before queuing it. An invalid block key or ordinal refuses that

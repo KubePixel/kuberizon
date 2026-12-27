@@ -444,6 +444,13 @@ impl FallDamageWorld for MotionWorld<'_, '_, '_> {
         self.player.fall_distance = value;
     }
     fn fall_on(&mut self, state: BlockStateId, position: BlockPos, distance: f64) -> Result<()> {
+        if self.player.client_side {
+            self.player.events.push(MotionEvent::FellOn {
+                state,
+                position,
+                distance,
+            });
+        }
         let previous = self.player.block_landing.take();
         if crate::block_contact::fall_listens(state) {
             self.player.block_landing = Some((state, position, distance));

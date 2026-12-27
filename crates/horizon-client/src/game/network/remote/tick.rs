@@ -414,6 +414,21 @@ impl Game<'_> {
         let mut splash_canceled = false;
         for event in events {
             match event {
+                horizon_client::motion::MotionEvent::FellOn {
+                    state,
+                    position,
+                    distance,
+                } => {
+                    let entity = u32::try_from(self.own_entity_id()).unwrap_or(0);
+                    self.native_client_block_landing(
+                        crate::game::native_hooks::ClientBlockLandingCall {
+                            entity,
+                            state,
+                            pos: position,
+                            distance,
+                        },
+                    );
+                }
                 horizon_client::motion::MotionEvent::Emission {
                     position,
                     state,

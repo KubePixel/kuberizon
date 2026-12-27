@@ -451,6 +451,12 @@ pub enum MotionEvent {
         state: BlockStateId,
         position: BlockPos,
     },
+    /// `Block.fallOn` of a client's own player: the landing after a fall of `distance`.
+    FellOn {
+        state: BlockStateId,
+        position: BlockPos,
+        distance: f64,
+    },
     /// `Entity.walkingStepSound` on this block: `Player.playStepSound`
     /// mutes it (`playMuffledStepSound`) under a swim sound in water or
     /// under a combination block's own step.
