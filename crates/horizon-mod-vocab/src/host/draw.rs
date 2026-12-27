@@ -416,6 +416,12 @@ pub trait DrawContext {
     fn request_cursor(&mut self, shape: CursorShape) {
         unimplemented!("DrawContext::request_cursor")
     }
+    /// `GuiGraphicsExtractor.textHighlight` over `rect` (`[x, y, w, h]` in GUI pixels), the
+    /// selection of a text box: with `invert` the colours already drawn there are inverted, then
+    /// blue is added. Draw the text first.
+    fn text_highlight(&mut self, rect: [f32; 4], invert: bool) {
+        unimplemented!("DrawContext::text_highlight")
+    }
 }
 /// What a block entity, mob or player submit hook draws with, in blocks under a pose stack (`PoseStack`): one per hook call.
 pub trait BlockEntityDrawContext {

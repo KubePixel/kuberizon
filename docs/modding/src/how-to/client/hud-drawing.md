@@ -330,5 +330,5 @@ item frame shows those with `shown_on_frame`; one held in hand shows them all.
 ## Blends and highlighted text
 
 `GuiDraw::Sprite` and `GuiDraw::Blit` take a `blend`: `Textured` lays the picture over by its alpha, `Vignette` darkens,
-`Nausea` adds its light and `Crosshair` inverts what is under it. `GuiDraw::TextHighlight` is the selection of a text
-box: with `invert` the text already drawn there shows in its opposite colours on blue.
+`Nausea` adds its light and `Crosshair` inverts what is under it. `DrawContext::text_highlight(rect, invert)` is the
+selection of a text box: with `invert` the text already drawn there shows in its opposite colours on blue.

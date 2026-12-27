@@ -119,3 +119,46 @@ fn a_mods_gradients_draw_top_to_bottom_in_the_clip_and_pose_and_empty_ones_draw_
         }
     }
 }
+
+/// Highlights an area with and without inverting it, then one that is no area.
+struct Highlights;
+#[mod_api::__subscriptions]
+impl Hooks for Highlights {
+    fn component_hover(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut ComponentHoverEvent<'_>,
+    ) -> mod_api::Flow {
+        event.draw.text_highlight([2.0, 4.0, 10.0, 9.0], true);
+        event.draw.text_highlight([2.0, 4.0, 10.0, 9.0], false);
+        event.draw.text_highlight([f32::NAN, 4.0, 10.0, 9.0], false);
+        mod_api::Flow::Cancel
+    }
+}
+
+/// `GuiGraphicsExtractor.textHighlight`: GUI_INVERT in white, then GUI_TEXT_HIGHLIGHT in blue.
+#[test]
+#[ignore = "daily"]
+fn a_mod_highlights_text_as_a_text_box_does() {
+    use horizon_client::hud::Blend;
+    let text = Text::from(serde_json::json!({
+        "text": "x", "hover_event": { "action": "show_text", "value": "hi" }
+    }));
+    let style: Style = text.spans[0].style.clone();
+    let mods: mod_api::Mods = vec![ModEntry::new("highlights", Box::new(Highlights))].into();
+    let mut batch = HudBatch::scratch([320, 240]);
+    with_mods(mods, || {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.component_hover_effect(&mut batch, &style, (40.0, 30.0));
+        });
+    });
+    assert_eq!(
+        batch.runs(),
+        [(0..6, Blend::Invert), (6..18, Blend::Additive)]
+    );
+    for quad in batch.vertices.as_chunks::<6>().0 {
+        assert_eq!((quad[0].pos, quad[2].pos), ([2.0, 4.0], [12.0, 13.0]));
+    }
+    let colours = [0, 6, 12].map(|i| batch.vertices[i].color);
+    assert_eq!(colours, [0xFFFF_FFFF, 0xFFFF_0000, 0xFFFF_0000], "ABGR");
+}

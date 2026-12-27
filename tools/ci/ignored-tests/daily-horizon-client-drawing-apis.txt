@@ -1,5 +1,6 @@
 horizon-client game::advancements::tests::a_mod_moves_the_item_of_an_advancement_toast lib daily resources
 horizon-client game::fireworks::impact::tests::a_client_reads_whether_a_rocket_was_shot_at_an_angle lib daily resources
+horizon-client game::gui_gradient_tests::a_mod_highlights_text_as_a_text_box_does lib daily resources
 horizon-client game::native_client_block_changed_tests::a_mod_hears_a_block_of_the_clients_level_change lib daily resources
 horizon-client game::native_equine_reads::tests::a_client_reads_a_horses_look lib daily resources
 horizon-client game::native_layer_pose_tests::a_mannequin_wears_a_mods_cape lib daily resources

@@ -92,15 +92,6 @@ pub enum GuiDraw {
     Push(Vec<PoseOp>),
     /// `pose().popMatrix()`.
     Pop,
-    /// `textHighlight(x0, y0, x1, y1, invertText)`: with `invert` the colours there are inverted,
-    /// then blue is added: the selection over text already drawn.
-    TextHighlight {
-        x0: i32,
-        y0: i32,
-        x1: i32,
-        y1: i32,
-        invert: bool,
-    },
 }
 
 /// A JOML `Matrix3x2f` as `[m00, m01, m10, m11, m20, m21]`.
@@ -144,9 +135,7 @@ pub fn draws_top(draws: &[GuiDraw]) -> Option<i32> {
             | GuiDraw::Blit { y, .. }
             | GuiDraw::Text { y, .. }
             | GuiDraw::Item { y, .. } => Some(y),
-            GuiDraw::Fill { y0, .. }
-            | GuiDraw::FillGradient { y0, .. }
-            | GuiDraw::TextHighlight { y0, .. } => Some(y0),
+            GuiDraw::Fill { y0, .. } | GuiDraw::FillGradient { y0, .. } => Some(y0),
             GuiDraw::Push(_) | GuiDraw::Pop => None,
         })
         .min()
@@ -1106,17 +1095,6 @@ fn paint_translated_with_scratch(
                 batch.blend_since(start, painted(*blend));
             }
             GuiDraw::Item { .. } => {}
-            GuiDraw::TextHighlight {
-                x0,
-                y0,
-                x1,
-                y1,
-                invert,
-            } => {
-                let (x, y) = ((*x0).min(*x1) as f32, (*y0).min(*y1) as f32);
-                let size = ((x1 - x0).abs() as f32, (y1 - y0).abs() as f32);
-                batch.text_highlight(atlas, (x, y, size.0, size.1), *invert);
-            }
             GuiDraw::Fill {
                 x0,
                 y0,
@@ -1380,10 +1358,9 @@ mod tests {
         .unwrap()
     }
 
-    /// A sprite and a texture draw with each pipeline's blend, and a text highlight inverts, then
-    /// adds blue (`GuiGraphicsExtractor.textHighlight`).
+    /// A sprite and a texture draw with each pipeline's blend.
     #[test]
-    fn blits_keep_their_blend_and_text_can_be_highlighted() {
+    fn blits_keep_their_blend() {
         use crate::hud::Blend as Painted;
         let mut atlas = test_atlas();
         let white = *atlas.sprites.values().next().unwrap();
@@ -1428,23 +1405,6 @@ mod tests {
             assert!(vertices > 0);
             assert_eq!(batch.runs(), [(0..vertices, painted)], "{blend:?}");
         }
-        let highlight = |invert| GuiDraw::TextHighlight {
-            x0: 12,
-            y0: 4,
-            x1: 2,
-            y1: 13,
-            invert,
-        };
-        let mut batch = HudBatch::scratch([320, 240]);
-        paint(&mut batch, &atlas, &[highlight(true)]);
-        let fills: Vec<_> = batch.runs().into_iter().map(|(_, blend)| blend).collect();
-        assert_eq!(fills, [Painted::Invert, Painted::Additive]);
-        let xs = batch.vertices.iter().map(|v| v.pos[0]);
-        assert_eq!(xs.clone().fold(f32::MAX, f32::min), 2.0);
-        assert_eq!(xs.fold(f32::MIN, f32::max), 12.0);
-        let mut batch = HudBatch::scratch([320, 240]);
-        paint(&mut batch, &atlas, &[highlight(false)]);
-        assert_eq!(batch.runs().len(), 1);
     }
 
     #[test]

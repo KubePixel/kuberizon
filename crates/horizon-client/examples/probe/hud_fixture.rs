@@ -87,15 +87,6 @@ fn encode(draws: &[GuiDraw]) -> Vec<Value> {
                 stack.pop();
                 continue;
             }
-            GuiDraw::TextHighlight {
-                x0,
-                y0,
-                x1,
-                y1,
-                invert,
-            } => {
-                json!({"type": "highlight", "x0": x0, "y0": y0, "x1": x1, "y1": y1, "invert": invert})
-            }
             GuiDraw::Sprite {
                 sprite,
                 x,

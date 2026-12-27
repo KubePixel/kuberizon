@@ -426,6 +426,13 @@ impl DrawContext for GameDrawContext<'_, '_> {
             _ => Cursor::Arrow,
         });
     }
+    fn text_highlight(&mut self, rect: [f32; 4], invert: bool) {
+        let [x, y, w, h] = self.translated_rect(rect);
+        if [x, y, w, h].iter().all(|v| v.is_finite()) {
+            let atlas = &self.game.gui.atlas;
+            self.surface.text_highlight(atlas, (x, y, w, h), invert);
+        }
+    }
 }
 /// [`BlockEntityDrawContext`] on the game's `crate::game::native_block_entity_draw::BlockEntityDraw`.
 pub(crate) struct GameBlockEntityDrawContext<'a, 'g> {
