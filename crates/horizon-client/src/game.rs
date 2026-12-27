@@ -1421,6 +1421,8 @@ struct Game<'a> {
     /// What a native mod's own title page asked for (`request_title`), run by the title's next frame as the main
     /// page's button would run it.
     native_title_request: Option<mod_api::TitleRequest>,
+    /// A mod asked for the title's open list to be ordered again (`refresh_title_lists`).
+    title_lists_stale: bool,
     /// Armor slots: head, chest, legs, feet.
     armor: [Option<ItemStack>; 4],
     /// The off hand (Inventory slot 40, saved as slot 150; menu slot 504 here).
@@ -11919,6 +11921,7 @@ impl<'a> Game<'a> {
             title: None,
             native_world_request: None,
             native_title_request: None,
+            title_lists_stale: false,
             armor: [None, None, None, None],
             offhand: None,
             asking_offhand: Default::default(),

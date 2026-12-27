@@ -24,4 +24,10 @@ pub trait TitleRequestClientHost {
     /// title frame, or a world entry is already waiting for its resources).
     #[access(ClientSetup)]
     fn request_title(&mut self, request: TitleRequest) -> NativeTitleResult;
+    /// Side: client.
+    /// Fills the open world or server list again at the title's next frame, in the order `world_list_order` or
+    /// `server_list_order` gives it then; the selection stays on its row. False, and nothing happens, away from
+    /// the title; with neither list open nothing changes.
+    #[access(ClientSetup)]
+    fn refresh_title_lists(&mut self) -> bool;
 }

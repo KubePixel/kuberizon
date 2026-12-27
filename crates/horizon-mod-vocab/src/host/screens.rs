@@ -207,7 +207,9 @@ pub trait ScreensClientHost {
     /// returns at once: `file_chosen` answers when the player is done. You give what to write and get
     /// what was read, never a path. False, and nothing opens, while another dialog is open, for a
     /// folder, name or ending that is not a plain one, for more than 16 MiB to save, outside a mod's
-    /// hook and anywhere but the window's own client.
+    /// hook and anywhere but the window's own client. An `--offscreen` client shows no dialog and answers for
+    /// itself. To save: `name`, else `offscreen` with the first ending. To open: `name` if it is there, else the
+    /// folder's first file with one of the endings, else canceled.
     #[access(ClientSetup)]
     fn choose_file(&mut self, choice: &FileChoice) -> bool;
     /// Side: client.

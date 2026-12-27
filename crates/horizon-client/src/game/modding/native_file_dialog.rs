@@ -24,6 +24,31 @@ impl Default for OpenDialog {
     }
 }
 
+/// What an offscreen client answers, as no person sits at it. To save: the name offered, else
+/// `offscreen` with the first ending. To open: the name offered if it is there, else the folder's
+/// first file with one of the endings, else canceled.
+fn unattended(ask: &FileDialog) -> io::Result<Option<PathBuf>> {
+    let offered = ask.folder.join(&ask.name);
+    if ask.save && ask.name.is_empty() {
+        let ending = ask.endings.first().map_or("", String::as_str);
+        let name = std::path::Path::new("offscreen").with_extension(ending);
+        return Ok(Some(ask.folder.join(name)));
+    }
+    if ask.save || offered.is_file() {
+        return Ok(Some(offered));
+    }
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(&ask.folder)? {
+        let path = entry?.path();
+        let ending = path.extension().unwrap_or_default();
+        let fits = ask.endings.is_empty() || ask.endings.iter().any(|e| ending == e.as_str());
+        if fits && path.is_file() {
+            files.push(path);
+        }
+    }
+    Ok(files.into_iter().min())
+}
+
 /// One plain file name, on every system.
 fn is_plain(name: &str) -> bool {
     !name.starts_with('.')
@@ -102,7 +127,12 @@ impl Game<'_> {
             save: choice.save.is_some(),
             owner: window,
         };
-        let (show, save) = (self.file_dialog.show, choice.save.clone());
+        let show = if self.options.offscreen && !self.split_window {
+            unattended
+        } else {
+            self.file_dialog.show
+        };
+        let save = choice.save.clone();
         let thread = std::thread::Builder::new()
             .name("File dialog".into())
             .spawn(move || match show(&ask)? {
@@ -216,6 +246,31 @@ mod tests {
                 assert_eq!(read, (2, name("a.json"), Some(b"book".to_vec()), false));
                 assert_eq!(ask(&choice(3, "", None)), (3, None, None, false));
                 assert_eq!(ask(&choice(4, "gone.json", None)), (4, None, None, true));
+                // Offscreen nobody is asked: the name offered, or the first file that fits.
+                game.options.offscreen = true;
+                let mut ask = |request, name: &str, save: Option<&[u8]>| {
+                    assert!(game.choose_file(&choice(request, name, save)));
+                    while game.file_dialog.waiting.is_some() {
+                        game.poll_file_dialog();
+                        std::thread::yield_now();
+                    }
+                    let (_, name, data, failed) = mine.lock().unwrap().pop().unwrap();
+                    assert!(!failed);
+                    (name, data)
+                };
+                assert_eq!(ask(5, "b.json", Some(b"two")), (name("b.json"), None));
+                assert_eq!(ask(6, "notes.txt", Some(b"no")), (name("notes.txt"), None));
+                let unnamed = ask(7, "", Some(b"unnamed"));
+                assert_eq!(unnamed, (name("offscreen.json"), None));
+                let two = (name("b.json"), Some(b"two".to_vec()));
+                assert_eq!(ask(8, "b.json", None), two);
+                assert_eq!(ask(9, "", None), (name("a.json"), Some(b"book".to_vec())));
+                let folder = Game::game_dir().join("test-books/mine");
+                std::fs::remove_file(folder.join("a.json")).unwrap();
+                assert_eq!(ask(10, "a.json", None), two);
+                std::fs::remove_file(folder.join("b.json")).unwrap();
+                std::fs::remove_file(folder.join("offscreen.json")).unwrap();
+                assert_eq!(ask(11, "", None), (None, None), "canceled");
                 assert!(others.lock().unwrap().is_empty());
             });
         });

@@ -61,6 +61,19 @@ impl Game<'_> {
         answer
     }
 
+    /// `ClientHost::refresh_title_lists`: not inside the mod's call, as the order is asked of the mods.
+    pub(in crate::game) fn refresh_title_lists(&mut self) -> bool {
+        self.title_lists_stale = self.on_title_screen();
+        self.title_lists_stale
+    }
+    fn drain_title_lists(&mut self) {
+        if std::mem::take(&mut self.title_lists_stale)
+            && let Some(title) = self.title.as_mut()
+        {
+            title.order_lists();
+        }
+    }
+
     /// A title screen is up (the main page or any other) with no world and no in-game screen over it.
     fn on_title_screen(&self) -> bool {
         self.title.is_some() && self.screen == Screen::Playing
@@ -93,6 +106,7 @@ impl Game<'_> {
         &mut self,
         event_loop: &dyn EventLoopCtl,
     ) -> Result<()> {
+        self.drain_title_lists();
         let Some(request) = self.native_title_request.take() else {
             return Ok(());
         };
@@ -135,6 +149,59 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use horizon_core::nbt::Tag;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+    /// Lists the worlds the other way round once told to.
+    struct Reversed(Arc<AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Reversed {
+        fn world_list_order(&self, event: &mut mod_api::WorldListOrderEvent<'_>) {
+            if self.0.load(Relaxed) {
+                event.worlds.reverse();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_orders_the_open_list_again() {
+        let dir = tempfile::tempdir().unwrap();
+        for (folder, played) in [("a", 2), ("b", 1)] {
+            let data = Tag::compound([
+                ("LevelName", Tag::String(folder.into())),
+                ("LastPlayed", Tag::Long(played)),
+            ]);
+            let file = dir.path().join(folder).join("level.dat");
+            horizon_client::save::write_dat(&file, Tag::compound([("Data", data)])).unwrap();
+        }
+        let reversed = Arc::new(AtomicBool::new(false));
+        let order = Box::new(Reversed(reversed.clone()));
+        let mods = vec![mod_api::ModEntry::new("order", order)].into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                game.title = None;
+                assert!(!game.refresh_title_lists(), "no title");
+                let mut title = game.new_title(dir.path().to_owned());
+                title.enter_singleplayer();
+                game.title = Some(title);
+                game.screen = Screen::Playing;
+                let shown = |game: &Game<'_>| match &game.title.as_ref().unwrap().mode {
+                    horizon_client::title::Mode::Select { worlds, .. } => {
+                        worlds.iter().map(|w| w.folder.as_str()).collect::<String>()
+                    }
+                    _ => panic!("the world list is open"),
+                };
+                reversed.store(true, Relaxed);
+                game.drain_title_lists();
+                assert_eq!(shown(game), "ab", "nobody asked");
+                assert!(game.refresh_title_lists());
+                assert_eq!(shown(game), "ab", "not inside the call");
+                game.drain_title_lists();
+                assert_eq!(shown(game), "ba");
+            });
+        });
+    }
 
     #[test]
     fn only_the_main_page_queues_and_only_a_granted_mod_joins() {

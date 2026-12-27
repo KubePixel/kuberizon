@@ -380,7 +380,8 @@ selected.
 
 `world_list_order` gives the folders of the list's worlds, the last played first, each time the list is
 filled: when it opens, on the way back from another page, and as the search changes. Sort them as the list
-should show them.
+should show them. `host.refresh_title_lists()` fills the open list again, this one or the
+servers', after the player marks a favorite.
 
 ```rust,ignore
 fn world_list_order(&self, event: &mut WorldListOrderEvent<'_>) {
@@ -404,7 +405,8 @@ brings the game's back.
 
 `host.choose_file(&FileChoice { .. })` opens the desktop's own dialog, to save bytes you hand over or to read a
 file, and returns at once. `file_chosen` answers with your request number, the file's name and, for reading, what
-is in it. You never see a path.
+is in it. You never see a path. In a test's `--offscreen` client nothing opens: it answers with the name you
+offered. Without one it saves as `offscreen` with your first ending, and opens the folder's first file that fits.
 
 ## Opening a page of Options
 
