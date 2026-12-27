@@ -22,8 +22,8 @@ pub trait Hooks {
     /// so that data the two threads share is updated once, on the server.
     ///
     /// Runs in Reloading: published asset/data queries can rebind caches,
-    /// including on first open; world handles and transactions remain
-    /// unavailable.
+    /// including on first open; world handles, transactions and
+    /// `registry_entry` remain unavailable (read tags through `tags()`).
     #[hook(
         side = "both",
         contract = "listen",
