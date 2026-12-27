@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 pub struct NativeLoadHooks {
     pub item_ability_default: fn(&str, &str, &dyn LootTags) -> bool,
     pub loot_ability: fn(&crate::loot::LootStack, &str, &mut bool),
-    pub loot_table_load: fn(&LoadContext, &str, &mut Value),
+    pub loot_table_load: fn(&LoadContext, &str, &mut Value, bool),
     pub modify_default_components: fn(&LoadContext, &str, &mut Map<String, Value>),
     pub loot_function: fn(&str, &Value, &LootContext<'_>, &mut LootStack, &dyn LootTags),
     pub loot_condition: fn(&str, &Value, &LootContext<'_>, &mut bool, &dyn LootTags),
@@ -23,9 +23,9 @@ pub fn install(hooks: NativeLoadHooks) -> Result<(), NativeLoadHooks> {
     HOOKS.set(hooks)
 }
 
-pub(crate) fn loot_table_load(context: &LoadContext, id: &str, table: &mut Value) {
+pub(crate) fn loot_table_load(context: &LoadContext, id: &str, table: &mut Value, builtin: bool) {
     if let Some(hooks) = HOOKS.get() {
-        (hooks.loot_table_load)(context, id, table);
+        (hooks.loot_table_load)(context, id, table, builtin);
     }
 }
 

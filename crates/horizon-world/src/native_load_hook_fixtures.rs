@@ -20,7 +20,7 @@ pub(crate) fn install() {
                     "sword_sweep" => tags.contains("item", "minecraft:swords", item),
                     _ => false,
                 },
-                loot_table_load: |_, _, _| {},
+                loot_table_load: |_, _, _, _| {},
                 modify_default_components: |_, item, components| match item {
                     "a:raised" => {
                         components.insert("minecraft:max_stack_size".into(), 500.into());

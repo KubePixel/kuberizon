@@ -919,10 +919,10 @@ pub fn shared_tables(root: &Path, overlay: &PackOverlay) -> io::Result<Arc<LootT
 /// nothing; keep its `random_sequence` when replacing it, as a mob's table without one drops
 /// nothing). Called once per table in id order when the server loads or reloads its data, with the
 /// `DataLoadContext` of that owning load (`origin()` is always `ServerDataLoad`: the client never loads
-/// loot tables, so the hook never fires there).
+/// loot tables, so the hook never fires there). `builtin`: no data pack defines it.
 #[inline(never)]
-pub fn native_loot_table_load(context: &LoadContext, id: &str, table: &mut Value) {
-    crate::native_load_hooks::loot_table_load(context, id, table);
+pub fn native_loot_table_load(context: &LoadContext, id: &str, table: &mut Value, builtin: bool) {
+    crate::native_load_hooks::loot_table_load(context, id, table, builtin);
 }
 
 #[path = "loot/load_resources.rs"]
@@ -1126,15 +1126,22 @@ impl LootData {
 
     /// Apply native load hooks to a private server snapshot, leaving shared raw tables unchanged.
     /// `context` is the owning server data load's. Invalid holder-set objects refuse
-    /// the replacement snapshot with a table and field-qualified error.
-    pub fn apply_native_table_loads(&mut self, context: &LoadContext) -> io::Result<()> {
+    /// the replacement snapshot with a table and field-qualified error. `overlay` is the packs the
+    /// tables were loaded with.
+    pub fn apply_native_table_loads(
+        &mut self,
+        context: &LoadContext,
+        overlay: &PackOverlay,
+    ) -> io::Result<()> {
+        let packs: std::collections::HashSet<&str> =
+            overlay.kind("loot_table").map(|(id, _)| id).collect();
         let mut ids: Vec<_> = self.tables.0.keys().collect();
         ids.sort();
         self.tables = Arc::new(
             ids.into_iter()
                 .map(|id| {
                     let mut table = self.tables[id.as_str()].clone();
-                    native_loot_table_load(context, id, &mut table);
+                    native_loot_table_load(context, id, &mut table, !packs.contains(id.as_str()));
                     self.holder_sets.walk(
                         &format!("native loot_table {id}"),
                         &mut table,

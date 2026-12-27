@@ -181,7 +181,7 @@ pub fn start<G>(
         horizon_world::native_load_hooks::NativeLoadHooks {
             item_ability_default: horizon_items::item_abilities::vanilla_can_perform,
             loot_ability: crate::game::api_values::loot_values::dispatch_loot_ability,
-            loot_table_load: |context, id, table| {
+            loot_table_load: |context, id, table, builtin| {
                 if !mod_api::__private::listened(mod_api::HookId::LootTableLoad) {
                     return;
                 }
@@ -190,7 +190,7 @@ pub fn start<G>(
                     horizon_client_render::api_context::load_origin(context.origin()),
                     &reader,
                 );
-                mod_api::dispatch_loot_table_load(&context, id, table);
+                mod_api::dispatch_loot_table_load(&context, id, builtin, table);
             },
             modify_default_components: |context, item, components| {
                 if !mod_api::__private::listened(mod_api::HookId::ModifyDefaultComponents) {

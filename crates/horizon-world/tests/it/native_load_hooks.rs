@@ -22,7 +22,7 @@ fn load_hooks_are_noops_before_install_and_use_first_callbacks_after() {
     let server_context = context.for_load(DataLoadOrigin::ServerDataLoad, []);
     let mut table = json!([]);
     let mut components = Map::new();
-    loot::native_loot_table_load(&server_context, "table", &mut table);
+    loot::native_loot_table_load(&server_context, "table", &mut table, true);
     item_defaults::native_modify_default_components(&context, "item", &mut components);
     assert_eq!(table, json!([]));
     assert!(components.is_empty());
@@ -30,7 +30,7 @@ fn load_hooks_are_noops_before_install_and_use_first_callbacks_after() {
     let hooks = || NativeLoadHooks {
         item_ability_default: |_, _, _| false,
         loot_ability: |_, _, _| {},
-        loot_table_load: |context, id, table| {
+        loot_table_load: |context, id, table, builtin| {
             assert_eq!(context.origin(), DataLoadOrigin::ServerDataLoad);
             if id == "minecraft:malformed" {
                 *table = json!({"pools": [{"entries": [{
@@ -39,6 +39,9 @@ fn load_hooks_are_noops_before_install_and_use_first_callbacks_after() {
                 }]}]});
             } else {
                 table.as_array_mut().unwrap().push(id.into());
+                if !builtin {
+                    table.as_array_mut().unwrap().push("a data pack's".into());
+                }
             }
         },
         modify_default_components: |context, item, components| {
@@ -53,14 +56,14 @@ fn load_hooks_are_noops_before_install_and_use_first_callbacks_after() {
         native_load_hooks::install(NativeLoadHooks {
             item_ability_default: |_, _, _| false,
             loot_ability: |_, _, _| {},
-            loot_table_load: |_, _, table| *table = json!("second"),
+            loot_table_load: |_, _, table, _| *table = json!("second"),
             modify_default_components: |_, _, components| components.clear(),
             loot_function: |_, _, _, stack, _| stack.count = 0,
             loot_condition: |_, _, _, holds, _| *holds = false,
         })
         .is_err()
     );
-    loot::native_loot_table_load(&server_context, "table", &mut table);
+    loot::native_loot_table_load(&server_context, "table", &mut table, true);
     item_defaults::native_modify_default_components(&context, "item", &mut components);
     assert_eq!(table, json!(["table"]));
     assert_eq!(components["item"], json!("item"));
@@ -82,10 +85,26 @@ fn load_hooks_are_noops_before_install_and_use_first_callbacks_after() {
     for _ in 0..2 {
         let mut server =
             loot::LootData::load(&root, &loot::PackOverlay::NONE, item_data.defaults()).unwrap();
-        server.apply_native_table_loads(&server_context).unwrap();
+        server
+            .apply_native_table_loads(&server_context, &loot::PackOverlay::NONE)
+            .unwrap();
         assert_eq!(server.tables()["minecraft:test"], json!(["minecraft:test"]));
         assert_eq!(raw["minecraft:test"], json!([]));
     }
+    // A pack's table is not built in, whether it replaces one of the game's or adds one.
+    let files = [(
+        "loot_table/minecraft:test".to_owned(),
+        vec![b"[1]".to_vec()],
+    )];
+    let overlay = loot::PackOverlay::new(&files);
+    let mut server = loot::LootData::load(&root, &overlay, item_data.defaults()).unwrap();
+    server
+        .apply_native_table_loads(&server_context, &overlay)
+        .unwrap();
+    assert_eq!(
+        server.tables()["minecraft:test"],
+        json!([1, "minecraft:test", "a data pack's"])
+    );
     // A malformed native replacement refuses the whole candidate, not just
     // the bad field, and leaves the previously usable table snapshot intact.
     std::fs::write(dir.join("malformed.json"), r#"["original"]"#).unwrap();
@@ -93,7 +112,7 @@ fn load_hooks_are_noops_before_install_and_use_first_callbacks_after() {
         loot::LootData::load(&root, &loot::PackOverlay::NONE, item_data.defaults()).unwrap();
     let previous = server.tables().clone();
     let error = server
-        .apply_native_table_loads(&server_context)
+        .apply_native_table_loads(&server_context, &loot::PackOverlay::NONE)
         .unwrap_err()
         .to_string();
     assert!(

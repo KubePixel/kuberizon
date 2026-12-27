@@ -50,8 +50,8 @@ fn only_overrides_are_dispatched_from_the_first_call_across_words() {
     install(mods.into());
     ENTERED.with(|entered| entered.borrow_mut().clear());
     let mut table = serde_json::json!([]);
-    dispatch_loot_table_load(&Load("defaults"), "test", &mut table);
-    dispatch_loot_table_load(&Load("defaults"), "test", &mut table);
+    dispatch_loot_table_load(&Load("defaults"), "test", true, &mut table);
+    dispatch_loot_table_load(&Load("defaults"), "test", true, &mut table);
     assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 2);
     ENTERED.with(|entered| {
         let entered = entered.borrow();
@@ -78,8 +78,8 @@ fn nested_default_does_not_affect_installed_subscribers() {
     install(vec![ModEntry::new("active", Box::new(Active))].into());
     ENTERED.with(|entered| entered.borrow_mut().clear());
     let mut table = serde_json::json!([]);
-    dispatch_loot_table_load(&Load("defaults"), "test", &mut table);
-    dispatch_loot_table_load(&Load("defaults"), "test", &mut table);
+    dispatch_loot_table_load(&Load("defaults"), "test", true, &mut table);
+    dispatch_loot_table_load(&Load("defaults"), "test", true, &mut table);
     ENTERED.with(|entered| {
         assert_eq!(
             entered
@@ -606,7 +606,7 @@ fn dispatch_contracts() {
     let mods: Arc<[ModEntry]> = mods.into();
     install(mods.clone());
     let mut table = serde_json::json!([]);
-    dispatch_loot_table_load(&Load("defaults"), "table", &mut table);
+    dispatch_loot_table_load(&Load("defaults"), "table", true, &mut table);
     assert_eq!(table, serde_json::json!([1, 2]));
     let mut components = Map::new();
     dispatch_modify_default_components(&Load("defaults"), "item", &mut components);

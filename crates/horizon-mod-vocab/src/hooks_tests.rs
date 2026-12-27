@@ -115,7 +115,7 @@ fn eager_subscribers_are_shared_across_dispatch_threads() {
             scope.spawn(move || {
                 TEST_MODS.set(Some(installed));
                 barrier.wait();
-                dispatch_loot_table_load(context, "test", &mut serde_json::json!([]));
+                dispatch_loot_table_load(context, "test", true, &mut serde_json::json!([]));
             });
         }
     });

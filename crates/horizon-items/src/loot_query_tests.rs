@@ -94,7 +94,7 @@ fn queried_context_and_ability_reach_native_adapter() {
                 "sword_sweep" => tags.contains("item", "minecraft:swords", item),
                 _ => false,
             },
-            loot_table_load: |_, _, _| {},
+            loot_table_load: |_, _, _, _| {},
             modify_default_components: |_, _, _| {},
             loot_function: |_, _, _, _, _| {},
             loot_condition: |kind, _, ctx, holds, _| {

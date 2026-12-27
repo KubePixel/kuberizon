@@ -97,7 +97,7 @@ fn queried_ability_parts_grant_and_deny_isolated() {
             horizon_world::native_load_hooks::NativeLoadHooks {
                 item_ability_default: horizon_items::item_abilities::vanilla_can_perform,
                 loot_ability: dispatch_loot_ability,
-                loot_table_load: |_, _, _| {},
+                loot_table_load: |_, _, _, _| {},
                 modify_default_components: |_, _, _| {},
                 loot_function: |_, _, _, _, _| {},
                 loot_condition: |_, _, _, _, _| {},
