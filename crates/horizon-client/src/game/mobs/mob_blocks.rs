@@ -633,9 +633,11 @@ impl Game<'_> {
         off_hand: bool,
         local_player: bool,
     ) -> horizon_assets::item_model::OwnerState {
+        // `getVisualRotationYInDegrees`: `LocalPlayer` answers its look, the others their body.
+        let yaw = if local_player { self.yaw } else { mob.body_yaw };
         let mut owner = super::item_draw::owner_at(
             [mob.position.x, mob.position.y, mob.position.z],
-            mob.body_yaw,
+            self.compass_yaw(mob.id, yaw),
             &mob.kind.id,
         );
         owner.fishing_cast_with_this_item = if local_player {

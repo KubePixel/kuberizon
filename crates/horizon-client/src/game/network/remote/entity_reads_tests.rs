@@ -121,6 +121,52 @@ fn a_client_reads_which_entities_are_in_water() {
     });
 }
 
+struct NeedleNorth;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for NeedleNorth {
+    fn compass_angle(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::CompassAngleEvent) {
+        match event.entity as i32 {
+            ME => event.yaw += 90.0,
+            50 => event.yaw = f32::NAN,
+            _ => {}
+        }
+    }
+}
+
+/// `CompassAngleState.getRotationTowardsCompassTarget` for a mob: `0.5 - (yaw / 360 - 0.25 - angle)`
+/// with `angle` the target's `atan2 / 2 PI`. A target 10 blocks east (angle 0) of a holder facing 90:
+/// 0.5, and facing 180: 0.25, which `range_dispatch` draws as frames 16 * 0.5 and 16 * 0.25 further.
+#[test]
+#[ignore = "daily"]
+fn a_mod_turns_the_needle_of_a_held_compass() {
+    let mods = vec![mod_api::ModEntry::new("needle", Box::new(NeedleNorth))].into();
+    mod_platform::testing::with_mods(mods, || {
+        joined(|game| {
+            game.yaw = 90.0;
+            assert_eq!(game.player_owner(None).visual_rotation_y_degrees, 180.0);
+            add(game, 50, "minecraft:zombie", 0);
+            add(game, 51, "minecraft:zombie", 0);
+            for id in [50, 51] {
+                let mut mob = game.mobs.iter().find(|m| m.id == id).unwrap().clone();
+                mob.body_yaw = 30.0;
+                let turned = |own| {
+                    game.mob_item_owner(&mob, false, own)
+                        .visual_rotation_y_degrees
+                };
+                assert_eq!(turned(false), 30.0, "{id}");
+            }
+            // The own player's model holds the compass by the look, not the body.
+            let mut me = game.mobs[0].clone();
+            (me.id, me.body_yaw) = (ME as u32, 30.0);
+            assert_eq!(
+                game.mob_item_owner(&me, false, true)
+                    .visual_rotation_y_degrees,
+                180.0
+            );
+        });
+    });
+}
+
 /// `Projectile.recreateFromPacket`: the owner is the entity the packet's data names, of those the
 /// client has by then; 0 is nobody. `FishingHook` names itself without one.
 #[test]

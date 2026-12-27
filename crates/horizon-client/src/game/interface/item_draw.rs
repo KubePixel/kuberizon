@@ -510,7 +510,8 @@ impl Game<'_> {
             .player
             .as_ref()
             .map_or([0.0; 3], |p| [p.position.x, p.position.y, p.position.z]);
-        let mut owner = owner_at(position, self.yaw, "minecraft:player");
+        let yaw = self.compass_yaw(self.own_entity_id() as u32, self.yaw);
+        let mut owner = owner_at(position, yaw, "minecraft:player");
         owner.main_arm_left = self.settings.main_hand_left;
         owner.is_local_player = true;
         owner.is_view_entity = true;
