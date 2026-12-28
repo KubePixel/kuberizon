@@ -2928,7 +2928,7 @@ mod tests {
         ))
         .unwrap();
         let mut scroll = Scroll::default();
-        let mut asked = |scroll: Scroll, pointer: (f32, f32), content: f32| {
+        let asked = |scroll: Scroll, pointer: (f32, f32), content: f32| {
             take_cursor();
             set_pointer(pointer);
             let mut batch = HudBatch::scratch([400, 300]);

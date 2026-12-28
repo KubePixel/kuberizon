@@ -240,9 +240,9 @@ time, the weather and the packs had their say. Write the ones to change:
 ```rust,ignore
 fn sky_attributes(&self, _: &dyn ClientHost, event: &mut SkyAttributesEvent<'_>) {
     *event.sky_color = [0.28, 0.63, 1.0];
-    *event.fog_end *= 0.5;
+    event.fog_end *= 0.5;
     event.sunrise_color[3] = 0.0; // no sunrise or sunset
-    *event.cloud_height += 128.0;
+    event.cloud_height += 128.0;
 }
 ```
 

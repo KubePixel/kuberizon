@@ -76,10 +76,10 @@ mod tests {
             *event.fog_color = [f32::NAN, 0.0, 0.0];
             event.sunrise_color[3] = 0.0;
             event.cloud_color[0] = 0.5;
-            *event.fog_start = -8.0;
-            *event.fog_end = f32::INFINITY;
-            *event.cloud_height += 128.0;
-            *event.star_brightness = 1.5;
+            event.fog_start = -8.0;
+            event.fog_end = f32::INFINITY;
+            event.cloud_height += 128.0;
+            event.star_brightness = 1.5;
         }
     }
 

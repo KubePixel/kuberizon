@@ -5,8 +5,8 @@ use crate::game::{
     packs::packs_dir,
 };
 use horizon_client::options_ui::Page;
-use mod_api::{ClientHost, Hooks, ScreenOpening, ScreenOpeningEvent};
-use mod_platform::testing::{ModEntry, with_mods};
+use mod_api::{ClientHost, Hooks, ModEntry, ScreenOpening, ScreenOpeningEvent};
+use mod_platform::testing::with_mods;
 use std::sync::{Arc, Mutex};
 
 /// Answers what it is told to for the pack screens, and notes each time it is asked.
@@ -72,10 +72,9 @@ fn a_mods_screen_stands_in_for_the_pack_screens() {
             assert_eq!(state.lock().unwrap().1, ["resource_packs"]);
             let packs = game.pack_screen_packs();
             let low = packs.iter().find(|pack| pack.id == "file/low").unwrap();
-            assert_eq!(
-                (low.title.plain(), low.description.plain()),
-                ("low".into(), "low".into())
-            );
+            assert_eq!(low.title, mod_api::Text::literal("low"));
+            // A pack's description is a run of styled parts.
+            assert!(format!("{:?}", low.description).contains(r#"Literal("low")"#));
             assert_eq!(low.source, mod_api::PackSource::Default);
             assert!(!low.required && !low.fixed && !low.hidden);
             assert!(
