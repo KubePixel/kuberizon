@@ -7,6 +7,7 @@ horizon-client game::native_held_item_draw_tests::a_mod_tells_the_inventorys_pla
 horizon-client game::native_layer_pose_tests::a_mannequin_wears_a_mods_cape lib daily resources
 horizon-client game::native_layer_pose_tests::a_mod_hides_the_named_players_own_ears lib daily resources
 horizon-client game::native_layer_pose_tests::a_mods_layer_starts_at_the_model_as_vanillas_do lib daily resources
+horizon-client game::native_layer_pose_tests::an_added_layer_starts_at_the_model_too lib daily resources
 horizon-client game::native_lid_tests::a_mod_curves_a_lids_opening lib daily resources
 horizon-client game::native_skin_meshes_tests::a_mods_meshes_draw_on_all_that_wears_the_skin lib daily resources
 horizon-client game::native_state_draw_tests::a_mod_draws_a_block_whole_by_its_state lib daily resources

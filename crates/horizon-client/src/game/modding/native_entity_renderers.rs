@@ -258,18 +258,18 @@ impl Game<'_> {
             entity.id,
             entity.partial,
             block,
-            pose,
+            (pose, None),
             light,
             out,
             |draw| resolved.inner.submit(entity, draw),
         )
     }
 
-    /// Runs one mod renderer's or layer's `submit` on a draw posed at `pose` (`block` the block the
-    /// entity stands in, lit by `light`), adding to `out`: true when it drew. An `Err`, a panic and
-    /// a refused or trapped wasm call (an `Err` from the proxy) all drop what it drew this frame,
-    /// log once and set `failed`, after which it is asked no more until the next resource load
-    /// resolves it again.
+    /// Runs one mod renderer's or layer's `submit` on a draw posed at `pose`, with a living
+    /// entity's `model` for `to_model` (`block` the block the entity stands in, lit by `light`),
+    /// adding to `out`: true when it drew. An `Err`, a panic and a refused or trapped wasm call (an
+    /// `Err` from the proxy) all drop what it drew this frame, log once and set `failed`, after
+    /// which it is asked no more until the next resource load resolves it again.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::game) fn guarded_entity_draw(
         &self,
@@ -277,7 +277,7 @@ impl Game<'_> {
         subject: u32,
         partial: f32,
         block: [i32; 3],
-        pose: Mat4,
+        (pose, model): (Mat4, Option<Mat4>),
         light: u32,
         out: &mut Vec<Vertex>,
         submit: impl FnOnce(&mut dyn BlockEntityDrawContext) -> Result<(), String>,
@@ -297,6 +297,9 @@ impl Game<'_> {
         )
         .animated(self.animation_time())
         .with_subject(subject);
+        if let Some(model) = model {
+            surface = surface.with_model(model);
+        }
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             submit(&mut GameBlockEntityDrawContext {
                 game: self,

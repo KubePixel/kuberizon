@@ -138,6 +138,63 @@ fn a_mods_layer_starts_at_the_model_as_vanillas_do() {
     });
 }
 
+/// A layer added to the renderer (`register_entity_layers`) finds the model where a post hook does.
+#[test]
+#[ignore = "daily"]
+fn an_added_layer_starts_at_the_model_too() {
+    use mod_api::{
+        BlockEntityDrawContext, EntityRenderLayer, EntityRenderState, LayerTarget, PosedParts,
+    };
+    struct Root;
+    impl EntityRenderLayer for Root {
+        fn submit(
+            &self,
+            _: &EntityRenderState,
+            _: Option<&PosedParts>,
+            draw: &mut dyn BlockEntityDrawContext,
+        ) -> Result<(), String> {
+            assert!(draw.to_model());
+            draw.quad("block/stone", CORNERS, [0.0, 0.0, 16.0, 16.0], 0xFF_FFFF);
+            Ok(())
+        }
+    }
+    struct Adds;
+    #[mod_api::__subscriptions]
+    impl Hooks for Adds {
+        fn register_entity_layers(
+            &self,
+            _: &mod_api::RegistrationContext,
+            event: &mut mod_api::RegisterEntityLayersEvent<'_>,
+        ) {
+            let zombie = LayerTarget::Entity("minecraft:zombie".into());
+            event.layers.add(zombie, Arc::new(Root)).unwrap();
+        }
+    }
+    const CORNERS: [[f32; 3]; 4] = [[0.0; 3], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [1.0, 0.0, 0.0]];
+    let mods = vec![ModEntry::new("adds", Box::new(Adds))];
+    mod_platform::testing::with_mods(mods.into(), || {
+        super::native_entity_refs::tests::with_client_game(|game| {
+            game.resolve_entity_renderers();
+            let mut zombie = mob(game, "minecraft:zombie");
+            for death_time in [0, 20] {
+                zombie.death_time = death_time;
+                let (mut out, layers) = (Vec::new(), game.mod_layers(&zombie));
+                game.mod_layer_geometry(&zombie, None, None, layers, 1.0, CAMERA, 0xF0, &mut out);
+                let model = horizon_client::mobs::render::base_transform(&zombie, 1.0, CAMERA);
+                assert_eq!(out.len(), 4);
+                for (v, corner) in out.iter().zip(CORNERS) {
+                    let want = model.transform_point3(corner.into());
+                    assert!(
+                        (want - glam::Vec3::from(v.pos)).length() < 1e-4,
+                        "{:?} {want}",
+                        v.pos
+                    );
+                }
+            }
+        });
+    });
+}
+
 /// `Deadmau5EarsLayer`: two boxes of six faces. `render_player_pre` hides them by the name `ears`,
 /// and with them nothing else of the player.
 #[test]

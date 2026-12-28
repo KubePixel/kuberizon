@@ -230,6 +230,8 @@ impl Game<'_> {
             entity.living.expect("mob living state").body_rot,
         );
         let block = [feet.x, feet.y, feet.z].map(|c| c.floor() as i32);
+        let model = horizon_client::mobs::render::base_transform(mob, partial, camera);
+        let pose = (pose, Some(model));
         for layer in layers.iter() {
             self.guarded_entity_draw(&layer.failed, id, partial, block, pose, light, out, |draw| {
                 layer.inner.submit(&entity, parts, draw)
