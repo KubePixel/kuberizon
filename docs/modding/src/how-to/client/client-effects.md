@@ -272,7 +272,8 @@ fn sky_body(&self, _: &dyn ClientHost, event: &mut SkyBodyEvent<'_>) {
 
 `render_lightning_bolt` is asked each frame for each bolt about to be drawn, with its entity `id`, `pos`, `seed` and
 `age`. Answer `Flow::Cancel` and draw another from the same values, for example in `render_level_stage`; the flash and the
-thunder stay. While `ClientHost::hide_lightning_flashes` is on, light neither the sky nor the clouds with it.
+thunder stay. `sky_flash` is asked each frame a flash lights the sky; answer `Flow::Cancel` to leave that frame dark, for a
+storm without flashes. While `ClientHost::hide_lightning_flashes` is on, light neither the sky nor the clouds with it.
 
 ## Colouring the rain
 

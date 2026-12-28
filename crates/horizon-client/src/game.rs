@@ -9170,7 +9170,7 @@ impl Game<'_> {
         });
         self.ask_sky_attributes(&mut sky, alpha as f32, camera.to_array());
         self.end_flash_sky(&mut sky, alpha);
-        if self.flash > 0 && !self.settings.file.bool("hideLightningFlashes") {
+        if self.sky_flashes() {
             // ClientLevel's flash layer while skyFlashTime > 0: the sky colour
             // moves 22% of the way to (0.8, 0.8, 1.0).
             let flash = [0.8, 0.8, 1.0];

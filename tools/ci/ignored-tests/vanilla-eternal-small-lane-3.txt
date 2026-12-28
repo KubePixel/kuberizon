@@ -23,3 +23,4 @@ horizon-client game::screens::tests::a_mod_lays_out_the_pause_menu lib daily res
 horizon-client game::native_hooks::screen_init_post_tests::a_mods_screen_over_another_mods_comes_back_to_it lib daily resources
 horizon-client game::native_hooks::sky_body::tests::a_mod_places_the_sun_and_hides_the_moon lib daily resources
 horizon-client game::native_hooks::render_lightning_bolt::tests::a_mod_leaves_out_a_bolt lib daily resources
+horizon-client game::native_hooks::sky_flash::tests::a_mod_leaves_out_the_flash_of_lightning lib daily resources
