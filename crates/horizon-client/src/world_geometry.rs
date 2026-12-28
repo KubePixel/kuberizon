@@ -822,6 +822,7 @@ mod tests {
         );
         draw.pipeline_quads(4, &[quad], &[]).unwrap();
         assert_eq!(draw.quads(&[plain]), Err(DrawError::CapacityExceeded));
+        assert_eq!(draw.usage().quads, CAPACITY);
 
         // Values: a draw that gives others starts a run of its own, equal ones share theirs, and
         // more than 16 or one that is not finite refuse the draw.
@@ -843,7 +844,6 @@ mod tests {
         let mut one = [[0.0; 4]; 16];
         one[0] = [1.0; 4];
         assert_eq!(pipelines.params, [one, [[2.0; 4]; 16]]);
-        assert_eq!(draw.usage().quads, CAPACITY);
 
         let capacity = (
             draw.pipeline_quads.capacity(),
