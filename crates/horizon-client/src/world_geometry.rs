@@ -1,6 +1,6 @@
 //! Fixed-capacity output for a view's custom geometry; the GPU consumer owns drawing.
 use crate::gfx::mod_pipelines::{self, PipelineRun, PipelineVertex};
-use crate::gfx::world_primitives::{Batch, DEFAULT_CAPACITY as CAPACITY, ImageRun, STAGES};
+use crate::gfx::world_primitives::{self, Batch, DEFAULT_CAPACITY as CAPACITY, ImageRun, STAGES};
 use crate::hud::pictures::Picture;
 use crate::{gizmos, mesher::Vertex};
 use glam::{DVec3, Mat4, Vec3, Vec4};
@@ -46,6 +46,8 @@ pub struct WorldGeometry {
     /// a stage. They count against the quad capacity.
     pipeline_quads: Vec<PipelineVertex>,
     pipeline_runs: Vec<PipelineRun>,
+    /// The values their draws came with (`PipelineRun::params`).
+    pipeline_params: Vec<mod_pipelines::Params>,
     /// Quads of images with a texture of their own, their runs and those images. They count
     /// against the quad capacity too.
     image_quads: Vec<Vertex>,
@@ -62,7 +64,7 @@ pub struct WorldGeometry {
     groups: std::collections::HashSet<mod_api::InstanceGroupRef>,
     accepted_models: u32,
     model_cut: u32,
-    /// The stage lines and quads go to now (`RenderLevelStage::ALL`'s index).
+    /// The stage lines and quads go to now, of `world_primitives::STAGES`.
     stage: usize,
     /// Where each stage before `stage` ended (`Batch::stage_ends`).
     stage_ends: [[u32; 4]; STAGES - 1],
@@ -77,6 +79,7 @@ impl Default for WorldGeometry {
             quads: std::array::from_fn(|_| Vec::with_capacity(CAPACITY as usize * 4)),
             pipeline_quads: Vec::with_capacity(CAPACITY as usize * 4),
             pipeline_runs: Vec::with_capacity(CAPACITY as usize),
+            pipeline_params: Vec::new(),
             image_quads: Vec::new(),
             image_runs: Vec::new(),
             images: Vec::new(),
@@ -93,7 +96,8 @@ impl Default for WorldGeometry {
     }
 }
 impl WorldGeometry {
-    /// Start a view even if nothing will be submitted; previous output disappears.
+    /// Start a view even if nothing will be submitted; previous output disappears. Until the
+    /// first stage begins, lines and quads go to the sky's backdrop.
     pub fn reset(&mut self, camera: [f64; 3], view: Mat4, white: [f32; 2]) {
         self.camera = camera;
         self.view = view;
@@ -102,6 +106,7 @@ impl WorldGeometry {
         self.quads.iter_mut().for_each(Vec::clear);
         self.pipeline_quads.clear();
         self.pipeline_runs.clear();
+        self.pipeline_params.clear();
         self.image_quads.clear();
         self.image_runs.clear();
         self.images.clear();
@@ -119,7 +124,14 @@ impl WorldGeometry {
         let index = RenderLevelStage::ALL
             .iter()
             .position(|s| *s == stage)
-            .unwrap_or(STAGES - 1);
+            .map_or(STAGES - 1, world_primitives::level_stage);
+        self.begin(index);
+    }
+    /// From now on, lines and quads draw where vanilla's clouds do, before the rain and snow.
+    pub fn begin_clouds(&mut self) {
+        self.begin(world_primitives::CLOUDS);
+    }
+    fn begin(&mut self, index: usize) {
         let counts = self.counts();
         for ended in self.stage..index.min(STAGES - 1) {
             self.stage_ends[ended] = counts;
@@ -415,14 +427,23 @@ impl WorldGeometry {
     pub fn images(&self) -> &[std::sync::Arc<Picture>] {
         &self.images
     }
-    /// Append an entire batch of quads drawn by the mod pipeline in `slot`, or leave the
-    /// output unchanged. The caller has resolved the handle; quads that follow the last ones
-    /// with the same pipeline and stage join their run.
+    /// Append an entire batch of quads drawn by the mod pipeline in `slot` with `params` as its
+    /// shader's values, or leave the output unchanged. The caller has resolved the handle; quads
+    /// that follow the last ones with the same pipeline, stage and values join their run.
     pub fn pipeline_quads(
         &mut self,
         slot: u32,
         quads: &[PipelineQuad],
+        params: &[[f32; 4]],
     ) -> Result<(), PipelineDrawError> {
+        let mut values = mod_pipelines::Params::default();
+        values
+            .get_mut(..params.len())
+            .ok_or(PipelineDrawError::CapacityExceeded)?
+            .copy_from_slice(params);
+        if !params.iter().flatten().all(|v| v.is_finite()) {
+            return Err(PipelineDrawError::NonFinite);
+        }
         if quads.len() > (CAPACITY - self.usage().quads) as usize {
             return Err(PipelineDrawError::CapacityExceeded);
         }
@@ -448,13 +469,24 @@ impl WorldGeometry {
                     color,
                 }));
         }
+        if !params.is_empty() && self.pipeline_params.last() != Some(&values) {
+            self.pipeline_params.push(values);
+        }
+        let params = if params.is_empty() {
+            0
+        } else {
+            self.pipeline_params.len() as u32
+        };
         let (stage, count) = (self.stage as u32, quads.len() as u32);
         match self.pipeline_runs.last_mut() {
-            Some(run) if run.slot == slot && run.stage == stage => run.quads += count,
+            Some(run) if (run.slot, run.stage, run.params) == (slot, stage, params) => {
+                run.quads += count;
+            }
             _ => self.pipeline_runs.push(PipelineRun {
                 slot,
                 stage,
                 quads: count,
+                params,
             }),
         }
         Ok(())
@@ -474,6 +506,7 @@ impl WorldGeometry {
                 set: None,
                 vertices: &self.pipeline_quads,
                 runs: &self.pipeline_runs,
+                params: &self.pipeline_params,
                 time: self.time,
             },
         }
@@ -607,7 +640,7 @@ mod tests {
         let quad = WorldQuad::new([[0.0, 0.0, -1.0]; 4], !0, WorldDepth::ThroughWalls);
         draw.begin_stage(AfterSky);
         draw.lines(&[line(WorldDepth::Tested)]).unwrap();
-        // Nothing at AfterOpaqueBlocks; a quad through walls at AfterTranslucentBlocks.
+        // Nothing in the backdrop or at AfterOpaqueBlocks; a quad through walls at AfterTranslucentBlocks.
         draw.begin_stage(AfterTranslucentBlocks);
         draw.quads(&[quad]).unwrap();
         // Still in the current stage: what follows a backwards step is not reordered.
@@ -616,10 +649,12 @@ mod tests {
         assert_eq!(
             draw.batch().stage_ends,
             [
+                [0, 0, 0, 0],
                 [0, 0, 1, 0],
                 [0, 0, 1, 0],
                 [0, 0, 1, 0],
                 [0, 0, 1, 0],
+                [0, 1, 1, 1],
                 [0, 1, 1, 1],
                 [0, 1, 1, 1],
                 [0, 1, 1, 1],
@@ -632,10 +667,12 @@ mod tests {
         assert_eq!(
             draw.batch().stage_ends,
             [
+                [0, 0, 0, 0],
                 [0, 0, 1, 0],
                 [0, 0, 1, 0],
                 [0, 0, 1, 0],
                 [0, 0, 1, 0],
+                [0, 1, 1, 1],
                 [0, 1, 1, 1],
                 [0, 1, 1, 1],
                 [0, 1, 1, 1],
@@ -646,7 +683,14 @@ mod tests {
         // A new view starts at the first stage again.
         draw.reset([0.0; 3], Mat4::IDENTITY, [0.5, 0.5]);
         draw.lines(&[line(WorldDepth::Tested)]).unwrap();
-        assert_eq!(draw.batch().stage_ends, [[0, 0, 1, 0]; 8]);
+        assert_eq!(draw.batch().stage_ends, [[0, 0, 1, 0]; STAGES - 1]);
+        // The clouds come before the weather.
+        draw.begin_clouds();
+        draw.quads(&[quad]).unwrap();
+        draw.begin_stage(AfterWeather);
+        let ends = draw.batch().stage_ends;
+        assert_eq!(ends[world_primitives::CLOUDS - 1], [0, 0, 1, 0]);
+        assert_eq!(ends[world_primitives::CLOUDS], [0, 1, 1, 0]);
     }
     #[test]
     fn world_geometry_batches_are_atomic_and_reset_per_view() {
@@ -724,21 +768,26 @@ mod tests {
             0x80402010,
         );
         draw.begin_stage(AfterSky);
-        draw.pipeline_quads(4, &[quad, quad]).unwrap();
+        draw.pipeline_quads(4, &[quad, quad], &[]).unwrap();
         // The same pipeline at the same stage joins the run; another pipeline starts one, and
         // so does the first pipeline again after it, to keep the order submitted.
-        draw.pipeline_quads(4, &[quad]).unwrap();
-        draw.pipeline_quads(1, &[quad]).unwrap();
-        draw.pipeline_quads(4, &[quad]).unwrap();
+        draw.pipeline_quads(4, &[quad], &[]).unwrap();
+        draw.pipeline_quads(1, &[quad], &[]).unwrap();
+        draw.pipeline_quads(4, &[quad], &[]).unwrap();
         draw.begin_stage(AfterWeather);
-        draw.pipeline_quads(4, &[quad]).unwrap();
-        draw.pipeline_quads(4, &[]).unwrap();
+        draw.pipeline_quads(4, &[quad], &[]).unwrap();
+        draw.pipeline_quads(4, &[], &[]).unwrap();
 
         let pipelines = draw.batch().pipelines;
-        let run = |slot, stage, quads| PipelineRun { slot, stage, quads };
+        let run = |slot, stage, quads| PipelineRun {
+            slot,
+            stage,
+            quads,
+            params: 0,
+        };
         assert_eq!(
             pipelines.runs,
-            [run(4, 0, 3), run(1, 0, 1), run(4, 0, 1), run(4, 7, 1)]
+            [run(4, 1, 3), run(1, 1, 1), run(4, 1, 1), run(4, 9, 1)]
         );
         assert_eq!(pipelines.vertices.len(), 24);
         assert_eq!(pipelines.time, 12.5);
@@ -758,7 +807,7 @@ mod tests {
         bad_uv.uv[1][0] = f32::INFINITY;
         for bad in [bad_corner, bad_uv] {
             assert_eq!(
-                draw.pipeline_quads(4, &[quad, bad]),
+                draw.pipeline_quads(4, &[quad, bad], &[]),
                 Err(PipelineDrawError::NonFinite)
             );
         }
@@ -768,11 +817,32 @@ mod tests {
         let plain = WorldQuad::new(quad.corners, !0, WorldDepth::Tested);
         draw.quads(&vec![plain; CAPACITY as usize - 7]).unwrap();
         assert_eq!(
-            draw.pipeline_quads(4, &[quad, quad]),
+            draw.pipeline_quads(4, &[quad, quad], &[]),
             Err(PipelineDrawError::CapacityExceeded)
         );
-        draw.pipeline_quads(4, &[quad]).unwrap();
+        draw.pipeline_quads(4, &[quad], &[]).unwrap();
         assert_eq!(draw.quads(&[plain]), Err(DrawError::CapacityExceeded));
+
+        // Values: a draw that gives others starts a run of its own, equal ones share theirs, and
+        // more than 16 or one that is not finite refuse the draw.
+        draw.reset([30_000_000.0, 20.0, 0.0], Mat4::IDENTITY, [0.5, 0.5]);
+        for values in [&[][..], &[[1.0; 4]], &[[1.0; 4]], &[[2.0; 4]; 16]] {
+            draw.pipeline_quads(4, &[quad], values).unwrap();
+        }
+        assert_eq!(
+            draw.pipeline_quads(4, &[quad], &[[0.0; 4]; 17]),
+            Err(PipelineDrawError::CapacityExceeded)
+        );
+        assert_eq!(
+            draw.pipeline_quads(4, &[quad], &[[f32::NAN; 4]]),
+            Err(PipelineDrawError::NonFinite)
+        );
+        let pipelines = draw.batch().pipelines;
+        let runs: Vec<_> = pipelines.runs.iter().map(|r| (r.quads, r.params)).collect();
+        assert_eq!(runs, [(1, 0), (2, 1), (1, 2)]);
+        let mut one = [[0.0; 4]; 16];
+        one[0] = [1.0; 4];
+        assert_eq!(pipelines.params, [one, [[2.0; 4]; 16]]);
         assert_eq!(draw.usage().quads, CAPACITY);
 
         let capacity = (

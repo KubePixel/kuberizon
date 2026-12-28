@@ -160,8 +160,37 @@ cause and resolves to `Invalid`:
 A pipeline without `.textured(…)` has no `pipeline_texture`: its file is refused with a note
 naming `RenderPipeline::textured`.
 
-A pipeline cannot take values of its own from the mod, sample more than one texture, or replace the
-vertex stage.
+## Images of your own
+
+A shader file can name up to two images, one on each line that starts with `//!texture`:
+
+```wgsl
+//!texture minecraft:textures/environment/clouds.png
+//!texture example:textures/environment/noise.png
+fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
+    let cloud = pipeline_image(0u, input.uv);
+    let noise = pipeline_image(1u, input.position.xz / 64.0);
+    return vec4(horizon_decode_rgba(cloud).rgb, cloud.a * noise.r);
+}
+```
+
+An image is a PNG of the active resources, yours, the game's or a resource pack's, up to 4096 texels
+a side. `pipeline_image(index, uv)` gives its texel as stored, because an image often holds data:
+pass a colour through `horizon_decode_rgba` for the linear light the function returns.
+`pipeline_image_size(index)` is its size in texels. It repeats and is sampled nearest unless its
+`.mcmeta` sets `clamp` or `blur`. A missing or broken image refuses the pipeline as a missing
+shader does.
+
+## Values of a draw
+
+`pipeline_quads_with` draws quads as `pipeline_quads` does, with up to 16 `[f32; 4]` that the shader
+reads as `pipeline_params[i]`; those you leave out are 0. Each call has its own:
+
+```rust,ignore
+event.draw.pipeline_quads_with(glow, &[quad], &[[wind_x, wind_z, cover, 0.0]])?;
+```
+
+A pipeline cannot replace the vertex stage.
 
 ## Celestial sky geometry
 

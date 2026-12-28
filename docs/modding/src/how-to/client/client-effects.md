@@ -247,8 +247,32 @@ fn sky_attributes(&self, _: &dyn ClientHost, event: &mut SkyAttributesEvent<'_>)
 ```
 
 It is asked once a frame, so blend towards a new look over some ticks instead of jumping to it. Lightning's flash,
-water, lava, blindness and darkness still act on top. The size and shape of the clouds, the sun and the moon can't
-be changed here: draw your own clouds with `render_environment_effect`.
+water, lava, blindness and darkness still act on top. The size and shape of the clouds can't be changed here: draw
+your own with `render_environment_effect`, and none while `ClientHost::cloud_status` is `Off`.
+
+## Placing the sun and the moon, and drawing under them
+
+`sky_body` is asked each frame for the sun and for the moon, with the rotation and size the game would draw it with:
+
+```rust,ignore
+fn sky_body(&self, _: &dyn ClientHost, event: &mut SkyBodyEvent<'_>) {
+    match event.body {
+        SkyBody::Moon => event.size *= 2.0,
+        SkyBody::Sun => event.shown = false, // this mod draws its own
+        SkyBody::Sunrise => {} // takes only `shown`; the fog keeps its colour
+    }
+}
+```
+
+`render_sky_backdrop` draws on the sky before the sun, the moon and the stars, which then cover it. It takes what
+`render_level_stage` takes; a cube of pipeline quads around `event.view.camera` whose shader reads the direction in
+`input.position` covers the whole sky.
+
+## Drawing your own lightning
+
+`render_lightning_bolt` is asked each frame for each bolt about to be drawn, with its entity `id`, `pos`, `seed` and
+`age`. Answer `Flow::Cancel` and draw another from the same values, for example in `render_level_stage`; the flash and the
+thunder stay. While `ClientHost::hide_lightning_flashes` is on, light neither the sky nor the clouds with it.
 
 ## Colouring the rain
 

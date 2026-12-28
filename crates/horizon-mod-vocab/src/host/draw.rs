@@ -1067,4 +1067,16 @@ pub trait WorldDrawContext {
     ) -> Result<(), InstanceError> {
         unimplemented!("WorldDrawContext::draw_block_lit")
     }
+    /// [`Self::pipeline_quads`] with values of the mod's own for the shader, which reads them as
+    /// `pipeline_params[i]`: up to 16 for each call, those past `params` 0. More than 16 are
+    /// refused with [`PipelineDrawError::CapacityExceeded`], and one that is not finite with
+    /// [`PipelineDrawError::NonFinite`].
+    fn pipeline_quads_with(
+        &mut self,
+        pipeline: RenderPipelineRef,
+        quads: &[PipelineQuad],
+        params: &[[f32; 4]],
+    ) -> Result<(), PipelineDrawError> {
+        unimplemented!("WorldDrawContext::pipeline_quads_with")
+    }
 }

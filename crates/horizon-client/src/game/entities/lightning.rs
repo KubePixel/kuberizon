@@ -27,6 +27,8 @@ pub(super) struct Bolt {
     /// The entity id a server's players know it by (0 until it has one).
     pub id: u32,
     pub at: [f64; 3],
+    /// Ticks alive (`Entity.tickCount`).
+    age: i32,
     life: i32,
     flashes: i32,
     seed: i64,
@@ -106,6 +108,7 @@ impl Bolt {
         Self {
             id,
             at,
+            age: 0,
             life: 0,
             flashes: 0,
             seed: 0,
@@ -308,6 +311,7 @@ impl Game<'_> {
         self.bolts.push(Bolt {
             id,
             at,
+            age: 0,
             life: 2,
             flashes,
             seed,
@@ -333,7 +337,7 @@ impl Game<'_> {
     }
     /// `ClientLevel.addEntity` for a server's lightning bolt: on a client it
     /// only flashes, sounds and draws (`LightningBolt.tick` off the server).
-    pub(super) fn spawn_remote_bolt(&mut self, id: u32, at: [f64; 3]) {
+    pub(in crate::game) fn spawn_remote_bolt(&mut self, id: u32, at: [f64; 3]) {
         self.bolts.retain(|b| b.id != id);
         // The client's own copy, constructed as on the server.
         let mut random = EntityRandom::own(random_source::entity());
@@ -343,6 +347,7 @@ impl Game<'_> {
         self.bolts.push(Bolt {
             id,
             at,
+            age: 0,
             life: 2,
             flashes,
             seed,
@@ -445,6 +450,7 @@ impl Game<'_> {
                     self.bolt_clear_copper(b.at);
                 }
             }
+            b.age += 1;
             b.life -= 1;
             if b.life < 0 {
                 if b.flashes == 0 {
@@ -858,10 +864,11 @@ impl Game<'_> {
     /// `LightningBolt.shouldRenderAtSqrDistance`: a bolt is drawn within 64
     /// blocks times the view scale of the camera, and past that only its sky
     /// flash and thunder remain. Simulation-order render inputs; seeded
-    /// geometry lives in the renderer.
-    pub(super) fn bolt_instances(
+    /// geometry lives in the renderer. A mod may leave one out.
+    pub(in crate::game) fn bolt_instances(
         &self,
         camera: glam::DVec3,
+        partial: f32,
     ) -> Vec<horizon_client::gfx::lightning::Bolt> {
         let range = 64.0 * self.view_scale();
         self.bolts
@@ -869,6 +876,17 @@ impl Game<'_> {
             .filter(|b| {
                 let at = glam::DVec3::new(b.at[0], b.at[1], b.at[2]);
                 at.distance_squared(camera) < range * range
+            })
+            .filter(|b| {
+                let mut cancel = false;
+                self.native_render_lightning_bolt(mod_api::__private::RenderLightningBoltCall {
+                    id: b.id as i32,
+                    pos: b.at,
+                    seed: b.seed,
+                    age: b.age as f32 + partial,
+                    cancel: &mut cancel,
+                });
+                !cancel
             })
             .map(|b| horizon_client::gfx::lightning::Bolt {
                 at: b.at,
@@ -1233,6 +1251,7 @@ mod tests {
             let mut bolt = Bolt {
                 id: 0,
                 at: [0.0, 64.0, 0.0],
+                age: 0,
                 life: 0,
                 flashes: 0,
                 seed: 0,
@@ -1474,6 +1493,7 @@ mod tests {
                 let mut bolt = Bolt {
                     id: 77,
                     at: [0.5, 64.0, 0.5],
+                    age: 0,
                     life: 0,
                     flashes: 0,
                     seed: 0,

@@ -11,8 +11,19 @@ use glam::Mat4;
 /// Initial per-view line and quad limits, shared by CPU submission and GPU setup.
 pub const DEFAULT_CAPACITY: u32 = 4096;
 
-/// The stages a frame draws primitives at, in frame order (`RenderLevelStage`).
-pub const STAGES: usize = 9;
+/// The stages a frame draws primitives at, in frame order: `RenderLevelStage`'s with
+/// [`BACKDROP`] before them and [`CLOUDS`] before its `AfterWeather`.
+pub const STAGES: usize = 11;
+/// Over the sky's colour and under its sun, moon and stars (`render_sky_backdrop`).
+pub const BACKDROP: usize = 0;
+/// Where vanilla's clouds draw, before the rain and snow.
+pub const CLOUDS: usize = 8;
+
+/// The stage the `index`th of `RenderLevelStage::ALL` draws at.
+pub const fn level_stage(index: usize) -> usize {
+    // One past the backdrop, and past the clouds from AfterWeather, the eighth, on.
+    index + 1 + (index >= 7) as usize
+}
 /// world_primitives.wgsl after what it shares with the frame's other shaders (`frame_stored`).
 pub(super) fn shader() -> String {
     super::wgsl_prefix::HDR_LIGHT.to_owned() + include_str!("world_primitives.wgsl")

@@ -57,7 +57,7 @@ impl Game<'_> {
     /// Returns the sun and moon quads, and the stars' frame and brightness
     /// (the renderer keeps their geometry, built once). The bodies fade with
     /// the rain (`rainBrightness = 1 - rainLevel`, their colour's alpha).
-    pub(super) fn celestial_geometry(
+    pub(in crate::game) fn celestial_geometry(
         &self,
         sky: &horizon_client::environment::Sky,
         rain: f32,
@@ -91,7 +91,12 @@ impl Game<'_> {
             } else {
                 horizon_client::mesher::VERY_BRIGHT
             };
-            let m = frame(angle);
+            let kind = if moon {
+                mod_api::SkyBody::Moon
+            } else {
+                mod_api::SkyBody::Sun
+            };
+            let (m, size) = self.sky_body_pose(kind, glam::Mat3::from_mat4(frame(angle)), size);
             let corners = [(-size, -size), (size, -size), (size, size), (-size, size)];
             // buildCelestialQuad (sun) vs buildMoonPhases: the moon's UVs run
             // the other way round.
@@ -101,7 +106,7 @@ impl Game<'_> {
                 [[r.u0, r.v0], [r.u1, r.v0], [r.u1, r.v1], [r.u0, r.v1]]
             };
             for ((x, z), uv) in corners.iter().zip(uv) {
-                let p = m.transform_point3(glam::Vec3::new(*x, 100.0, *z));
+                let p = m * glam::Vec3::new(*x, 100.0, *z);
                 out.push(Vertex {
                     normal: [0; 4],
                     pos: p.to_array(),

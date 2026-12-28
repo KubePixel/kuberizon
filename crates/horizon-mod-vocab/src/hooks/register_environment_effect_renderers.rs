@@ -27,13 +27,14 @@ fn register_environment_effect_renderers(
 
 `EnvironmentEffect::Precipitation` is the rain and snow columns and `EnvironmentEffect::Clouds`
 the cloud layer. The sky, sun, moon and stars stay vanilla's (change their values with
-`sky_environment`, or draw over them at `RenderLevelStage::AfterSky`). A claim is keyed by the
+`sky_environment`, place the sun and moon with `sky_body`, draw under them with
+`render_sky_backdrop` or over them at `RenderLevelStage::AfterSky`). A claim is keyed by the
 dimension type id, so every dimension of that type is covered; other dimensions are unaffected.
 With no claim nothing changes, in drawing or cost.
 
 Each frame, for each effect the current dimension's type claims, `Hooks::render_environment_effect`
-is asked with the view's `WorldDrawContext`; what it draws appears with the weather
-(`RenderLevelStage::AfterWeather`)."#]
+is asked with the view's `WorldDrawContext`; the precipitation it draws appears with the weather
+(`RenderLevelStage::AfterWeather`) and the clouds just before it, as vanilla's do."#]
     #[hook(
         side = "client",
         contract = "collect",

@@ -7,7 +7,9 @@
 //! load's renderer and the reload with it.
 
 use super::world_primitives::Upload;
-use crate::mod_pipelines::{Built, BuiltTexture, FRAGMENT_ENTRY, Pipelines, VERTEX_ENTRY};
+use crate::mod_pipelines::{
+    Built, BuiltImage, BuiltTexture, FRAGMENT_ENTRY, Pipelines, VERTEX_ENTRY,
+};
 use glam::Mat4;
 use mod_api::{PipelineBlend, WorldDepth};
 
@@ -29,7 +31,12 @@ pub struct PipelineRun {
     /// The stage it draws at (`RenderLevelStage::ALL`'s index).
     pub stage: u32,
     pub quads: u32,
+    /// Its place in the frame's [`Batch::params`], from 1; 0 for a draw that gave none.
+    pub params: u32,
 }
+
+/// The values one draw gives its shader (`pipeline_params`).
+pub type Params = [[f32; 4]; 16];
 
 /// A frame's pipeline quads, as the game queued them: 4 vertices a quad, in the runs' order.
 #[derive(Clone, Copy, Debug, Default)]
@@ -38,6 +45,8 @@ pub struct Batch<'a> {
     pub set: Option<&'a Pipelines>,
     pub vertices: &'a [PipelineVertex],
     pub runs: &'a [PipelineRun],
+    /// The values the runs' draws came with ([`PipelineRun::params`]).
+    pub params: &'a [Params],
     /// `PipelineFrame.time`.
     pub time: f32,
 }
@@ -55,38 +64,46 @@ struct Run {
     slot: usize,
     stage: usize,
     quads: std::ops::Range<u32>,
+    /// Where its values start in the params buffer.
+    params: u32,
 }
 
 /// Where textured pipelines' textures come from when the renderer builds them
 /// ([`mod_api::RenderPipeline::textured`]).
 #[derive(Clone, Copy)]
 pub struct TextureSources<'a> {
+    /// Uploads the images the files name.
+    pub queue: &'a wgpu::Queue,
     /// The 2D atlas the blocks and items atlases' sprites are drawn from.
     pub atlas: &'a wgpu::TextureView,
     /// A sprite's `[u0, v0, u1, v1]` in `atlas`, by its name there; `None` for no such sprite.
     pub sprite: &'a dyn Fn(&str) -> Option<[f32; 4]>,
 }
 
-/// A built pipeline, with its texture's bind group (group 1) when it is textured, and for the
-/// GUI its variant that also writes HUD coverage when the HUD has it.
+/// A built pipeline, with the bind groups of what it samples and their indices (its texture's 1,
+/// its images' 2), and for the GUI its variant that also writes HUD coverage when the HUD has it.
 type Compiled = (
     wgpu::RenderPipeline,
-    Option<wgpu::BindGroup>,
+    Vec<(u32, wgpu::BindGroup)>,
     Option<wgpu::RenderPipeline>,
 );
 
 /// The pipelines and the buffer that draw a [`Batch`].
 pub struct ModPipelines {
     color_format: wgpu::TextureFormat,
-    layout: wgpu::PipelineLayout,
-    /// Group 0, then a texture, its sampler and where it lies in what is bound.
-    textured_layout: wgpu::PipelineLayout,
+    /// Group 0: the view, the frame and the draw's values.
+    group_layout: wgpu::BindGroupLayout,
+    /// Group 1: a texture, its sampler and where it lies in what is bound.
     texture_layout: wgpu::BindGroupLayout,
+    /// Group 2: two images and their samplers.
+    image_layout: wgpu::BindGroupLayout,
     /// The atlas's one sampler binding; `pipeline_texture` loads integer texels itself.
     sampler: wgpu::Sampler,
     group: wgpu::BindGroup,
     view: wgpu::Buffer,
     frame: wgpu::Buffer,
+    /// Zeros for the draws that give no values, then the frame's [`Batch::params`].
+    params: wgpu::Buffer,
     vertices: wgpu::Buffer,
     /// The load `pipelines` was built from; 0 before any.
     generation: u64,
@@ -162,12 +179,12 @@ pub(crate) fn depth_stencil_state(
 impl ModPipelines {
     /// Storage for pipelines drawing into `color_format` over a reversed Depth32Float depth.
     pub fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat) -> Self {
-        let uniform = |binding, visibility| wgpu::BindGroupLayoutEntry {
+        let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
             binding,
             visibility,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: false,
+                has_dynamic_offset,
                 min_binding_size: None,
             },
             count: None,
@@ -175,41 +192,38 @@ impl ModPipelines {
         let group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Mod pipelines"),
             entries: &[
-                uniform(0, wgpu::ShaderStages::VERTEX),
-                uniform(1, wgpu::ShaderStages::FRAGMENT),
+                uniform(0, wgpu::ShaderStages::VERTEX, false),
+                uniform(1, wgpu::ShaderStages::FRAGMENT, false),
+                uniform(2, wgpu::ShaderStages::FRAGMENT, true),
             ],
         });
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Mod pipelines"),
-            bind_group_layouts: &[Some(&group_layout)],
-            ..Default::default()
-        });
+        let texture = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let filtering = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        };
         let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Mod pipeline texture"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-                uniform(2, wgpu::ShaderStages::FRAGMENT),
+                texture(0),
+                filtering(1),
+                uniform(2, wgpu::ShaderStages::FRAGMENT, false),
             ],
         });
-        let textured_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Mod textured pipelines"),
-            bind_group_layouts: &[Some(&group_layout), Some(&texture_layout)],
-            ..Default::default()
+        let image_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Mod pipeline images"),
+            entries: &[texture(0), filtering(1), texture(2), filtering(3)],
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Mod pipeline texture"),
@@ -229,29 +243,23 @@ impl ModPipelines {
             std::mem::size_of::<FrameUniform>() as u64,
             wgpu::BufferUsages::UNIFORM,
         );
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Mod pipelines"),
-            layout: &group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: view.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: frame.as_entire_binding(),
-                },
-            ],
-        });
+        // A new buffer holds zeros, which is what a draw without values reads.
+        let params = buffer(
+            "Mod pipeline params",
+            PARAMS_BYTES,
+            wgpu::BufferUsages::UNIFORM,
+        );
+        let group = bind_frame(device, &group_layout, [&view, &frame, &params]);
         Self {
             color_format,
-            layout,
-            textured_layout,
+            group_layout,
             texture_layout,
+            image_layout,
             sampler,
             group,
             view,
             frame,
+            params,
             vertices: buffer("Mod pipeline quads", 0, wgpu::BufferUsages::VERTEX),
             generation: 0,
             pipelines: Vec::new(),
@@ -280,13 +288,27 @@ impl ModPipelines {
         built: &Built,
         textures: Option<TextureSources<'_>>,
     ) -> Result<Compiled, String> {
-        let texture = match &built.texture {
-            None => None,
-            Some(texture) => {
-                let textures = textures.ok_or("no texture can be bound here")?;
-                Some(self.texture_group(device, texture, textures)?)
-            }
-        };
+        let mut groups = Vec::new();
+        if let Some(texture) = &built.texture {
+            let textures = textures.ok_or("no texture can be bound here")?;
+            groups.push((1, self.texture_group(device, texture, textures)?));
+        }
+        if !built.images.is_empty() {
+            let textures = textures.ok_or("no image can be bound here")?;
+            groups.push((2, self.image_group(device, &built.images, textures.queue)?));
+        }
+        let layouts = [
+            Some(&self.group_layout),
+            built.texture.is_some().then_some(&self.texture_layout),
+            Some(&self.image_layout),
+        ];
+        // Up to the last group this pipeline has: groups 1 and 2 are optional.
+        let last = groups.last().map_or(0, |(group, _)| *group as usize);
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Mod pipeline"),
+            bind_group_layouts: &layouts[..=last],
+            ..Default::default()
+        });
         // The shader text is a mod's or a pack's: a backend failing to compile it is an
         // internal error, and neither kind may reach the device's uncaptured handler.
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -344,11 +366,7 @@ impl ModPipelines {
         })];
         let desc = wgpu::RenderPipelineDescriptor {
             label: Some("Mod pipeline"),
-            layout: Some(if texture.is_some() {
-                &self.textured_layout
-            } else {
-                &self.layout
-            }),
+            layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some(VERTEX_ENTRY),
@@ -386,7 +404,7 @@ impl ModPipelines {
         let internal = pollster::block_on(internal.pop());
         let validation = pollster::block_on(validation.pop());
         match internal.or(validation) {
-            None => Ok((pipeline, texture, coverage?)),
+            None => Ok((pipeline, groups, coverage?)),
             Some(error) => Err(error.to_string()),
         }
     }
@@ -436,6 +454,88 @@ impl ModPipelines {
         match pollster::block_on(validation.pop()) {
             None => Ok(group),
             Some(error) => Err(format!("its texture: {error}")),
+        }
+    }
+
+    /// The bind group of the images a pipeline's file names; one that names a single image has it
+    /// as both. Made when the pipeline is built, never in a frame.
+    fn image_group(
+        &self,
+        device: &wgpu::Device,
+        images: &[BuiltImage],
+        queue: &wgpu::Queue,
+    ) -> Result<wgpu::BindGroup, String> {
+        use wgpu::util::DeviceExt;
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let bound: Vec<_> = images
+            .iter()
+            .map(|image| {
+                let texture = device.create_texture_with_data(
+                    queue,
+                    &wgpu::TextureDescriptor {
+                        label: Some("Mod pipeline image"),
+                        size: wgpu::Extent3d {
+                            width: image.size[0],
+                            height: image.size[1],
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: wgpu::TextureFormat::Rgba8Unorm,
+                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                        view_formats: &[],
+                    },
+                    Default::default(),
+                    &image.rgba,
+                );
+                let edge = if image.flags.clamp {
+                    wgpu::AddressMode::ClampToEdge
+                } else {
+                    wgpu::AddressMode::Repeat
+                };
+                let filter = if image.flags.blur {
+                    wgpu::FilterMode::Linear
+                } else {
+                    wgpu::FilterMode::Nearest
+                };
+                let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+                    label: Some("Mod pipeline image"),
+                    address_mode_u: edge,
+                    address_mode_v: edge,
+                    mag_filter: filter,
+                    min_filter: filter,
+                    ..Default::default()
+                });
+                (texture.create_view(&Default::default()), sampler)
+            })
+            .collect();
+        let (first, last) = (&bound[0], &bound[bound.len() - 1]);
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Mod pipeline images"),
+            layout: &self.image_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&first.0),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&first.1),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&last.0),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::Sampler(&last.1),
+                },
+            ],
+        });
+        match pollster::block_on(validation.pop()) {
+            None => Ok(group),
+            Some(error) => Err(format!("its images: {error}")),
         }
     }
 
@@ -540,7 +640,7 @@ impl ModPipelines {
         coverage: bool,
     ) -> bool {
         let slot = slot as usize;
-        let Some(Some((plain, texture, with_coverage))) = self.pipelines.get(slot) else {
+        let Some(Some((plain, groups, with_coverage))) = self.pipelines.get(slot) else {
             return false;
         };
         let pipeline = if coverage {
@@ -555,9 +655,9 @@ impl ModPipelines {
             return false;
         }
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, &self.group, &[]);
-        if let Some(texture) = texture {
-            pass.set_bind_group(1, texture, &[]);
+        pass.set_bind_group(0, &self.group, &[0]);
+        for (index, group) in groups {
+            pass.set_bind_group(*index, group, &[]);
         }
         pass.draw(range, 0..1);
         true
@@ -585,9 +685,10 @@ impl ModPipelines {
         for run in batch.runs {
             let quads = next..next + run.quads;
             next = quads.end;
-            // A run past the vertices given, or of a pipeline this load has none for, has
-            // nothing to draw with.
+            // A run past the vertices or the values given, or of a pipeline this load has none
+            // for, has nothing to draw with.
             if quads.end as usize * 4 > batch.vertices.len()
+                || run.params as usize > batch.params.len()
                 || !matches!(self.pipelines.get(run.slot as usize), Some(Some(_)))
             {
                 continue;
@@ -596,6 +697,7 @@ impl ModPipelines {
                 slot: run.slot as usize,
                 stage: run.stage as usize,
                 quads,
+                params: run.params * PARAMS_BYTES as u32,
             });
         }
         let Some(last) = self.runs.last() else {
@@ -612,6 +714,25 @@ impl ModPipelines {
             });
         }
         upload(&self.vertices, bytes);
+        if !batch.params.is_empty() {
+            let mut params = vec![Params::default()];
+            params.extend_from_slice(batch.params);
+            let bytes: &[u8] = bytemuck::cast_slice(&params);
+            if self.params.size() < bytes.len() as u64 {
+                self.params = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Mod pipeline params"),
+                    size: (bytes.len() as u64).next_power_of_two(),
+                    usage: self.params.usage(),
+                    mapped_at_creation: false,
+                });
+                self.group = bind_frame(
+                    device,
+                    &self.group_layout,
+                    [&self.view, &self.frame, &self.params],
+                );
+            }
+            upload(&self.params, bytes);
+        }
         upload(&self.view, bytemuck::cast_slice(&view_proj.to_cols_array()));
         upload(
             &self.frame,
@@ -639,12 +760,11 @@ impl ModPipelines {
             if run.stage < first || run.stage > last {
                 continue;
             }
-            let Some(Some((pipeline, texture, _))) = self.pipelines.get(run.slot) else {
+            let Some(Some((pipeline, groups, _))) = self.pipelines.get(run.slot) else {
                 continue;
             };
             if !bound {
                 bound = true;
-                pass.set_bind_group(0, &self.group, &[]);
                 pass.set_vertex_buffer(0, self.vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
             }
@@ -652,13 +772,46 @@ impl ModPipelines {
             if let Some(Some(reference)) = self.stencil_refs.get(run.slot) {
                 pass.set_stencil_reference(*reference);
             }
-            // Only a textured pipeline has group 1; the others draw as they did before it.
-            if let Some(texture) = texture {
-                pass.set_bind_group(1, texture, &[]);
+            pass.set_bind_group(0, &self.group, &[run.params]);
+            for (index, group) in groups {
+                pass.set_bind_group(*index, group, &[]);
             }
             pass.draw_indexed(run.quads.start * 6..run.quads.end * 6, 0, 0..1);
         }
     }
+}
+
+/// The bytes of one draw's values, which is also the alignment a dynamic offset needs.
+const PARAMS_BYTES: u64 = std::mem::size_of::<Params>() as u64;
+
+/// Group 0: the view, the frame and, at a dynamic offset, one draw's values.
+fn bind_frame(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    [view, frame, params]: [&wgpu::Buffer; 3],
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Mod pipelines"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: view.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: frame.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: params,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(PARAMS_BYTES),
+                }),
+            },
+        ],
+    })
 }
 
 fn gpu_refusal(built: &Built, error: &str) -> String {
@@ -679,6 +832,7 @@ impl super::Renderer {
         sprite: &dyn Fn(&str) -> Option<[f32; 4]>,
     ) -> Result<(), String> {
         let textures = TextureSources {
+            queue: &self.queue,
             atlas: &self.entity_atlas,
             sprite,
         };
@@ -978,12 +1132,14 @@ mod tests {
             slot,
             stage: 0,
             quads,
+            params: 0,
         };
         let runs = [run(0, 1), run(1, 1)];
         let batch = Batch {
             set: Some(&set),
             vertices: &vertices,
             runs: &runs,
+            params: &[],
             time: 0.0,
         };
         let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -1178,12 +1334,18 @@ mod tests {
             quad([32.0, 32.0, 64.0, 64.0], 2.0, white),
         ]
         .concat();
-        let run = |slot, stage, quads| PipelineRun { slot, stage, quads };
+        let run = |slot, stage, quads| PipelineRun {
+            slot,
+            stage,
+            quads,
+            params: 0,
+        };
         let runs = [run(0, 0, 2), run(1, 2, 1), run(3, 0, 1), run(4, 0, 1)];
         let batch = Batch {
             set: Some(&set),
             vertices: &vertices,
             runs: &runs,
+            params: &[],
             time: 1.0,
         };
         let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -1261,6 +1423,7 @@ mod tests {
             slot: 0,
             stage: 4,
             quads: 1,
+            params: 0,
         }];
         let format = wgpu::TextureFormat::Rgba16Float;
         let mut primitives = WorldPrimitives::new(&gpu.0, (format, false));
@@ -1269,6 +1432,7 @@ mod tests {
                 set: Some(set),
                 vertices: &vertices,
                 runs: &runs,
+                params: &[],
                 time: 0.0,
             };
             render(&gpu, &mut primitives, format, batch, STAGES - 1)(32, 32)
@@ -1356,6 +1520,7 @@ mod tests {
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let mut primitives = WorldPrimitives::new(device, (format, false));
         let sources = TextureSources {
+            queue,
             atlas: &atlas,
             sprite: &sprite,
         };
@@ -1369,18 +1534,18 @@ mod tests {
             "a sprite the atlas lacks"
         );
         assert!(
-            primitives.pipelines.pipelines[0]
+            !primitives.pipelines.pipelines[0]
                 .as_ref()
                 .unwrap()
                 .1
-                .is_some()
+                .is_empty()
         );
         assert!(
             primitives.pipelines.pipelines[3]
                 .as_ref()
                 .unwrap()
                 .1
-                .is_none()
+                .is_empty()
         );
         let mut vertices = Vec::new();
         for (row, slot) in [(0.0, 0), (16.0, 1), (32.0, 3)] {
@@ -1395,6 +1560,7 @@ mod tests {
             slot,
             stage: 4,
             quads: 1,
+            params: 0,
         });
         let pixel = render(
             &gpu,
@@ -1404,6 +1570,7 @@ mod tests {
                 set: Some(&set),
                 vertices: &vertices,
                 runs: &runs,
+                params: &[],
                 time: 0.0,
             },
             STAGES - 1,
@@ -1414,6 +1581,112 @@ mod tests {
         assert_near(pixel(8, 24), green, 1.0, "the sprite, not the atlas's red");
         assert_near(pixel(40, 24), green, 1.0, "the sprite repeated");
         assert_near(pixel(8, 40), [255.0; 4], 1.0, "the untextured pipeline");
+    }
+
+    /// Each draw reads the values it came with, a draw without any reads zeros, and a file's
+    /// images come as stored: their texels are bytes, not light.
+    #[test]
+    fn a_draw_brings_its_values_and_a_file_its_images() {
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some(gpu) = device() else {
+            eprintln!("no GPU adapter: skipped");
+            return;
+        };
+        let id = Identifier::parse("test:p0").unwrap();
+        let pipeline = RenderPipeline::new(
+            id.clone(),
+            id,
+            PipelineBlend::Translucent,
+            WorldDepth::Tested,
+        );
+        // The first image's texel in red and blue, scaled by the draw's last value.
+        let text = "//!texture test:textures/a.png
+//!texture test:textures/b.png
+fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
+    let a = pipeline_image(0u, input.uv);
+    let b = pipeline_image(1u, input.uv);
+    return horizon_decode_rgba(vec4<f32>(a.r, b.g, pipeline_image_size(0u).x / 2.0, 1.0) * pipeline_params[15]);
+}";
+        let set = Pipelines::build_for(
+            &[pipeline],
+            21,
+            crate::main_target::format(),
+            |_| Ok(text.to_owned()),
+            |image| {
+                let texel = if image.path().ends_with("a.png") {
+                    100
+                } else {
+                    200
+                };
+                Ok(BuiltImage {
+                    size: [2, 1],
+                    rgba: [texel, texel, texel, 255, 0, 0, 0, 255].to_vec(),
+                    flags: Default::default(),
+                })
+            },
+        )
+        .unwrap();
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let mut primitives = WorldPrimitives::new(&gpu.0, (format, false));
+        let atlas = gpu
+            .0
+            .create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: Default::default(),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let sources = TextureSources {
+            queue: &gpu.1,
+            atlas: &atlas,
+            sprite: &|_| None,
+        };
+        primitives
+            .pipelines
+            .build(&gpu.0, &set, Some(sources))
+            .unwrap();
+        let rows = [0.0, 16.0, 32.0]
+            .map(|y| quad([0.0, y, 64.0, y + 16.0], 2.0, [255; 4]))
+            .concat();
+        let values = |scale: f32| {
+            let mut values = Params::default();
+            values[15] = [scale, scale, scale, 1.0];
+            values
+        };
+        let runs = [1, 2, 0].map(|params| PipelineRun {
+            slot: 0,
+            stage: 0,
+            quads: 1,
+            params,
+        });
+        let at = render(
+            &gpu,
+            &mut primitives,
+            format,
+            Batch {
+                set: Some(&set),
+                vertices: &rows,
+                runs: &runs,
+                params: &[values(1.0), values(0.5)],
+                time: 0.0,
+            },
+            STAGES - 1,
+        );
+        assert_near(at(8, 8), [100.0, 200.0, 255.0, 255.0], 1.0, "as stored");
+        assert_near(at(56, 8), [0.0, 0.0, 255.0, 255.0], 1.0, "the next texel");
+        assert_near(
+            at(8, 24),
+            [50.0, 100.0, 127.5, 255.0],
+            1.5,
+            "its own values",
+        );
+        let clear = [64.0, 64.0, 64.0, 255.0];
+        assert_near(at(8, 40), clear, 0.0, "no values: alpha 0, nothing drawn");
     }
 
     /// A pipeline that uses its line draw mode for the GUI draws its GUI vertices as one-pixel

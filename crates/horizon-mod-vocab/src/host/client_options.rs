@@ -13,6 +13,16 @@ pub trait ClientOptionsClientHost {
     #[access(ClientSetup)]
     fn graphics_options(&self) -> ClientGraphicsOptions;
     /// Side: client.
+    /// The player's Clouds option: a mod that draws the clouds itself
+    /// (`EnvironmentEffect::Clouds`) draws none when it is off.
+    #[access(ClientSetup)]
+    fn cloud_status(&self) -> CloudStatus;
+    /// Side: client.
+    /// The player's Hide Lightning Flashes option, for people whom flashes harm: a mod that lights
+    /// the sky or the clouds with a bolt doesn't while it is on.
+    #[access(ClientSetup)]
+    fn hide_lightning_flashes(&self) -> bool;
+    /// Side: client.
     /// A snapshot of the current GUI and accessibility preferences. Its
     /// `gui_scale` is only the option, where 0 means automatic; read
     /// [`Self::gui_scale`] for the scale the window applies.

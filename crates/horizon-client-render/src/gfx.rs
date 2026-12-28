@@ -11987,7 +11987,16 @@ impl Renderer {
             );
             pass.set_bind_group(0, &self.group, &[]);
             pack_frame(&mut pass);
-            if !defer_sky && (frame.title || (sky_visible && (frame.skybox || frame.end_sky))) {
+            // The next stage of the mods' primitives to draw (`world_primitives::STAGES`): a
+            // stage this route does not draw its part of the world at goes with the next one it
+            // reaches. Without a sky there is nothing to draw the sky's backdrop on.
+            let draws_sky = sky_visible && (frame.skybox || frame.end_sky);
+            let mut primitive_stage = if draws_sky {
+                world_primitives::BACKDROP
+            } else {
+                world_primitives::BACKDROP + 1
+            };
+            if !defer_sky && (frame.title || draws_sky) {
                 pass.stage(self.own_timing.as_mut(), "sky");
                 let native_sky = !frame.title
                     && frame.skybox
@@ -12018,6 +12027,14 @@ impl Renderer {
                         layer.draw(&mut pass, &self.entity_group, mod_celestial_vertices);
                         pass.set_bind_group(0, &self.group, &[]);
                     }
+                    if world_primitives {
+                        self.world_primitives.draw_through(
+                            &mut pass,
+                            &mut primitive_stage,
+                            world_primitives::BACKDROP,
+                        );
+                        pass.set_bind_group(0, &self.group, &[]);
+                    }
                 }
                 if frame.title {
                     self.panorama.draw(&mut pass);
@@ -12036,6 +12053,17 @@ impl Renderer {
                             self.custom_sky.draw(&mut pass);
                             pass.set_pipeline(&self.celestial.added);
                             pass.set_bind_group(0, &self.entity_group, &[]);
+                        }
+                        if world_primitives && !pack_draws_sky {
+                            self.world_primitives.draw_through(
+                                &mut pass,
+                                &mut primitive_stage,
+                                world_primitives::BACKDROP,
+                            );
+                            pass.set_pipeline(&self.celestial.added);
+                            pass.set_bind_group(0, &self.entity_group, &[]);
+                            let indices = self.indices.slice(..);
+                            pass.set_index_buffer(indices, wgpu::IndexFormat::Uint32);
                         }
                     }
                     if celestial_vertices > 0 && !pack_draws_celestial {
@@ -12092,13 +12120,13 @@ impl Renderer {
                     self.draw_visible_void(&mut pass, pack_sky_visibility);
                 }
             }
-            // The next stage of the mods' primitives to draw (`RenderLevelStage`): a stage this
-            // route does not draw its part of the world at goes with the next one it reaches.
-            let mut primitive_stage = 0;
             // RenderLevelStageEvent.AfterSky: behind every terrain, once this pass drew the sky.
             if world_primitives && !pack_draws_sky && !pack_draws_terrain {
-                self.world_primitives
-                    .draw_through(&mut pass, &mut primitive_stage, 0);
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut primitive_stage,
+                    world_primitives::level_stage(0),
+                );
                 pass.set_bind_group(0, &self.group, &[]);
                 pack_frame(&mut pass);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -12677,8 +12705,11 @@ impl Renderer {
             // RenderLevelStageEvent.AfterOpaqueBlocks: after solid and cutout terrain, before
             // entities.
             if world_primitives && !pack_draws_terrain {
-                self.world_primitives
-                    .draw_through(&mut pass, &mut primitive_stage, 1);
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut primitive_stage,
+                    world_primitives::level_stage(1),
+                );
                 pass.set_bind_group(0, &self.group, &[]);
                 pack_frame(&mut pass);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -12794,8 +12825,11 @@ impl Renderer {
             }
             // RenderLevelStageEvent.AfterOpaqueFeatures: after the opaque entities, block entities and text.
             if world_primitives && !pack_draws_terrain {
-                self.world_primitives
-                    .draw_through(&mut pass, &mut primitive_stage, 2);
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut primitive_stage,
+                    world_primitives::level_stage(2),
+                );
                 pass.set_bind_group(0, &self.group, &[]);
                 pack_frame(&mut pass);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -12832,8 +12866,11 @@ impl Renderer {
             }
             // RenderLevelStageEvent.AfterTranslucentFeatures: after the translucent items and shadows, before terrain.
             if world_primitives && !pack_draws_terrain {
-                self.world_primitives
-                    .draw_through(&mut pass, &mut primitive_stage, 3);
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut primitive_stage,
+                    world_primitives::level_stage(3),
+                );
                 pass.set_bind_group(0, &self.group, &[]);
                 pack_frame(&mut pass);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -13270,8 +13307,11 @@ impl Renderer {
             // RenderLevelStageEvent.AfterTranslucentBlocks: after translucent terrain, here or
             // OIT's.
             if world_primitives && !pack_draws_water && !pack_draws_terrain {
-                self.world_primitives
-                    .draw_through(&mut pass, &mut primitive_stage, 4);
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut primitive_stage,
+                    world_primitives::level_stage(4),
+                );
                 pass.set_bind_group(0, &self.group, &[]);
                 pack_frame(&mut pass);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -13304,8 +13344,11 @@ impl Renderer {
                 pass.set_bind_group(0, &self.group, &[]);
             }
             if world_primitives && !pack_draws_water && !pack_draws_terrain {
-                self.world_primitives
-                    .draw_through(&mut pass, &mut primitive_stage, 6);
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut primitive_stage,
+                    world_primitives::level_stage(6),
+                );
                 pass.set_bind_group(0, &self.group, &[]);
                 pack_frame(&mut pass);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -13376,6 +13419,16 @@ impl Renderer {
                 pass.set_vertex_buffer(0, self.cloud_buffer.slice(..));
                 pass.draw_indexed(0..cloud_quads * 6, 0, 0..1);
             }
+            // The clouds a mod draws in place of vanilla's, before the weather as they are.
+            if world_primitives && !pack_draws_clouds && !pack_draws_weather && !oit_on {
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut primitive_stage,
+                    world_primitives::CLOUDS,
+                );
+                pass.set_bind_group(0, &self.group, &[]);
+                pack_frame(&mut pass);
+            }
             // LevelRenderer.executeClassicTransparency: weather after translucent
             // terrain and clouds, so the water behind the rain is drawn first.
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -13391,8 +13444,11 @@ impl Renderer {
             }
             // RenderLevelStageEvent.AfterWeather: after the rain and snow this pass drew.
             if world_primitives && !pack_draws_weather && !oit_on {
-                self.world_primitives
-                    .draw_through(&mut pass, &mut primitive_stage, 7);
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut primitive_stage,
+                    world_primitives::level_stage(7),
+                );
                 pass.set_bind_group(0, &self.group, &[]);
                 pack_frame(&mut pass);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);

@@ -9451,7 +9451,7 @@ impl Game<'_> {
         let bolts = if title {
             Vec::new()
         } else {
-            self.bolt_instances(camera)
+            self.bolt_instances(camera, alpha as f32)
         };
         // Particles blended additively (resource packs' Polytone ones, #11486), from the
         // render that built `entities`.
@@ -9569,6 +9569,10 @@ impl Game<'_> {
         // Fog hooks may clear particles too. They must run before the final clear
         // boundary, not while constructing Frame after geometry has been extracted.
         let fog = self.frame_fog(camera, &sky, biome, water_fog);
+        // The fog has taken the sunrise's colour; from here only its fan is drawn with it.
+        if !title && sky.sunrise_color[3] > 0.0 && self.overworld_skybox() && self.hides_sunrise() {
+            sky.sunrise_color[3] = 0.0;
+        }
         if !title {
             self.client_particle_geometry(camera, alpha, fov_degrees, &mut entities);
         }

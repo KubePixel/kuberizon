@@ -45,6 +45,8 @@ struct PipelineFrame {
 }
 @group(0) @binding(0) var<uniform> horizon_pipeline_view: mat4x4<f32>;
 @group(0) @binding(1) var<uniform> frame: PipelineFrame;
+// The values the draw came with (`WorldDrawContext::pipeline_quads_with`); 0 where it gave none.
+@group(0) @binding(2) var<uniform> pipeline_params: array<vec4<f32>, 16>;
 ";
 
 /// What a textured pipeline's file can use as well ([`RenderPipeline::textured`]): its texture,
@@ -66,6 +68,88 @@ fn pipeline_texture(uv: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(horizon_decode(texel.rgb), texel.a);
 }
 ";
+
+/// How a pipeline's file names an image it samples: `//!texture example:textures/noise.png`.
+const IMAGE_LINE: &str = "//!texture";
+
+/// The images one pipeline can name.
+const MAX_IMAGES: usize = 2;
+
+/// The most texels a side of a named image can have.
+const MAX_IMAGE_SIDE: u32 = 4096;
+
+/// What a file that names images can use as well, bound by the renderer in group 2.
+const IMAGE_PRELUDE: &str = "\
+@group(2) @binding(0) var horizon_image_0: texture_2d<f32>;
+@group(2) @binding(1) var horizon_image_sampler_0: sampler;
+@group(2) @binding(2) var horizon_image_1: texture_2d<f32>;
+@group(2) @binding(3) var horizon_image_sampler_1: sampler;
+// The file's image `index` (0 or 1) at `uv`, its texels as stored: a colour takes
+// `horizon_decode_rgba` to be the light the other functions give.
+fn pipeline_image(index: u32, uv: vec2<f32>) -> vec4<f32> {
+    if index == 0u {
+        return textureSampleLevel(horizon_image_0, horizon_image_sampler_0, uv, 0.0);
+    }
+    return textureSampleLevel(horizon_image_1, horizon_image_sampler_1, uv, 0.0);
+}
+// That image's size in texels.
+fn pipeline_image_size(index: u32) -> vec2<f32> {
+    if index == 0u {
+        return vec2<f32>(textureDimensions(horizon_image_0, 0));
+    }
+    return vec2<f32>(textureDimensions(horizon_image_1, 0));
+}
+";
+
+/// The images a pipeline's file names, in order.
+fn image_names(text: &str) -> Result<Vec<Identifier>, String> {
+    let names = text
+        .lines()
+        .enumerate()
+        .filter_map(|(at, line)| Some((at + 1, line.trim().strip_prefix(IMAGE_LINE)?.trim())))
+        .map(|(line, name)| {
+            Identifier::parse(name)
+                .map_err(|_| format!("line {line}: {name:?} is not the id of a texture file"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if names.len() > MAX_IMAGES {
+        return Err(format!(
+            "it names {} images; a pipeline samples up to {MAX_IMAGES}",
+            names.len()
+        ));
+    }
+    Ok(names)
+}
+
+/// The image `id` names (`minecraft:textures/environment/clouds.png`) in the active resources,
+/// with the filter and edge its `.mcmeta` sets.
+fn load_image(
+    source: &crate::resource_source::ResourceSource,
+    id: &Identifier,
+) -> Result<BuiltImage, String> {
+    let file = format!("assets/{}/{}", id.namespace(), id.path());
+    let bytes = source.read(&file).map_err(|e| format!("{file}: {e}"))?;
+    if let Some((width, height)) = crate::hud::png_bytes_size(&bytes)
+        && width.max(height) > MAX_IMAGE_SIDE
+    {
+        return Err(format!(
+            "{file}: {width}x{height} is over {MAX_IMAGE_SIDE} texels a side"
+        ));
+    }
+    let (width, height, rgba) =
+        crate::hud::decode_bytes(&bytes).map_err(|e| format!("{file}: {e}"))?;
+    let flags = source
+        .read_to_string(&format!("{file}.mcmeta"))
+        .ok()
+        .as_deref()
+        .and_then(crate::hud::TextureFlags::from_mcmeta)
+        .unwrap_or_default();
+    Ok(BuiltImage {
+        size: [width, height],
+        rgba,
+        flags,
+    })
+}
 
 /// `pipeline_texture`'s texel arithmetic, for testing without a GPU: the integer texel of an
 /// atlas `size` texels wide and high that `uv` picks inside the sprite at `rect` (`[u0, v0, u1,
@@ -149,6 +233,8 @@ pub struct Built {
     pub optional: bool,
     /// What its shader samples, if anything.
     pub texture: Option<BuiltTexture>,
+    /// The images its file names, for `pipeline_image`.
+    pub images: Vec<BuiltImage>,
     /// What its GUI draws make ([`RenderPipeline::gui_draw_mode`]).
     pub gui_mode: PipelineDrawMode,
 }
@@ -159,6 +245,15 @@ pub enum BuiltTexture {
     /// A sprite of the 2D atlas, by its name there (`block/stone`, `powah:block/energy_charge`),
     /// looked up when the renderer builds the pipeline.
     Sprite(String),
+}
+
+/// An image a pipeline's file names, as a load decoded it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuiltImage {
+    pub size: [u32; 2],
+    /// Its texels as stored.
+    pub rgba: Vec<u8>,
+    pub flags: crate::hud::TextureFlags,
 }
 
 /// The registered pipelines as one resource load built them, by slot. An optional pipeline the
@@ -180,28 +275,42 @@ impl Pipelines {
         source: &crate::resource_source::ResourceSource,
         generation: u64,
     ) -> Result<Self, String> {
-        Self::build(registered(), generation, |file| {
-            source.read_to_string(file).map_err(|e| e.to_string())
-        })
+        Self::build_for(
+            registered(),
+            generation,
+            crate::main_target::format(),
+            |file| source.read_to_string(file).map_err(|e| e.to_string()),
+            |image| load_image(source, image),
+        )
     }
 
-    /// Build every registered pipeline, reading fragment files with `read`. A pipeline's
-    /// texture is named here; its sprite is looked up when the renderer builds it.
+    /// Build every registered pipeline, reading fragment files with `read`, with no image to
+    /// name. A pipeline's texture is named here; its sprite is looked up when the renderer
+    /// builds it.
+    #[cfg(test)]
     pub(crate) fn build(
         registered: &[RenderPipeline],
         generation: u64,
         read: impl Fn(&str) -> Result<String, String>,
     ) -> Result<Self, String> {
-        Self::build_for(registered, generation, crate::main_target::format(), read)
+        Self::build_for(
+            registered,
+            generation,
+            crate::main_target::format(),
+            read,
+            |image| Err(format!("no image {image}")),
+        )
     }
 
     /// [`Self::build`] for a main target whose depth attachment is `main_depth`: a pipeline
     /// that declares stencil state is refused, naming why, unless that format has a stencil.
+    /// `image` answers the images the files name.
     pub(crate) fn build_for(
         registered: &[RenderPipeline],
         generation: u64,
         main_depth: wgpu::TextureFormat,
         read: impl Fn(&str) -> Result<String, String>,
+        image: impl Fn(&Identifier) -> Result<BuiltImage, String>,
     ) -> Result<Self, String> {
         let mut required = Vec::new();
         let built = registered
@@ -211,8 +320,13 @@ impl Pipelines {
                 let loaded =
                     crate::main_target::check_stencil(pipeline.stencil.is_some(), main_depth)
                         .and_then(|()| read(&file))
-                        .and_then(|text| compose_with(&text, pipeline.texture.is_some()))
-                        .and_then(|shader| {
+                        .and_then(|text| {
+                            let shader = compose_with(&text, pipeline.texture.is_some())?;
+                            let images = image_names(&text)?;
+                            let images = images.iter().map(&image).collect::<Result<_, _>>()?;
+                            Ok((shader, images))
+                        })
+                        .and_then(|(shader, images)| {
                             let texture = match &pipeline.texture {
                                 None => None,
                                 Some(texture) => Some(load_texture(texture).map_err(|cause| {
@@ -220,10 +334,10 @@ impl Pipelines {
                                     texture_refusal(cause)
                                 })?),
                             };
-                            Ok((shader, texture))
+                            Ok((shader, texture, images))
                         });
                 match loaded {
-                    Ok((shader, texture)) => Some(Built {
+                    Ok((shader, texture, images)) => Some(Built {
                         owner: pipeline.owner().to_owned(),
                         id: pipeline.id.clone(),
                         shader,
@@ -232,6 +346,7 @@ impl Pipelines {
                         stencil: pipeline.stencil,
                         optional: pipeline.optional,
                         texture,
+                        images,
                         gui_mode: pipeline.gui_draw_mode(),
                     }),
                     Err(reason) => {
@@ -406,10 +521,11 @@ pub fn texture_refusal(cause: PipelineTextureError) -> String {
 }
 
 /// The prelude a pipeline's file follows.
-fn prelude(textured: bool) -> String {
+fn prelude(textured: bool, images: bool) -> String {
     format!(
-        "{PRELUDE_TYPES}{}{}",
+        "{PRELUDE_TYPES}{}{}{}",
         if textured { TEXTURE_PRELUDE } else { "" },
+        if images { IMAGE_PRELUDE } else { "" },
         horizon_shader_api::stages::COLOR_HELPERS
     )
 }
@@ -422,7 +538,8 @@ pub fn compose(text: &str) -> Result<String, String> {
 /// The whole shader of a pipeline whose file is `text`, with `pipeline_texture` when it is
 /// `textured`, or why the file is refused, with the file's own line where there is one.
 pub fn compose_with(text: &str, textured: bool) -> Result<String, String> {
-    let prelude = prelude(textured);
+    let images = !image_names(text)?.is_empty();
+    let prelude = prelude(textured, images);
     let mut shader = format!("{prelude}{text}\n");
     let located = |at: Option<usize>, message: String| match at
         .and_then(|at| at.checked_sub(prelude.len()))
@@ -449,6 +566,9 @@ pub fn compose_with(text: &str, textured: bool) -> Result<String, String> {
         let mut message = e.message().to_owned();
         if !textured && text.contains("pipeline_texture") {
             message += " (`pipeline_texture` needs a texture: RenderPipeline::textured)";
+        }
+        if !images && text.contains("pipeline_image") {
+            message += " (`pipeline_image` needs a line `//!texture <namespace>:<path>.png`)";
         }
         located(at, message)
     })?;
@@ -493,7 +613,7 @@ pub fn compose_with(text: &str, textured: bool) -> Result<String, String> {
             "it declares an entry point; the game supplies both stages".into(),
         ));
     }
-    let expected_bindings = if textured { 5 } else { 2 };
+    let expected_bindings = 3 + if textured { 3 } else { 0 } + if images { 4 } else { 0 };
     if module
         .global_variables
         .iter()
@@ -744,13 +864,14 @@ fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
         let masked = pipeline("example:mask", "example:glow")
             .with_stencil(mod_api::PipelineStencil::test_equal(1));
         let read = |_: &str| Ok(GLOW.to_owned());
-        let set =
-            Pipelines::build_for(std::slice::from_ref(&masked), 1, STENCIL_DEPTH, read).unwrap();
+        let none = |image: &Identifier| Err(format!("no image {image}"));
+        let set = Pipelines::build_for(std::slice::from_ref(&masked), 1, STENCIL_DEPTH, read, none)
+            .unwrap();
         let built = set.built()[0].as_ref().unwrap();
         assert_eq!(built.stencil, masked.stencil);
 
-        let error =
-            Pipelines::build_for(std::slice::from_ref(&masked), 1, PLAIN_DEPTH, read).unwrap_err();
+        let error = Pipelines::build_for(std::slice::from_ref(&masked), 1, PLAIN_DEPTH, read, none)
+            .unwrap_err();
         assert!(
             error.contains("example:mask") && error.contains("no mod asked"),
             "{error}"
@@ -761,6 +882,7 @@ fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
             1,
             PLAIN_DEPTH,
             read,
+            none,
         )
         .unwrap();
         assert_eq!(
@@ -912,6 +1034,65 @@ fn pipeline_fragment(input: PipelineInput) -> vec4<f32> { return pipeline_textur
         );
         // Untextured pipelines compose as before: no group 1.
         assert!(!compose(GLOW).unwrap().contains("@group(1)"));
+    }
+
+    /// A file names up to two images of the active resources, with the filter and edge of their
+    /// `.mcmeta`; a missing one refuses the pipeline, and no name leaves it without the functions.
+    #[test]
+    fn a_file_names_the_images_it_samples() {
+        use crate::resource_source::{Resource, ResourceSource};
+        const SAMPLE: &str = "fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
+    return pipeline_image(1u, input.uv / pipeline_image_size(0u)) * pipeline_params[15];
+}";
+        let names = "  //!texture minecraft:textures/environment/clouds.png\n//!texture example:textures/noise.png\n";
+        assert!(
+            compose(SAMPLE)
+                .unwrap_err()
+                .contains("needs a line `//!texture")
+        );
+        let three = format!("{names}//!texture example:textures/more.png\n{SAMPLE}");
+        assert!(compose(&three).unwrap_err().contains("names 3 images"));
+        let bad = format!("// noise\n//!texture No Id\n{SAMPLE}");
+        assert!(compose(&bad).unwrap_err().starts_with("line 2: "));
+
+        let file = |name: &str, bytes: &[u8]| (name.to_owned(), Resource::bytes(bytes.to_vec()));
+        let grey = crate::hud::grey_png;
+        let source = |noise: &str| {
+            ResourceSource::indexed(std::collections::BTreeMap::from([
+                file(
+                    "assets/example/shaders/pipeline/glow.wgsl",
+                    format!("{names}{SAMPLE}").as_bytes(),
+                ),
+                file(
+                    "assets/minecraft/textures/environment/clouds.png",
+                    &grey(4, 2),
+                ),
+                file(noise, &grey(1, 1)),
+                file(
+                    "assets/example/textures/noise.png.mcmeta",
+                    br#"{"texture":{"blur":true}}"#,
+                ),
+            ]))
+        };
+        let load = |source: ResourceSource| {
+            Pipelines::build_for(
+                &[pipeline("example:glow", "example:glow")],
+                1,
+                crate::main_target::format(),
+                |file| source.read_to_string(file).map_err(|e| e.to_string()),
+                |image| load_image(&source, image),
+            )
+        };
+        let set = load(source("assets/example/textures/noise.png")).unwrap();
+        let images = &set.built()[0].as_ref().unwrap().images;
+        let seen: Vec<_> = images.iter().map(|i| (i.size, i.flags.blur)).collect();
+        assert_eq!(seen, [([4, 2], false), ([1, 1], true)]);
+        assert_eq!(images[0].rgba[..4], [128, 128, 128, 255]);
+        let error = load(source("assets/example/textures/other.png")).unwrap_err();
+        assert!(
+            error.contains("assets/example/textures/noise.png"),
+            "{error}"
+        );
     }
 
     /// Sprites are named as the 2D atlas names them; an id naming a file is refused by name,

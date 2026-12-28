@@ -147,9 +147,11 @@ Its hooks are `register_environment_effect_renderers`, asked once at startup, an
 A mod pushes an `EnvironmentEffectClaim` for each effect of a dimension type (by id, such as `minecraft:overworld`)
 it draws itself: `EnvironmentEffect::Precipitation` (rain and snow) or `EnvironmentEffect::Clouds`. Vanilla then
 skips that effect in dimensions of that type, and each frame `render_environment_effect` is asked for it with the
-view's `WorldDrawContext`; what it draws appears with the weather (`RenderLevelStage::AfterWeather`). Other
+view's `WorldDrawContext`; its precipitation appears with the weather (`RenderLevelStage::AfterWeather`) and its
+clouds just before it, as vanilla's do. Other
 dimensions are unaffected, and with no claim nothing changes. The sky, sun, moon and stars stay vanilla's:
-change their values with `sky_environment` and `sky_attributes`, or draw over them at `RenderLevelStage::AfterSky`.
+change their values with `sky_environment`, `sky_attributes` and `sky_body`, draw under them with `render_sky_backdrop`,
+or over them at `RenderLevelStage::AfterSky`.
 
 ## `RegisterFeatureRenderersEvent`
 

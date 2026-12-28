@@ -37,16 +37,15 @@ impl Game<'_> {
             .any(|(dim, e)| *e == effect && dim == id)
     }
 
-    /// Ask the claimed effects of this level, in declaration order, to draw with the weather.
-    pub(super) fn draw_environment_effects(
+    /// Ask the mods to draw `effect` if this level's dimension type claims it.
+    pub(super) fn draw_environment_effect(
         &self,
+        effect: EnvironmentEffect,
         view: &mod_api::WorldRenderView,
         draw: &mut horizon_client::world_geometry::WorldGeometry,
     ) {
-        for effect in [EnvironmentEffect::Precipitation, EnvironmentEffect::Clouds] {
-            if self.environment_effect_claimed(effect) {
-                self.native_render_environment_effect(effect, view, draw);
-            }
+        if self.environment_effect_claimed(effect) {
+            self.native_render_environment_effect(effect, view, draw);
         }
     }
 }
@@ -56,6 +55,7 @@ mod tests {
     use super::*;
     use crate::game::native_entity_refs::tests::with_client_game;
     use glam::Mat4;
+    use horizon_client::gfx::world_primitives;
     use horizon_client::world_geometry::WorldGeometry;
     use mod_api::__private::game::RegistrationContextNew as _;
     use mod_api::{
@@ -96,6 +96,8 @@ mod tests {
         let mut draw = WorldGeometry::default();
         let camera = [8.5, 64.0, 8.5];
         game.fill_world_geometry(false, camera, Mat4::IDENTITY, 0.0, &mut draw, &mut vec![]);
+        let before_weather = draw.batch().stage_ends[world_primitives::CLOUDS][2];
+        assert_eq!(before_weather, 0, "the rain draws with the weather");
         let weather = game.weather_geometry(glam::DVec3::from(camera), 0.0).len();
         (draw.batch().lines.len(), weather)
     }
@@ -135,6 +137,25 @@ mod tests {
                     assert!(!game.environment_effect_claimed(EnvironmentEffect::Clouds));
                     let (mod_lines, rain) = frame(game);
                     assert_eq!((mod_lines, rain), (1, 0));
+
+                    // Claimed clouds draw before the weather, where vanilla's do.
+                    register(vec![EnvironmentEffectClaim::new(
+                        Identifier::parse("minecraft:overworld").unwrap(),
+                        EnvironmentEffect::Clouds,
+                    )]);
+                    let mut draw = WorldGeometry::default();
+                    let camera = [8.5, 64.0, 8.5];
+                    game.fill_world_geometry(
+                        false,
+                        camera,
+                        Mat4::IDENTITY,
+                        0.0,
+                        &mut draw,
+                        &mut vec![],
+                    );
+                    let ends = draw.batch().stage_ends.map(|end| end[2]);
+                    assert_eq!(ends[world_primitives::CLOUDS - 1], 0);
+                    assert_eq!(ends[world_primitives::CLOUDS], 1);
 
                     // Another dimension type is not claimed.
                     register(vec![EnvironmentEffectClaim::new(

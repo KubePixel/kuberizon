@@ -1,7 +1,7 @@
 use super::*;
 
 impl Game<'_> {
-    /// A claimed environment effect of this frame's view, drawn with the weather.
+    /// A claimed environment effect of this frame's view, drawn where vanilla's is.
     pub(in crate::game) fn native_render_environment_effect(
         &self,
         effect: mod_api::EnvironmentEffect,

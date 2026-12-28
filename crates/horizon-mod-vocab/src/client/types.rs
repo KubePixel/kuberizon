@@ -295,6 +295,32 @@ pub enum FullscreenMode {
     Exclusive,
 }
 
+/// What `sky_body` is asked about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// exhaustive: a closed set, what vanilla's sky draws besides its stars
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum SkyBody {
+    /// The sun.
+    Sun,
+    /// The moon.
+    Moon,
+    /// The glow of a sunrise or sunset at the horizon.
+    Sunrise,
+}
+
+/// The Clouds option (`CloudStatus`), which `ClientHost::cloud_status` reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// exhaustive: a closed set, vanilla's option
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum CloudStatus {
+    /// No clouds.
+    Off,
+    /// Flat clouds.
+    Fast,
+    /// Clouds with sides.
+    Fancy,
+}
+
 /// A snapshot of the client's GUI and accessibility preferences.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // exhaustive: the game builds it with a literal; mods only read it

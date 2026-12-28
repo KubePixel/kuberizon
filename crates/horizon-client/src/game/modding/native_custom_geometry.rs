@@ -89,12 +89,20 @@ impl Game<'_> {
         let view = mod_api::WorldRenderView::new(camera, alpha as f32, self.world.game_time);
         // RenderLevelStageEvent's stages in frame order, so each one's output follows the
         // last's; custom geometry and the debug renderers draw with the last, AfterLevel.
+        if self.settings.horizon.sky && (self.overworld_skybox() || self.end_skybox()) {
+            self.native_render_sky_backdrop(&view, draw);
+        }
         let (last, earlier) = RenderLevelStage::ALL.split_last().expect("stages");
         for &stage in earlier {
+            if stage == RenderLevelStage::AfterWeather {
+                draw.begin_clouds();
+                self.draw_environment_effect(mod_api::EnvironmentEffect::Clouds, &view, draw);
+            }
             draw.begin_stage(stage);
             self.native_render_level_stage(stage, &view, draw);
             if stage == RenderLevelStage::AfterWeather {
-                self.draw_environment_effects(&view, draw);
+                let rain = mod_api::EnvironmentEffect::Precipitation;
+                self.draw_environment_effect(rain, &view, draw);
             }
             self.draw_features(stage, &view, draw);
         }
@@ -297,6 +305,7 @@ impl Game<'_> {
         draw: &mut WorldGeometry,
         pipeline: RenderPipelineRef,
         quads: &[PipelineQuad],
+        params: &[[f32; 4]],
     ) -> Result<(), PipelineDrawError> {
         let slot = self
             .pack
@@ -304,7 +313,7 @@ impl Game<'_> {
             .mod_pipelines
             .slot(pipeline)
             .map_err(PipelineDrawError::Pipeline)?;
-        draw.pipeline_quads(slot, quads)
+        draw.pipeline_quads(slot, quads, params)
     }
     /// Queued counts and fixed capacities, shared by both depth modes and all listeners.
     /// Capacity is allocated during setup, never grown during submission.
@@ -1595,7 +1604,7 @@ mod tests {
             // One line per stage in order, AfterOpaqueBlocks none, AfterLevel the last two.
             assert_eq!(
                 batch.stage_ends,
-                [1, 1, 2, 3, 4, 5, 6, 7].map(|n| [0, 0, n, 0])
+                [0, 1, 1, 2, 3, 4, 5, 6, 6, 7].map(|n| [0, 0, n, 0])
             );
             // A title view draws no world: nothing, and every stage empty.
             game.fill_world_geometry(
@@ -1607,7 +1616,7 @@ mod tests {
                 &mut Vec::new(),
             );
             assert!(draw.batch().is_empty());
-            assert_eq!(draw.batch().stage_ends, [[0; 4]; 8]);
+            assert_eq!(draw.batch().stage_ends, [[0; 4]; 10]);
         });
     }
 

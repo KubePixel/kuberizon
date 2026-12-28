@@ -1,4 +1,5 @@
 use super::*;
+use mod_api::CloudStatus;
 
 /// Helpers for native mods, kept as stable as the hook points.
 // Native mods use these; nothing in Horizon does.
@@ -20,6 +21,18 @@ impl Game<'_> {
             particles: s.particles,
             entity_distance: s.entity_distance,
             biome_blend: s.biome_blend,
+        }
+    }
+    /// `Options.hideLightningFlash`.
+    pub(in crate::game) fn hide_lightning_flashes(&self) -> bool {
+        self.settings.file.bool("hideLightningFlashes")
+    }
+    /// `Options.getCloudStatus`.
+    pub(in crate::game) fn cloud_status(&self) -> CloudStatus {
+        match self.settings.clouds.as_str() {
+            "false" => CloudStatus::Off,
+            "fast" => CloudStatus::Fast,
+            _ => CloudStatus::Fancy,
         }
     }
     /// `Options.glintSpeed`.
