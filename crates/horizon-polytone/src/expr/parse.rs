@@ -66,14 +66,18 @@ const HOST_FUNCTIONS: [&str; 11] = [
 /// Deepest nesting of brackets, unary operators, arguments and blocks, so that no pack can
 /// overflow the thread's stack while it parses.
 const NESTING: usize = 64;
-/// Most tokens a program may have. A run like `1+1+1+...` builds a tree as deep as it is long
-/// without nesting, and evaluating or dropping that tree recurses once per level.
-const TOKENS: usize = 512;
+/// Most tokens a program may have.
+const TOKENS: usize = 8192;
+/// Most operators that follow another in their chain. A run like `1+1+1+...` builds a tree as deep
+/// as it is long without nesting, and evaluating or dropping that tree recurses once per level.
+/// Runs of `||` or `&&` don't count: they build balanced trees ([`balanced`]).
+const CHAINED: usize = 256;
 
 struct Parser {
     tokens: Vec<(Token, usize)>,
     pos: usize,
     nesting: usize,
+    chained: usize,
     locals: Vec<String>,
     /// A legacy math expression: `lerp`, `smoothstep` and `color` take their old argument order.
     legacy: bool,
@@ -90,10 +94,23 @@ pub(super) fn parse(src: &str) -> Result<(Vec<Stmt>, usize), String> {
         tokens,
         pos: 0,
         nesting: 0,
+        chained: 0,
         locals: Vec::new(),
     };
     let body = p.statements(false)?;
     Ok((body, p.locals.len()))
+}
+
+/// A run of `||` or `&&` operands, evaluated in order whatever the shape of the tree.
+fn balanced(mut run: Vec<Expr>, join: fn(Box<Expr>, Box<Expr>) -> Expr) -> Expr {
+    let right = run.split_off(run.len().div_ceil(2));
+    match right.is_empty() {
+        true => run.remove(0),
+        false => join(
+            Box::new(balanced(run, join)),
+            Box::new(balanced(right, join)),
+        ),
+    }
 }
 
 fn binary(op: &str) -> Option<(BinOp, u8)> {
@@ -183,6 +200,25 @@ impl Parser {
         Ok(())
     }
 
+    /// One more operator in a chain that has `before` already.
+    fn chain(&mut self, before: &mut usize) -> Result<(), String> {
+        self.chained += usize::from(*before > 0);
+        *before += 1;
+        if self.chained >= CHAINED {
+            return Err(self.error("expression with too many operators in a row"));
+        }
+        Ok(())
+    }
+
+    /// The operands of a run of `op`, whose first is `left`; each binds tighter than `min`.
+    fn run(&mut self, op: &str, left: Expr, min: u8) -> Result<Vec<Expr>, String> {
+        let mut run = vec![left];
+        while self.eat(op) {
+            run.push(self.expr(min)?);
+        }
+        Ok(run)
+    }
+
     fn statement(&mut self) -> Result<Stmt, String> {
         if matches!(self.peek(), Some(Token::Ident(s)) if s == "if") {
             let mut branches = Vec::new();
@@ -244,24 +280,25 @@ impl Parser {
 
     fn binary_chain(&mut self, min: u8) -> Result<Expr, String> {
         let mut left = self.unary()?;
+        let mut length = 0;
         loop {
             let Some(Token::Punct(op)) = self.peek().cloned() else {
                 return Ok(left);
             };
             if op == "?" && min <= 1 {
                 self.pos += 1;
+                self.chain(&mut length)?;
                 let then = self.expr(1)?;
                 self.expect(":")?;
                 let otherwise = self.expr(1)?;
                 left = Expr::Cond(Box::new(left), Box::new(then), Box::new(otherwise));
             } else if op == "||" && min <= 2 {
-                self.pos += 1;
-                left = Expr::Or(Box::new(left), Box::new(self.expr(3)?));
+                left = balanced(self.run("||", left, 3)?, Expr::Or);
             } else if op == "&&" && min <= 3 {
-                self.pos += 1;
-                left = Expr::And(Box::new(left), Box::new(self.expr(4)?));
+                left = balanced(self.run("&&", left, 4)?, Expr::And);
             } else if let Some((bin, prec)) = binary(op).filter(|b| b.1 >= min) {
                 self.pos += 1;
+                self.chain(&mut length)?;
                 left = Expr::Binary(bin, Box::new(left), Box::new(self.expr(prec + 1)?));
             } else {
                 return Ok(left);
@@ -308,7 +345,9 @@ impl Parser {
 
     fn postfix(&mut self) -> Result<Expr, String> {
         let mut e = self.primary()?;
+        let mut length = 0;
         while self.eat(".") {
+            self.chain(&mut length)?;
             let Some(Token::Ident(name)) = self.peek().cloned() else {
                 return Err(self.error("expected a method name"));
             };

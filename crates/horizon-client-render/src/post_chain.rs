@@ -522,6 +522,15 @@ struct Chain {
     size: [u32; 2],
 }
 
+/// `FogRenderer`'s empty fog: no colour, and every distance as far as a float goes.
+fn no_fog() -> [u8; BLOCK_BYTES] {
+    let mut block = [0; BLOCK_BYTES];
+    for distance in block[16..40].as_chunks_mut::<4>().0 {
+        *distance = f32::MAX.to_le_bytes();
+    }
+    block
+}
+
 /// What a frame asks for.
 pub struct Request<'a> {
     /// `GameRenderer.requestedPostEffects`, in order.
@@ -618,6 +627,8 @@ pub struct PostEffects {
     pending: HashSet<String>,
     /// This frame's `Extras::blocks`.
     extra_blocks: BTreeMap<String, Vec<u8>>,
+    /// The world's `Fog` block this frame, for the packs' Polytone chains.
+    pub(crate) world_fog: Vec<u8>,
     /// The frame's depth with GL's rows, for the passes that read `minecraft:main`'s: the
     /// pipeline, and the texture at the frame's size.
     gl_depth: Option<(wgpu::BindGroupLayout, wgpu::RenderPipeline)>,
@@ -761,6 +772,7 @@ impl PostEffects {
             pending: HashSet::new(),
             root: empty_source().clone(),
             extra_blocks: BTreeMap::new(),
+            world_fog: Vec::new(),
             gl_depth: None,
             gl_depth_target: None,
             work: None,
@@ -1072,17 +1084,20 @@ impl PostEffects {
                     Block::Dynamic(other.to_owned(), buffer)
                 }
                 other => {
-                    let values = p
-                        .uniforms
-                        .get(other)
-                        .ok_or(format!("pass {n}: the uniform block {other} is missing"))?;
+                    let bytes = match p.uniforms.get(other) {
+                        Some(values) => pack_block(values)?,
+                        // `RenderSystem.bindDefaultUniforms` gives every pass the shader fog.
+                        None if other == "Fog" => no_fog(),
+                        None => {
+                            return Err(format!("pass {n}: the uniform block {other} is missing"));
+                        }
+                    };
                     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("Post effect uniforms"),
                         size: UNIFORM_BYTES,
                         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
                     });
-                    let bytes = pack_block(values)?;
                     queue.write_buffer(&buffer, 0, &bytes);
                     Block::Custom(other.to_owned(), buffer, bytes)
                 }
@@ -1327,6 +1342,11 @@ impl PostEffects {
         self.use_root(req.root);
         self.collect_preloaded();
         self.extra_blocks = req.extras.map(|e| e.blocks.clone()).unwrap_or_default();
+        // Those chains read the world's fog; vanilla's own run after `render3dHud` unset it.
+        if self.extra_blocks.contains_key("PolyGlobals") {
+            let fog = self.world_fog.clone();
+            self.extra_blocks.entry("Fog".to_owned()).or_insert(fog);
+        }
         let format = frame.format().remove_srgb_suffix();
         let mut applied = Vec::new();
         for effect in req.effects {
@@ -2328,6 +2348,63 @@ mod tests {
         // Unset again: the JSON's values.
         let (_, px) = run(&device, &queue, &mut effects, &source, &names);
         assert!(near(px[0], 26), "{px:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A pass that declares the game's `Fog` block gets it: the world's fog in a frame with
+    /// Polytone's blocks, else the empty one.
+    #[test]
+    fn a_pass_reads_the_games_fog_block() {
+        assert_eq!(no_fog()[16..20], f32::MAX.to_le_bytes());
+        assert_eq!(no_fog()[40..], [0; BLOCK_BYTES - 40]);
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some((device, queue)) = device() else {
+            return;
+        };
+        let root = scratch(
+            "fogged",
+            r#"{"passes":[{"vertex_shader":"minecraft:core/quad","fragment_shader":"minecraft:post/fogged",
+            "inputs":[{"sampler_name":"In","target":"minecraft:main"}],"output":"minecraft:main"}]}"#,
+        );
+        let shaders = root.join("assets/minecraft/shaders");
+        std::fs::create_dir_all(shaders.join("core")).unwrap();
+        std::fs::create_dir_all(shaders.join("post")).unwrap();
+        std::fs::write(
+            shaders.join("core/quad.vsh"),
+            "#version 330\nlayout(location = 0) out vec2 texCoord;\nvoid main() {\n  vec2 uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);\n  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n  texCoord = uv;\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            shaders.join("post/fogged.fsh"),
+            "#version 330\nuniform sampler2D InSampler;\n\
+             layout(std140) uniform Fog { vec4 FogColor; float FogEnvironmentalStart; };\n\
+             layout(location = 0) in vec2 texCoord;\nlayout(location = 0) out vec4 fragColor;\n\
+             void main() {\n  fragColor = vec4(FogColor.rg, texture(InSampler, texCoord).b, 1.0);\n}\n",
+        )
+        .unwrap();
+        let source = ResourceSource::directory(root.clone());
+        let mut effects = PostEffects::new(&device);
+        effects.world_fog = [0.2f32, 0.8, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let names = ["minecraft:fogged".to_owned()];
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 2;
+        let (ran, px) = run(&device, &queue, &mut effects, &source, &names);
+        assert!(ran && near(px[0], 0) && near(px[1], 0), "{px:?}");
+        let extras = Extras {
+            blocks: BTreeMap::from([("PolyGlobals".to_owned(), vec![0; 16])]),
+            ..Extras::default()
+        };
+        let (_, px) = run_with(
+            &device,
+            &queue,
+            &mut effects,
+            &source,
+            &names,
+            Some(&extras),
+        );
+        assert!(near(px[0], 51) && near(px[1], 204), "{px:?}");
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -222,7 +222,7 @@ impl horizon_polytone::expr::Host for FrameHost<'_> {
         &mut self,
         target: &horizon_polytone::expr::Value,
         name: &str,
-        _args: &[horizon_polytone::expr::Value],
+        args: &[horizon_polytone::expr::Value],
     ) -> std::result::Result<horizon_polytone::expr::Value, String> {
         use horizon_polytone::expr::{Root, Value as V};
         let f = self.frame;
@@ -252,6 +252,7 @@ impl horizon_polytone::expr::Host for FrameHost<'_> {
             "biome" if on(Root::Object) || on(Root::Player) || on(Root::Camera) => {
                 Ok(V::Str(f.biome.as_str().into()))
             }
+            "noise" if on(Root::Random) => num(polytone_noise(args)?),
             "rand" if on(Root::Random) => {
                 // A splitmix64 step: the frame's own sequence.
                 self.seed = self.seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -561,10 +562,8 @@ impl<'a> BlockHost<'a> {
     }
 }
 
-/// The noise `r.noise(x, y)` reads, the same for blocks and particles.
-pub(crate) fn polytone_noise() -> &'static noise::PerlinSimplex {
-    noise::builtin()
-}
+pub(crate) use noise::call as polytone_noise;
+pub(crate) use noise::read as read_polytone_noises;
 
 impl horizon_polytone::expr::Host for BlockHost<'_> {
     fn field(
@@ -610,11 +609,7 @@ impl horizon_polytone::expr::Host for BlockHost<'_> {
             (V::Object(1), "biome") => Ok(V::Str(self.biome.name.as_str().into())),
             (V::Object(1), "temperature") => num(f64::from(self.biome.temperature)),
             (V::Object(1), "downfall") => num(f64::from(self.biome.downfall)),
-            (V::Object(2), "noise") => {
-                let mut coords = args.iter().filter(|v| !matches!(v, V::Str(_))).map(V::num);
-                let (x, y) = (coords.next().unwrap_or(0.0), coords.next().unwrap_or(0.0));
-                num(polytone_noise().get(x, y))
-            }
+            (V::Object(2), "noise") => num(polytone_noise(args)?),
             _ => Err(format!("{name} is not available to block colormaps")),
         }
     }

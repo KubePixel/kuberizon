@@ -37,6 +37,9 @@ pub(super) const FUNCTIONS: &[(&str, usize, usize, MathFn)] = &[
 /// The legacy calls that are random draws: `r.rand()`, `r.gaussian()`, `r.noise(a, b)` now.
 const RANDOM: [&str; 3] = ["rand", "gaussian", "noise"];
 
+/// A pack's own noise: `noise_<namespace>_<name>(a, b)`, `r.noise("<namespace>_<name>", a, b)` now.
+const NAMED_NOISE: &str = "noise_";
+
 const VARIABLES: [&str; 36] = [
     "TIME",
     "DAY_TIME",
@@ -86,6 +89,7 @@ pub(super) fn is_legacy(tokens: &[(Token, usize)]) -> bool {
         let method = i > 0 && tokens[i - 1].0 == Token::Punct(".");
         let call = tokens.get(i + 1).is_some_and(|n| n.0 == Token::Punct("("));
         let only_legacy_call = RANDOM.contains(&name.as_str())
+            || name.starts_with(NAMED_NOISE)
             || FUNCTIONS
                 .iter()
                 .any(|f| f.0 == name && !super::MATH.iter().any(|m| m.0 == name));
@@ -98,7 +102,11 @@ fn method(root: Root, name: &str, args: Vec<Expr>) -> Expr {
 }
 
 /// A bare legacy call that is a random draw.
-pub(super) fn random(name: &str, args: Vec<Expr>) -> Option<Expr> {
+pub(super) fn random(name: &str, mut args: Vec<Expr>) -> Option<Expr> {
+    if let Some(noise) = name.strip_prefix(NAMED_NOISE) {
+        args.insert(0, Expr::Const(Value::Str(noise.into())));
+        return Some(method(Root::Random, "noise", args));
+    }
     RANDOM
         .contains(&name)
         .then(|| method(Root::Random, name, args))

@@ -4,8 +4,12 @@
 //! (`getValue(x, y, true)`), and a `polytone/noises` definition with seed 0 or 1 and octaves `{0}`,
 //! `{1}` or `{0, 1}` matches this construction too.
 
+use horizon_assets::resource_source::ResourceSource;
 use horizon_core::noise::SimplexNoise;
 use horizon_core::random::{LegacyRandom, RandomSource};
+use horizon_polytone::expr::Value;
+use std::collections::BTreeMap;
+use std::sync::RwLock;
 
 /// `PerlinSimplexNoise(random, octaves)`: one simplex noise per octave, the highest octave first.
 pub(crate) struct PerlinSimplex {
@@ -77,9 +81,85 @@ pub(crate) fn builtin() -> &'static PerlinSimplex {
     NOISE.get_or_init(|| PerlinSimplex::new(0, &[1]))
 }
 
+/// The packs' `polytone/noises`, by the id scripts name them with (`pack:name`) and by the name
+/// legacy expressions do (`noise_pack_name`, less the prefix). One of `minecraft` goes by its path.
+static NAMED: RwLock<BTreeMap<String, PerlinSimplex>> = RwLock::new(BTreeMap::new());
+
+/// Reads the noises of the packs merged at `root`. A noise of a pack taken off stays: nothing
+/// names it any more.
+pub(crate) fn read(root: &ResourceSource) {
+    for relative in root.list("assets/") {
+        let Some(id) = horizon_polytone::implicit_id(&relative, "noises") else {
+            continue;
+        };
+        let Some((seed, octaves)) = root
+            .read(&relative)
+            .ok()
+            .and_then(|bytes| definition(&serde_json::from_slice(&bytes).ok()?))
+        else {
+            log::warn!("{relative}: a noise needs a seed and octaves");
+            continue;
+        };
+        let id = id.strip_prefix("minecraft:").unwrap_or(&id);
+        let mut named = NAMED.write().unwrap_or_else(|e| e.into_inner());
+        for name in [id.replace([':', '/'], "_"), id.to_owned()] {
+            named.insert(name, PerlinSimplex::new(seed, &octaves));
+        }
+    }
+}
+
+/// A noise file's seed and octaves; the octaves within what doubles can add up.
+fn definition(json: &serde_json::Value) -> Option<(i64, Vec<i32>)> {
+    let octaves = (json["octaves"].as_array()?.iter())
+        .map(|o| Some(o.as_i64().filter(|o| (-32..=32).contains(o))? as i32))
+        .collect::<Option<Vec<_>>>()?;
+    let seed = json.get("seed").map_or(Some(0), |s| s.as_i64())?;
+    (!octaves.is_empty()).then_some((seed, octaves))
+}
+
+/// `r.noise(x, y)`, or `r.noise(name, x, y)` for a pack's own.
+pub(crate) fn call(args: &[Value]) -> Result<f64, String> {
+    let (name, coords) = match args {
+        [Value::Str(name), coords @ ..] => (Some(name), coords),
+        coords => (None, coords),
+    };
+    let at = |i: usize| coords.get(i).map_or(0.0, Value::num);
+    let Some(name) = name else {
+        return Ok(builtin().get(at(0), at(1)));
+    };
+    let named = NAMED.read().unwrap_or_else(|e| e.into_inner());
+    let name = name.strip_prefix("minecraft:").unwrap_or(name);
+    let noise = named.get(name).ok_or_else(|| format!("no noise {name}"))?;
+    Ok(noise.get(at(0), at(1)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_packs_noise_goes_by_its_id_and_its_legacy_name() {
+        let root = std::env::temp_dir().join(format!("horizon-noises-{}", std::process::id()));
+        let folder = root.join("assets/noisy/polytone/noises");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("low.json"), r#"{"seed": 7, "octaves": [-2]}"#).unwrap();
+        std::fs::write(folder.join("wild.json"), r#"{"octaves": [-2000000000, 0]}"#).unwrap();
+        read(&ResourceSource::directory(root.clone()));
+        let expected = PerlinSimplex::new(7, &[-2]).get(3.0, 10.5);
+        // One octave, -2: the seed's first noise read at a quarter of the coordinates.
+        let first = SimplexNoise::new(&mut LegacyRandom::new(7));
+        assert_ne!(
+            expected,
+            first.get2_f64(0.75, 2.625),
+            "octave 0 takes that one"
+        );
+        for name in ["noisy:low", "noisy_low"] {
+            let args = [Value::Str(name.into()), Value::Num(3.0), Value::Num(10.5)];
+            assert_eq!(call(&args), Ok(expected));
+        }
+        assert!(call(&[Value::Str("noisy:wild".into())]).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     /// `r.noise(x/8, z/8)` read on the real mod (Polytone 26.3-6.8.6): a grass colormap whose pixel
     /// encodes the value, decoded to about 0.01 (polytone-work/rnoise in the measurement notes).

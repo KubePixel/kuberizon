@@ -108,6 +108,7 @@ impl PolytonePost {
         root: &horizon_assets::resource_source::ResourceSource,
         configs: horizon_polytone::pack::Configs,
     ) -> Option<Self> {
+        crate::environment::read_polytone_noises(root);
         let chains: Vec<Chain> = files(root, "post_chains")
             .into_iter()
             .filter_map(|(id, json)| {

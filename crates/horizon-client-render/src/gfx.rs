@@ -820,6 +820,17 @@ pub(crate) fn fog_uniform(frame: &Frame) -> ([f32; 4], [f32; 4]) {
     }
 }
 
+/// The renderer's `Globals.fog_ends`: where the sky's and the clouds' fog end, whether the dark
+/// disc draws, and the glint's alpha.
+fn fog_ends(frame: &Frame) -> [f32; 4] {
+    [
+        frame.fog.map_or(frame.distance.min(512.0), |f| f.sky_end),
+        frame.fog.map_or(2048.0, |f| f.cloud_end),
+        if frame.dark_disc { 1.0 } else { 0.0 },
+        frame.glint_alpha,
+    ]
+}
+
 fn sky_open(frame: &Frame) -> bool {
     !frame.sky_blocked
 }
@@ -9357,12 +9368,7 @@ impl Renderer {
                 .to_cols_array_2d(),
             sunrise: frame.sky.sunrise_color,
             sun: [sun.x, sun.y, sun.z, frame.sky.star_brightness],
-            fog_ends: [
-                frame.fog.map_or(frame.distance.min(512.0), |f| f.sky_end),
-                frame.fog.map_or(2048.0, |f| f.cloud_end),
-                if frame.dark_disc { 1.0 } else { 0.0 },
-                frame.glint_alpha,
-            ],
+            fog_ends: fog_ends(frame),
             end_portal_sprites: frame.end_portal_sprites,
             crumbling_sprite: frame.crumbling_sprite,
             time: [
@@ -14266,6 +14272,13 @@ impl Renderer {
             } else {
                 (self.world_post.depth_at(window)).filter(|_| overlay.msaa_depth)
             };
+            // The std140 `Fog` block: the colour, then the distances.
+            let (color, fog) = fog_uniform(frame);
+            let [sky_end, clouds_end, ..] = fog_ends(frame);
+            post.world_fog.clear();
+            for v in color.into_iter().chain(fog).chain([sky_end, clouds_end]) {
+                post.world_fog.extend(v.to_le_bytes());
+            }
             post.apply(
                 &self.device,
                 &self.queue,

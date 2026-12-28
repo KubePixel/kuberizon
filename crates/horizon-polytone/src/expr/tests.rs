@@ -360,6 +360,8 @@ fn long_runs_of_unary_operators_are_an_error() {
 fn long_operator_chains_are_capped_so_evaluation_and_drop_stay_shallow() {
     let chain = |terms: usize| vec!["1"; terms].join("+");
     assert!(Program::compile(&chain(100_000)).is_err());
+    assert!(Program::compile(&chain(300)).is_err());
+    assert!(Program::compile(&format!("o{}", ".x()".repeat(300))).is_err());
     // The longest chain the cap allows must not overflow a small stack, in debug builds too.
     let ok = std::thread::Builder::new()
         .stack_size(1 << 20)
@@ -373,6 +375,34 @@ fn long_operator_chains_are_capped_so_evaluation_and_drop_stay_shallow() {
         .join()
         .unwrap();
     assert_eq!(ok, Ok(Value::Num(256.0)));
+}
+
+/// A pack's list of biomes joined with `||` is as long as the pack needs.
+#[test]
+fn long_runs_of_or_and_and_compile_and_keep_their_order() {
+    let ok = std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(|| {
+            let eval = |src: &str| {
+                let program = Program::compile(src).unwrap();
+                program.interpret(&mut World::default())
+            };
+            let equal = |n: usize| format!("{n} == {n}");
+            let differ = |n: usize| format!("{n} == {}", n + 1);
+            let mut terms: Vec<String> = (0..1500).map(differ).collect();
+            assert_eq!(eval(&terms.join(" || ")), Ok(Value::Bool(false)));
+            // What follows the first true term isn't evaluated: `nowhere` fails.
+            terms[700] = equal(700);
+            terms[701] = "o.nowhere()".to_owned();
+            assert_eq!(eval(&terms.join(" || ")), Ok(Value::Bool(true)));
+            let mut terms: Vec<String> = (0..1500).map(equal).collect();
+            assert_eq!(eval(&terms.join(" && ")), Ok(Value::Bool(true)));
+            terms[1499] = differ(1499);
+            assert_eq!(eval(&terms.join(" && ")), Ok(Value::Bool(false)));
+        })
+        .unwrap()
+        .join();
+    assert!(ok.is_ok());
 }
 
 #[test]
