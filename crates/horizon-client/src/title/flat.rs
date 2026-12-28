@@ -1,6 +1,7 @@
 //! CreateFlatWorldScreen and PresetFlatWorldScreen: the Superflat layer list,
 //! the preset chooser and the settings they hand back to Create New World.
 use super::{Button, Title};
+use crate::widget_hooks::Look;
 use crate::{
     hud::{HudAtlas, HudBatch, rgba},
     item_render::{self, ItemRenderState, ItemRenderer, NoHost},
@@ -715,6 +716,7 @@ fn draw_layers(
     let first = batch.vertices.len();
     let mut pending = Vec::new();
     let right = left + ROW_WIDTH;
+    let look = crate::widget_hooks::row(0, "", [left - 2.0, top + 1.0, ROW_WIDTH + 4.0, HEADER]);
     batch.text_styled(
         atlas,
         &Text::translate("createWorld.customize.flat.tile", &[]).underlined(),
@@ -733,6 +735,7 @@ fn draw_layers(
         u32::MAX,
         true,
     );
+    look.apply(batch, first);
     let offset = state.scroll.amount.trunc();
     let selected = state.selected;
     // DetailsList: its header row ("Layer Material. Height"), then the layers
@@ -776,7 +779,10 @@ fn draw_layers(
     for (row, layer) in state.settings.layers.iter().rev().enumerate() {
         let y = top + 2.0 + HEADER + row as f32 * LAYER_ROW - offset;
         let target = [left - 2.0, y - 1.0, ROW_WIDTH + 4.0, LAYER_ROW];
-        row_target(&item_name(&layer.block), target, top, bottom);
+        let name = item_name(&layer.block);
+        row_target(&name, target, top, bottom);
+        let look = crate::widget_hooks::row(row + 1, &name, target);
+        let start = batch.vertices.len();
         let hovered = ui::hovered(cursor, target[0], target[1], target[2], target[3]);
         if selected == Some(row) {
             batch.fill(
@@ -805,10 +811,11 @@ fn draw_layers(
             &layer.block,
             left + 2.0,
             y + 1.0,
+            look,
         );
         batch.text(
             atlas,
-            &item_name(&layer.block),
+            &name,
             left + 2.0 + 18.0 + 5.0,
             y + 5.0,
             u32::MAX,
@@ -835,6 +842,7 @@ fn draw_layers(
             u32::MAX,
             true,
         );
+        look.apply(batch, start);
     }
     batch.clip_since(first, 0.0, top, w, bottom);
     draw_items(atlas, items, batch, pending, [0.0, top, w, bottom]);
@@ -925,7 +933,10 @@ fn draw_presets(
     for (row, preset) in state.presets.iter().enumerate() {
         let y = top + 2.0 + row as f32 * PRESET_ROW - offset;
         let target = [left - 2.0, y - 1.0, ROW_WIDTH + 4.0, PRESET_ROW];
-        row_target(&preset_name(&preset.id), target, top, bottom);
+        let name = preset_name(&preset.id);
+        row_target(&name, target, top, bottom);
+        let look = crate::widget_hooks::row(row, &name, target);
+        let start = batch.vertices.len();
         let hovered = ui::hovered(cursor, target[0], target[1], target[2], target[3]);
         if state.preset_selected == Some(row) {
             batch.fill(
@@ -954,15 +965,17 @@ fn draw_presets(
             &preset.display,
             left + 2.0,
             y + 2.0,
+            look,
         );
         batch.text(
             atlas,
-            &preset_name(&preset.id),
+            &name,
             left + 2.0 + 18.0 + 5.0,
             y + 7.0,
             u32::MAX,
             true,
         );
+        look.apply(batch, start);
     }
     batch.clip_since(first, 0.0, top, w, bottom);
     draw_items(atlas, items, batch, pending, [0.0, top, w, bottom]);
@@ -1003,11 +1016,12 @@ fn layer_state(renderer: &ItemRenderer, id: &str) -> ItemRenderState {
 fn slot(
     atlas: &HudAtlas,
     items: Option<&ItemRenderer>,
-    pending: &mut Vec<(ItemRenderState, f32, f32)>,
+    pending: &mut Vec<(ItemRenderState, f32, f32, Look)>,
     batch: &mut HudBatch,
     id: &str,
     x: f32,
     y: f32,
+    row: Look,
 ) {
     if let Some(rect) = atlas.sprites.get("gui/sprites/container/slot").copied() {
         batch.rect_uv(x, y, 18.0, 18.0, rect, u32::MAX);
@@ -1018,7 +1032,7 @@ fn slot(
     if let Some(renderer) = items {
         let state = layer_state(renderer, id);
         if !state.is_empty() {
-            pending.push((state, x + 1.0, y + 1.0));
+            pending.push((state, x + 1.0, y + 1.0, row));
             return;
         }
     }
@@ -1033,11 +1047,12 @@ fn draw_items(
     atlas: &HudAtlas,
     renderer: Option<&ItemRenderer>,
     batch: &mut HudBatch,
-    pending: Vec<(ItemRenderState, f32, f32)>,
+    pending: Vec<(ItemRenderState, f32, f32, Look)>,
     scissor: [f32; 4],
 ) {
     let Some(renderer) = renderer else { return };
-    for (state, x, y) in &pending {
+    for (state, x, y, row) in &pending {
+        let start = batch.vertices.len();
         item_render::gui::draw_scissored(
             state,
             renderer,
@@ -1048,6 +1063,7 @@ fn draw_items(
             *y,
             scissor,
         );
+        row.apply(batch, start);
     }
 }
 /// The item a layer shows: `FlatLayerInfo` draws `block.asItem()`, and the

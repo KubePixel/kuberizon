@@ -41,6 +41,7 @@ struct BookProbe {
     paint: AtomicBool,
     cancel: AtomicBool,
     seen: Mutex<Vec<([f32; 4], bool)>>,
+    recipes: Mutex<Vec<(String, [f32; 4])>>,
 }
 
 struct BookPainter(Arc<BookProbe>);
@@ -52,6 +53,13 @@ impl Hooks for BookPainter {
             Flow::Cancel
         } else {
             Flow::Continue
+        }
+    }
+
+    fn widget_draw(&self, event: &mut mod_api::WidgetDrawEvent<'_>) {
+        if event.kind == mod_api::WidgetKind::Recipe {
+            let recipe = (event.label.to_owned(), event.rect);
+            self.0.recipes.lock().unwrap().push(recipe);
         }
     }
 
@@ -157,6 +165,57 @@ fn inventory_animation_draw_book_and_controls() {
                 "Screen Render.Pre suppresses the book stage too"
             );
             assert!(game.book_open(book), "the underlying open flag stays set");
+        });
+    });
+}
+
+/// `widget_draw` on the recipe book: its page's recipes by name, and the alternatives of the one
+/// a right click opens, which have none.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_of_the_recipes_of_the_book() {
+    let probe = Arc::new(BookProbe::default());
+    let mods = vec![ModEntry::new(
+        "recipe-panel",
+        Box::new(BookPainter(probe.clone())),
+    )]
+    .into();
+    with_mods(mods, || {
+        with_client_game(|game| {
+            game.title = None;
+            game.screen = Screen::Inventory;
+            game.container = None;
+            game.craft_size = 2;
+            game.level.recipe_book.filtering = [false; 4];
+            game.ui.hide_gui = true;
+            game.recipe_ui.test_viewport = Some(SIZE);
+            let mut heard = |game: &mut Game<'_>| {
+                probe.recipes.lock().unwrap().clear();
+                game.hud_layers(SIZE);
+                std::mem::take(&mut *probe.recipes.lock().unwrap())
+            };
+            game.level.recipe_book.open = [false; 4];
+            assert!(heard(game).is_empty(), "a closed book");
+            game.level.recipe_book.open = [true; 4];
+            heard(game);
+            let book = game.recipe_ui.book.as_ref().unwrap();
+            let all = book.entries.iter().map(|entry| entry.id.clone());
+            game.level.recipe_book.recipes.extend(all);
+            let page = heard(game);
+            assert_eq!(page.len(), 20);
+            assert!(page.iter().all(|recipe| !recipe.0.is_empty()));
+            let [x, y, ..] = game.recipe_book_rect(&HudBatch::scratch(SIZE)).unwrap();
+            assert_eq!(page[0].1, [x + 11.0, y + 31.0, 25.0, 25.0]);
+
+            let many = game.recipe_ui.view.buttons[..20].iter();
+            let many = many.map(|b| b.entries.len()).position(|n| n > 1).unwrap();
+            let [bx, by, ..] = page[many].1;
+            game.cursor = (bx + 5.0, by + 5.0);
+            assert!(game.recipe_book_click(true));
+            let with_popup = heard(game);
+            assert_eq!(with_popup[..20], page[..]);
+            assert!(with_popup.len() > 21, "{}", with_popup.len());
+            assert!(with_popup[20..].iter().all(|r| r.0.is_empty()));
         });
     });
 }

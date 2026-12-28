@@ -1724,6 +1724,8 @@ impl PackScreen {
         });
         let prefix = if self.in_world { "inworld_" } else { "" };
         let right = l.x + l.width;
+        let list = crate::widget_hooks::list([l.x, l.y, l.width, l.height].map(|v| v as f32));
+        list.push(out);
         d::blit(
             out,
             &format!("textures/gui/{prefix}menu_list_background.png"),
@@ -1734,6 +1736,7 @@ impl PackScreen {
             l.height,
             [32, 32],
         );
+        list.pop(out);
         out.push(Draw::Scissor {
             x0: l.x.clamp(0, self.width),
             y0: l.y.clamp(0, self.height),
@@ -1879,6 +1882,7 @@ impl PackScreen {
         if let Some(t) = tooltip {
             d::tooltip(out, m, &t, mouse);
         }
+        list.push(out);
         d::blit(
             out,
             &format!("textures/gui/{prefix}header_separator.png"),
@@ -1933,6 +1937,7 @@ impl PackScreen {
             );
             d::sprite(out, "widget/scroller", l.scroll_bar_x(), sy, 6, sh);
         }
+        list.pop(out);
     }
 }
 

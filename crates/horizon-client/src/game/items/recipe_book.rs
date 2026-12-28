@@ -205,7 +205,11 @@ fn draw_book_button(batch: &mut HudBatch, atlas: &HudAtlas, x: f32, y: f32, hove
     } else {
         "gui/sprites/recipe_book/button"
     };
+    let rect = [x, y, 20.0, 18.0];
+    let look = horizon_client::widget_hooks::look(mod_api::WidgetKind::Button, "", rect);
+    let start = batch.vertices.len();
     blit_sprite(batch, atlas, sprite, x, y, 20.0, 18.0, u32::MAX);
+    look.apply(batch, start);
 }
 
 impl Game<'_> {
@@ -2196,6 +2200,7 @@ impl Game<'_> {
         calls: &[Drawn],
     ) -> Option<Vec<(horizon_client::text::Text, u32)>> {
         let mut tooltip: Option<Vec<(horizon_client::text::Text, u32)>> = None;
+        let mut recipe = None;
         for d in calls {
             let start = batch.vertices.len();
             let atlas = &self.gui.atlas;
@@ -2309,6 +2314,23 @@ impl Game<'_> {
                     }
                 }
                 Call::Stratum => {}
+                Call::Recipe { stack, rect } => {
+                    let label = stack.as_ref().map_or_else(String::new, |stack| {
+                        horizon_client::stations::hover_name(&self.pack.names, stack)
+                    });
+                    let kind = mod_api::WidgetKind::Recipe;
+                    let look = horizon_client::widget_hooks::look(
+                        kind,
+                        &label,
+                        rect.map(|edge| edge as f32),
+                    );
+                    recipe = Some((look, start));
+                }
+                Call::RecipeEnd => {
+                    if let Some((look, start)) = recipe.take() {
+                        look.apply(batch, start);
+                    }
+                }
             }
             if d.pose != screen::IDENTITY {
                 let m = d.pose;

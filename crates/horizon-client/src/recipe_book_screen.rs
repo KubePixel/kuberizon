@@ -87,6 +87,13 @@ pub enum Call {
     ItemTooltip { stack: ItemStack, more: bool },
     /// `nextStratum`.
     Stratum,
+    /// A recipe's button starts: its display stack, None for an alternative.
+    Recipe {
+        stack: Option<ItemStack>,
+        rect: [i32; 4],
+    },
+    /// The last [`Call::Recipe`] is drawn.
+    RecipeEnd,
 }
 
 /// A call and the pose (`Matrix3x2f` m00, m01, m10, m11, m20, m21) it is made under.
@@ -341,8 +348,13 @@ pub fn draw(s: &Screen) -> Vec<Drawn> {
             let (cx, cy) = ((x + 8) as f32, (y + 12) as f32);
             pose = translate(scale(translate(pose, cx, cy), squeeze, squeeze), -cx, -cy);
         }
-        put(sprite_call(sprite, x, y, 25, 25), pose);
         let stack = display_stack(&b.entries, s.index);
+        let recipe = Call::Recipe {
+            stack: Some(stack.clone()),
+            rect: [x, y, 25, 25],
+        };
+        put(recipe, IDENTITY);
+        put(sprite_call(sprite, x, y, 25, 25), pose);
         let mut offset = 4;
         if many && same_result_display(&b.entries) {
             put(
@@ -365,6 +377,7 @@ pub fn draw(s: &Screen) -> Vec<Drawn> {
             },
             pose,
         );
+        put(Call::RecipeEnd, IDENTITY);
         if s.hovered(x, y, 25, 25) {
             hovered = Some((stack, many));
         }
@@ -674,6 +687,11 @@ fn overlay(s: &Screen, o: &OverlayView, put: &mut impl FnMut(Call, [f32; 6])) {
             if r.craftable { "" } else { "_disabled" },
             if hover { "_highlighted" } else { "" }
         );
+        let recipe = Call::Recipe {
+            stack: None,
+            rect: [bx, by, 24, 24],
+        };
+        put(recipe, IDENTITY);
         put(sprite_call(&id, bx, by, 24, 24), IDENTITY);
         let (gx, gy) = ((bx + 2) as f32, (by + 2) as f32);
         // Vanilla's three cells occupy 20 pixels (two 7-pixel steps and
@@ -710,6 +728,7 @@ fn overlay(s: &Screen, o: &OverlayView, put: &mut impl FnMut(Call, [f32; 6])) {
                 pose,
             );
         }
+        put(Call::RecipeEnd, IDENTITY);
     }
 }
 

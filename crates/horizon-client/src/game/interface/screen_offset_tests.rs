@@ -293,3 +293,81 @@ fn a_mod_gives_a_stock_screen_another_texture() {
         });
     });
 }
+
+/// What `widget_draw` was asked: the kind, number, label, box and whether it is the open tab.
+type Asked = Vec<(mod_api::WidgetKind, u64, String, [f32; 4], bool)>;
+struct Pieces(Arc<Mutex<Asked>>);
+#[mod_api::__subscriptions]
+impl Hooks for Pieces {
+    fn widget_draw(&self, event: &mut mod_api::WidgetDrawEvent<'_>) {
+        let label = event.label.to_owned();
+        let asked = (event.kind, event.widget, label, event.rect, event.selected);
+        self.0.lock().unwrap().push(asked);
+        if event.kind == mod_api::WidgetKind::Row {
+            (event.pose[5], event.alpha) = (9.0, 0.0);
+        }
+    }
+}
+
+/// `widget_draw` on the game's own screens: each has its list once, before its rows, which stay
+/// inside it, and one open tab.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_of_the_tabs_and_lists_of_the_games_screens() {
+    use mod_api::WidgetKind::{List, Row, Tab};
+    let asked: Arc<Mutex<Asked>> = Arc::default();
+    let mods = vec![mod_api::ModEntry::new(
+        "pieces",
+        Box::new(Pieces(asked.clone())),
+    )];
+    mod_platform::testing::with_mods(mods.into(), || {
+        with_client_game(|game| {
+            let mut frames = 1 << 40;
+            let mut draw = |game: &mut Game<'_>, draw: fn(&mut Game<'_>, &mut HudBatch)| {
+                let mut batch = HudBatch::scratch([480, 240]);
+                draw(game, &mut batch);
+                frames += 1;
+                horizon_client::widgets::end_frame(frames);
+                let faded = batch.vertices.iter().filter(|v| v.color >> 24 == 0);
+                let faded: Vec<_> = faded.map(|v| v.pos[1]).collect();
+                (std::mem::take(&mut *asked.lock().unwrap()), faded)
+            };
+            let check = |(asked, faded): (Asked, Vec<f32>), tabs: usize| {
+                let at = |kind| asked.iter().position(|a| a.0 == kind);
+                assert_eq!(asked.iter().filter(|a| a.0 == List).count(), 1);
+                assert!(at(List) < at(Row), "{asked:?}");
+                let [_, top, _, h] = asked[at(List).unwrap()].3;
+                assert!(faded.len() > 20, "{}", faded.len());
+                for y in faded {
+                    assert!((top..=top + h).contains(&y), "{y} of {top} + {h}");
+                }
+                let rows: Vec<_> = asked.iter().filter(|a| a.0 == Row).collect();
+                assert!(rows.windows(2).all(|r| r[0].1 + 1 == r[1].1), "{rows:?}");
+                let open: Vec<_> = asked.iter().filter(|a| a.0 == Tab).map(|a| a.4).collect();
+                assert_eq!(open.len(), tabs);
+                assert_eq!(open.iter().filter(|o| **o).count(), tabs.min(1));
+                rows.iter().map(|r| r.2.clone()).collect::<Vec<_>>()
+            };
+            game.stats.loaded = true;
+            game.award_stat("used", "minecraft:stone", 3);
+            game.award_stat("killed", "minecraft:pig", 2);
+            for tab in 0..3 {
+                game.stats_ui.tab = tab;
+                let rows = check(draw(game, |g, b| g.draw_stats(b)), 3);
+                match tab {
+                    0 => assert!(rows.len() > 5),
+                    1 => assert_eq!(rows, ["", "minecraft:stone"]),
+                    _ => assert_eq!(rows.len(), 1),
+                }
+            }
+            check(draw(game, |g, b| g.draw_social_screen(b)), 0);
+
+            game.open_advancements(false);
+            let (asked, _) = draw(game, |g, b| g.draw_advancements(b));
+            let tabs: Vec<_> = asked.iter().filter(|a| a.0 == Tab).collect();
+            // The single root of a fresh client's tree draws no tabs.
+            assert_eq!(tabs.iter().filter(|t| t.4).count(), tabs.len().min(1));
+            assert!(tabs.iter().all(|t| !t.2.is_empty()));
+        });
+    });
+}

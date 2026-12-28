@@ -14,12 +14,17 @@ pub trait Hooks {
     /// `rect`, the identity on entry; one with a non-finite value is ignored. Write `alpha`, 1 on entry
     /// and kept inside `0..=1`, for its opacity, which multiplies that of all its colours. The mouse
     /// still goes by `rect`. A row holds the widgets on it: each is asked about too, and moves and
-    /// fades with its row. A list cuts its rows at its edges where the pose puts them. A button's
-    /// `button_draw` comes first and its pose stays. Every listener sees what the ones before it wrote.
+    /// fades with its row. A list cuts its rows at its edges where the pose puts them, and is asked about
+    /// before them. A button's `button_draw` comes first and its pose stays. Every listener sees what
+    /// the ones before it wrote.
     ///
-    /// Rows are asked about on the lists of the Options pages, Select World, Multiplayer and the pack
-    /// screens. Not asked for buttons of icons alone, check boxes, or the widgets of Horizon's own
-    /// settings pages. `screen_transform` moves and fades the screen as a whole. No host: it fires
+    /// `label` is empty for a list, a row of widgets and most buttons of an icon alone. `selected` is
+    /// whether a tab is the open one, false for the other kinds.
+    ///
+    /// Rows are asked about on the lists of the Options pages, Select World, Multiplayer, the pack
+    /// screens, Statistics, Social Interactions, the game rules, the debug options and the Create World
+    /// lists. Not asked for the Realms lists or the widgets of Horizon's own settings pages.
+    /// `screen_transform` moves and fades the screen as a whole. No host: it fires
     /// while the screen draws. Client-side.
     #[hook(
         side = "client",
@@ -32,6 +37,7 @@ pub trait Hooks {
         widget: u64,
         label: &str,
         rect: [f32; 4],
+        selected: bool,
         pose: &mut [f32; 6],
         alpha: &mut f32,
     );

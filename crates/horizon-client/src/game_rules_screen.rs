@@ -516,6 +516,8 @@ impl RulesScreen {
                 continue;
             }
             let (cx, cy) = (left + 2.0, top + 2.0);
+            let look = crate::widget_hooks::row(i, "", [left, top, ROW_WIDTH, ROW]);
+            let start = batch.vertices.len();
             match row {
                 Row::Category(c) => {
                     // A FocusableTextWidget padded by 4, centred in the entry.
@@ -605,6 +607,7 @@ impl RulesScreen {
                     }
                 }
             }
+            look.apply(batch, start);
         }
         batch.clip_since(first, 0.0, HEADER, w, h - FOOTER);
         ui::separators(batch, atlas, HEADER, h - FOOTER, self.in_world);
@@ -623,14 +626,7 @@ impl RulesScreen {
         let (sx, sy) = search_at(w);
         let lw = tw.max(SEARCH_WIDTH);
         let lx = ((w - lw) / 2.0).trunc();
-        batch.text_styled(
-            atlas,
-            &title,
-            lx + ((lw - tw) / 2.0).trunc(),
-            4.0,
-            u32::MAX,
-            true,
-        );
+        ui::title(batch, atlas, &title, lx + ((lw - tw) / 2.0).trunc(), 4.0);
         self.search.x = sx;
         self.search.y = sy;
         self.search.draw(batch, atlas, None);

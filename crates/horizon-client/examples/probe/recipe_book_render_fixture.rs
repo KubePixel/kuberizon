@@ -248,6 +248,8 @@ pub fn main() -> horizon_client::Result<()> {
                         json!({"t": "item_tooltip", "id": &*stack.item, "more": more})
                     }
                     Call::Stratum => json!({"t": "stratum"}),
+                    // What mods hear of; vanilla draws nothing there.
+                    Call::Recipe { .. } | Call::RecipeEnd => return None,
                 };
                 o["m"] = json!(m);
                 Some(o)

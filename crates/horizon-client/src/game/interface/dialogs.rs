@@ -651,6 +651,12 @@ impl Game<'_> {
                     widgets::narratable(|| {
                         widgets::Narratable::checkbox(label.plain(), on, rect, true).hovered(hover)
                     });
+                    let look = horizon_client::widget_hooks::look(
+                        mod_api::WidgetKind::Button,
+                        &label.plain(),
+                        rect,
+                    );
+                    let start = batch.vertices.len();
                     batch.sprite_scaled(atlas, sprite, x, y, BOX, BOX, u32::MAX);
                     batch.text_styled(
                         atlas,
@@ -660,6 +666,7 @@ impl Game<'_> {
                         rgba(224, 224, 224, 255),
                         true,
                     );
+                    look.apply(batch, start);
                 }
                 Part::Cycle { input, rect } => {
                     let [x, y, cw, ch] = rect;

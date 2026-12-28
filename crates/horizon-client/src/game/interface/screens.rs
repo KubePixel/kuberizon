@@ -506,17 +506,7 @@ impl Game<'_> {
             if i == FRIENDS_ICON {
                 horizon_client::widgets::record(super::friends::TITLE, [x, y, 20.0, 20.0], active);
             }
-            ui::button(
-                batch,
-                atlas,
-                x,
-                y,
-                20.0,
-                20.0,
-                &Text::empty(),
-                active,
-                hover,
-            );
+            ui::icon_button(batch, atlas, x, y, sprite, active, hover);
             // PauseScreen adds the icon row after Statistics: the icons'
             // messages (their tooltips too), the friends button's own.
             widgets::last_narratable_at(3 + i, |n| {
@@ -536,10 +526,6 @@ impl Game<'_> {
                 }
                 .hovered(hover);
             });
-            // SpriteIconButton.CenteredIcon: the 15x15 sprite at
-            // x + width / 2 - 15 / 2 in integer pixels, untinted even
-            // when the button is inactive.
-            batch.sprite_scaled(atlas, sprite, x + 3.0, y + 3.0, 15.0, 15.0, u32::MAX);
             // A disabled widget still shows its tooltip in vanilla; the
             // reporting icon then says there is nobody to report.
             if (hovered && (active || i == PLAYER_REPORTING)) || (is_focused && active) {

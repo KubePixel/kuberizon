@@ -241,6 +241,8 @@ impl Game<'_> {
                 continue;
             }
             let (cx, cy) = (left + 2.0, y + 2.0);
+            let look = horizon_client::widget_hooks::row(i, "", [left, y, ROW_WIDTH, ITEM]);
+            let start = batch.vertices.len();
             match row {
                 Row::Category(category) => {
                     let label = Text::translate(category.translation_key(), &[])
@@ -275,6 +277,7 @@ impl Game<'_> {
                     }
                 }
             }
+            look.apply(batch, start);
         }
         batch.clip_since(first, 0.0, top, w, bottom);
         ui::scrollbar(
@@ -288,7 +291,7 @@ impl Game<'_> {
         );
         // The header: title, search box, warning.
         let title = Text::translate("debug.options.title", &[]);
-        batch.text_styled(atlas, &title, title_x, header_top + 5.0, u32::MAX, true);
+        ui::title(batch, atlas, &title, title_x, header_top + 5.0);
         s.search.x = title_x + atlas.font.width_text(&title) + 8.0;
         s.search.y = header_top;
         s.search.draw(batch, atlas, None);

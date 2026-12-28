@@ -327,7 +327,7 @@ pub fn draw_contents(
     let (w, h) = (batch.width, batch.height);
     let title = Text::translate(TITLE, &[]);
     let tw = atlas.font.width_text(&title);
-    batch.text_styled(atlas, &title, ((w - tw) / 2.0).floor(), 15.0, WHITE, true);
+    ui::title(batch, atlas, &title, ((w - tw) / 2.0).floor(), 15.0);
     batch.text_styled(
         atlas,
         &view.server_label,
@@ -370,11 +370,17 @@ pub fn draw_contents(
             max,
         );
     }
+    // Its look goes to the scrollbar.
+    crate::widget_hooks::list([0.0, LIST_START, w, list_end(h) - LIST_START]);
     let start = batch.vertices.len();
-    let mut faces = Vec::new();
     for (i, y) in visible(view, h) {
         let e = &view.entries[i];
-        let [x, _, width, height] = row_rect(w, y);
+        let rect @ [x, _, width, height] = row_rect(w, y);
+        let (look, first) = (
+            crate::widget_hooks::row(i, &e.name, rect),
+            batch.vertices.len(),
+        );
+        let mut faces = Vec::new();
         let (fill, text_y) = match status(e) {
             None => (BG_FILL, y + (height - 9.0) / 2.0),
             Some(_) => (BG_FILL_REMOVED, y + (height - 18.0) / 2.0),
@@ -456,8 +462,9 @@ pub fn draw_contents(
                 WHITE,
             );
         }
+        hud_layout::paint(batch, atlas, &faces);
+        look.apply(batch, first);
     }
-    hud_layout::paint(batch, atlas, &faces);
     // `enableScissor`: from 4px below the list's top.
     batch.clip_since(start, 0.0, LIST_START + 4.0, w, list_end(h));
     // `AbstractSelectionList.extractScrollbar`: the rows' scrollbar, right of

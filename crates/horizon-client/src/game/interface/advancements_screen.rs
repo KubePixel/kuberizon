@@ -403,14 +403,7 @@ impl Game<'_> {
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         let title = Text::translate("gui.advancements", &[]);
         let tw = atlas.font.width_text(&title);
-        batch.text_styled(
-            atlas,
-            &title,
-            ((w - tw) / 2.0).floor(),
-            12.0,
-            u32::MAX,
-            true,
-        );
+        ui::title(batch, atlas, &title, ((w - tw) / 2.0).floor(), 12.0);
         // The inside.
         match tab {
             None => {
@@ -509,10 +502,15 @@ impl Game<'_> {
                 let Some((ty, i)) = tab_type(n) else { continue };
                 let (x, y) = tab_pos(ty, i);
                 let sprite = tab_sprite(ty, i, ty.3, Some(t) == tab);
+                let rect = [left + x, top + y, ty.1, ty.2];
                 horizon_client::widgets::target_as(
-                    [left + x, top + y, ty.1, ty.2],
+                    rect,
                     horizon_client::widgets::Kind::Tab(Some(t) == tab),
                 );
+                let display = tree.list[t].display.as_ref();
+                let label = display.map_or_else(String::new, |d| text_of(&d.title).plain());
+                let look = horizon_client::widget_hooks::tab(&label, rect, Some(t) == tab);
+                let start = batch.vertices.len();
                 batch.sprite_scaled(
                     &self.gui.atlas,
                     &sprite,
@@ -522,14 +520,11 @@ impl Game<'_> {
                     ty.2,
                     u32::MAX,
                 );
-            }
-            for (n, &t) in view.tabs.iter().enumerate() {
-                let Some((ty, i)) = tab_type(n) else { continue };
-                let (x, y) = tab_pos(ty, i);
                 let (dx, dy) = icon_offset(ty.0);
-                if let Some(d) = &tree.list[t].display {
+                if let Some(d) = display {
                     self.draw_item(batch, &d.icon, left + x + dx, top + y + dy);
                 }
+                look.apply(batch, start);
             }
         }
         let atlas = &self.gui.atlas;

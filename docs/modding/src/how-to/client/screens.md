@@ -298,8 +298,8 @@ fn screen_transform(&self, _: &dyn ClientHost, event: &mut ScreenTransformEvent<
 }
 ```
 
-`widget_draw(kind, widget, label, rect, pose, alpha)` does the same for one piece at a time: buttons, sliders, text
-boxes, titles, tabs, the rows of the Options, world, server and pack lists, and the title's logo and splash. `widget` is
+`widget_draw(kind, widget, label, rect, selected, pose, alpha)` does the same for one piece at a time: buttons, sliders,
+text boxes, titles, tabs, lists and their rows, the recipe book's recipes, and the title's logo and splash. `widget` is
 the same number every frame, so rows can come in one after another. It fires without a host, from the drawing itself.
 
 ```rust

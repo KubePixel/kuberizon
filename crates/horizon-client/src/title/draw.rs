@@ -625,6 +625,12 @@ impl Title {
                     (false, true) => "gui/sprites/widget/checkbox_highlighted",
                     (false, false) => "gui/sprites/widget/checkbox",
                 };
+                let look = crate::widget_hooks::look(
+                    mod_api::WidgetKind::Button,
+                    &label,
+                    [x, y, width, BOX],
+                );
+                let start = batch.vertices.len();
                 batch.sprite_scaled(atlas, sprite, x, y, BOX, BOX, u32::MAX);
                 batch.text(
                     atlas,
@@ -634,6 +640,7 @@ impl Title {
                     rgba(224, 224, 224, 255),
                     true,
                 );
+                look.apply(batch, start);
             }
             Mode::Optimize { world } => {
                 crate::ui::menu_background(batch, atlas, 0.0, 0.0, w, h, false);
@@ -823,6 +830,12 @@ impl Title {
                     (false, true) => "gui/sprites/widget/checkbox_highlighted",
                     (false, false) => "gui/sprites/widget/checkbox",
                 };
+                let look = crate::widget_hooks::look(
+                    mod_api::WidgetKind::Button,
+                    &label,
+                    [x, y, width, BOX],
+                );
+                let start = batch.vertices.len();
                 batch.sprite_scaled(atlas, sprite, x, y, BOX, BOX, u32::MAX);
                 batch.text(
                     atlas,
@@ -832,6 +845,7 @@ impl Title {
                     rgba(224, 224, 224, 255),
                     true,
                 );
+                look.apply(batch, start);
             }
             Mode::Onboarding(_) => {
                 fade_from = Some(self.draw_onboarding(atlas, batch, w, h, phases))

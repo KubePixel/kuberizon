@@ -1,6 +1,7 @@
 //! The Statistics screen (`StatsScreen`): General, Items and Mobs tabs over
 //! the player's statistics, with the Done button.
 use super::{Game, Screen};
+use horizon_client::widget_hooks::Look;
 use horizon_client::{hud::HudBatch, items::ItemStack, text::Text, ui};
 use winit::keyboard::KeyCode;
 
@@ -214,7 +215,7 @@ fn mobs_in_registry_order(registry: &[String], present: Vec<String>) -> Vec<Stri
 }
 #[derive(Default)]
 pub(super) struct StatsUi {
-    tab: usize,
+    pub(super) tab: usize,
     /// The list's scrolling: the wheel and the held scrollbar.
     scroll: horizon_client::ui::Scroll,
     sort: Option<(usize, i32)>,
@@ -481,11 +482,15 @@ impl Game<'_> {
                 (false, true) => "gui/sprites/widget/tab_highlighted",
                 (false, false) => "gui/sprites/widget/tab",
             };
+            let label = Text::translate(key, &[]);
+            let rect = [x, 0.0, tw, TAB_H];
+            let look = horizon_client::widget_hooks::tab(&label.plain(), rect, selected);
+            let start = batch.vertices.len();
             ui::nine_slice(batch, atlas, sprite, x, 0.0, tw, TAB_H, u32::MAX);
             ui::menu_tab_label(
                 batch,
                 atlas,
-                &Text::translate(key, &[]),
+                &label,
                 (x, 0.0, tw, TAB_H),
                 selected,
                 active,
@@ -494,6 +499,7 @@ impl Game<'_> {
             if selected {
                 batch.fill(atlas, x + 2.0, TAB_H - 3.0, tw - 4.0, 1.0, u32::MAX);
             }
+            look.apply(batch, start);
         }
         // The list.
         let (row_h, rows) = self.stats_rows();
@@ -524,6 +530,16 @@ impl Game<'_> {
         };
         // The hovered item's tooltip, drawn over the list.
         let mut tip = None;
+        let row = |i: usize, label: &str| {
+            horizon_client::widget_hooks::row(i, label, [left, row_y(i), 280.0, row_h])
+        };
+        // Only whole rows show, so one that no mod moved needs no cut.
+        let settle = |batch: &mut HudBatch, look: Look, start: usize| {
+            look.apply(batch, start);
+            if !look.is_still() {
+                batch.clip_since(start, 0.0, top, w, bottom);
+            }
+        };
         match self.stats_ui.tab {
             0 => {
                 let mut sorted: Vec<(Text, String)> = CUSTOM
@@ -544,6 +560,7 @@ impl Game<'_> {
                     if !visible(y) {
                         continue;
                     }
+                    let (look, start) = (row(i, &label.plain()), batch.vertices.len());
                     let color = if i % 2 == 0 { u32::MAX } else { 0xFFBA_BABA };
                     let ty = y + (row_h - 8.0) / 2.0;
                     batch.text_styled(atlas, label, left + 2.0, ty.floor(), color, true);
@@ -556,6 +573,7 @@ impl Game<'_> {
                         color,
                         true,
                     );
+                    settle(batch, look, start);
                 }
             }
             1 => {
@@ -581,6 +599,7 @@ impl Game<'_> {
                 // The header row of sort buttons.
                 let y = row_y(0);
                 if visible(y) {
+                    let (look, start) = (row(0, ""), batch.vertices.len());
                     for (c, (ty, sprite)) in COLUMNS.iter().enumerate() {
                         let x = left + 75.0 + 40.0 * c as f32 - 18.0;
                         let hover = ui::hovered(self.cursor, x, y + 1.0, 18.0, 18.0);
@@ -615,12 +634,14 @@ impl Game<'_> {
                             batch.sprite(atlas, s, x, y + 1.0);
                         }
                     }
+                    settle(batch, look, start);
                 }
                 for (i, item) in items.iter().enumerate() {
                     let y = row_y(i + 1);
                     if !visible(y) {
                         continue;
                     }
+                    let (look, start) = (row(i + 1, item), batch.vertices.len());
                     let stack = ItemStack::new(item, 1);
                     // ItemRowWidget, an ItemDisplayWidget: "Item: <name>".
                     horizon_client::widgets::narratable(|| {
@@ -659,6 +680,7 @@ impl Game<'_> {
                         let tw = HudBatch::text_width(atlas, &text);
                         batch.text(atlas, &text, x - tw, (y + 7.0).floor(), color, true);
                     }
+                    settle(batch, look, start);
                 }
             }
             _ => {
@@ -677,9 +699,11 @@ impl Game<'_> {
                         continue;
                     }
                     let (name, k, b, (ck, cb)) = self.mob_row(mob);
+                    let (look, start) = (row(i, &name.plain()), batch.vertices.len());
                     batch.text_styled(atlas, &name, left + 2.0, y + 1.0, u32::MAX, true);
                     batch.text_styled(atlas, &k, left + 12.0, y + 10.0, ck, true);
                     batch.text_styled(atlas, &b, left + 12.0, y + 19.0, cb, true);
+                    settle(batch, look, start);
                 }
             }
         }

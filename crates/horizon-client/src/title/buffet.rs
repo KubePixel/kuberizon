@@ -306,9 +306,12 @@ pub(super) fn draw(
     for (at, index) in rows.iter().enumerate() {
         let y = top + 2.0 + at as f32 * ROW_HEIGHT - offset;
         let target = [left, y - 2.0, ROW_WIDTH, ROW_HEIGHT];
-        if let Some(name) = state.name(*index) {
+        let name = state.name(*index);
+        if let Some(name) = name {
             super::flat::row_target(name, target, top, bottom);
         }
+        let look = crate::widget_hooks::row(at, name.unwrap_or_default(), target);
+        let start = batch.vertices.len();
         if selected == Some(at) {
             batch.fill(
                 atlas,
@@ -332,6 +335,7 @@ pub(super) fn draw(
         if let Some(biome) = state.biomes.get(*index) {
             batch.text(atlas, &biome.name, left + 5.0, y, u32::MAX, true);
         }
+        look.apply(batch, start);
     }
     batch.clip_since(first, left, top, left + ROW_WIDTH, bottom);
     ui::scrollbar(

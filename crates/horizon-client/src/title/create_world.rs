@@ -795,11 +795,7 @@ impl Title {
                 crate::widgets::Kind::Button,
             );
             crate::widgets::target_as([x, 0.0, tw, TAB_BAR], crate::widgets::Kind::Tab(selected));
-            let look = crate::widget_hooks::look(
-                mod_api::WidgetKind::Tab,
-                &label.plain(),
-                [x, 0.0, tw, TAB_BAR],
-            );
+            let look = crate::widget_hooks::tab(&label.plain(), [x, 0.0, tw, TAB_BAR], selected);
             let start = batch.vertices.len();
             let sprite = match (selected, ui::hovered(cursor, x, 0.0, tw, TAB_BAR)) {
                 (true, true) => "gui/sprites/widget/tab_selected_highlighted",

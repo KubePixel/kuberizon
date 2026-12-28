@@ -1077,14 +1077,7 @@ impl Game<'_> {
         o.scroll = o.scroll.clamp(0.0, o.scroll_limit(h));
         let title = Text::translate("options.worldOptions.title", &[]);
         let tw = atlas.font.width_text(&title);
-        batch.text_styled(
-            atlas,
-            &title,
-            ((w - tw) / 2.0).floor(),
-            12.0,
-            u32::MAX,
-            true,
-        );
+        ui::title(batch, atlas, &title, ((w - tw) / 2.0).floor(), 12.0);
         let top = o.top();
         let first = batch.vertices.len();
         let x = WorldOptions::left(w);
@@ -1138,7 +1131,12 @@ impl Game<'_> {
                     (true, false) => "",
                 };
                 let sprite = format!("gui/sprites/widget/{lock}_button{state}");
+                let rect = [bx, by, 20.0, 20.0];
+                let look =
+                    horizon_client::widget_hooks::look(mod_api::WidgetKind::Button, "", rect);
+                let start = batch.vertices.len();
                 batch.sprite_scaled(atlas, &sprite, bx, by, 20.0, 20.0, u32::MAX);
+                look.apply(batch, start);
                 continue;
             }
             ui::button_as(

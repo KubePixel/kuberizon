@@ -623,6 +623,34 @@ pub fn button(
         crate::widgets::Narratable::button(label.plain(), rect, active)
     });
 }
+/// A 20 pixel [`button`] with the 15 pixel sprite `icon` for a label (`SpriteIconButton.CenteredIcon`,
+/// untinted even when inactive).
+#[allow(clippy::too_many_arguments)]
+pub fn icon_button(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    x: f32,
+    y: f32,
+    icon: &str,
+    active: bool,
+    hover: bool,
+) {
+    let look = button_with_room(
+        batch,
+        atlas,
+        [x, y, 20.0, 20.0],
+        &Text::empty(),
+        active,
+        hover,
+        false,
+        0.0,
+        None,
+        |rect| crate::widgets::Narratable::button("", rect, active),
+    );
+    let start = batch.vertices.len();
+    batch.sprite_scaled(atlas, icon, x + 3.0, y + 3.0, 15.0, 15.0, u32::MAX);
+    look.apply(batch, start);
+}
 /// A [`button`] with a job on its screen: its controller button and glyph come from `action`, so
 /// a new screen gets them by drawing this for its Done, Back, Cancel or Apply.
 #[allow(clippy::too_many_arguments)]
@@ -716,7 +744,7 @@ pub fn focused_button(
         |rect| crate::widgets::Narratable::button(label.plain(), rect, active),
     );
 }
-/// A button whose label keeps `room` free at its left.
+/// A button whose label keeps `room` free at its left; how it drew, for what goes on top of it.
 #[allow(clippy::too_many_arguments)]
 fn button_with_room(
     batch: &mut HudBatch,
@@ -729,7 +757,7 @@ fn button_with_room(
     room: f32,
     id: Option<&'static str>,
     narration: impl FnOnce([f32; 4]) -> crate::widgets::Narratable,
-) {
+) -> crate::button_hooks::ButtonLook {
     let plain = label.plain();
     crate::widgets::record_with_id(
         id,
@@ -767,6 +795,7 @@ fn button_with_room(
         color,
     );
     look.apply(batch, start);
+    look
 }
 /// AbstractSliderButton: track, 8px handle at `value` (0..1) and the label.
 pub fn slider(
@@ -921,6 +950,14 @@ pub fn menu_background(
         batch.background_end = batch.vertices.len();
     }
 }
+/// A screen's title (`HeaderAndFooterLayout.addTitleHeader`, a `StringWidget`), white at `x` and `y`.
+pub fn title(batch: &mut HudBatch, atlas: &HudAtlas, title: &Text, x: f32, y: f32) {
+    let rect = [x, y, atlas.font.width_text(title), 9.0];
+    let look = crate::widget_hooks::look(mod_api::WidgetKind::Text, &title.plain(), rect);
+    let start = batch.vertices.len();
+    batch.text_styled(atlas, title, x, y, u32::MAX, true);
+    look.apply(batch, start);
+}
 /// Header and footer separators of list screens.
 pub fn separators(
     batch: &mut HudBatch,
@@ -938,6 +975,9 @@ pub fn separators(
         ("gui/header_separator", "gui/footer_separator")
     };
     let w = batch.width;
+    let look =
+        crate::widget_hooks::list([0.0, header_bottom, w, footer_top - header_bottom]);
+    let start = batch.vertices.len();
     // AbstractSelectionList.extractListSeparators: u and v 0, a 32 x 2 texture.
     for (sprite, y) in [(header, header_bottom - 2.0), (footer, footer_top)] {
         batch.pack_blit(
@@ -950,6 +990,7 @@ pub fn separators(
             |batch| tiled_sized(batch, atlas, sprite, 0.0, y, w, 2.0, [32.0, 2.0], u32::MAX),
         );
     }
+    look.apply(batch, start);
 }
 /// List background between the separators.
 pub fn list_background(
@@ -965,6 +1006,8 @@ pub fn list_background(
         "gui/menu_list_background"
     };
     let (w, h) = (batch.width, bottom - top);
+    let look = crate::widget_hooks::list([0.0, top, w, h]);
+    let start = batch.vertices.len();
     // AbstractSelectionList.extractListBackground: u the list's right edge, v its bottom plus the
     // scroll amount, which these lists don't pass (their native tiles start at 0 too).
     batch.pack_blit(
@@ -976,6 +1019,7 @@ pub fn list_background(
         u32::MAX,
         |batch| tiled(batch, atlas, sprite, 0.0, top, w, h, 32.0, u32::MAX),
     );
+    look.apply(batch, start);
 }
 /// `AbstractScrollArea.scrollerHeight`: `Mth.clamp((height * height) / content, 32, height - 8)`.
 /// Java applies the minimum then the maximum, so a list shorter than 40 pixels
@@ -1126,6 +1170,7 @@ pub fn scrollbar_sprites(
     let height = bottom - top;
     let (y, bar) =
         crate::scroll_hooks::scroller(area, amount, content - height, (top, bottom), thumb);
+    let start = batch.vertices.len();
     nine_slice(
         batch,
         atlas,
@@ -1146,6 +1191,7 @@ pub fn scrollbar_sprites(
         bar,
         u32::MAX,
     );
+    crate::widget_hooks::list_between(top, bottom).apply(batch, start);
 }
 
 /// Screen tooltip (DefaultTooltipPositioner + TooltipRenderUtil): the

@@ -250,6 +250,12 @@ impl Game<'_> {
             (false, true) => "gui/sprites/widget/checkbox_highlighted",
             (false, false) => "gui/sprites/widget/checkbox",
         };
+        let look = horizon_client::widget_hooks::look(
+            mod_api::WidgetKind::Button,
+            &layout.label.plain(),
+            layout.check,
+        );
+        let start = batch.vertices.len();
         batch.sprite_scaled(atlas, sprite, x, y, BOX, BOX, u32::MAX);
         batch.text_styled(
             atlas,
@@ -259,6 +265,7 @@ impl Game<'_> {
             rgba(224, 224, 224, 255),
             true,
         );
+        look.apply(batch, start);
 
         let labels = [
             Text::translate("gui.acknowledge", &[]),

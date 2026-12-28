@@ -25,10 +25,31 @@ impl Hooks for Opening {
     }
 }
 fn atlas() -> HudAtlas {
-    HudAtlas::build(&horizon_assets::resource_source::ResourceSource::directory(
+    let mut atlas = HudAtlas::build(&horizon_assets::resource_source::ResourceSource::directory(
         std::path::Path::new("/nonexistent/horizon-test-assets").to_owned(),
     ))
-    .unwrap()
+    .unwrap();
+    for (name, w, h) in [
+        ("gui/menu_list_background", 32, 32),
+        ("gui/header_separator", 32, 2),
+        ("gui/footer_separator", 32, 2),
+        ("gui/sprites/widget/scroller_background", 6, 32),
+        ("gui/sprites/widget/scroller", 6, 32),
+        ("gui/sprites/widget/button", 200, 20),
+        ("icon", 15, 15),
+    ] {
+        let (u0, v0, u1, v1) = (0.0, 0.0, 1.0, 1.0);
+        let sprite = crate::hud::Rect {
+            u0,
+            v0,
+            u1,
+            v1,
+            w,
+            h,
+        };
+        atlas.sprites.insert(name.into(), sprite);
+    }
+    atlas
 }
 fn with_opening(check: impl FnOnce(&HudAtlas, &Mutex<Wish>)) {
     let wish: Arc<Mutex<Wish>> = Arc::default();
@@ -108,4 +129,62 @@ fn a_posed_scissor_keeps_round_what_it_cut() {
     batch.pose_since(0, [100.0, 50.0], [2.0, 0.0, 0.0, 0.0, 2.0, 5.0]);
     assert_eq!(batch.vertices[0].pos, [80.0, 35.0]);
     assert_eq!(batch.blends[0].1, Blend::Depth([160, 70, 40, 40]));
+}
+
+/// A list's background, separators and scrollbar take one answer; a scrollbar of nothing that was
+/// drawn as a list takes none. A tab says whether it is the open one.
+#[test]
+fn a_list_is_asked_about_once_and_fades_whole() {
+    let frame = |atlas: &HudAtlas, top: f32| {
+        let mut batch = HudBatch::scratch([400, 300]);
+        crate::ui::list_background(&mut batch, atlas, top, 200.0, false);
+        crate::ui::separators(&mut batch, atlas, top, 200.0, false);
+        let own = batch.vertices.len();
+        crate::ui::scrollbar(&mut batch, atlas, 300.0, 30.0, 200.0, 900.0, 0.0);
+        end_frame();
+        let mut seen = seen(&batch);
+        (seen.split_off(own), seen)
+    };
+    let (bar, own) = frame(&atlas(), 30.0);
+    assert!(!bar.is_empty() && !own.is_empty());
+    with_opening(|atlas, wish| {
+        let gone = [1.0, 0.0, 0.0, 0.0, 1.0, 7.0];
+        wish.lock().unwrap().answer = Some((WidgetKind::List, gone, 0.0));
+        let (faded_bar, faded) = frame(atlas, 30.0);
+        for (now, was) in faded.iter().zip(&own).chain(faded_bar.iter().zip(&bar)) {
+            assert_eq!(*now, ([was.0[0], was.0[1] + 7.0], 0));
+        }
+        let drawn = std::mem::take(&mut wish.lock().unwrap().drawn);
+        let [(kind, _, label, rect)] = &drawn[..] else {
+            panic!("{drawn:?}");
+        };
+        assert_eq!((*kind, label.as_str()), (WidgetKind::List, ""));
+        assert_eq!(*rect, [0.0, 30.0, 400.0, 170.0]);
+        assert_eq!(frame(atlas, 40.0).0, bar, "another box's scrollbar");
+    });
+}
+
+/// The picture of an icon button goes with it.
+#[test]
+fn an_icon_moves_with_its_button() {
+    let frame = |atlas: &HudAtlas| {
+        let mut batch = HudBatch::scratch([400, 300]);
+        crate::ui::icon_button(&mut batch, atlas, 10.0, 20.0, "icon", true, false);
+        batch.fill(atlas, 0.0, 0.0, 1.0, 1.0, u32::MAX);
+        end_frame();
+        seen(&batch)
+    };
+    let plain = frame(&atlas());
+    with_opening(|atlas, wish| {
+        let low = [1.0, 0.0, 0.0, 0.0, 1.0, 15.0];
+        wish.lock().unwrap().answer = Some((WidgetKind::Button, low, 1.0));
+        let moved = frame(atlas);
+        let of_button = plain.len() - 6;
+        assert!(of_button > 6);
+        for (i, (now, was)) in moved.iter().zip(&plain).enumerate() {
+            let down = if i < of_button { 15.0 } else { 0.0 };
+            assert_eq!(now.0, [was.0[0], was.0[1] + down], "{i}");
+        }
+        assert_eq!(wish.lock().unwrap().drawn.len(), 1);
+    });
 }

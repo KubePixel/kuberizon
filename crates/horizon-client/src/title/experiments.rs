@@ -129,14 +129,7 @@ impl ExperimentsScreen {
         // `addTitleHeader`: the title centred in the header's 33 pixels.
         let title = Text::translate("selectWorld.experiments", &[]);
         let tw = font.width_text(&title);
-        batch.text_styled(
-            atlas,
-            &title,
-            ((w - tw) / 2.0).trunc(),
-            15.0,
-            u32::MAX,
-            true,
-        );
+        ui::title(batch, atlas, &title, ((w - tw) / 2.0).trunc(), 15.0);
         // The warning, centred as a 310-wide block.
         let mut y = Self::content_top();
         for line in self.warning_lines(font) {

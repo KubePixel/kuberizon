@@ -30,6 +30,8 @@ pub fn opacity(alpha: f32) -> f32 {
 thread_local! {
     /// The kind and name of each widget of the frame being drawn. Empty while no mod listens.
     static DRAWN: RefCell<Vec<(WidgetKind, String)>> = const { RefCell::new(Vec::new()) };
+    /// The box and look of each list of that frame.
+    static LISTS: RefCell<Vec<([f32; 4], Look)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// How a widget draws once the mods answered.
@@ -79,6 +81,32 @@ impl Look {
 /// The look of the `kind` widget `label` at `rect`, about to be drawn. Those that share a name
 /// (the label up to a `: value`) are told apart by their order.
 pub fn look(kind: WidgetKind, label: &str, rect: [f32; 4]) -> Look {
+    named(kind, label, rect, false)
+}
+/// The look of the tab `label`, the open one when `selected`.
+pub fn tab(label: &str, rect: [f32; 4], selected: bool) -> Look {
+    named(WidgetKind::Tab, label, rect, selected)
+}
+/// The look of the list in the box `rect`, which its background, separators and scrollbar share:
+/// the mods answer once a frame.
+pub fn list(rect: [f32; 4]) -> Look {
+    if !mod_api::__private::listened(HookId::WidgetDraw) {
+        return Look::STILL;
+    }
+    drawn_list(|r| *r == rect).unwrap_or_else(|| {
+        let look = look(WidgetKind::List, "", rect);
+        LISTS.with_borrow_mut(|lists| lists.push((rect, look)));
+        look
+    })
+}
+/// The look of the list from `top` to `bottom`, if one was drawn: a scrollbar is not always one's.
+pub(crate) fn list_between(top: f32, bottom: f32) -> Look {
+    drawn_list(|r| r[1] == top && r[1] + r[3] == bottom).unwrap_or(Look::STILL)
+}
+fn drawn_list(is: impl Fn(&[f32; 4]) -> bool) -> Option<Look> {
+    LISTS.with_borrow(|lists| lists.iter().find(|(r, _)| is(r)).map(|(_, look)| *look))
+}
+fn named(kind: WidgetKind, label: &str, rect: [f32; 4], selected: bool) -> Look {
     if !mod_api::__private::listened(HookId::WidgetDraw) {
         return Look::STILL;
     }
@@ -89,22 +117,23 @@ pub fn look(kind: WidgetKind, label: &str, rect: [f32; 4]) -> Look {
         drawn.push((kind, name.to_owned()));
         crate::ui::text_field_id(name, n)
     });
-    ask(kind, id, label, rect)
+    ask(kind, id, label, rect, selected)
 }
 /// The look of row `index` of a list, with all that is on it.
 pub fn row(index: usize, label: &str, rect: [f32; 4]) -> Look {
     if !mod_api::__private::listened(HookId::WidgetDraw) {
         return Look::STILL;
     }
-    ask(WidgetKind::Row, index as u64, label, rect)
+    ask(WidgetKind::Row, index as u64, label, rect, false)
 }
-fn ask(kind: WidgetKind, widget: u64, label: &str, rect: [f32; 4]) -> Look {
+fn ask(kind: WidgetKind, widget: u64, label: &str, rect: [f32; 4], selected: bool) -> Look {
     let (mut pose, mut alpha) = (IDENTITY, 1.0);
     native_widget_draw(WidgetDrawCall {
         kind,
         widget,
         label,
         rect,
+        selected,
         pose: &mut pose,
         alpha: &mut alpha,
     });
@@ -119,6 +148,7 @@ fn ask(kind: WidgetKind, widget: u64, label: &str, rect: [f32; 4]) -> Look {
 /// A new frame was drawn.
 pub(crate) fn end_frame() {
     DRAWN.with_borrow_mut(Vec::clear);
+    LISTS.with_borrow_mut(Vec::clear);
 }
 
 #[cfg(test)]
