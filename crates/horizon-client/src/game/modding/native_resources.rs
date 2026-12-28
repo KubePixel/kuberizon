@@ -67,11 +67,8 @@ impl Game<'_> {
             return self.pack.source.copies(&name, mod_api::MAX_RESOURCE_BYTES);
         }
         let name = format!("data/{file}");
-        let read = |source: &ResourceSource| {
-            source
-                .read_limited(&name, mod_api::MAX_RESOURCE_BYTES)
-                .ok()
-        };
+        let read =
+            |source: &ResourceSource| source.read_limited(&name, mod_api::MAX_RESOURCE_BYTES).ok();
         let mut copies = Vec::new();
         if !self.cmds.vanilla_disabled {
             copies.extend(read(&self.pack.data_source).map(|bytes| ("vanilla".to_owned(), bytes)));
@@ -97,7 +94,10 @@ impl Game<'_> {
                 .find(|pack| pack.source().contains(&name))
         {
             let source = pack.selection.as_ref().map(|info| info.source);
-            return Some((pack.id.clone(), source.map_or(PackSource::World, pack_source)));
+            return Some((
+                pack.id.clone(),
+                source.map_or(PackSource::World, pack_source),
+            ));
         }
         if self.pack.data_changes.contains(&name) {
             return Some(("mods".to_owned(), PackSource::BuiltIn));
@@ -118,14 +118,21 @@ impl Game<'_> {
         }
         let vanilla = self.vanilla_root();
         let server = &self.server_packs.active;
-        let enabled =
-            super::packs::enabled_packs(&vanilla, &self.settings.resource_packs, server, &self.mods);
+        let enabled = super::packs::enabled_packs(
+            &vanilla,
+            &self.settings.resource_packs,
+            server,
+            &self.mods,
+        );
         let downloaded = enabled.len() - server.len();
         for (i, pack) in enabled.iter().enumerate().rev() {
             let Ok(source) = pack.source.open() else {
                 continue;
             };
-            let overlays = pack.overlays.iter().filter_map(|dir| source.subdirectory(dir).ok());
+            let overlays = pack
+                .overlays
+                .iter()
+                .filter_map(|dir| source.subdirectory(dir).ok());
             if std::iter::once(source.clone())
                 .chain(overlays)
                 .any(|layer| layer.contains(&name))
@@ -144,7 +151,7 @@ impl Game<'_> {
     }
 }
 
-fn pack_source(source: horizon_client::pack_screen::Source) -> PackSource {
+pub(super) fn pack_source(source: horizon_client::pack_screen::Source) -> PackSource {
     use horizon_client::pack_screen::Source;
     match source {
         Source::Feature => PackSource::Feature,
@@ -267,7 +274,10 @@ mod tests {
             )
             .unwrap();
             std::fs::write(pack.join("assets/minecraft/models/block/stone.json"), "{}").unwrap();
-            let own = game.pack.source.read("assets/minecraft/models/block/stone.json");
+            let own = game
+                .pack
+                .source
+                .read("assets/minecraft/models/block/stone.json");
             let server = packs::folder(scratch.path(), packs::RESOURCE_FORMAT);
             game.pack.source = packs::resources(game.pack.source.clone(), &server).unwrap();
             game.server_packs.active = server;

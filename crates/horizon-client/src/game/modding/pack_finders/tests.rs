@@ -1089,3 +1089,58 @@ fn a_mod_offers_a_folder_of_data_packs_to_every_world() {
     });
     crate::game::options::TEST_GAME_DIR.set(None);
 }
+
+/// Another `FolderRepositorySource` for resource packs: a folder under `resourcepacks/` names its
+/// packs by their path there, any other by their name, below one the player has.
+#[test]
+#[ignore = "daily"]
+fn a_mod_offers_the_packs_of_a_folder() {
+    struct Folders;
+    #[mod_api::__subscriptions]
+    impl Hooks for Folders {
+        fn add_pack_finders(&self, _host: HostSide<'_>, event: &mut AddPackFindersEvent<'_>) {
+            for folder in [
+                "resourcepacks/pvp",
+                "resourcepacks/pvp/deep",
+                "more",
+                "absent",
+            ] {
+                event.packs.add_resource_pack_folder(folder).unwrap();
+            }
+            if event.packs.pack_type() == PackType::ClientResources {
+                for (folder, refusal) in [
+                    ("../packs", PackFinderError::InvalidPath),
+                    ("C:/packs", PackFinderError::InvalidPath),
+                    ("resourcepacks", PackFinderError::Duplicate),
+                ] {
+                    let refused = event.packs.add_resource_pack_folder(folder);
+                    assert_eq!(refused, Err(refusal), "{folder}");
+                }
+            }
+        }
+    }
+    let fixture = Fixture::new(false);
+    let sources = fixture.sources();
+    let game_dir = fixture.root.join("game");
+    crate::game::options::TEST_GAME_DIR.set(Some(game_dir.clone()));
+    for pack in [
+        "resourcepacks/own",
+        "resourcepacks/pvp/fast",
+        "resourcepacks/pvp/deep/low",
+        "more/own",
+        "more/extra",
+    ] {
+        let dir = game_dir.join(pack);
+        fs::create_dir_all(&dir).unwrap();
+        let meta = r#"{"pack":{"description":"","pack_format":97}}"#;
+        fs::write(dir.join("pack.mcmeta"), meta).unwrap();
+    }
+    let mods = vec![ModEntry::new("folders", Box::new(Folders))];
+    with_mods(mods.into(), || {
+        let packs = discover(PackType::ClientResources, &sources);
+        let ids: Vec<&str> = packs.iter().map(|pack| pack.id.as_str()).collect();
+        assert_eq!(ids, ["file/pvp/fast", "file/pvp/deep/low", "file/extra"]);
+        assert!(discover(PackType::ServerData, &sources).is_empty());
+    });
+    crate::game::options::TEST_GAME_DIR.set(None);
+}

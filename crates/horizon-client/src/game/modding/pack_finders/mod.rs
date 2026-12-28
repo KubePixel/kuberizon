@@ -131,6 +131,33 @@ impl PackFinders for Registry {
         }
         Ok(())
     }
+    fn add_resource_pack_folder(&mut self, folder: &str) -> Result<(), PackFinderError> {
+        if self.kind != PackType::ClientResources {
+            return Ok(());
+        }
+        if !stays_inside(folder) {
+            return Err(PackFinderError::InvalidPath);
+        }
+        if folder == "resourcepacks" {
+            return Err(PackFinderError::Duplicate);
+        }
+        let game = Game::native_config_dir()
+            .ok()
+            .and_then(|config| Some(config.parent()?.to_path_buf()))
+            .ok_or(PackFinderError::InvalidPath)?;
+        let nested = folder.strip_prefix("resourcepacks/");
+        for mut pack in packs::folder(&game.join(folder), self.format()?) {
+            let name = pack.id.strip_prefix("file/").unwrap_or(&pack.id).to_owned();
+            if let Some(nested) = nested {
+                pack.id = format!("file/{nested}/{name}");
+            } else if game.join("resourcepacks").join(&name).exists() {
+                continue;
+            }
+            self.packs.retain(|other| other.id != pack.id);
+            self.packs.push(pack);
+        }
+        Ok(())
+    }
 }
 impl Registry {
     /// The package of the loaded mod `namespace`.

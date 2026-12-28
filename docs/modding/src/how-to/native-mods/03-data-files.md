@@ -52,6 +52,8 @@ resource reload, holds any file a pack holds, and gets a `pack.mcmeta` written i
 
 `event.packs.add_data_pack_folder("datapacks")` offers every data pack in that folder of the game folder to every world,
 folders and zips, as if each world had them in its own `datapacks`: `file/<name>`, on until turned off.
+`event.packs.add_resource_pack_folder("resourcepacks/pvp")` offers the resource packs of a folder in the same way, for
+the player to select: `file/pvp/<name>` under `resourcepacks/`, `file/<name>` elsewhere. It does not look into folders.
 
 A pack that starts on and that the player can still turn off sets `default_enabled` instead of `always_active`: the
 game turns it on the first time it sees it, and a player who turns it off keeps it off.
@@ -84,3 +86,5 @@ frame, or when the Resource Packs screen closes; `client_resources_reloaded` tel
 `host.available_resource_packs()` lists every pack there is to select, and `host.resource_pack_bytes(pack, path)` reads a
 file of any of them, a built-in, a mod's or a server's too: its `pack.mcmeta`, or an options file of yours at its root.
 `host.pack_screen_dir()` is the folder of the pack screen that is up, for a native mod that puts a pack in it.
+To put your own screen in place of Resource Packs or Create World's Data Packs, see
+[Your own pack screen](../client/screens.md#your-own-pack-screen).

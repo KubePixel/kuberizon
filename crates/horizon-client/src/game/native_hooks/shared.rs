@@ -164,6 +164,19 @@ impl Game<'_> {
             _ => ScreenDecision::Open,
         }
     }
+    /// What the mods answer to the pack page `id` opening from Options, and the mod that did.
+    pub(in crate::game) fn pack_page_opening(
+        &self,
+        id: &'static str,
+    ) -> Option<(ScreenOpening, &'static str)> {
+        if !self.screen_hooks_heard() {
+            return None;
+        }
+        let from = self.screen_change_view(Screen::Options);
+        let to = screen_view_with_id(&from, id);
+        let answered = self.screen_change(&from, &to, true, false)?;
+        Some((answered.answer, answered.mod_id))
+    }
     /// What `set_screen` does once the hooks have answered: `screen` opens,
     /// and the mod `owner`'s own screen when one answered `ModScreen`.
     fn apply_screen(&mut self, screen: Screen, owner: Option<&str>) {
@@ -171,6 +184,7 @@ impl Game<'_> {
         if let Some(owner) = owner {
             self.native_mod_screen = Some(owner.to_owned());
             self.native_mod_screen_parent = None;
+            self.native_mod_screen_for_packs = false;
         }
         let had_grab = self.native_screen_pointer.grab;
         self.native_screen_pointer.screen_changed(screen);
@@ -363,6 +377,7 @@ impl Game<'_> {
     /// (`screen_hooks_heard`), `set_mode` applies at once. Run after each window
     /// event and control command, and each frame.
     pub(super) fn settle_title_mode(&mut self) {
+        self.settle_pack_page();
         let gated = self.screen_hooks_heard();
         let Some(title) = self.title.as_mut() else {
             return;
@@ -2446,6 +2461,7 @@ impl Game<'_> {
             }
         }
         self.native_mod_screen = None;
+        self.close_replaced_pack_page();
     }
     /// A data file of the game's resources, content mods' included
     /// (`data/mymod/machines.json`), when there is one: what a mod's content

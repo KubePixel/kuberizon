@@ -1,6 +1,7 @@
 //! A mod's requests about the player's resource packs, carried out between frames.
+use super::api_values::TryIntoApi;
 use super::{Game, Screen};
-use horizon_client::pack_screen::PackInfo;
+use horizon_client::pack_screen::{Compat, PackInfo};
 use horizon_client::packs::{self, Pack, SelectionModel};
 use std::cell::{Cell, RefCell};
 
@@ -11,6 +12,8 @@ pub(in crate::game) struct Request {
     selection: RefCell<Option<Vec<String>>>,
     /// The repository's packs as last listed, whose files mods read.
     pub(in crate::game) listed: RefCell<Option<Vec<Pack>>>,
+    /// Create World's data packs as `pack_screen_packs` last listed them.
+    listed_data: RefCell<Vec<Pack>>,
 }
 
 impl Game<'_> {
@@ -78,6 +81,107 @@ impl Game<'_> {
             .flatten()
     }
 
+    /// What the pack screen that is up lists; None with none up.
+    fn pack_screen_infos(&self) -> Option<Vec<PackInfo>> {
+        if self.resource_pack_screen_up() {
+            let kind = mod_api::PackType::ClientResources;
+            let additional = super::pack_finders::discover(kind, &self.mods);
+            let server = &self.server_packs.active;
+            return Some(super::packs::pack_infos(
+                &self.vanilla_root(),
+                server,
+                &additional,
+            ));
+        }
+        self.pack_screen_dir()
+            .map(|_| self.ui.options.data_pack_infos())
+    }
+
+    pub(in crate::game) fn pack_screen_packs(&self) -> Vec<mod_api::PackScreenPack> {
+        let Some(infos) = self.pack_screen_infos() else {
+            return Vec::new();
+        };
+        if self.resource_pack_screen_up() {
+            *self.resource_pack_request.listed.borrow_mut() = Some(self.list_packs());
+        } else if let Some(dir) = self.pack_screen_dir() {
+            let mut packs = packs::folder(&dir, horizon_core::version::DATA_PACK_FORMAT);
+            let kind = mod_api::PackType::ServerData;
+            packs.extend(super::pack_finders::discover(kind, &self.mods));
+            *self.resource_pack_request.listed_data.borrow_mut() = packs;
+        }
+        infos.into_iter().map(screen_pack).collect()
+    }
+
+    pub(in crate::game) fn pack_screen_selection(&self) -> Vec<String> {
+        if self.pack_screen_dir().is_none() {
+            return Vec::new();
+        }
+        self.ui.options.chosen_packs()
+    }
+
+    pub(in crate::game) fn set_pack_screen_selection(&mut self, ids: &[String]) -> bool {
+        let Some(infos) = self.pack_screen_infos() else {
+            return false;
+        };
+        let packs = infos.iter().map(PackInfo::selectable).collect();
+        let ids = SelectionModel::new(packs, ids).commit();
+        self.ui.options.choose_packs(infos, ids);
+        true
+    }
+
+    pub(in crate::game) fn pack_screen_bytes(&self, pack: &str, path: &str) -> Option<Vec<u8>> {
+        self.pack_screen_dir()?;
+        if pack == "vanilla" {
+            return (path == "pack.png")
+                .then(|| std::fs::read(self.vanilla_root().join(path)).ok())
+                .flatten();
+        }
+        if self.resource_pack_screen_up() {
+            return self.resource_pack_bytes(pack, path);
+        }
+        let listed = self.resource_pack_request.listed_data.borrow();
+        let pack = listed.iter().find(|listed| listed.id == pack)?;
+        pack.file(path, mod_api::MAX_RESOURCE_BYTES)
+    }
+
+    /// A pack page that just opened asks `screen_opening`, as the `setScreen` of vanilla's
+    /// `PackSelectionScreen` does. Run before the page is drawn: a mod's own screen shows in its
+    /// place, over the page, which closes with it (`close_replaced_pack_page`).
+    pub(in crate::game) fn settle_pack_page(&mut self) {
+        if self.screen != Screen::Options || !self.ui.options.take_new_pack_page() {
+            return;
+        }
+        self.resource_pack_request.listed_data.borrow_mut().clear();
+        let id = match self.ui.options.lists_data_packs() {
+            true => "data_packs",
+            false => "resource_packs",
+        };
+        match self.pack_page_opening(id) {
+            Some((mod_api::ScreenOpening::Cancel, _)) => self.leave_pack_page(),
+            Some((mod_api::ScreenOpening::ModScreen, owner)) => {
+                self.native_mod_screen_for_packs = self.put_mod_screen_over(owner);
+            }
+            _ => {}
+        }
+    }
+
+    /// A mod's screen closed: the pack page it stood in for closes as its Done closes it.
+    pub(in crate::game) fn close_replaced_pack_page(&mut self) {
+        if std::mem::take(&mut self.native_mod_screen_for_packs)
+            && self.screen == Screen::Options
+            && self.ui.options.page() == horizon_client::options_ui::Page::Packs
+        {
+            self.leave_pack_page();
+        }
+    }
+
+    fn leave_pack_page(&mut self) {
+        let events = self.ui.options.back(&mut self.settings);
+        if let Err(e) = self.handle_option_events(events) {
+            log::error!("could not close the pack screen: {e}");
+        }
+    }
+
     /// The options screens, or a mod's screen opened over them.
     fn options_up(&self) -> bool {
         self.screen == Screen::Options || self.native_mod_screen_parent == Some(Screen::Options)
@@ -109,6 +213,33 @@ impl Game<'_> {
             self.reload_packs();
         }
     }
+}
+
+fn screen_pack(info: PackInfo) -> mod_api::PackScreenPack {
+    // A text too deep for the API reads as its plain words rather than dropping the pack.
+    let text = |text: &horizon_client::text::Text| {
+        text.try_into_api()
+            .unwrap_or_else(|_| mod_api::Text::literal(text.plain()))
+    };
+    mod_api::PackScreenPack::from(mod_api::__private::built::PackScreenPack {
+        title: text(&info.title),
+        description: text(&info.description),
+        id: info.id,
+        source: super::native_resources::pack_source(info.source),
+        compatibility: match info.compat {
+            Compat::Compatible => mod_api::PackCompatibility::Compatible,
+            Compat::TooOld => mod_api::PackCompatibility::TooOld,
+            Compat::TooNew => mod_api::PackCompatibility::TooNew,
+            Compat::Unknown => mod_api::PackCompatibility::Unknown,
+        },
+        required: info.required,
+        position: match info.position {
+            packs::Position::Top => mod_api::PackPosition::Top,
+            packs::Position::Bottom => mod_api::PackPosition::Bottom,
+        },
+        fixed: info.fixed,
+        hidden: info.hidden,
+    })
 }
 
 #[cfg(test)]

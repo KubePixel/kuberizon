@@ -62,4 +62,31 @@ pub trait ResourcePacksClientHost {
     #[access(ClientSetup)]
     #[default_on_unavailable]
     fn pack_screen_dir(&self) -> Option<PathBuf>;
+    /// Side: client.
+    /// The packs of the pack screen that is up, Resource Packs or Create World's Data Packs,
+    /// selected or not (`PackSelectionScreen.repository`). A mod's own screen opened in its place
+    /// (`screen_opening`) reads the same. The folder is read for it, so call it when something
+    /// changed, not each frame. Empty with no pack screen up.
+    #[access(ClientSetup)]
+    #[default_on_unavailable]
+    fn pack_screen_packs(&self) -> Vec<crate::PackScreenPack>;
+    /// Side: client.
+    /// The ids selected on the pack screen that is up, the lowest first. Empty with none up.
+    #[access(ClientSetup)]
+    #[default_on_unavailable]
+    fn pack_screen_selection(&self) -> Vec<String>;
+    /// Side: client.
+    /// Selects the packs `ids`, the lowest first, on the pack screen that is up: an id it has no
+    /// pack for is left out and a required pack stays in. Applied when the screen closes, as the
+    /// player's own choice there. False, with nothing changed, with no pack screen up.
+    #[access(ClientSetup)]
+    #[default_on_unavailable]
+    fn set_pack_screen_selection(&mut self, ids: &[String]) -> bool;
+    /// Side: client.
+    /// As `resource_pack_bytes`, for a pack of the pack screen that is up: a data pack on Create
+    /// World's Data Packs. Of `vanilla` it has the icon only (`pack.png`). The packs are the ones
+    /// last listed by `pack_screen_packs`.
+    #[access(ClientSetup)]
+    #[default_on_unavailable]
+    fn pack_screen_bytes(&self, pack: &str, path: &str) -> Option<Vec<u8>>;
 }

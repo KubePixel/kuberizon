@@ -1892,6 +1892,8 @@ pub struct OptionsUi {
     /// The selection carried over from a pack screen made again over a changed pack list
     /// (`update_pack_infos`) differs from the settings'.
     pack_reselected: bool,
+    /// The pack page opened and no mod was asked about it yet (`take_new_pack_page`).
+    pack_page_new: bool,
     pub in_world: bool,
     /// AccessibilityOptionsScreen: the loaded world's experimental feature.
     pub minecart_improvements: bool,
@@ -2012,6 +2014,7 @@ impl Default for OptionsUi {
             resource_error_title: None,
             pack_focus: Instant::now(),
             pack_reselected: false,
+            pack_page_new: false,
             in_world: false,
             minecart_improvements: false,
             center_language: false,
@@ -2505,6 +2508,7 @@ impl OptionsUi {
         }
         if page == Page::Packs {
             self.pack_screen = None;
+            self.pack_page_new = true;
         }
         if page == Page::Mods {
             self.mods_screen = None;

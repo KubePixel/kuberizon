@@ -80,7 +80,7 @@ fn a_mod_opens_a_page_of_options_over_its_screen() {
         game.native_mod_screen_parent = Some(Screen::Paused);
         for over in [Screen::Mod, Screen::Paused, Screen::Playing] {
             game.screen = over;
-            for name in ["other", "packs", "no such page", ""] {
+            for name in ["other", "no such page", ""] {
                 assert!(!game.open_options_page(name), "{name}");
             }
             assert_eq!(game.screen, over);

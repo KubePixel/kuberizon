@@ -16,6 +16,19 @@ impl OptionsUi {
             .then(|| self.data_pack_dir.clone())
             .flatten()
     }
+    /// Whether a pack page opened since the last call and is the page shown.
+    pub fn take_new_pack_page(&mut self) -> bool {
+        self.page() == Page::Packs && std::mem::take(&mut self.pack_page_new)
+    }
+    /// What Create World's Data Packs lists, its folder read again; empty when it is not open.
+    pub fn data_pack_infos(&self) -> Vec<crate::pack_screen::PackInfo> {
+        let Some(dir) = self.data_pack_dir() else {
+            return Vec::new();
+        };
+        let mut infos = crate::datapack::screen_packs(&dir, &self.data_pack_resources);
+        infos.extend(self.additional_data_pack_infos.iter().cloned());
+        infos
+    }
     /// `PackSelectionScreen.onFilesDrop`: whether a pack screen, Resource Packs or Create
     /// World's Data Packs, is open to ask `pack.dropConfirm` about this drop.
     pub fn drop_pack(

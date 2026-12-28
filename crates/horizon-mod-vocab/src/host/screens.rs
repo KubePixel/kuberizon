@@ -227,7 +227,9 @@ pub trait ScreensClientHost {
     /// `"skin"`, `"main"`...), as `setScreen(new KeyBindsScreen(parent, options))` does, over the
     /// title screen or in a world. Done and Escape on it go back to the screen that was open: a
     /// mod's own, the pause menu, the title or the world. From another Options page it goes back to
-    /// that page. False, and nothing opens, for `"other"` or an unknown name, for `"packs"`, while a
+    /// that page. `"packs"` is Resource Packs; asked by a mod's screen that opened in place of a pack
+    /// screen, it shows that one, whose Done goes back to where the player opened it. No mod is
+    /// asked to replace it then. False, and nothing opens, for `"other"` or an unknown name, while a
     /// world loads or a book, sign editor or prompt is up, when a mod refuses it in
     /// `screen_opening`, and anywhere but the window's own client.
     #[access(ClientSetup)]

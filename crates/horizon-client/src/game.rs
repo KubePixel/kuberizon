@@ -1832,6 +1832,8 @@ struct Game<'a> {
     /// The screen a mod's own screen opened over (`open_mod_screen_over`), which Escape
     /// comes back to; none for one opened over the world.
     native_mod_screen_parent: Option<Screen>,
+    /// The mod's screen stands in for the pack page of Options below it.
+    native_mod_screen_for_packs: bool,
     /// The pointer grab a mod asked for on its own screen, and the motion since.
     native_screen_pointer: native_hooks::ModScreenPointer,
     /// Meshed sections waiting for an upload budget (Horizon settings).
@@ -12079,6 +12081,7 @@ impl<'a> Game<'a> {
             hand_item_tips: [None; 2],
             first_person_item_tips: [None; 2],
             native_mod_screen_parent: None,
+            native_mod_screen_for_packs: false,
             native_screen_pointer: Default::default(),
             sky_darken_memo: Default::default(),
             water_plane_memo: Default::default(),

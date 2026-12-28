@@ -4773,6 +4773,7 @@ impl Game<'_> {
         self.native_mod_screen = Some(mod_id.to_owned());
         self.native_mod_screen_pauses = false;
         self.native_mod_screen_parent = None;
+        self.native_mod_screen_for_packs = false;
         self.set_screen(Screen::Mod);
         if self.screen != Screen::Mod {
             // `screen_opening` kept the world.
@@ -4841,6 +4842,7 @@ impl Game<'_> {
     /// Opens the Options page `page` over the open screen, which its Done and Escape go back to
     /// (`ClientHost::open_options_page`).
     pub(in crate::game) fn open_options_page(&mut self, page: &str) -> bool {
+        use horizon_client::options_ui::Page;
         let Some(page) = options_page_named(page) else {
             return false;
         };
@@ -4854,6 +4856,16 @@ impl Game<'_> {
         }
         match self.screen {
             Screen::Options => self.ui.options.show(page),
+            // The stock screen this mod's own stands in for.
+            Screen::Mod if self.native_mod_screen_for_packs && page == Page::Packs => {
+                self.set_screen(Screen::Options);
+                if self.screen != Screen::Options {
+                    return false;
+                }
+                self.native_mod_screen = None;
+                self.native_mod_screen_parent = None;
+                self.native_mod_screen_for_packs = false;
+            }
             parent @ (Screen::Playing | Screen::Paused | Screen::Mod) => {
                 self.open_options_at(self.title.is_some(), page);
                 if self.screen != Screen::Options {
@@ -4864,6 +4876,8 @@ impl Game<'_> {
             }
             _ => return false,
         }
+        // A mod asked for the stock page: no mod is asked to replace it.
+        self.ui.options.take_new_pack_page();
         true
     }
     /// The open menu's title (the block's name, or the one it was given),
@@ -5149,6 +5163,7 @@ fn options_page_named(name: &str) -> Option<horizon_client::options_ui::Page> {
         Page::Accessibility,
         Page::Language,
         Page::Font,
+        Page::Packs,
         Page::Mods,
         Page::Graphics,
         Page::ShaderPacks,

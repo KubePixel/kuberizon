@@ -885,7 +885,9 @@ pub enum ScreenOpening {
     /// `Opening.setNewScreen(..)`: the answering mod's own screen
     /// (`Host::mod_screen_open`) opens instead, if it can open there (not over
     /// the title screen, a book, a prompt or while a world loads; the
-    /// screen that was about to open does then).
+    /// screen that was about to open does then). In place of a pack screen
+    /// (`resource_packs`, `data_packs`) it opens over the title too, and when it
+    /// closes the pack screen closes with it, its selection applied.
     ModScreen,
 }
 
@@ -1032,6 +1034,8 @@ pub struct ScreenView<'a> {
     /// `world_select`, `world_create`, `world_create_flat`, `world_edit`,
     /// `multiplayer`, `add_server`, `direct_connect`…, with no menu, no title
     /// and no slots.
+    /// Resource Packs and Create World's Data Packs are pages of `options`, but `screen_opening`
+    /// tells of them as `resource_packs` and `data_packs`.
     /// Gameplay editor overlays report `book_view`, `book_edit`, `book_sign`,
     /// `sign_edit` or `hanging_sign_edit`, also with no menu, title or slots.
     /// Read their contents through `ClientHost::editor_overlay`.

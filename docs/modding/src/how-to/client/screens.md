@@ -53,6 +53,15 @@ mod stops cancelling. `ClientHost::request_respawn()` does what the screen's Res
 (`LocalPlayer.respawn`: the `PERFORM_RESPAWN` client command), held screen or not; it returns `false`, with
 nothing sent, while the local player is alive.
 
+## Your own pack screen
+
+Resource Packs and Create World's Data Packs ask `screen_opening` when the player opens them, with `event.new.id`
+`resource_packs` or `data_packs`. Answer `ScreenOpening::ModScreen` and your own screen shows in its place, over the
+title too. For either one, `host.pack_screen_packs()` lists the packs, `host.pack_screen_selection()` is what is
+selected (lowest first), `host.set_pack_screen_selection(&ids)` changes it and `host.pack_screen_bytes(id, "pack.png")`
+reads a pack's file. When your screen closes the pack screen closes with it, so the selection is applied as its Done
+does. `host.open_options_page("packs")` from your screen shows the game's own instead.
+
 ## A button on a vanilla screen
 
 `screen_init_post` (NeoForge's `ScreenEvent.Init.Post.addListener`) adds buttons to the game's screens: push

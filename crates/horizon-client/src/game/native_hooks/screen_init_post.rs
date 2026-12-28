@@ -97,8 +97,11 @@ impl Game<'_> {
     /// the title screen too. False when it cannot open: no window, a book, sign editor or prompt
     /// up, a world loading, no player in a world, or `screen_opening` kept the open screen.
     pub(in crate::game) fn open_mod_screen_over(&mut self, mod_id: &str) -> bool {
-        if self.renderer.is_none()
-            || self.lan_acting.is_some()
+        self.renderer.is_some() && self.put_mod_screen_over(mod_id)
+    }
+    /// `open_mod_screen_over` where there is a window.
+    pub(in crate::game) fn put_mod_screen_over(&mut self, mod_id: &str) -> bool {
+        if self.lan_acting.is_some()
             || self.screen_over_playing()
             || self.remote_loading()
             || (self.title.is_none() && self.player.is_none())
@@ -116,6 +119,7 @@ impl Game<'_> {
         }
         self.native_mod_screen_pauses = true;
         self.native_mod_screen_parent = (parent != Screen::Playing).then_some(parent);
+        self.native_mod_screen_for_packs = false;
         true
     }
 }

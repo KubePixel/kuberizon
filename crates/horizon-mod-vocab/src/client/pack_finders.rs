@@ -178,4 +178,54 @@ pub trait PackFinders {
     /// serve both kinds. Refused with [`PackFinderError::InvalidPath`] for a path leaving the game
     /// folder.
     fn add_data_pack_folder(&mut self, folder: &str) -> Result<(), PackFinderError>;
+    /// Every resource pack in folder `folder` of the game folder, folders and zips, as another
+    /// `FolderRepositorySource` finds them. One under `resourcepacks/` gives its packs' ids their
+    /// path there, `file/<folder>/<name>` for `resourcepacks/<folder>`: call it once for each
+    /// folder that is no pack itself, as it looks into none. The packs of any other folder are
+    /// `file/<name>`, and one of `resourcepacks/` with that name is kept in its place. Read again
+    /// each time the packs are listed; a missing folder has none. Ignored for server data. Refused
+    /// with [`PackFinderError::InvalidPath`] for a path leaving the game folder, and with
+    /// [`PackFinderError::Duplicate`] for `resourcepacks` itself, which the game lists.
+    fn add_resource_pack_folder(&mut self, folder: &str) -> Result<(), PackFinderError>;
+}
+
+/// Whether a pack's formats include the game's (`PackCompatibility`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum PackCompatibility {
+    /// Made for this version.
+    Compatible,
+    /// Made for an older version.
+    TooOld,
+    /// Made for a newer version.
+    TooNew,
+    /// Its metadata names no format the game can read.
+    Unknown,
+}
+
+/// A pack as the pack screen that is up offers it (`PackSelectionModel.Entry`), from
+/// [`pack_screen_packs`](crate::prelude::ResourcePacksClientHost::pack_screen_packs).
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct PackScreenPack {
+    /// The pack's id: `file/<name>`, `vanilla`, `mod/<location>`...
+    pub id: String,
+    /// The name its row shows.
+    pub title: Text,
+    /// Its `pack.mcmeta` description, without the source the row adds.
+    pub description: Text,
+    /// Where it comes from.
+    pub source: PackSource,
+    /// Whether it is made for this version.
+    pub compatibility: PackCompatibility,
+    /// It can't be taken out of the selection.
+    pub required: bool,
+    /// Where it enters the selection.
+    pub position: PackPosition,
+    /// It can't be moved.
+    pub fixed: bool,
+    /// The stock screen leaves it out of its lists.
+    pub hidden: bool,
 }
