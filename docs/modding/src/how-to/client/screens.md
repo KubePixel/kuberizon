@@ -60,7 +60,8 @@ Resource Packs and Create World's Data Packs ask `screen_opening` when the playe
 title too. For either one, `host.pack_screen_packs()` lists the packs, `host.pack_screen_selection()` is what is
 selected (lowest first), `host.set_pack_screen_selection(&ids)` changes it and `host.pack_screen_bytes(id, "pack.png")`
 reads a pack's file. When your screen closes the pack screen closes with it, so the selection is applied as its Done
-does. `host.open_options_page("packs")` from your screen shows the game's own instead.
+does. `host.apply_pack_screen_selection()` applies Resource Packs' selection with your screen still up, for an Apply
+button. `host.open_options_page("packs")` from your screen shows the game's own instead.
 
 ## A button on a vanilla screen
 

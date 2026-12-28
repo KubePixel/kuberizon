@@ -100,6 +100,15 @@ impl OptionsUi {
         self.pack_reselected |= ids != shown;
         self.pack_selection = ids;
     }
+    /// The player's packs the open screen has selected, applied without closing it: its Done has
+    /// nothing left to apply.
+    pub fn applied_packs(&mut self) -> Vec<String> {
+        self.pack_reselected = false;
+        if let Some(screen) = &mut self.pack_screen {
+            screen.changed = false;
+        }
+        crate::packs::player_pack_ids(self.chosen_packs())
+    }
 }
 
 #[cfg(test)]

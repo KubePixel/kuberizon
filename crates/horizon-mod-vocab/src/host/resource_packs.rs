@@ -84,6 +84,15 @@ pub trait ResourcePacksClientHost {
     #[default_on_unavailable]
     fn set_pack_screen_selection(&mut self, ids: &[String]) -> bool;
     /// Side: client.
+    /// Applies what the Resource Packs screen that is up has selected and leaves it up: the
+    /// selection is saved and the resources load again from the next frame on, once however often
+    /// it is asked. Nothing loads for the selection already applied, and closing the screen does
+    /// not load it again. False on any other screen: Create World reads its data packs again only
+    /// when Data Packs closes.
+    #[access(ClientSetup)]
+    #[default_on_unavailable]
+    fn apply_pack_screen_selection(&mut self) -> bool;
+    /// Side: client.
     /// As `resource_pack_bytes`, for a pack of the pack screen that is up: a data pack on Create
     /// World's Data Packs. Of `vanilla` it has the icon only (`pack.png`). The packs are the ones
     /// last listed by `pack_screen_packs`.

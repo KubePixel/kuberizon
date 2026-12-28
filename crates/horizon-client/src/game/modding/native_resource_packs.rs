@@ -9,6 +9,8 @@ use std::cell::{Cell, RefCell};
 #[derive(Default)]
 pub(in crate::game) struct Request {
     pub(in crate::game) reload: Cell<bool>,
+    /// The open pack screen's selection applies without closing it.
+    apply: Cell<bool>,
     selection: RefCell<Option<Vec<String>>>,
     /// The repository's packs as last listed, whose files mods read.
     pub(in crate::game) listed: RefCell<Option<Vec<Pack>>>,
@@ -129,6 +131,14 @@ impl Game<'_> {
         true
     }
 
+    pub(in crate::game) fn apply_pack_screen_selection(&mut self) -> bool {
+        let asked = self.resource_pack_screen_up();
+        if asked {
+            self.resource_pack_request.apply.set(true);
+        }
+        asked
+    }
+
     pub(in crate::game) fn pack_screen_bytes(&self, pack: &str, path: &str) -> Option<Vec<u8>> {
         self.pack_screen_dir()?;
         if pack == "vanilla" {
@@ -206,6 +216,15 @@ impl Game<'_> {
                 self.settings.resource_packs = ids;
                 self.settings.save(&Self::options_path());
                 self.refresh_pack_lists();
+                self.reload_packs();
+            }
+        }
+        // Closed meanwhile, the screen applied its selection itself.
+        if self.resource_pack_request.apply.take() && self.resource_pack_screen_up() {
+            let ids = self.ui.options.applied_packs();
+            if ids != self.settings.resource_packs {
+                self.settings.resource_packs = ids;
+                self.settings.save(&Self::options_path());
                 self.reload_packs();
             }
         }
@@ -333,6 +352,26 @@ mod tests {
             leave_screen(game);
             assert_eq!(reloaded(game), "low");
             assert_eq!(game.settings.resource_packs, second);
+
+            // Applied with the screen open: one reload, the screen stays, and its Done has
+            // nothing left to load.
+            assert!(!game.apply_pack_screen_selection(), "no pack screen up");
+            game.open_options_at(true, Page::Packs);
+            assert!(game.set_pack_screen_selection(&first));
+            assert!(game.apply_pack_screen_selection());
+            assert_eq!(reloaded(game), "new");
+            assert_eq!(game.settings.resource_packs, first);
+            assert_eq!(game.ui.options.page(), Page::Packs);
+            assert_eq!(game.pack_screen_selection(), first);
+            assert!(game.apply_pack_screen_selection());
+            game.drain_resource_pack_request();
+            assert!(game.pack_reload.is_none(), "the same selection");
+            leave_screen(game);
+            assert!(game.pack_reload.is_none(), "applied already");
+            game.open_options_at(true, Page::Packs);
+            assert!(game.set_pack_screen_selection(&second));
+            leave_screen(game);
+            assert_eq!(reloaded(game), "low");
 
             // A reload asked for there comes when it closes, with no pack moved.
             write("low", "again");
