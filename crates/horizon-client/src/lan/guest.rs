@@ -1513,6 +1513,7 @@ fn builtin_component(
         "minecraft:consumable" => write_consumable(value, ids, &mut w)?,
         "minecraft:bees" => write_bees(value, ids, &mut w)?,
         "minecraft:block_state" => write_block_state(value, &mut w)?,
+        "minecraft:block_entity_data" => write_block_entity_data(value, ids, &mut w)?,
         _ => return None,
     }
     Some(horizon_protocol::item::Component::Raw(w.data))
@@ -1711,6 +1712,26 @@ fn write_bees(
         w.varint(int("ticks_in_hive")?);
         w.varint(int("min_ticks_in_hive")?);
     }
+    Some(())
+}
+
+/// `TypedEntityData.streamCodec` of a block entity from the saved compound: its type's
+/// registry id, then its data without the id.
+fn write_block_entity_data(
+    value: &horizon_core::nbt::Tag,
+    ids: &dyn Fn(&str, &str) -> Option<i32>,
+    w: &mut horizon_protocol::buf::Writer,
+) -> Option<()> {
+    use horizon_core::nbt::Tag;
+    let Tag::Compound(mut data) = value.clone() else {
+        return None;
+    };
+    let Some(Tag::String(kind)) = data.remove(&"id".into()) else {
+        return None;
+    };
+    let kind = horizon_world::datafix::dynamic::namespaced(&kind.to_string().ok()?);
+    w.varint(ids("minecraft:block_entity_type", &kind)?);
+    w.nbt(&Tag::Compound(data));
     Some(())
 }
 
@@ -2237,6 +2258,11 @@ pub(super) fn network_stack(
             (
                 "minecraft:block_state",
                 horizon_protocol::item::component::BLOCK_STATE,
+            ),
+            // A block item's block entity: its tooltip and the operator warning read it.
+            (
+                "minecraft:block_entity_data",
+                horizon_protocol::item::component::BLOCK_ENTITY_DATA,
             ),
         ] {
             if d.other(&format!("!{name}")).is_some() {

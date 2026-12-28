@@ -2701,6 +2701,55 @@ mod tests {
         assert_eq!(other(&back, "minecraft:block_state"), None);
     }
 
+    /// A block item's own block entity data reaches the client, which its tooltip and a mod read
+    /// there. One of a type the client has not is left out.
+    #[test]
+    fn a_stacks_block_entity_data_crosses_the_wire() {
+        use horizon_protocol::buf::{Codec, Reader, Writer};
+        use horizon_protocol::item::Slot;
+        const DATA: &str = "minecraft:block_entity_data";
+        let mut components = vec![String::new(); component::BLOCK_ENTITY_DATA as usize + 1];
+        components[component::BLOCK_ENTITY_DATA as usize] = DATA.into();
+        let names = |names: &[&str]| Ids::from_names(names.iter().map(|n| (*n).into()).collect());
+        let builtin = Builtin {
+            registries: [
+                (
+                    "minecraft:item".into(),
+                    names(&["minecraft:air", "minecraft:white_banner"]),
+                ),
+                (
+                    "minecraft:block_entity_type".into(),
+                    names(&["minecraft:chest", "minecraft:banner"]),
+                ),
+                (
+                    "minecraft:data_component_type".into(),
+                    Ids::from_names(components),
+                ),
+            ]
+            .into(),
+        };
+        let sync = |kind: &str| {
+            let data = Tag::compound([("id", Tag::String(kind.into())), ("glow", Tag::Int(5))]);
+            let mut banner = ItemStack::new("minecraft:white_banner", 1);
+            banner.data_mut().set_other(DATA, Some(data.clone()));
+            let sent = crate::lan::guest::stack_to_network(
+                |_| 1,
+                |registry, name| builtin.get(registry)?.id(name),
+                &Some(banner),
+            );
+            let mut w = Writer::new();
+            Slot::write(&sent, &mut w);
+            let mut r = Reader::new(&w.data);
+            let received = Slot::read(&mut r).unwrap().unwrap();
+            assert_eq!(r.remaining(), 0);
+            let back = from_network(&received, &builtin, &Dynamic::default());
+            (data, back.data().and_then(|d| d.other(DATA)).cloned())
+        };
+        let (sent, back) = sync("minecraft:banner");
+        assert_eq!(back, Some(sent));
+        assert_eq!(sync("other:thing").1, None);
+    }
+
     /// A stack's own `tool` and `attribute_modifiers` reach the client in
     /// vanilla's stream layout (`Tool.STREAM_CODEC`,
     /// `ItemAttributeModifiers.STREAM_CODEC`) and come back as their codecs
