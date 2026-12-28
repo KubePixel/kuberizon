@@ -44,7 +44,8 @@ Minimal particles, `always_show` keeps an explosion-style "important" particle (
 A mod particle's own numbers (the fields of its Java `ParticleOptions` subclass, such as a blast
 wave's radius) travel in `ParticleOptions::with_params(vec![...])`: its `ParticleProvider` reads them as
 `ModParticle::params` on every tick of that particle. `ModParticle::emissive` draws it at full
-brightness (`getLightColor` 15728880). Its `particles/<name>.json` may also declare `"emissive": true`
+brightness (`getLightColor` 15728880). Its `particles/<name>.json` may also declare `"emissive": true`,
+`"additive": true` (added to what is behind it, as mist and light beams are, instead of blended over it)
 and `"orientation"`: `look_at_xyz` (default, faces the camera), `look_at_y`, `look_up` (flat on the
 ground, as a shockwave ring), `movement_aligned` or `none`.
 

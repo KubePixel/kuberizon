@@ -49,6 +49,8 @@ pub(super) struct ModBehaviour {
     orientation: Option<ModOrientation>,
     /// Drawn at full brightness whatever the world's light (`getLightColor` 15728880).
     emissive: Option<bool>,
+    /// Added to what is behind it (source alpha and one) instead of blended over it.
+    additive: Option<bool>,
 }
 impl ModBehaviour {
     /// Whether the particle begins on the first sprite of its set instead of a random one.
@@ -125,6 +127,7 @@ impl ModBehaviour {
         if self.emissive == Some(true) {
             particle.set_full_bright(true);
         }
+        particle.additive = self.additive == Some(true);
         match self.animation {
             Some(ModAnimation::Loop) => particle.frame_ticks = self.frame_ticks.unwrap_or(2),
             Some(ModAnimation::Age) => {}
