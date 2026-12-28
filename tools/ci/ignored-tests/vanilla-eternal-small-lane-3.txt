@@ -12,3 +12,4 @@ horizon-client game::native_pack_screen_tests::a_mods_screen_stands_in_for_the_p
 horizon-client game::pack_finders::tests::a_mod_offers_the_packs_of_a_folder lib daily resources
 horizon-client game::native_hooks::sky_attributes::tests::a_mod_changes_the_frames_sky lib daily resources
 horizon-client game::native_hooks::weather_column::tests::a_mod_colours_the_rain lib daily resources
+horizon-client game::slot_pickup_tests::the_smithing_screen_shows_the_parts_result lib daily resources

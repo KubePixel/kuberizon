@@ -145,6 +145,38 @@ fn a_part_makes_the_result_of_a_loom_and_a_smithing_table() {
     });
 }
 
+/// The open smithing screen keeps what the part made of the result: nothing for the refused sword.
+#[test]
+#[ignore = "daily"]
+fn the_smithing_screen_shows_the_parts_result() {
+    let mods: Mods = vec![ModEntry::new("stations", Box::new(Stations))].into();
+    crate::game::api_values::install_parts(&mods).unwrap();
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            for (base, result) in [
+                ("minecraft:diamond_axe", Some("minecraft:netherite_axe")),
+                ("minecraft:diamond_sword", None),
+                ("minecraft:stick", Some("minecraft:blaze_rod")),
+            ] {
+                assert!(game.open_station([0, 64, 0], "minecraft:smithing_table"));
+                assert!(game.menu_session(|menu, env, _| {
+                    let inputs = ["minecraft:netherite_upgrade_smithing_template", base];
+                    for (slot, id) in inputs
+                        .into_iter()
+                        .chain(["minecraft:netherite_ingot"])
+                        .enumerate()
+                    {
+                        menu.set_slot(env, slot, Some(ItemStack::new(id, 1)));
+                    }
+                    Some(true)
+                }));
+                let shown = game.station.as_ref().unwrap().result.as_ref();
+                assert_eq!(shown.map(|stack| &*stack.item), result, "{base}");
+            }
+        });
+    });
+}
+
 fn with_lock(test: impl FnOnce()) {
     let mods: Mods = vec![ModEntry::new("lock", Box::new(Listener))].into();
     crate::game::api_values::install_parts(&mods).unwrap();
