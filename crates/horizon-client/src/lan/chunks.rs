@@ -1364,9 +1364,7 @@ impl ChunkEncoder {
                 .iter()
                 .find(|(pos, _)| *pos == hidden.pos)
                 .and_then(|(pos, entity)| self.update_tag(*pos, hidden.state, entity));
-            hidden.tag = entity
-                .or_else(|| pot_tag(chunk, hidden.pos))
-                .map(|tag| (kind, tag));
+            hidden.tag = entity.map(|tag| (kind, tag));
         }
         let entities = chunk.block_entities.iter().cloned().collect();
         let body = self
@@ -1710,7 +1708,6 @@ impl ChunkEncoder {
             kind,
             tag: entity
                 .and_then(|e| self.update_tag(pos, state, e))
-                .or_else(|| pot_tag(chunk, pos))
                 .filter(|t| !matches!(t, Tag::Compound(c) if c.is_empty()))
                 .unwrap_or(Tag::End),
         })
@@ -1838,6 +1835,8 @@ pub fn entity_tag(entity: &BlockEntity, trial_active: bool) -> Option<Tag> {
         BlockEntity::TestBlock(b) => Some(Tag::compound(b.save())),
         // TestInstanceBlockEntity.getUpdateTag: saveCustomOnly.
         BlockEntity::TestInstanceBlock(b) => Some(Tag::compound(b.save())),
+        // DecoratedPotBlockEntity.getUpdateTag: saveCustomOnly.
+        BlockEntity::DecoratedPot(fields) => Some(Tag::Compound(fields.clone())),
         BlockEntity::Shelf(s) => Some(Tag::compound([
             ("Items", crate::save::encode_items(&s.items)),
             (
@@ -1931,22 +1930,6 @@ pub fn entity_tag(entity: &BlockEntity, trial_active: bool) -> Option<Tag> {
         )])),
         _ => None,
     }
-}
-
-/// The update tag of the decorated pot at `pos` (DecoratedPotBlockEntity.getUpdateTag,
-/// saveCustomOnly). A pot is not a block entity here: its tag is the chunk's saved one.
-pub fn pot_tag(chunk: &Chunk, pos: (i32, i32, i32)) -> Option<Tag> {
-    let at = chunk.saved.as_ref()?.block_entities.iter().find(|t| {
-        t.get("id") == Some(&Tag::String("minecraft:decorated_pot".into()))
-            && t.get("x") == Some(&Tag::Int(pos.0))
-            && t.get("y") == Some(&Tag::Int(pos.1))
-            && t.get("z") == Some(&Tag::Int(pos.2))
-    })?;
-    let entries: Vec<_> = ["sherds", "LootTable", "LootTableSeed", "item"]
-        .into_iter()
-        .filter_map(|k| Some((k, at.get(k)?.clone())))
-        .collect();
-    (!entries.is_empty()).then(|| Tag::compound(entries))
 }
 
 /// Light sections run from one below the world to one above it. A layer

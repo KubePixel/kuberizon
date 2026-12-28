@@ -62,6 +62,9 @@ pub enum BlockEntity {
     /// `CopperGolemStatueBlockEntity`: its own components, which hold the
     /// custom name of the golem it was (`createStatue`).
     CopperGolemStatue(Compound),
+    /// `DecoratedPotBlockEntity`: what it saves of its own, as saved (`sherds`, and its `item`
+    /// or the `LootTable` that is not rolled yet).
+    DecoratedPot(Compound),
     /// `CrafterBlockEntity`.
     Crafter(Crafter),
     /// `SpawnerBlockEntity` (`crate::mobs::spawner`).

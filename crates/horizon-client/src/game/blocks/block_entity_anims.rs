@@ -921,7 +921,10 @@ impl Game<'_> {
             })
     }
     fn pot_sherds(&self, pos: [i32; 3]) -> [Option<String>; 4] {
-        let sherds = self.saved_tag(pos).and_then(|t| t.get("sherds"));
+        let sherds = match self.world.block_entities.get(&(pos[0], pos[1], pos[2])) {
+            Some(BlockEntity::DecoratedPot(fields)) => fields.get(&"sherds".into()),
+            _ => None,
+        };
         ["back", "left", "right", "front"].map(|side| match sherds.and_then(|s| s.get(side)) {
             // An item id, or the item stack the processed templates hold.
             Some(Tag::String(id)) => Some(id.to_string_lossy()),

@@ -365,14 +365,7 @@ impl Hub {
                 if entitled.is_empty() {
                     continue;
                 }
-                // A decorated pot is no block entity: its tag is the chunk's saved one.
-                let tag = match entity {
-                    Some(entity) => self.encoder.change_tag(pos, state, entity),
-                    None => world
-                        .chunks
-                        .get(&(x >> 4, z >> 4))
-                        .and_then(|c| crate::lan::chunks::pot_tag(c, pos)),
-                };
+                let tag = entity.and_then(|entity| self.encoder.change_tag(pos, state, entity));
                 let Some(tag) = tag.or_else(|| {
                     let terrain = self.terrain.as_ref().filter(|_| has_views)?;
                     let tag = self.encoder.chest_snapshot_tag(state, entity?)?;

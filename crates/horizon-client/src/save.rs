@@ -1037,12 +1037,20 @@ pub fn full_block_entity_data(
     }
     saved
 }
+/// What `DecoratedPotBlockEntity.saveAdditional` writes, out of its saved `tag`.
+pub fn pot_fields(tag: &Tag) -> Compound {
+    ["sherds", "LootTable", "LootTableSeed", "item"]
+        .into_iter()
+        .filter_map(|key| Some((key.into(), tag.get(key)?.clone())))
+        .collect()
+}
 /// The `CustomName` kept beside a block entity loaded from `tag` (`Chunk::block_names`).
 /// A banner keeps its name in its model (`decode_banner`).
 pub(crate) fn block_entity_name(entity: &crate::containers::BlockEntity, tag: &Tag) -> Option<Tag> {
     use crate::containers::BlockEntity;
     match entity {
-        BlockEntity::Banner(_) => None,
+        // A decorated pot has no name.
+        BlockEntity::Banner(_) | BlockEntity::DecoratedPot(_) => None,
         BlockEntity::Sign(_) | BlockEntity::Mod(_) => {
             text(tag.get("CustomName")).map(|name| string(&name))
         }
@@ -1344,6 +1352,7 @@ pub fn decode_block_entity(tag: &Tag) -> Option<((i32, i32, i32), crate::contain
                 _ => Compound::new(),
             };
         }
+        BlockEntity::DecoratedPot(fields) => *fields = pot_fields(tag),
         BlockEntity::Spawner(s) => **s = crate::mobs::spawner::Spawner::load(tag),
         BlockEntity::TrialSpawner(s) => **s = crate::mobs::trial_spawner::TrialSpawner::load(tag),
         BlockEntity::Vault(v) => **v = crate::vault::Vault::load(tag),

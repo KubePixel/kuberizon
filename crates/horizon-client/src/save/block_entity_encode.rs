@@ -188,6 +188,13 @@ pub fn encode(p: (i32, i32, i32), e: &crate::containers::BlockEntity, block: &st
         | BlockEntity::EnchantingTable
         | BlockEntity::CopperGolemStatue(_)
         | BlockEntity::Mod(_) => {}
+        BlockEntity::DecoratedPot(fields) => {
+            let mut tag = Tag::compound(entries);
+            if let Tag::Compound(map) = &mut tag {
+                map.extend(fields.clone());
+            }
+            return tag;
+        }
         // PotentSulfurBlockEntity.saveAdditional.
         BlockEntity::PotentSulfur(sulfur) => {
             entries.push(("countdown", Tag::Int(sulfur.waiting_countdown)))

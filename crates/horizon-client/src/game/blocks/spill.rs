@@ -69,6 +69,10 @@ impl Pending {
             self.banner.insert(pos, banner.clone());
             return;
         }
+        if let BlockEntity::DecoratedPot(fields) = entity {
+            self.record_sherds(pos, fields.get(&"sherds".into()));
+            return;
+        }
         // The vanilla crafter loot table does not copy the block entity's name.
         if let Some(name) = name
             && !matches!(entity, BlockEntity::Crafter(_))
@@ -200,13 +204,8 @@ impl Pending {
         }
         items.split_stacks(stacks)
     }
-    /// Remember a decorated pot's sherds from its saved block entity.
-    pub(super) fn record_saved(&mut self, pos: [i32; 3], tag: &horizon_core::nbt::Tag) {
-        use horizon_core::nbt::Tag;
-        if tag.get("id") != Some(&Tag::String("minecraft:decorated_pot".into())) {
-            return;
-        }
-        let sherds = tag.get("sherds");
+    /// Remember a decorated pot's `sherds`, as its block entity saves them.
+    fn record_sherds(&mut self, pos: [i32; 3], sherds: Option<&Tag>) {
         let side = |name: &str| match sherds.and_then(|s| s.get(name)) {
             Some(Tag::String(id)) => Some(ItemStack {
                 item: std::sync::Arc::from(id.to_string_lossy().as_str()),
@@ -520,7 +519,7 @@ pub(super) fn pop_position_from_face(
 }
 
 /// The block entity at `pos` Horizon keeps as it was loaded, if any
-/// (campfires, decorated pots, chiseled bookshelves, shelves).
+/// (comparators, and tags of a type its block does not take).
 pub(super) fn saved_entity(
     world: &horizon_client::world::World,
     pos: [i32; 3],
@@ -649,8 +648,6 @@ impl GameLevel<'_> {
             let entity = entity.clone();
             let block = self.facts.get(state).name.clone();
             self.pending.record_from(self.world, at, &entity, &block);
-        } else if let Some(tag) = saved_entity(self.world, [pos.x, pos.y, pos.z]) {
-            self.pending.record_saved(at, &tag);
         }
         let dynamic = self.pending.dynamic(at, &self.items.component_defaults);
         let machine = self
@@ -719,8 +716,6 @@ impl GameLevel<'_> {
                 name,
                 self.world.block_lock(key),
             );
-        } else if let Some(tag) = saved_entity(self.world, at) {
-            copied.record_saved(at, &tag);
         }
         let dynamic = copied.dynamic(at, &self.items.component_defaults);
         let roll = horizon_client::items::BlockLootRoll {
@@ -942,7 +937,26 @@ impl GameLevel<'_> {
         if side_effects {
             match kind {
                 PreRemove::Contents { slots, furnace } => {
-                    let items = entity.as_ref().map_or(&[][..], BlockEntity::slots);
+                    let pot = match &entity {
+                        // Containers.dropContents reads getTheItem, which unpacks the loot table.
+                        Some(BlockEntity::DecoratedPot(fields)) => {
+                            let mut tag = Tag::Compound(fields.clone());
+                            super::decorated_pot::unpack_loot(
+                                &mut tag,
+                                self.loot.as_deref(),
+                                &mut self.world.random,
+                                self.rand_sequences,
+                                self.seed,
+                            );
+                            [super::machines::pot_item(&tag, self.items)]
+                        }
+                        _ => [None],
+                    };
+                    let items = match &entity {
+                        Some(BlockEntity::DecoratedPot(_)) => &pot[..],
+                        Some(entity) => entity.slots(),
+                        None => &[],
+                    };
                     for slot in 0..slots {
                         let stack = items.get(slot).cloned().flatten();
                         self.drop_item_stack(pos, stack);
@@ -1062,8 +1076,8 @@ impl GameLevel<'_> {
             source: None,
         });
     }
-    /// A block entity Horizon keeps as it was loaded (campfires, decorated
-    /// pots, chiseled bookshelves, shelves): its items spill as vanilla's do.
+    /// A block entity Horizon keeps as it was loaded (campfires, chiseled
+    /// bookshelves, shelves): its items spill as vanilla's do.
     fn remove_saved_entity(
         &mut self,
         pos: BlockPos,
@@ -1105,22 +1119,6 @@ impl GameLevel<'_> {
         }
         let name = self.facts.get(old).name.clone();
         let items = match removal::pre_remove(&name) {
-            PreRemove::Contents { slots, .. } if &*name == "minecraft:decorated_pot" => {
-                // Containers.dropContents reads getTheItem, which unpacks the loot table.
-                let mut tag = tag;
-                super::decorated_pot::unpack_loot(
-                    &mut tag,
-                    self.loot.as_deref(),
-                    &mut self.world.random,
-                    self.rand_sequences,
-                    self.seed,
-                );
-                let mut items = vec![None; slots];
-                items[0] = tag
-                    .get("item")
-                    .and_then(horizon_client::save::item_from_nbt);
-                items
-            }
             PreRemove::Contents { slots, .. } => {
                 horizon_client::save::decode_items(tag.get("Items"), slots)
             }
@@ -2016,7 +2014,7 @@ mod saved_sherd_tests {
             Some(ItemStack::new("minecraft:angler_pottery_sherd", 1))
         );
         let mut pending = Pending::default();
-        pending.record_saved([0, 0, 0], &tag);
+        pending.record_sherds([0, 0, 0], tag.get("sherds"));
         assert_eq!(
             pending.dynamic([0, 0, 0], &game.items().component_defaults),
             vec![

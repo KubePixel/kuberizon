@@ -20,23 +20,6 @@ impl Game<'_> {
         else {
             return;
         };
-        // A decorated pot is no block entity here: its tag is kept with the chunk.
-        if name == "minecraft:decorated_pot" {
-            if let Tag::Compound(fields) = tag
-                && !fields.is_empty()
-            {
-                let mut full = fields.clone();
-                full.insert("id".into(), Tag::String(name.into()));
-                for (k, v) in ["x", "y", "z"].into_iter().zip(pos) {
-                    full.insert(k.into(), Tag::Int(v));
-                }
-                crate::game::spill::put_saved_entity(&mut self.world, pos, Tag::Compound(full));
-                // The section is drawn again with the pot's sherds.
-                let state = self.world.block(pos[0], pos[1], pos[2]);
-                let _ = self.world.set(pos[0], pos[1], pos[2], state);
-            }
-            return;
-        }
         let block = self.world.block(pos[0], pos[1], pos[2]);
         let block_name = &self.res.facts().get(block).name;
         use horizon_client::block_entity_types::{WATER_CAULDRON, type_for};

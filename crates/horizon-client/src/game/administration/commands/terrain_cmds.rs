@@ -509,11 +509,8 @@ impl Game<'_> {
                         self.world.block_lock(key),
                     );
                     true
-                } else if let Some(saved) = self.block_entity_nbt(p) {
-                    pending.record_saved(p, &saved);
-                    true
                 } else {
-                    false
+                    self.block_entity_nbt(p).is_some()
                 };
                 // LootCommand: the source's entity is `this`, if it has one.
                 let entity = match self.command_source.map(|s| s.entity) {

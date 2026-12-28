@@ -373,17 +373,11 @@ impl Hub {
     ) -> impl Iterator<Item = C> {
         let state = world.block(x, y, z).0;
         let kind = self.encoder.entity_type(state);
-        let tag = world
-            .block_entities
-            .get(&pos)
-            .and_then(|entity| {
-                self.encoder
-                    .update_tag(pos, state, entity)
-                    .or_else(|| self.encoder.chest_snapshot_tag(state, entity))
-            })
-            .or_else(|| {
-                crate::lan::chunks::pot_tag(world.chunks.get(&terrain_view::column(pos))?, pos)
-            });
+        let tag = world.block_entities.get(&pos).and_then(|entity| {
+            self.encoder
+                .update_tag(pos, state, entity)
+                .or_else(|| self.encoder.chest_snapshot_tag(state, entity))
+        });
         std::iter::once(C::BlockUpdate(play::BlockUpdate {
             pos: [x, y, z],
             state: state as i32,

@@ -4436,8 +4436,6 @@ impl Game<'_> {
         if let Some((entity, _)) = &live {
             self.pending
                 .record_from(&self.world, pos, entity, &facts.name);
-        } else if let Some(tag) = spill::saved_entity(&self.world, pos) {
-            self.pending.record_saved(pos, &tag);
         }
         let hive = match self.world.block_entities.get(&key) {
             Some(BlockEntity::Beehive(h)) => self.hive_state(pos).map(|s| ((**h).clone(), s)),

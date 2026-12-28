@@ -1,8 +1,8 @@
 //! `DecoratedPotBlock.getAnalogOutputSignal` (`getRedstoneSignalFromBlockEntity`
-//! → `getRedstoneSignalFromContainer`): a pot's one slot lives in the chunk's
-//! saved block entity, so a comparator beside it has to read that tag.
+//! → `getRedstoneSignalFromContainer`): a pot's one slot is saved data
+//! of its block entity, so a comparator beside it has to read that.
 use super::*;
-use crate::game::{game_tests::tests::server_game, spill};
+use crate::game::{decorated_pot, game_tests::tests::server_game};
 use horizon_client::save;
 use horizon_world::level::LevelAccess;
 
@@ -16,7 +16,7 @@ fn signal(game: &mut Game<'_>, pos: Pos) -> i32 {
 }
 
 fn saved_count(game: &Game<'_>, pos: Pos) -> u32 {
-    let tag = spill::saved_entity(&game.world, [pos.0, pos.1, pos.2]).expect("a saved pot");
+    let tag = decorated_pot::saved_pot(&game.world, [pos.0, pos.1, pos.2]).expect("a saved pot");
     save::item_from_nbt(tag.get("item").expect("the pot's item"))
         .expect("a decodable pot item")
         .count

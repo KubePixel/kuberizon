@@ -1105,6 +1105,11 @@ impl Game<'_> {
             n if n.ends_with("_shelf") => "minecraft:shelf",
             _ => return,
         };
+        if id == "minecraft:decorated_pot" {
+            let item = stack.map(|stack| ("item", horizon_client::save::item_to_nbt(&stack)));
+            super::decorated_pot::put_pot(&mut self.world, [p.0, p.1, p.2], &Tag::compound(item));
+            return;
+        }
         let Some(chunk) = self.world.chunks.get_mut(&(p.0 >> 4, p.2 >> 4)) else {
             return;
         };
@@ -1131,10 +1136,6 @@ impl Game<'_> {
             return;
         };
         let Some(stack) = stack else { return };
-        if id == "minecraft:decorated_pot" {
-            map.insert("item".into(), horizon_client::save::item_to_nbt(&stack));
-            return;
-        }
         let mut item = horizon_client::save::item_to_nbt(&stack);
         if let Tag::Compound(c) = &mut item {
             c.insert("Slot".into(), Tag::Byte(slot as i8));

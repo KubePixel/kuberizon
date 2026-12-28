@@ -164,6 +164,7 @@ fn block_entity_is_passive(entity: &horizon_client::chunk::block_entity::BlockEn
             | BlockEntity::Banner(_)
             | BlockEntity::Skull(_)
             | BlockEntity::Bell
+            | BlockEntity::DecoratedPot(_)
             | BlockEntity::Lectern(_)
     )
 }

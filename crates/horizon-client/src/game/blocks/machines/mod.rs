@@ -3,7 +3,7 @@
 //! the vanilla dispense behaviours Horizon has entities for, and container
 //! comparator signals (`AbstractContainerMenu.getRedstoneSignalFromContainer`).
 mod loot_access;
-use super::{Game, composter::is_composter, spill, storage::is_shulker_box};
+use super::{Game, composter::is_composter, decorated_pot, storage::is_shulker_box};
 use horizon_core::nbt::Tag;
 use mod_api::__private::game::*;
 
@@ -399,11 +399,11 @@ impl Containers<'_> {
     }
     /// The saved decorated-pot slot as a container: `DecoratedPotBlockEntity`
     /// is a `ContainerSingleItem`, but Horizon keeps pots out of generic
-    /// container discovery (`world.block_entities`), so this is built on demand.
+    /// container discovery (its entity has no `slots`), so this is built on demand.
     /// A pot with pending loot is left to its existing unpacking path.
     fn saved_pot_view(&self, pos: Pos) -> Option<View> {
         if self.name(self.world.block(pos.0, pos.1, pos.2)) != "minecraft:decorated_pot"
-            || spill::saved_entity(self.world, [pos.0, pos.1, pos.2])
+            || decorated_pot::saved_pot(self.world, [pos.0, pos.1, pos.2])
                 .is_some_and(|tag| matches!(tag.get("LootTable"), Some(Tag::String(_))))
         {
             return None;
@@ -424,7 +424,7 @@ impl Containers<'_> {
     fn insertion_item(&self, view: &View, slot: usize) -> Option<Cow<'_, ItemStack>> {
         if view.kind == Kind::Pot {
             let (pos, _) = view.locate(slot)?;
-            let tag = spill::saved_entity(self.world, [pos.0, pos.1, pos.2])?;
+            let tag = decorated_pot::saved_pot(self.world, [pos.0, pos.1, pos.2])?;
             return pot_item(&tag, self.items)
                 .filter(|stack| stack.count > 0)
                 .map(Cow::Owned);
@@ -988,7 +988,7 @@ impl Game<'_> {
         let mut filled_empty = false;
         let mut pot = if view.kind == Kind::Pot {
             let pos = view.parts[0].0;
-            let Some(tag) = spill::saved_entity(&self.world, [pos.0, pos.1, pos.2])
+            let Some(tag) = decorated_pot::saved_pot(&self.world, [pos.0, pos.1, pos.2])
                 .or_else(|| self.pot_data([pos.0, pos.1, pos.2]))
             else {
                 return (Some(stack), false);
@@ -1043,7 +1043,7 @@ impl Game<'_> {
                     map.remove(&"item".into());
                 }
             }
-            spill::put_saved_entity(&mut self.world, [pos.0, pos.1, pos.2], tag);
+            decorated_pot::put_pot(&mut self.world, [pos.0, pos.1, pos.2], &tag);
             self.mark_block_entity_updated(pos);
         }
         // tryMoveInItem's setItem on an empty slot: AbstractFurnaceBlockEntity.setItem restarts
@@ -1106,7 +1106,7 @@ impl Game<'_> {
     }
     /// `ContainerSingleItem.removeItem(0, 1)` on a decorated pot's saved slot.
     fn pot_take_one(&mut self, pos: Pos) -> Option<ItemStack> {
-        let mut tag = spill::saved_entity(&self.world, [pos.0, pos.1, pos.2])?;
+        let mut tag = decorated_pot::saved_pot(&self.world, [pos.0, pos.1, pos.2])?;
         let mut item = pot_item(&tag, self.items())?;
         if item.count == 0 {
             return None;
@@ -1121,7 +1121,7 @@ impl Game<'_> {
     }
     /// Undo `pot_take_one` after a failed move.
     fn pot_put_back(&mut self, pos: Pos, one: ItemStack) {
-        let Some(mut tag) = spill::saved_entity(&self.world, [pos.0, pos.1, pos.2]) else {
+        let Some(mut tag) = decorated_pot::saved_pot(&self.world, [pos.0, pos.1, pos.2]) else {
             return;
         };
         let item = match pot_item(&tag, self.items()) {
@@ -1145,7 +1145,7 @@ impl Game<'_> {
                 }
             }
         }
-        spill::put_saved_entity(&mut self.world, [pos.0, pos.1, pos.2], tag.clone());
+        decorated_pot::put_pot(&mut self.world, [pos.0, pos.1, pos.2], tag);
         self.mark_block_entity_updated(pos);
     }
     /// Undo `take_one` after a failed move.
@@ -3550,7 +3550,7 @@ mod hopper_cart_transfer_tests {
 #[cfg(test)]
 mod pot_hopper_insertion_tests {
     use super::*;
-    use crate::game::{game_tests::tests::server_game, spill};
+    use crate::game::game_tests::tests::server_game;
     use horizon_client::save;
     use horizon_core::nbt::Tag;
 
@@ -3561,7 +3561,7 @@ mod pot_hopper_insertion_tests {
         slots[slot].as_ref().map_or(0, |item| item.count)
     }
     fn pot(game: &Game<'_>, z: i32) -> (Tag, ItemStack) {
-        let tag = spill::saved_entity(&game.world, [5, 200, z]).expect("actual saved pot");
+        let tag = decorated_pot::saved_pot(&game.world, [5, 200, z]).expect("actual saved pot");
         let item = save::item_from_nbt(tag.get("item").expect("positive actual item")).unwrap();
         (tag, item)
     }
@@ -3596,7 +3596,6 @@ mod pot_hopper_insertion_tests {
             assert_eq!(count(&game, (4, 200, z), 0), 40);
             assert_eq!(count(&game, (4, 200, z), 4), 2);
             if target == "decorated_pot" {
-                assert!(!game.world.block_entities.contains_key(&(5, 200, z)));
                 assert!(
                     game.containers().view((5, 200, z), false).is_none(),
                     "generic discovery stays unchanged"
@@ -3681,7 +3680,7 @@ mod pot_hopper_insertion_tests {
         };
         let held: u32 = slots.iter().flatten().map(|s| s.count).sum();
         assert_eq!(held, 2, "the hopper took both items");
-        let tag = spill::saved_entity(&game.world, [5, 201, 4]).expect("saved pot");
+        let tag = decorated_pot::saved_pot(&game.world, [5, 201, 4]).expect("saved pot");
         assert!(tag.get("item").is_none(), "the pot is empty");
     }
     /// A pot's saved item is taken in against the world's item prototypes, as the
@@ -3704,7 +3703,7 @@ mod pot_hopper_insertion_tests {
         assert!(game.run_command(&format!(
             "setblock 5 201 4 decorated_pot{{item:{{{ore},count:2}}}}"
         )));
-        let tag = spill::saved_entity(&game.world, [5, 201, 4]).expect("saved pot");
+        let tag = decorated_pot::saved_pot(&game.world, [5, 201, 4]).expect("saved pot");
         assert_eq!(pot_item(&tag, game.items()), Some(plain(2)));
         let slots = (0..5)
             .map(|slot| format!("{{Slot:{slot}b,{ore},count:10}}"))

@@ -1255,7 +1255,7 @@ fn dropper_routes_saved_pot_directly_even_with_a_storage_provider() {
     fixture(
         "game::machines::native_items::storage_attempt_tests::dropper_routes_saved_pot_directly_even_with_a_storage_provider",
         |game, _, probe| {
-            use crate::game::spill;
+            use crate::game::decorated_pot;
             use horizon_core::nbt::Tag;
             let pot = [9, 64, 8];
             place(game, HOPPER, "minecraft:dropper");
@@ -1277,10 +1277,10 @@ fn dropper_routes_saved_pot_directly_even_with_a_storage_provider() {
                 ],
             );
             place(game, (9, 64, 8), "minecraft:decorated_pot");
-            spill::put_saved_entity(
+            decorated_pot::put_pot(
                 &mut game.world,
                 pot,
-                Tag::compound([
+                &Tag::compound([
                     ("id", Tag::String("minecraft:decorated_pot".into())),
                     ("x", Tag::Int(9)),
                     ("y", Tag::Int(64)),
@@ -1293,7 +1293,7 @@ fn dropper_routes_saved_pot_directly_even_with_a_storage_provider() {
             );
             let dropped = game.dropped.len();
             game.dispense_from(BlockPos::new(8, 64, 8), state).unwrap();
-            let saved = spill::saved_entity(&game.world, pot).unwrap();
+            let saved = decorated_pot::saved_pot(&game.world, pot).unwrap();
             assert_eq!(
                 horizon_client::save::item_from_nbt(saved.get("item").unwrap())
                     .unwrap()
