@@ -516,6 +516,23 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn horse_variant(&self, entity: EntityRef) -> Option<&'static str>;
     /// Side: client.
+    /// The kind of a mob its server tells every client. Of a chicken, a cow, a pig, a frog, a cat, a
+    /// wolf and a zombie nautilus (`getVariant`) the id in its registry, `minecraft:warm`; of an
+    /// axolotl, a parrot, a rabbit, a fox and a mooshroom the serialized name: `lucy`,
+    /// `yellow_blue`, `white_splotched`, `snow`, `brown`. None for anything else.
+    #[access(WorldOnly)]
+    fn mob_variant(&self, entity: EntityRef) -> Option<String>;
+    /// Side: client.
+    /// The dye colour of a sheep's wool, by its name (`light_blue`), and whether it is shorn
+    /// (`Sheep.getColor`, `Sheep.isSheared`). None for anything else.
+    #[access(WorldOnly)]
+    fn sheep_wool(&self, entity: EntityRef) -> Option<(String, bool)>;
+    /// Side: client.
+    /// Whether a witch drinks a potion (`Witch.isDrinkingPotion`), which is no use of an item:
+    /// `living_used_item_hand` has none for it. None for anything else.
+    #[access(WorldOnly)]
+    fn witch_drinking(&self, entity: EntityRef) -> Option<bool>;
+    /// Side: client.
     /// A horse's markings (`Horse.getMarkings`): `none`, `white`, `white_field`, `white_dots` or
     /// `black_dots`. None for anything else.
     #[access(WorldOnly)]

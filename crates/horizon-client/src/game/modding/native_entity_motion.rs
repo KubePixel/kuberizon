@@ -70,6 +70,9 @@ impl Game<'_> {
     /// zero. On a client, another entity's is the motion the server last
     /// sent it (`Entity.lerpMotion`). API 379.
     pub(super) fn entity_velocity(&self, entity: EntityRef) -> Option<[f64; 3]> {
+        if let Some((_, v)) = self.native_client_thrown(entity) {
+            return Some([v.x, v.y, v.z]);
+        }
         let t = self.native_entity_read_target(entity)?;
         if !self.is_logical_server() {
             // The client's copy: its own player's motion, and the motion the
@@ -271,6 +274,10 @@ impl Game<'_> {
             && let Some(bounds) = self.native_client_display_bounds(entity)
         {
             return Some(corners(bounds));
+        }
+        if let Some((Vec3 { x, y, z }, _)) = self.native_client_thrown(entity) {
+            // `EntityType.SPLASH_POTION`, `LINGERING_POTION` and `EXPERIENCE_BOTTLE`: 0.25 by 0.25.
+            return Some([[x - 0.125, y, z - 0.125], [x + 0.125, y + 0.25, z + 0.125]]);
         }
         let t = self.native_entity_read_target(entity)?;
         if let Some(p) = self.native_client_player(t) {

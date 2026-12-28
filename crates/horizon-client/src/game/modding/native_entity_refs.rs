@@ -180,6 +180,15 @@ impl Game<'_> {
         Some(display.position().to_array())
     }
 
+    /// Where a client's thrown potion or bottle, held outside the entity lists, is, and its motion.
+    pub(super) fn native_client_thrown(&self, entity: EntityRef) -> Option<(Vec3, Vec3)> {
+        self.native_client_tracked(entity)?;
+        self.potions
+            .thrown_tracked()
+            .find(|(id, ..)| *id == entity.id())
+            .map(|(.., position, velocity)| (position, velocity))
+    }
+
     /// The live client box of a tracked display, which is held outside the entity lists.
     pub(super) fn native_client_display_bounds(&self, entity: EntityRef) -> Option<Aabb> {
         let [x, y, z] = self.native_client_display_position(entity)?;
@@ -1209,10 +1218,16 @@ impl Game<'_> {
         }
         match self.native_entity_read_target(entity) {
             Some(target) => self.target_position(target),
-            None => self.native_client_display_position(entity).or_else(|| {
-                self.native_client_tracked(entity)
-                    .map(|(_, position)| position)
-            }),
+            None => self
+                .native_client_display_position(entity)
+                .or_else(|| {
+                    self.native_client_thrown(entity)
+                        .map(|(at, _)| [at.x, at.y, at.z])
+                })
+                .or_else(|| {
+                    self.native_client_tracked(entity)
+                        .map(|(_, position)| position)
+                }),
         }
     }
     /// The block the entity's position is in (`Entity.blockPosition`). API

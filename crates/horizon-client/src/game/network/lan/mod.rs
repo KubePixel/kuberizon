@@ -725,6 +725,13 @@ pub(super) fn mob_meta_sync(
                 meta.push((18, serializer::BOOLEAN, Value::Bool(true)));
             }
         }
+        // Witch.DATA_USING_ITEM (after Raider's one): it drinks.
+        "minecraft:witch" => {
+            if e.flag {
+                meta.push((17, serializer::BOOLEAN, Value::Bool(true)));
+            }
+            defaults.push((17, serializer::BOOLEAN, Value::Bool(false)));
+        }
         // Pillager.IS_CHARGING_CROSSBOW: the charge pose and the held
         // item's loading animation.
         "minecraft:pillager" => {
@@ -4140,9 +4147,7 @@ mod tests {
             sync::{SyncCache, cached_sync_data, initialize_world_sync_data},
         };
         use horizon_world::loot::PackOverlay;
-        use std::{
-            sync::{Arc, Barrier, Mutex},
-        };
+        use std::sync::{Arc, Barrier, Mutex};
         let root = prepared_root();
         let item_data = sync_test_items(&root);
         let preloaded = Arc::new(
@@ -4533,6 +4538,23 @@ mod tests {
             meta.contains(&(16, serializer::BOOLEAN, Value::Bool(true))),
             "{meta:?}"
         );
+    }
+
+    /// Witch.DATA_USING_ITEM: clients are told when it starts drinking and when it stops.
+    #[test]
+    fn a_drinking_witch_is_sent_by_mob_meta() {
+        let Some(mut witch) = mob_of("minecraft:witch") else {
+            return;
+        };
+        let hub = meta_hub("WitchMetaTest");
+        for drinking in [false, true] {
+            witch.extra.flag = drinking;
+            let (mut meta, mut defaults) = (Vec::new(), Vec::new());
+            super::mob_meta(&witch, &hub, None, 0, &mut meta, &mut defaults);
+            assert!(defaults.contains(&(17, serializer::BOOLEAN, Value::Bool(false))));
+            let sent = meta.contains(&(17, serializer::BOOLEAN, Value::Bool(true)));
+            assert_eq!(sent, drinking, "{meta:?}");
+        }
     }
 
     /// `Enderman.setTarget` and `setBeingStaredAt` reach normal tracker data,
@@ -4989,7 +5011,11 @@ mod tests {
         struct Gatekeeper;
         #[mod_api::__subscriptions]
         impl Hooks for Gatekeeper {
-            fn player_login(&self, _: &mut dyn ServerHost, event: &mut PlayerLoginEvent<'_>) -> Flow {
+            fn player_login(
+                &self,
+                _: &mut dyn ServerHost,
+                event: &mut PlayerLoginEvent<'_>,
+            ) -> Flow {
                 *event.reason = Some(mod_api::Text::literal("not tonight"));
                 Flow::Cancel
             }
@@ -5020,7 +5046,16 @@ mod tests {
                 let host = game.lan.take().unwrap();
                 game.lan =
                     game.lan_process_events(host, [HostEvent::Joined(12)], &[], [0.5, 64.0, 0.5]);
-                assert!(!game.lan.as_ref().unwrap().hub.guest(12).unwrap().disconnect_pending);
+                assert!(
+                    !game
+                        .lan
+                        .as_ref()
+                        .unwrap()
+                        .hub
+                        .guest(12)
+                        .unwrap()
+                        .disconnect_pending
+                );
             });
         });
     }
@@ -5070,7 +5105,10 @@ mod tests {
                     }
                     connection.join().unwrap()
                 };
-                assert_eq!(ask("play.example.com\0proxy-data"), Ok("play.example.com".to_owned()));
+                assert_eq!(
+                    ask("play.example.com\0proxy-data"),
+                    Ok("play.example.com".to_owned())
+                );
                 assert!(ask("banned.example.com").is_err());
             });
         });
@@ -6610,8 +6648,8 @@ mod merchant_packet_tests {
                 states: Default::default(),
                 states_next_entity: None,
                 idle_states: Default::default(),
-            rider_poses_told: Default::default(),
-            ender_pearls: Vec::new(),
+                rider_poses_told: Default::default(),
+                ender_pearls: Vec::new(),
             });
 
             use crate::game::trading::MerchantState;

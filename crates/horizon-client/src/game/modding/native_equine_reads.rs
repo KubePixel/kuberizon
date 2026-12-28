@@ -1,15 +1,61 @@
-//! What a client mod reads of a horse's or llama's look.
+//! What a client mod reads of a mob's look: a horse's or llama's coat, a variant, a sheep's wool.
+use super::native_unspawned_mob::{FOX_VARIANTS, RABBIT_VARIANTS};
 use super::{Game, commands::Target};
-use horizon_client::mobs::{Species, equine, llama};
+use horizon_client::entity_nbt::AXOLOTL_VARIANTS;
+use horizon_client::mobs::{Mob, Species, equine, finalize, llama, render};
 use mod_api::EntityRef;
 
 impl Game<'_> {
-    /// The species and the synced looks (coat, markings or strength) of the mob `entity`.
-    fn mob_look(&self, entity: EntityRef) -> Option<(Species, [u8; 2])> {
+    fn shown_mob(&self, entity: EntityRef) -> Option<&Mob> {
         let Target::Mob(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        let mob = self.mobs.iter().find(|m| m.id == id)?;
+        self.mobs.iter().find(|m| m.id == id)
+    }
+    /// The variant of `entity`, a registry's by its id and any other by its serialized name.
+    pub(in crate::game) fn mob_variant(&self, entity: EntityRef) -> Option<String> {
+        const PARROTS: [&str; 5] = ["red_blue", "blue", "green", "yellow_blue", "gray"];
+        let mob = self.shown_mob(entity)?;
+        let variant = mob.extra.variant;
+        let named = |names: &[&str]| names.get(usize::from(variant)).map(|n| (*n).to_owned());
+        match mob.species() {
+            species @ (Species::Chicken
+            | Species::Cow
+            | Species::Pig
+            | Species::Frog
+            | Species::Cat
+            | Species::Wolf
+            | Species::ZombieNautilus) => {
+                Some(finalize::full_id(finalize::variant_name(species, variant)))
+            }
+            Species::Mooshroom => named(&["red", "brown"]),
+            Species::Axolotl => named(&AXOLOTL_VARIANTS),
+            Species::Parrot => named(&PARROTS),
+            Species::Fox => named(&FOX_VARIANTS),
+            Species::Rabbit => RABBIT_VARIANTS
+                .iter()
+                .find(|(id, _)| *id == variant)
+                .map(|(_, name)| (*name).to_owned()),
+            _ => None,
+        }
+    }
+    /// `Sheep.getColor`, by name, and `Sheep.isSheared`.
+    pub(in crate::game) fn sheep_wool(&self, entity: EntityRef) -> Option<(String, bool)> {
+        let sheep = self
+            .shown_mob(entity)
+            .filter(|m| m.species() == Species::Sheep)?;
+        let color = render::DYE_NAMES[usize::from(sheep.extra.color & 15)];
+        Some((color.to_owned(), sheep.extra.sheared))
+    }
+    /// `Witch.isDrinkingPotion`.
+    pub(in crate::game) fn witch_drinking(&self, entity: EntityRef) -> Option<bool> {
+        self.shown_mob(entity)
+            .filter(|m| m.species() == Species::Witch)
+            .map(|m| m.extra.flag)
+    }
+    /// The species and the synced looks (coat, markings or strength) of the mob `entity`.
+    fn mob_look(&self, entity: EntityRef) -> Option<(Species, [u8; 2])> {
+        let mob = self.shown_mob(entity)?;
         Some((mob.species(), [mob.extra.variant, mob.extra.variant2]))
     }
     /// `Horse.getVariant` or `Llama.getVariant`, by its serialized name.
@@ -36,7 +82,27 @@ impl Game<'_> {
 mod tests {
     use super::*;
     use horizon_protocol::connection::Pipe;
-    use horizon_protocol::packets::play::{AddEntity, Clientbound};
+    use horizon_protocol::entity_data::{Value, serializer};
+    use horizon_protocol::packets::play::{AddEntity, Clientbound, SetEntityData};
+
+    /// Adds entity `id` of type `kind` at (0.5, 64, 0.5) as its server's packet does.
+    fn add(game: &mut Game<'_>, id: u32, kind: &str, velocity: [f64; 3]) -> EntityRef {
+        let registries = game.remote.as_ref().unwrap().builtin.clone();
+        let kinds = registries.get("minecraft:entity_type").unwrap();
+        game.handle_packet(Clientbound::AddEntity(AddEntity {
+            id: id as i32,
+            uuid: id.into(),
+            kind: kinds.id(kind).unwrap(),
+            position: [0.5, 64.0, 0.5],
+            velocity,
+            pitch: 0,
+            yaw: 0,
+            head_yaw: 0,
+            data: 0,
+        }))
+        .unwrap();
+        game.entity(id).unwrap()
+    }
 
     /// `Horse.Variant`'s and `Markings`' ids: 6 is dark brown, 2 the white field; a llama's 0 is
     /// creamy, and it has no markings.
@@ -46,26 +112,12 @@ mod tests {
         super::super::native_entity_refs::tests::with_client_game(|game| {
             let (client, _server) = Pipe::pair();
             game.connect_local(client, "EquineReads").unwrap();
-            let remote = game.remote.as_mut().unwrap();
-            remote.logged_in = true;
-            let registries = remote.builtin.clone();
-            let kinds = registries.get("minecraft:entity_type").unwrap();
+            game.remote.as_mut().unwrap().logged_in = true;
             let spawn = |game: &mut Game<'_>, id: u32, species: &str, looks: [u8; 2]| {
-                game.handle_packet(Clientbound::AddEntity(AddEntity {
-                    id: id as i32,
-                    uuid: id.into(),
-                    kind: kinds.id(species).unwrap(),
-                    position: [0.5, 64.0, 0.5],
-                    velocity: [0.0; 3],
-                    pitch: 0,
-                    yaw: 0,
-                    head_yaw: 0,
-                    data: 0,
-                }))
-                .unwrap();
+                let entity = add(game, id, species, [0.0; 3]);
                 let mob = game.mobs.iter_mut().find(|m| m.id == id).unwrap();
                 [mob.extra.variant, mob.extra.variant2] = looks;
-                game.entity(id).unwrap()
+                entity
             };
             let horse = spawn(game, 501, "minecraft:horse", [6, 2]);
             let llama = spawn(game, 502, "minecraft:llama", [0, 3]);
@@ -75,6 +127,87 @@ mod tests {
             assert_eq!(game.horse_variant(llama), Some("creamy"));
             assert_eq!(game.horse_markings(llama), None);
             assert_eq!(game.horse_variant(pig), None);
+
+            // The registries' variants by id, the enums' by name.
+            assert_eq!(game.mob_variant(pig).as_deref(), Some("minecraft:warm"));
+            assert_eq!(game.mob_variant(horse), None);
+            let kinds = [
+                ("minecraft:chicken", 2, "minecraft:cold"),
+                ("minecraft:parrot", 3, "yellow_blue"),
+                ("minecraft:axolotl", 4, "blue"),
+                ("minecraft:rabbit", 99, "evil"),
+                ("minecraft:fox", 1, "snow"),
+                ("minecraft:mooshroom", 1, "brown"),
+            ];
+            for (id, (species, variant, name)) in (510..).zip(kinds) {
+                let mob = spawn(game, id, species, [variant, 0]);
+                assert_eq!(game.mob_variant(mob).as_deref(), Some(name), "{species}");
+            }
+
+            let sheep = spawn(game, 520, "minecraft:sheep", [0; 2]);
+            let mob = game.mobs.iter_mut().find(|m| m.id == 520).unwrap();
+            (mob.extra.color, mob.extra.sheared) = (3, true);
+            assert_eq!(game.sheep_wool(sheep), Some(("light_blue".into(), true)));
+            assert_eq!(game.sheep_wool(pig), None);
+
+            // A trader uses its potion as an item; a witch's drinking is a flag of its own.
+            let trader = spawn(game, 521, "minecraft:wandering_trader", [0; 2]);
+            let witch = spawn(game, 522, "minecraft:witch", [0; 2]);
+            let hand =
+                |game: &Game<'_>, entity| game.living_used_item_hand(game.living(entity).unwrap());
+            assert_eq!(hand(game, trader), None);
+            assert_eq!(game.witch_drinking(witch), Some(false));
+            for (id, index, serializer, value) in [
+                (521, 8, serializer::BYTE, Value::Byte(1)),
+                (522, 17, serializer::BOOLEAN, Value::Bool(true)),
+            ] {
+                let entries = vec![(index, serializer, value)];
+                game.handle_packet(Clientbound::SetEntityData(SetEntityData {
+                    id,
+                    values: entries,
+                }))
+                .unwrap();
+            }
+            assert_eq!(hand(game, trader), Some(mod_api::Hand::Main));
+            assert_eq!(
+                (game.witch_drinking(witch), hand(game, witch)),
+                (Some(true), None)
+            );
+            assert_eq!(game.witch_drinking(trader), None);
+        });
+    }
+
+    /// A bottle or a potion in the air is where its server last put it, with a speed and a box.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_follows_a_thrown_bottle() {
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let (client, _server) = Pipe::pair();
+            game.connect_local(client, "ThrownReads").unwrap();
+            game.remote.as_mut().unwrap().logged_in = true;
+            let kinds = ["experience_bottle", "splash_potion", "lingering_potion"];
+            for (id, kind) in (601..).zip(kinds) {
+                let bottle = add(game, id, &format!("minecraft:{kind}"), [0.0, 0.5, 0.25]);
+                assert_eq!(
+                    game.entity_velocity(bottle),
+                    Some([0.0, 0.5, 0.25]),
+                    "{kind}"
+                );
+                let to = horizon_core::geometry::Vec3::new(1.5, 66.0, 2.5);
+                assert!(game.potions.move_remote_thrown(id, to));
+                assert_eq!(
+                    game.entity_position(bottle),
+                    Some([1.5, 66.0, 2.5]),
+                    "{kind}"
+                );
+                assert_eq!(
+                    game.entity_bounding_box(bottle),
+                    Some([[1.375, 66.0, 2.375], [1.625, 66.25, 2.625]]),
+                    "{kind}"
+                );
+                game.potions.remove_remote_thrown(id);
+                assert_eq!(game.entity_velocity(bottle), None, "{kind}");
+            }
         });
     }
 }

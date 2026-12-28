@@ -435,9 +435,9 @@ pub(in crate::game) fn spawn_group(group: &SpawnGroup) -> Option<Group> {
 }
 
 /// `Fox.Variant` names, by the game's index.
-const FOX_VARIANTS: [&str; 2] = ["red", "snow"];
+pub(super) const FOX_VARIANTS: [&str; 2] = ["red", "snow"];
 /// `Rabbit.Variant`: the game's id and its saved name.
-const RABBIT_VARIANTS: [(u8, &str); 7] = [
+pub(super) const RABBIT_VARIANTS: [(u8, &str); 7] = [
     (0, "brown"),
     (1, "white"),
     (2, "black"),

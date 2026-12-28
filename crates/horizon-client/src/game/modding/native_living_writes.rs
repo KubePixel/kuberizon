@@ -192,8 +192,7 @@ impl Game<'_> {
         }
     }
     /// `LivingEntity.getUsedItemHand` while `isUsingItem`: the hand of the item
-    /// a player or a mob uses, None when it uses none. On a client, the local
-    /// player's only.
+    /// a player or a mob uses, None when it uses none.
     pub(in crate::game) fn living_used_item_hand(&self, living: LivingRef) -> Option<Hand> {
         match self.native_living_view_target(living)? {
             Target::Player => self.used_hand(),

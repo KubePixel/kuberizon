@@ -243,8 +243,8 @@ pub trait LivingBackend {
     fn living_item_use_remaining(&self, living: LivingRef) -> Option<i32>;
     /// Side: both.
     /// `LivingEntity.getUsedItemHand` while `isUsingItem`: the hand of the item
-    /// a player or a mob uses, None when it uses none. On a client, the local
-    /// player's and the other players' it shows.
+    /// a player or a mob uses, None when it uses none. On a client, any
+    /// it shows: a wandering trader that drinks too.
     #[access(WorldOnly)]
     fn living_used_item_hand(&self, living: LivingRef) -> Option<Hand>;
     /// Side: both.

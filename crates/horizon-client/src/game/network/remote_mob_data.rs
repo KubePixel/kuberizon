@@ -359,6 +359,8 @@ pub(super) fn apply(
             (species, 16, Value::Bool(celebrating)) if raider::is_raider(species) => {
                 raider::state_mut(m).celebrating = *celebrating;
             }
+            // Witch.DATA_USING_ITEM: it drinks.
+            (Species::Witch, 17, Value::Bool(drinking)) => m.extra.flag = *drinking,
             // Pillager.IS_CHARGING_CROSSBOW: the charge pose (Raider's
             // IS_CELEBRATING takes 16).
             (Species::Pillager, 17, Value::Bool(charging)) => m.extra.flag = *charging,
