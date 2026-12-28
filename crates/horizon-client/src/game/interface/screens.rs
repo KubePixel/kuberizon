@@ -1121,8 +1121,8 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ADDED_PAGES, PLAYER_REPORTING, SPLIT_SETTINGS, Screen, death_buttons, icon_label,
-        pause_buttons, pause_icon_focus_ids, pause_icons, reporting_active,
+        ADDED_PAGES, PLAYER_REPORTING, PauseInputs, PauseLayout, SPLIT_SETTINGS, Screen,
+        death_buttons, icon_label, pause_buttons, pause_icons, pause_targets, reporting_active,
     };
 
     #[test]
