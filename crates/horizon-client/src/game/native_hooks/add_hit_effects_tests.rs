@@ -66,12 +66,16 @@ fn a_packs_emitters_run_as_its_block_is_mined_and_broken() {
             Default::default(),
             registry,
         );
-        game.particles.set_polytone(Some(Arc::new(packs)));
-        let pos = [5, 63, 4];
+        // Within the 32 blocks of the camera that particles spawn in.
+        let pos = [5, 10, 4];
         game.particles.clear();
-        // The mined face's crumb is the game's own, beside the pack's two.
         game.crack_particle(pos, [-1, 0, 0], stone);
-        assert_eq!(spawned(game), 3);
+        let crumbs = spawned(game);
+        game.particles.set_polytone(Some(Arc::new(packs)));
+        // The mined face's crumb is the game's own, beside the pack's two.
+        game.particles.clear();
+        game.crack_particle(pos, [-1, 0, 0], stone);
+        assert_eq!(spawned(game), crumbs + 2);
         game.particles.clear();
         game.destroy_particles(pos, stone);
         assert_eq!(spawned(game), 3);

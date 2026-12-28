@@ -118,14 +118,17 @@ fn a_block_beyond_the_border_is_not_used() {
 }
 
 /// Shears on a pumpkin end the click with a swing (`PumpkinBlock.useItemOn` is SUCCESS on the
-/// client too), so no UseItem follows; on stone it does.
+/// client too), so nothing follows; on stone the item's own use does, then the empty off hand's.
 #[test]
 #[ignore = "daily"]
 fn shears_on_a_pumpkin_swing_and_end_the_click() {
     with_client_game(|game| {
         let (mut reader, _server) = scene(game);
         let registry = game.pack.assets.registry;
-        for (block, carved) in [("minecraft:pumpkin", 1), ("minecraft:stone", 0)] {
+        for (block, sent_uses, swung) in [
+            ("minecraft:pumpkin", [1, 0, 0], 1),
+            ("minecraft:stone", [2, 1, 0], 0),
+        ] {
             game.world
                 .set(0, 64, 2, registry.default_state(block).unwrap())
                 .unwrap();
@@ -140,9 +143,8 @@ fn shears_on_a_pumpkin_swing_and_end_the_click() {
             game.tick_hit.set(None);
             let swings = game.swings_started;
             game.remote_use(mod_api::InteractionAttempt::Press);
-            let [on, items, _] = uses(&sent(&mut reader));
-            assert_eq!((on, items), (1, 1 - carved), "{block}");
-            assert_eq!(game.swings_started - swings, carved as u32, "{block}");
+            assert_eq!(uses(&sent(&mut reader)), sent_uses, "{block}");
+            assert_eq!(game.swings_started - swings, swung, "{block}");
         }
     });
 }

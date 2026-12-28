@@ -233,7 +233,8 @@ fn a_broken_blocks_emitters_see_the_block_that_was() {
     let x: Vec<f64> = (engine.pending.iter())
         .map(|p| p.ordinary().unwrap().position[0])
         .collect();
-    assert_eq!(x, [1.625, 1.75]);
+    // A flame starts within 0.05 of where it is put (`RisingParticle`).
+    assert!(x.len() == 2 && (x[0] - 1.625).abs() <= 0.05 && (x[1] - 1.75).abs() <= 0.05);
 }
 
 /// `light_level` is a floor under the block light a custom particle is drawn with (as the

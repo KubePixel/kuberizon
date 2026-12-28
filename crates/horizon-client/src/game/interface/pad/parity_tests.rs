@@ -69,7 +69,10 @@ impl crate::game::event_loop::EventLoopCtl for NoEventLoop {
 #[ignore = "daily"]
 fn a_mods_key_goes_on_a_button_and_in_a_radial_slot() {
     use horizon_client::keymapping::{MappingContext, ModBinding};
-    use horizon_client_input::{gamepad, radial::Slot};
+    use horizon_client_input::{
+        gamepad,
+        radial::{Slot, Tilt},
+    };
     playing(|game| {
         let name = "padplay:zoom";
         gamepad::set_mod_actions([("padplay", "zoom", "key.padplay.zoom")]);
@@ -93,8 +96,10 @@ fn a_mods_key_goes_on_a_button_and_in_a_radial_slot() {
         let available = game.pad_radial_available();
         assert!(available[0] && !available[1]);
         game.pad_action(gamepad::RADIAL, true).unwrap();
-        game.pad.state.right = [0.0, 1.0];
-        game.pad_radial_frame();
+        // The top slot. (`pad_radial_frame` closes the menu of a game without a player.)
+        let tilt = Tilt::for_deadzone(game.settings.controller.look_deadzone);
+        let now = std::time::Instant::now();
+        game.pad.radial.update([0.0, 1.0], tilt, now);
         game.pad_action(gamepad::RADIAL, false).unwrap();
         assert!(game.consume_click("padplay", "zoom"));
         assert!(!game.consume_click("padplay", "zoom") && !game.is_down("padplay", "zoom"));
