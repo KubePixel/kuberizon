@@ -201,11 +201,13 @@ impl Provided {
                 _ => super::polytone_gpu::Orientation::Camera,
             };
         }
-        if view.flip != self.flip {
-            self.flip = view.flip;
-            let [u, v] = view.flip.map(|on| if on { [1.0, 0.0] } else { [0.0, 1.0] });
-            particle.uv = [u[0], v[0], u[1], v[1]];
+        // Swapped, not set: a crumb shows a part of its sprite.
+        for axis in 0..2 {
+            if view.flip[axis] != self.flip[axis] {
+                particle.uv.swap(axis, axis + 2);
+            }
         }
+        self.flip = view.flip;
         self.physics = view.physics;
         if let Some(level) = level.filter(|_| self.physics) {
             // `Particle.move`: the tick's step, collided from where the particle was.

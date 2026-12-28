@@ -742,10 +742,7 @@ impl Particle {
         let c = |shift: u32| 0.6 * ((tint >> shift) & 255) as f32 / 255.0;
         p.rgba = [c(16), c(8), c(0), 1.0];
         p.size /= 2.0;
-        let uo = random.next_float() * 3.0;
-        let vo = random.next_float() * 3.0;
-        // getU0 = (uo + 1) / 4, getU1 = uo / 4: the crumb is mirrored horizontally.
-        p.uv = [(uo + 1.0) / 4.0, vo / 4.0, uo / 4.0, (vo + 1.0) / 4.0];
+        p.uv = mod_behaviour::crumb_uv(random);
         p
     }
     /// What `CritParticle`'s providers do once its constructor has ticked it.

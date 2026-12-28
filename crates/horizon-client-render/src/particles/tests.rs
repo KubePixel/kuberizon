@@ -740,6 +740,14 @@ fn mod_orientation_and_emissive_are_declared() {
     assert_eq!(plain.orientation, polytone_gpu::Orientation::Camera);
     assert_eq!(plain.light, Light::World);
     assert!(!plain.additive);
+    assert_eq!(plain.uv, [0.0, 0.0, 1.0, 1.0]);
+    ModBehaviour::parse(&json!({"crumb": true})).unwrap().apply(
+        &mut plain,
+        [0.0; 3],
+        &mut LegacyRandom::new(1),
+    );
+    assert!((plain.uv[0] - plain.uv[2] - 0.25).abs() < 1e-6);
+    assert!((plain.uv[3] - plain.uv[1] - 0.25).abs() < 1e-6);
     assert!(ModBehaviour::parse(&json!({"orientation": "sideways"})).is_none());
 }
 

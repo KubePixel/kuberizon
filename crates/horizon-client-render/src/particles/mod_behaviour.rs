@@ -51,6 +51,9 @@ pub(super) struct ModBehaviour {
     emissive: Option<bool>,
     /// Added to what is behind it (source alpha and one) instead of blended over it.
     additive: Option<bool>,
+    /// Shows a quarter of its sprite's width and height, from a random corner, mirrored left to
+    /// right (`TerrainParticle.getU0` to `getV1`).
+    crumb: Option<bool>,
 }
 impl ModBehaviour {
     /// Whether the particle begins on the first sprite of its set instead of a random one.
@@ -128,6 +131,9 @@ impl ModBehaviour {
             particle.set_full_bright(true);
         }
         particle.additive = self.additive == Some(true);
+        if self.crumb == Some(true) {
+            particle.uv = crumb_uv(random);
+        }
         match self.animation {
             Some(ModAnimation::Loop) => particle.frame_ticks = self.frame_ticks.unwrap_or(2),
             Some(ModAnimation::Age) => {}
@@ -145,6 +151,14 @@ impl ModBehaviour {
             particle.behaviour = Behaviour::Animated;
         }
     }
+}
+
+/// `TerrainParticle`'s part of its sprite: `uo` and `vo`, drawn at random.
+pub(super) fn crumb_uv(random: &mut LegacyRandom) -> [f32; 4] {
+    let uo = random.next_float() * 3.0;
+    let vo = random.next_float() * 3.0;
+    // getU0 = (uo + 1) / 4, getU1 = uo / 4: the crumb is mirrored horizontally.
+    [(uo + 1.0) / 4.0, vo / 4.0, uo / 4.0, (vo + 1.0) / 4.0]
 }
 
 pub(super) fn mod_curve([start, end]: [f32; 2], age: i32, lifetime: i32) -> f32 {
