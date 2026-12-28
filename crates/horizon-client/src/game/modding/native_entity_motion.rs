@@ -275,9 +275,8 @@ impl Game<'_> {
         {
             return Some(corners(bounds));
         }
-        if let Some((Vec3 { x, y, z }, _)) = self.native_client_thrown(entity) {
-            // `EntityType.SPLASH_POTION`, `LINGERING_POTION` and `EXPERIENCE_BOTTLE`: 0.25 by 0.25.
-            return Some([[x - 0.125, y, z - 0.125], [x + 0.125, y + 0.25, z + 0.125]]);
+        if let Some((at, _)) = self.native_client_thrown(entity) {
+            return Some(corners(super::native_entity_refs::thrown_bounds(at)));
         }
         let t = self.native_entity_read_target(entity)?;
         if let Some(p) = self.native_client_player(t) {

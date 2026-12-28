@@ -468,7 +468,8 @@ pub trait LevelsBackend {
     /// with the two swapped, as vanilla's `AABB`. On a client (`ClientLevel`),
     /// the entities the server tracks to it, other players among them, and the
     /// window's own player, with the same walk. A display's zero-size physical
-    /// box intersects when its position is strictly inside the query.
+    /// box intersects when its position is strictly inside the query. Item frames, paintings, thrown
+    /// potions and bottles and eyes of ender in flight follow the displays; a fishing hook is not listed there.
     /// None there before login and for a level it does not show. The walk
     /// is in entity-list order, with displays (by entity id on a client)
     /// before the dragon and the final player entries. Every entity list is walked

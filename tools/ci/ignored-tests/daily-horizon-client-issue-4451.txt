@@ -1286,6 +1286,7 @@ horizon-client game::native_entity_refs::tests::a_block_part_changes_the_bounce_
 horizon-client game::native_entity_refs::tests::a_block_part_decides_whether_the_tool_harvests lib daily resources
 horizon-client game::native_entity_refs::tests::a_client_finds_the_entities_it_tracks_and_its_own_player_in_a_box lib daily resources
 horizon-client game::native_entity_refs::tests::a_client_lists_another_player_in_the_box_after_the_tracked_entities lib daily resources
+horizon-client game::native_entity_refs::tests::a_client_lists_eyes_of_ender_thrown_bottles_and_item_frames lib daily resources
 horizon-client game::native_entity_refs::tests::a_client_refuses_a_box_with_a_bound_that_is_not_finite_and_swaps_an_inverted_one lib daily resources
 horizon-client game::native_entity_refs::tests::a_fresh_case_whose_name_matches_no_test_fails lib daily child-process
 horizon-client game::native_entity_refs::tests::a_level_bone_meals_a_block_and_sets_a_biome_cell lib daily resources

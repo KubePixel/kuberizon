@@ -162,6 +162,14 @@ fn entity_ray_hits(
     hits
 }
 
+/// The box of a thrown potion, experience bottle or eye of ender: 0.25 by 0.25.
+pub(super) fn thrown_bounds(at: Vec3) -> Aabb {
+    Aabb::new(
+        Vec3::new(at.x - 0.125, at.y, at.z - 0.125),
+        Vec3::new(at.x + 0.125, at.y + 0.25, at.z + 0.125),
+    )
+}
+
 impl Game<'_> {
     /// An entity tracked by the remote client but absent from local entity lists.
     pub(super) fn native_client_tracked(&self, entity: EntityRef) -> Option<(&str, [f64; 3])> {
@@ -180,13 +188,25 @@ impl Game<'_> {
         Some(display.position().to_array())
     }
 
-    /// Where a client's thrown potion or bottle, held outside the entity lists, is, and its motion.
+    /// Where a client's thrown potion, bottle or eye of ender, held outside the entity lists, is, and its motion.
     pub(super) fn native_client_thrown(&self, entity: EntityRef) -> Option<(Vec3, Vec3)> {
         self.native_client_tracked(entity)?;
+        self.client_thrown()
+            .find(|(id, ..)| *id == entity.id())
+            .map(|(_, position, velocity)| (position, velocity))
+    }
+
+    /// The thrown potions and bottles, then the eyes of ender: id, position and motion. Each is 0.25 by 0.25.
+    fn client_thrown(&self) -> impl Iterator<Item = (u32, Vec3, Vec3)> {
+        let vec = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
         self.potions
             .thrown_tracked()
-            .find(|(id, ..)| *id == entity.id())
-            .map(|(.., position, velocity)| (position, velocity))
+            .map(|(id, .., position, velocity)| (id, position, velocity))
+            .chain(
+                self.end
+                    .eyes_tracked()
+                    .map(move |(id, position, velocity, _)| (id, vec(position), vec(velocity))),
+            )
     }
 
     /// The live client box of a tracked display, which is held outside the entity lists.
@@ -382,25 +402,7 @@ impl Game<'_> {
         ids.extend(self.others.iter().filter_map(|entity| {
             (entity.id != 0 && bounds.intersects(entity.display_bounds()?)).then_some(entity.id)
         }));
-        // Item frames and paintings keep their own lists, off the entity-list walk.
-        let hanging = |(lo, hi): ([f64; 3], [f64; 3])| {
-            bounds.intersects(Aabb::new(
-                Vec3::new(lo[0], lo[1], lo[2]),
-                Vec3::new(hi[0], hi[1], hi[2]),
-            ))
-        };
-        ids.extend(
-            self.item_frames
-                .iter()
-                .filter(|f| hanging(f.bounds()))
-                .map(|f| f.id),
-        );
-        ids.extend(
-            self.paintings
-                .iter()
-                .filter(|p| hanging(p.bounds()))
-                .map(|p| p.id),
-        );
+        self.append_hanging_ids(bounds, &mut ids);
         self.append_dragon_query_ids(bounds, false, &mut ids);
         ids.extend(
             self.fishing_hooks_here()
@@ -441,6 +443,23 @@ impl Game<'_> {
                 .collect(),
         )
     }
+    /// The item frames and paintings whose boxes meet `bounds`: they keep their own lists, off the entity-list walk.
+    fn append_hanging_ids(&self, bounds: Aabb, ids: &mut Vec<u32>) {
+        let meets = |(lo, hi): ([f64; 3], [f64; 3])| {
+            bounds.intersects(Aabb::new(
+                Vec3::new(lo[0], lo[1], lo[2]),
+                Vec3::new(hi[0], hi[1], hi[2]),
+            ))
+        };
+        let frames = self.item_frames.iter().map(|f| (f.id, f.bounds()));
+        let paintings = self.paintings.iter().map(|p| (p.id, p.bounds()));
+        ids.extend(
+            frames
+                .chain(paintings)
+                .filter(|(_, b)| meets(*b))
+                .map(|(id, _)| id),
+        );
+    }
     /// The entity lists' entities whose boxes meet `bounds`, in list order.
     fn listed_entities_in(&self, bounds: Aabb) -> Vec<u32> {
         let mut ids = Vec::new();
@@ -455,7 +474,7 @@ impl Game<'_> {
     /// `ClientLevel.getEntities` for `level_entities_in`: the entities the server
     /// tracks to this client in entity-list order, other players among them (a
     /// tracked player has a client copy, so its handle resolves), displays by id,
-    /// the dragon and then the window's own player unless it spectates, then the
+    /// item frames, paintings, thrown potions, bottles and eyes of ender, the dragon and then the window's own player unless it spectates, then the
     /// dragon's parts.
     /// None before login or for a level the client does not show.
     fn client_entities_in(&self, level: LevelRef, bounds: Aabb) -> Option<Vec<EntityRef>> {
@@ -476,6 +495,12 @@ impl Game<'_> {
                 .then_some(id)
         }));
         ids[first_display..].sort_unstable();
+        self.append_hanging_ids(bounds, &mut ids);
+        ids.extend(
+            self.client_thrown()
+                .filter(|(_, at, _)| bounds.intersects(thrown_bounds(*at)))
+                .map(|(id, ..)| id),
+        );
         self.append_dragon_query_ids(bounds, false, &mut ids);
         if self.mode_id() != 3
             && let Some(player) = &self.player
@@ -491,6 +516,7 @@ impl Game<'_> {
                 .filter(|handle| {
                     self.native_entity_read_target(*handle).is_some()
                         || self.native_client_display_position(*handle).is_some()
+                        || self.native_client_thrown(*handle).is_some()
                 })
                 .collect(),
         )
@@ -5310,6 +5336,72 @@ pub(super) mod tests {
             assert_eq!(
                 ids(game, level, [-1.0, -1.0, -1.0], [3.0, 2.0, 1.0]),
                 Some(vec![15, 18, 7])
+            );
+        });
+    }
+
+    /// A client's `entities_in` lists an eye of ender in flight, a thrown bottle and an item frame, which
+    /// it holds outside the entity lists, and reads the eye's place, motion and box.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_lists_eyes_of_ender_thrown_bottles_and_item_frames() {
+        use super::super::execution_role::ExecutionRole;
+        use horizon_core::geometry::Vec3;
+        use horizon_protocol::{
+            connection::Pipe,
+            packets::play::{AddEntity, Clientbound as C},
+        };
+        use mod_api::Host;
+        with_game(|game| {
+            game.options.execution_role = ExecutionRole::Client;
+            game.options.dedicated = None;
+            let (client, _server) = Pipe::pair();
+            game.connect_local(client, "EntitiesInTest").unwrap();
+            let remote = game.remote.as_mut().unwrap();
+            remote.logged_in = true;
+            remote.entity_id = 7;
+            remote.profile = 42;
+            game.player =
+                Some(horizon_client::motion::PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            for (id, kind, x) in [
+                (30, "minecraft:eye_of_ender", 1.0),
+                (31, "minecraft:experience_bottle", 2.0),
+                (32, "minecraft:item_frame", 1.5),
+                (33, "minecraft:eye_of_ender", 40.0),
+            ] {
+                let kinds = &game.remote.as_ref().unwrap().builtin;
+                let kind = kinds
+                    .get("minecraft:entity_type")
+                    .unwrap()
+                    .id(kind)
+                    .unwrap();
+                game.handle_packet(C::AddEntity(AddEntity {
+                    id,
+                    uuid: id as u128,
+                    kind,
+                    position: [x, 0.5, 0.0],
+                    velocity: [0.25, 0.0, 0.0],
+                    pitch: 0,
+                    yaw: 0,
+                    head_yaw: 0,
+                    data: 3,
+                }))
+                .unwrap();
+            }
+            let level = game.level("minecraft:overworld").unwrap();
+            let found = level
+                .entities_in(&*game as &dyn Host, [0.5, -1.0, -1.0], [3.0, 2.0, 1.0])
+                .unwrap();
+            assert_eq!(
+                found.iter().map(|e| e.id()).collect::<Vec<_>>(),
+                [32, 31, 30]
+            );
+            let eye = found[2];
+            assert_eq!(game.entity_position(eye), Some([1.0, 0.5, 0.0]));
+            assert_eq!(game.entity_velocity(eye), Some([0.25, 0.0, 0.0]));
+            assert_eq!(
+                game.entity_bounding_box(eye),
+                Some([[0.875, 0.5, -0.125], [1.125, 0.75, 0.125]])
             );
         });
     }

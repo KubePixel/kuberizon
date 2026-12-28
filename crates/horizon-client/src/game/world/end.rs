@@ -307,7 +307,7 @@ impl EndState {
 #[derive(Clone, Copy, Debug)]
 pub(in crate::game) struct SummonedEye {
     /// `getDeltaMovement`, which nothing changes without a target.
-    pub(super) motion: Vec3,
+    pub(in crate::game) motion: Vec3,
     /// `EyeOfEnder.life`: not saved, so a loaded eye starts again at 0.
     life: u32,
 }

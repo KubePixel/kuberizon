@@ -593,6 +593,9 @@ impl Game<'_> {
             let e = add_state(out, o.id, &o.kind, [p.x, p.y, p.z], o.yaw, false);
             e.pitch = o.pitch;
             e.head_yaw = o.yaw;
+            if let Some(eye) = &o.eye {
+                e.velocity = [eye.motion.x, eye.motion.y, eye.motion.z];
+            }
             if let Some(tag) = self.persist.raw.get(&o.id)
                 && let Some(item) = self.lan_display_data_kept(o.id, tag, e)
                 && let Some((_, _, Value::Item(stack))) =
@@ -1850,6 +1853,29 @@ mod interaction_meta_tests {
                 (Vec::new(), defaults()),
                 "an interaction at its defaults sends none of them"
             );
+        });
+    }
+
+    /// `ServerEntity.sendPairingData` sends a summoned eye of ender's motion, which its clients fly it by.
+    #[test]
+    fn a_summoned_eye_of_ender_is_tracked_with_its_motion() {
+        if std::env::var_os("HORIZON_TEST_RESOURCES").is_none() {
+            return;
+        }
+        crate::game::native_guest_turn_tests::with_guests(|game| {
+            use horizon_core::nbt::Tag;
+            let motion = [-0.8f64, 0.0, 0.25].map(|v| Tag::Double(v.to_bits())).to_vec();
+            let mut tag =
+                Tag::Compound([("Motion".into(), Tag::List(motion))].into_iter().collect());
+            let mut eye = interaction(902, 1.0, 1.0, false);
+            eye.kind = "minecraft:eye_of_ender".into();
+            eye.interaction = None;
+            eye.eye = Some(crate::game::end::SummonedEye::load(&mut tag));
+            game.others.push(eye);
+            let mut states = States::default();
+            game.lan_object_states(&mut states, false, 0);
+            let sent = states.as_slice().iter().find(|e| e.id == 902).unwrap();
+            assert_eq!(sent.velocity, [-0.8, 0.0, 0.25]);
         });
     }
 }
