@@ -117,6 +117,36 @@ fn a_block_beyond_the_border_is_not_used() {
     });
 }
 
+/// Shears on a pumpkin end the click with a swing (`PumpkinBlock.useItemOn` is SUCCESS on the
+/// client too), so no UseItem follows; on stone it does.
+#[test]
+#[ignore = "daily"]
+fn shears_on_a_pumpkin_swing_and_end_the_click() {
+    with_client_game(|game| {
+        let (mut reader, _server) = scene(game);
+        let registry = game.pack.assets.registry;
+        for (block, carved) in [("minecraft:pumpkin", 1), ("minecraft:stone", 0)] {
+            game.world
+                .set(0, 64, 2, registry.default_state(block).unwrap())
+                .unwrap();
+            game.inventory[game.selected] = Some(ItemStack::new("minecraft:shears", 1));
+            game.offhand = None;
+            game.forced_hit = Some(crate::game::Hit {
+                pos: [0, 64, 2],
+                face: [0, 1, 0],
+                point: [0.5, 65.0, 2.5],
+                inside: false,
+            });
+            game.tick_hit.set(None);
+            let swings = game.swings_started;
+            game.remote_use(mod_api::InteractionAttempt::Press);
+            let [on, items, _] = uses(&sent(&mut reader));
+            assert_eq!((on, items), (1, 1 - carved), "{block}");
+            assert_eq!(game.swings_started - swings, carved as u32, "{block}");
+        }
+    });
+}
+
 /// A zombie two blocks south, its feet at z = 2.5: with the border's south edge at z = 2
 /// the click ends before Interact (no item use, no off-hand turn); at z = 3 it is sent.
 #[test]

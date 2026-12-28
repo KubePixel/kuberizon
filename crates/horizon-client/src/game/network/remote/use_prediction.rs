@@ -88,6 +88,10 @@ impl Game<'_> {
         if self.composter_takes(hit.pos, held) {
             return (InteractionResult::Success, DryUse::default());
         }
+        // PumpkinBlock.useItemOn: shears are SUCCESS on the client too (only the server carves).
+        if self.pumpkin_takes(hit.pos, held) {
+            return (InteractionResult::Success, DryUse::default());
+        }
         self.remote_block_template_hand_body(hand, hit, held, false)
     }
 

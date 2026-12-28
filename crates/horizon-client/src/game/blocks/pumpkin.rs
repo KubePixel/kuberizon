@@ -6,6 +6,12 @@ use horizon_client::{Result, items::ItemStack};
 use horizon_core::random::RandomSource;
 
 impl Game<'_> {
+    /// Whether `held` carves the block at `pos`: SUCCESS on the client too.
+    pub(super) fn pumpkin_takes(&self, pos: [i32; 3], held: Option<&ItemStack>) -> bool {
+        &*self.block_name(pos) == "minecraft:pumpkin"
+            && held.is_some_and(|s| self.stack_shears(s, ability::SHEARS_CARVE))
+    }
+
     /// `PumpkinBlock.useItemOn` with `held` in the hand that acts, the block
     /// at `pos` clicked on `face`: true when shears carved it (SUCCESS).
     pub(super) fn use_pumpkin(
@@ -14,13 +20,10 @@ impl Game<'_> {
         face: [i32; 3],
         held: Option<&ItemStack>,
     ) -> Result<bool> {
-        let Some(shears) = held.filter(|s| self.stack_shears(s, ability::SHEARS_CARVE)) else {
+        let Some(shears) = held.filter(|_| self.pumpkin_takes(pos, held)) else {
             return Ok(false);
         };
         let state = self.world.block(pos[0], pos[1], pos[2]);
-        if &*self.res.facts().get(state).name != "minecraft:pumpkin" {
-            return Ok(false);
-        }
         // Up or down: player.getDirection().getOpposite().
         let (dx, dz) = if face[1] != 0 {
             match ((self.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) {

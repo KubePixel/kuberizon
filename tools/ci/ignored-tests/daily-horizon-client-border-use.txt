@@ -1,3 +1,4 @@
 # A use aimed beyond the world border ends the click before anything is sent (#20767).
 horizon-client game::remote::border_use_tests::a_block_beyond_the_border_is_not_used lib daily resources
 horizon-client game::remote::border_use_tests::an_entity_beyond_the_border_is_not_used lib daily resources
+horizon-client game::remote::border_use_tests::shears_on_a_pumpkin_swing_and_end_the_click lib daily resources
