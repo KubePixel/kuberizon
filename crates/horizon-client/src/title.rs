@@ -4464,12 +4464,18 @@ mod classic_tests {
         let mut batch = HudBatch::scratch([1920, 1080]);
         title.draw(&atlas, &mut batch, (0.0, 0.0), false, &mut |_, _| {});
         let cx = (batch.width / 2.0).floor();
-        assert_eq!(batch.vertices[0].pos, [cx - 128.0, 30.0]);
-        assert_eq!(batch.vertices[2].pos, [cx + 128.0, 74.0]);
-        assert_eq!(batch.vertices[2].uv, [1.0, 44.0 / 64.0]);
-        assert_eq!(batch.vertices[6].pos, [cx - 64.0, 67.0]);
-        assert_eq!(batch.vertices[8].pos, [cx + 64.0, 81.0]);
-        assert_eq!(batch.vertices[8].uv, [1.0, 14.0 / 16.0]);
+        // The logo comes after the widgets.
+        let logo = batch
+            .vertices
+            .iter()
+            .position(|v| v.pos == [cx - 128.0, 30.0])
+            .unwrap();
+        let logo = &batch.vertices[logo..];
+        assert_eq!(logo[2].pos, [cx + 128.0, 74.0]);
+        assert_eq!(logo[2].uv, [1.0, 44.0 / 64.0]);
+        assert_eq!(logo[6].pos, [cx - 64.0, 67.0]);
+        assert_eq!(logo[8].pos, [cx + 64.0, 81.0]);
+        assert_eq!(logo[8].uv, [1.0, 14.0 / 16.0]);
         for i in 0..4 {
             let quad = batch
                 .vertices
@@ -4484,11 +4490,7 @@ mod classic_tests {
             assert_eq!(quad[2].pos, [x + 15.0, y + 15.0]);
             assert!(quad.iter().all(|v| v.color == u32::MAX));
         }
-        assert!(
-            batch.vertices[12..]
-                .iter()
-                .any(|v| v.color == rgba(255, 255, 0, 255))
-        );
+        assert!(logo[12..].iter().any(|v| v.color == rgba(255, 255, 0, 255)));
         let settings = crate::settings::Settings::parse("hideSplashTexts:true\n");
         for (hide_splash, splash) in [
             (

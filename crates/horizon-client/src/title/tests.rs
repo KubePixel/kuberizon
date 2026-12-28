@@ -3135,6 +3135,26 @@ fn create_world_reads_the_seed_as_java_does() {
     }
 }
 
+/// `TitleScreen.extractRenderState`: the widgets, then the logo, the splash and the version line.
+#[test]
+fn the_title_draws_its_version_line_over_the_buttons() {
+    let f = Fixture::new();
+    let resources = horizon_assets::resource_source::ResourceSource::directory(
+        Path::new("/nonexistent/horizon-test-assets").to_owned(),
+    );
+    let atlas = crate::hud::HudAtlas::build(&resources).unwrap();
+    let mut batch = HudBatch::scratch([427, 240]);
+    let mut last = None;
+    let mut see = |phase, batch: &mut HudBatch| {
+        if matches!(phase, crate::screen_draw::RenderPhase::Foreground) {
+            last = batch.vertices.last().map(|v| v.pos);
+        }
+    };
+    f.title.draw(&atlas, &mut batch, (0.0, 0.0), true, &mut see);
+    let [x, y] = last.unwrap();
+    assert!(x < 200.0 && y > 229.0, "{x} {y}");
+}
+
 /// Singleplayer moved and resized, Realms out, Options off, Quit named anew.
 struct Menu;
 #[mod_api::__subscriptions]

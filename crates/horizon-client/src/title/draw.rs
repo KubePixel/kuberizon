@@ -47,6 +47,54 @@ impl Title {
         );
     }
 
+    /// The logo, the splash and the version line of the title screen.
+    fn draw_title_front(
+        &self,
+        atlas: &HudAtlas,
+        batch: &mut HudBatch,
+        (w, h): (f32, f32),
+        hide_splash: bool,
+    ) {
+        draw_logo(atlas, batch, w);
+        if let Some(splash) = self.splash_text(hide_splash) {
+            let tw = HudBatch::text_width(atlas, splash);
+            let start = batch.vertices.len();
+            batch.text(
+                atlas,
+                splash,
+                -(tw / 2.0).floor(),
+                -8.0,
+                rgba(255, 255, 0, 255),
+                true,
+            );
+            let scale = (1.8
+                - (self.started.elapsed().as_secs_f32() * std::f32::consts::TAU)
+                    .sin()
+                    .abs()
+                    * 0.1)
+                * 100.0
+                / (tw + 32.0);
+            let (sin, cos) = (-20.0f32).to_radians().sin_cos();
+            for v in &mut batch.vertices[start..] {
+                let [x, y] = v.pos;
+                v.pos = [
+                    w / 2.0 + 123.0 + scale * (x * cos - y * sin),
+                    69.0 + scale * (x * sin + y * cos),
+                ];
+            }
+            let rect = [w / 2.0 + 123.0 - tw / 2.0, 65.0, tw, 9.0];
+            crate::widget_hooks::look(mod_api::WidgetKind::Splash, splash, rect)
+                .apply(batch, start);
+        }
+        let version = format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION);
+        batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
+        // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
+        // scale, so screenshots and reports say which build they come from.
+        if let Some(nightly) = horizon_core::release::nightly_label() {
+            batch.text(atlas, &nightly, 2.0, 2.0, u32::MAX, true);
+        }
+    }
+
     pub fn draw(
         &self,
         atlas: &HudAtlas,
@@ -138,44 +186,6 @@ impl Title {
         match &self.mode {
             Mode::Main => {
                 phases(crate::screen_draw::RenderPhase::Background, batch);
-                draw_logo(atlas, batch, w);
-                if let Some(splash) = self.splash_text(hide_splash) {
-                    let tw = HudBatch::text_width(atlas, splash);
-                    let start = batch.vertices.len();
-                    batch.text(
-                        atlas,
-                        splash,
-                        -(tw / 2.0).floor(),
-                        -8.0,
-                        rgba(255, 255, 0, 255),
-                        true,
-                    );
-                    let scale = (1.8
-                        - (self.started.elapsed().as_secs_f32() * std::f32::consts::TAU)
-                            .sin()
-                            .abs()
-                            * 0.1)
-                        * 100.0
-                        / (tw + 32.0);
-                    let (sin, cos) = (-20.0f32).to_radians().sin_cos();
-                    for v in &mut batch.vertices[start..] {
-                        let [x, y] = v.pos;
-                        v.pos = [
-                            w / 2.0 + 123.0 + scale * (x * cos - y * sin),
-                            69.0 + scale * (x * sin + y * cos),
-                        ];
-                    }
-                    let rect = [w / 2.0 + 123.0 - tw / 2.0, 65.0, tw, 9.0];
-                    crate::widget_hooks::look(mod_api::WidgetKind::Splash, splash, rect)
-                        .apply(batch, start);
-                }
-                let version = format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION);
-                batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
-                // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
-                // scale, so screenshots and reports say which build they come from.
-                if let Some(nightly) = horizon_core::release::nightly_label() {
-                    batch.text(atlas, &nightly, 2.0, 2.0, u32::MAX, true);
-                }
                 let notice = &lang::get_or(
                     "horizon.title.not_affiliated",
                     "Not affiliated with Mojang or Microsoft",
@@ -959,6 +969,10 @@ impl Title {
                 );
             }
             look.apply(batch, start);
+        }
+        // `TitleScreen.extractRenderState`: the logo, the splash and the version line come after the widgets.
+        if let Mode::Main = &self.mode {
+            self.draw_title_front(atlas, batch, (w, h), hide_splash);
         }
         // RealmsHeader's notification badges sit on their buttons, so they draw after.
         if let Mode::Realms(screen) = &self.mode {
