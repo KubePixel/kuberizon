@@ -508,14 +508,7 @@ impl Game<'_> {
         let title = Text::translate("menu.game", &[]);
         widgets::begin_screen(|| ScreenInfo::new("pause", title.plain()));
         let tw = atlas.font.width_text(&title);
-        batch.text_styled(
-            atlas,
-            &title,
-            ((w - tw) / 2.0).floor(),
-            40.0,
-            u32::MAX,
-            true,
-        );
+        ui::title(batch, atlas, &title, ((w - tw) / 2.0).floor(), 40.0);
         let additions = self.pause_screen_additions();
         let fallback;
         let layout = match self.built_pause(w, h) {

@@ -5143,11 +5143,12 @@ impl Game<'_> {
         // (`frame_start` at the top of `render_with`).
         self.hud_layers_drawn.begin_hud();
         // The pack prompt replaces the connecting screen (setScreen), but
-        // in game it opens over the world.
+        // in game it opens over the world. ConfirmLinkScreen replaces the title.
         if (self.server_packs.prompt.is_some()
             || self.code_of_conduct.is_some()
             || self.dialog_open())
             && self.player.is_none()
+            || self.link_prompt.is_some() && self.title.is_some()
         {
             batch.reset_with_gui_size(gui.gui);
         } else {

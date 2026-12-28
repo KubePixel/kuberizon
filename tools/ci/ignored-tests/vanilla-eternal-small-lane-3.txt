@@ -18,4 +18,5 @@ horizon-client game::native_equine_reads::tests::a_client_follows_a_thrown_bottl
 horizon-client game::native_hooks::add_hit_effects_tests::a_packs_emitters_run_as_its_block_is_mined_and_broken lib daily resources
 horizon-client game::native_hooks::mob_model_transform::tests::a_mod_lowers_a_mobs_whole_model lib daily resources
 horizon-client game::pad::parity_tests::a_mods_key_goes_on_a_button_and_in_a_radial_slot lib daily resources
+horizon-client game::screen_render_phase_tests::a_links_question_replaces_the_title lib daily resources
 horizon-client game::screens::tests::a_mod_lays_out_the_pause_menu lib daily resources

@@ -1743,7 +1743,8 @@ impl Game<'_> {
         });
         let atlas = &self.gui.atlas;
         let (w, h) = (batch.width, batch.height);
-        horizon_client::ui::menu_background(batch, atlas, 0.0, 0.0, w, h, true);
+        let in_world = self.title.is_none();
+        horizon_client::ui::menu_background(batch, atlas, 0.0, 0.0, w, h, in_world);
         let labels = [
             Text::translate("gui.yes", &[]),
             Text::translate("chat.copy", &[]),

@@ -314,6 +314,35 @@ impl Hooks for RecordPhases {
     }
 }
 
+/// A link's question replaces the title (`setScreen(ConfirmLinkScreen)`): nothing of the title, nor
+/// what mods draw on it, is under the question, and the panorama is blurred.
+#[test]
+#[ignore = "daily"]
+fn a_links_question_replaces_the_title() {
+    let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mods = vec![ModEntry::new(
+        "settings",
+        Box::new(RecordPhases {
+            heard: heard.clone(),
+            cancel: false,
+        }),
+    )];
+    with_mods(mods.into(), || {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            game.title = Some(game.new_title(game.save.root.clone()));
+            game.settings.menu_blur = 5;
+            for asked in [false, true] {
+                game.link_prompt = asked.then(|| "https://example.com".to_owned());
+                heard.lock().unwrap().clear();
+                let batch = game.hud(SIZE);
+                assert!(!batch.vertices.is_empty());
+                assert_eq!(heard.lock().unwrap().is_empty(), asked);
+                assert_eq!(game.menu_blur().is_some(), asked);
+            }
+        });
+    });
+}
+
 /// A mod's own screen gets the same four render hooks over the title as over a world.
 #[test]
 #[ignore = "daily"]
