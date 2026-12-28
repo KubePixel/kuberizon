@@ -699,6 +699,19 @@ dedicated server players who run the same mods (its network id follows vanilla's
 as vanilla's; without one it draws as the missing texture). The declaration supplies neither tick behaviour nor attribute modifiers. A world opened without the mod drops the effect from its players and mobs. Clients join a server
 only with the same mods' effects, as with its blocks.
 
+A potion is declared in `data/<id>/horizon/potion/<name>.json` with what vanilla's `Potion` takes, its effects with
+their duration in ticks and their amplifier (0 when left out):
+
+```json
+{ "name": "ruby.glow", "effects": [{ "effect": "ruby:glow", "duration": 3600, "amplifier": 0 }] }
+```
+
+It is the potion `<id>:<name>`: `/give @s minecraft:potion[minecraft:potion_contents="ruby:glow"]` gives it, brewing
+recipes and loot tables name it, and the creative tabs list it after vanilla's as a drinkable, a splash and a lingering
+potion and as a tipped arrow. `name` ends its translations, `item.minecraft.potion.effect.<name>` and the same of
+`splash_potion`, `lingering_potion` and `tipped_arrow`; a long and a strong potion share their plain one's. Left out it
+is the id with `.` for `:` and `/`. A `set_random_potion` loot function without options still draws vanilla's alone.
+
 Code mods read a registered type's classification with `effect_key.category(host)`,
 which returns `EffectCategory::Beneficial`, `Harmful` or `Neutral`. For an active
 instance, use `active_effect.id.category(host)`. The read works on both sides and

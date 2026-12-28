@@ -1174,6 +1174,7 @@ pub(super) fn content_root(
             .map(|m| (m.id.as_str(), &m.content.namespaces[..])),
     );
     register_mob_effects(&overlay.mods);
+    register_potions(&overlay.mods);
     resolve_particle_providers(overlay.root.source())?;
     mod_api::__private::resolve_effects(
         horizon_client_core::potions::all_effects()
@@ -1464,6 +1465,24 @@ fn register_mob_effects(mods: &[horizon_client::mod_content::ContentMod]) {
             .ne(ids.iter().map(String::as_str))
     {
         log::warn!("Horizon: the mods' mob effects changed; restart the game to use them");
+    }
+}
+
+/// The mods' potions join vanilla's (`brewing::potion`), as their mob effects.
+fn register_potions(mods: &[horizon_client::mod_content::ContentMod]) {
+    use horizon_client::brewing;
+    let potions = horizon_client::mod_content::potions(mods);
+    if potions.is_empty() {
+        return;
+    }
+    let ids: Vec<String> = potions.iter().map(|p| p.id.clone()).collect();
+    let set = brewing::register_mod_potions(potions.into_iter().map(|p| {
+        let effects = p.effects.iter();
+        let effects = effects.map(|e| (e.effect.clone(), e.duration, e.amplifier.into()));
+        (p.id.clone(), p.name.clone(), effects.collect())
+    }));
+    if !set && !brewing::mod_potions().iter().map(|p| p.id).eq(ids.iter()) {
+        log::warn!("Horizon: the mods' potions changed; restart the game to use them");
     }
 }
 

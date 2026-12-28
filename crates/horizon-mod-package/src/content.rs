@@ -1,7 +1,7 @@
 //! A content mod's `assets/` and `data/` (API 0.2, docs/modpacks.md): the
 //! files it adds to the game's resource tree, and the blocks, items, mob
 //! effects, entity types and menu types it declares in
-//! `data/<id>/horizon/{block,item,mob_effect,entity_type,menu}/`.
+//! `data/<id>/horizon/{block,item,mob_effect,potion,entity_type,menu}/`.
 //!
 //! Content is data, not code: nothing here executes. What a mod
 //! may add is fenced instead. Its own namespaces (its id and the ones its
@@ -1032,6 +1032,33 @@ pub struct MobEffect {
     pub hidden_in_inventory: bool,
 }
 
+/// A potion the mod adds: what `new Potion(name, effects...)` takes.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Potion {
+    /// `<mod id>:<path>`.
+    #[serde(skip)]
+    pub id: String,
+    /// The end of its translation keys, `item.minecraft.<item>.effect.<name>`: a long and a strong
+    /// potion share their plain one's. `<mod id>.<path>` when left out, `/` as `.`.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub effects: Vec<PotionEffect>,
+}
+
+/// One of a potion's effects (`new MobEffectInstance(effect, duration, amplifier)`).
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PotionEffect {
+    /// Vanilla's or a mod's, `<namespace>:<path>`.
+    pub effect: String,
+    /// In ticks, -1 without end; 1 for an instant effect.
+    pub duration: i32,
+    #[serde(default)]
+    pub amplifier: u8,
+}
+
 /// Vanilla's `DyeColor` names, by id.
 pub const DYE_COLORS: [&str; 16] = [
     "white",
@@ -1217,6 +1244,7 @@ pub struct Content {
     pub blocks: Vec<Block>,
     pub items: Vec<Item>,
     pub effects: Vec<MobEffect>,
+    pub potions: Vec<Potion>,
     /// Its creative inventory tabs, by id.
     pub creative_tabs: Vec<CreativeTab>,
     /// How its fluids look, by id.
@@ -1353,6 +1381,7 @@ impl Content {
             blocks: Vec::new(),
             items: Vec::new(),
             effects: Vec::new(),
+            potions: Vec::new(),
             creative_tabs: Vec::new(),
             fluids: Vec::new(),
             entity_types: Vec::new(),
@@ -1374,6 +1403,7 @@ impl Content {
             blocks: Vec::new(),
             items: Vec::new(),
             effects: Vec::new(),
+            potions: Vec::new(),
             creative_tabs: Vec::new(),
             fluids: Vec::new(),
             entity_types: Vec::new(),
@@ -1526,6 +1556,7 @@ impl Content {
         let mut blocks = Vec::new();
         let mut items = Vec::new();
         let mut effects = Vec::new();
+        let mut potions = Vec::new();
         let mut tabs = Vec::new();
         let mut fluids = Vec::new();
         let mut types = Vec::new();
@@ -1565,6 +1596,8 @@ impl Content {
                 items.push((item, name.clone()));
             } else if let Some(effect) = parse("mob_effect") {
                 effects.push((effect, name.clone()));
+            } else if let Some(potion) = parse("potion") {
+                potions.push((potion, name.clone()));
             } else if let Some(tab) = parse("creative_tab") {
                 tabs.push((tab, name.clone()));
             } else if let Some(fluid) = parse("fluid") {
@@ -1577,7 +1610,7 @@ impl Content {
                 vanilla_shapes.push(name.clone());
             } else {
                 return Err(format!(
-                    "{name}: data/{id}/horizon/ holds block/, item/, mob_effect/, creative_tab/, fluid/, entity_type/, menu/ and vanilla_block_shapes/*.json only"
+                    "{name}: data/{id}/horizon/ holds block/, item/, mob_effect/, potion/, creative_tab/, fluid/, entity_type/, menu/ and vanilla_block_shapes/*.json only"
                 ));
             }
         }
@@ -1675,6 +1708,22 @@ impl Content {
                 return Err(format!("{name}: color is RGB, 0 to 16777215 (0xFFFFFF)"));
             }
             self.effects.push(MobEffect { id: effect, ..file });
+        }
+        for (potion, name) in potions {
+            let mut file: Potion =
+                serde_json::from_slice(&reader.read(&name)?).map_err(|e| format!("{name}: {e}"))?;
+            for effect in &file.effects {
+                if effect.effect.split_once(':').is_none_or(|(n, p)| n.is_empty() || p.is_empty()) {
+                    return Err(format!("{name}: effect {:?} is no <namespace>:<path>", effect.effect));
+                }
+                if effect.duration < 1 && effect.duration != -1 {
+                    return Err(format!("{name}: duration is in ticks, 1 or more, or -1 without end"));
+                }
+            }
+            if file.name.is_empty() {
+                file.name = potion.replace([':', '/'], ".");
+            }
+            self.potions.push(Potion { id: potion, ..file });
         }
         // After every item, so a remainder may be declared in a later file.
         for (name, rest) in remainders {
@@ -3084,6 +3133,47 @@ capabilities = ["registries"]
         ] {
             let files: &[(&str, &[u8])] =
                 &[("data/ruby/horizon/mob_effect/a.json", file.as_bytes())];
+            let e = hmod(case, MANIFEST_TEXT, files).unwrap_err();
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    #[test]
+    fn potions_take_effects_and_share_a_name() {
+        let files: &[(&str, &[u8])] = &[
+            ("data/ruby/horizon/potion/plain.json", b"{}"),
+            (
+                "data/ruby/horizon/potion/strong_glow.json",
+                br#"{"name": "glow", "effects": [
+                    {"effect": "ruby:glow", "duration": 1800, "amplifier": 1},
+                    {"effect": "minecraft:speed", "duration": -1}
+                ]}"#,
+            ),
+        ];
+        let content = hmod("potions", MANIFEST_TEXT, files).unwrap();
+        let [plain, strong] = &content.potions[..] else {
+            panic!("two potions");
+        };
+        assert_eq!((&*plain.id, &*plain.name), ("ruby:plain", "ruby.plain"));
+        assert_eq!((&*strong.id, &*strong.name), ("ruby:strong_glow", "glow"));
+        let effects = strong.effects.iter();
+        let effects: Vec<_> = effects
+            .map(|e| (e.effect.as_str(), e.duration, e.amplifier))
+            .collect();
+        assert_eq!(effects, [("ruby:glow", 1800, 1), ("minecraft:speed", -1, 0)]);
+        for (case, file, why) in [
+            (
+                "potion-effect",
+                r#"{"effects": [{"effect": "speed", "duration": 1}]}"#,
+                "<namespace>:<path>",
+            ),
+            (
+                "potion-duration",
+                r#"{"effects": [{"effect": "ruby:glow", "duration": 0}]}"#,
+                "duration is in ticks",
+            ),
+        ] {
+            let files: &[(&str, &[u8])] = &[("data/ruby/horizon/potion/a.json", file.as_bytes())];
             let e = hmod(case, MANIFEST_TEXT, files).unwrap_err();
             assert!(e.contains(why), "{case}: {e}");
         }

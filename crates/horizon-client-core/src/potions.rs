@@ -397,9 +397,51 @@ pub const POTIONS: &[PotionDef] = &[
     p("oozing", "oozing", &[("oozing", 3600, 0)]),
     p("infested", "infested", &[("infested", 3600, 0)]),
 ];
+/// The potions content mods declare, registered after vanilla's.
+static MOD_POTIONS: OnceLock<Vec<PotionDef>> = OnceLock::new();
+/// Registers the content mods' potions, `(<ns>:<path>, name, effects)` in registry order. Set
+/// once per process, as [`register_mod_effects`].
+pub fn register_mod_potions(
+    potions: impl IntoIterator<Item = (String, String, Vec<(String, i32, i32)>)>,
+) -> bool {
+    if MOD_POTIONS.get().is_some() {
+        return false;
+    }
+    let leak = |s: String| &*Box::leak(s.into_boxed_str());
+    let defs = potions
+        .into_iter()
+        .map(|(id, name, effects)| {
+            debug_assert!(id.contains(':'), "{id} has no namespace");
+            let effects: Vec<_> = effects
+                .into_iter()
+                // Vanilla's effects go by their path alone, as in `POTIONS`.
+                .map(|(id, ticks, amplifier)| {
+                    let short = id.strip_prefix("minecraft:").unwrap_or(&id).to_owned();
+                    (leak(short), ticks, amplifier)
+                })
+                .collect();
+            PotionDef {
+                id: leak(id),
+                name: leak(name),
+                effects: Vec::leak(effects),
+            }
+        })
+        .collect();
+    MOD_POTIONS.set(defs).is_ok()
+}
+/// The content mods' potions, in registry order.
+pub fn mod_potions() -> &'static [PotionDef] {
+    MOD_POTIONS.get().map_or(&[], Vec::as_slice)
+}
+/// Every registered potion's id with its namespace: vanilla's, then the content mods'.
+pub fn potion_ids() -> impl Iterator<Item = String> {
+    let vanilla = POTIONS.iter().map(|p| format!("minecraft:{}", p.id));
+    vanilla.chain(mod_potions().iter().map(|p| p.id.to_owned()))
+}
 pub fn potion(id: &str) -> Option<&'static PotionDef> {
-    let id = id.trim_start_matches("minecraft:");
-    POTIONS.iter().find(|p| p.id == id)
+    let short = id.trim_start_matches("minecraft:");
+    let mut all = POTIONS.iter().chain(mod_potions());
+    all.find(|p| p.id == short)
 }
 /// `PotionContents.BASE_POTION_COLOR` (ARGB -13083194) as RGB.
 pub const BASE_POTION_COLOR: u32 = 0x385DC6;
@@ -468,6 +510,33 @@ mod tests {
         set_pack_colors(Vec::new());
         set_mod_colors(Vec::new());
         assert_eq!(saturation.shown_color(), 16262179);
+    }
+
+    /// A mod's potion is found by its id, vanilla's effects by their short ids as in `POTIONS`.
+    #[test]
+    fn mod_potions_follow_vanillas() {
+        let shine = |id: &str| {
+            (
+                id.to_owned(),
+                "shine".to_owned(),
+                vec![("minecraft:poison".to_owned(), 600, 1)],
+            )
+        };
+        assert!(register_mod_potions([shine("test:shine")]));
+        assert!(!register_mod_potions([shine("test:late")]));
+        let shine = potion("test:shine").unwrap();
+        assert_eq!(
+            (shine.name, shine.effects),
+            ("shine", &[("poison", 600, 1)][..])
+        );
+        assert_eq!(
+            potion_color(Some("test:shine")),
+            effect("poison").unwrap().color
+        );
+        assert!(potion("test:late").is_none() && potion("minecraft:shine").is_none());
+        assert_eq!(potion_ids().count(), POTIONS.len() + 1);
+        assert_eq!(potion_ids().last().as_deref(), Some("test:shine"));
+        assert_eq!(potion_ids().next().as_deref(), Some("minecraft:water"));
     }
 
     /// `PotionContents.getColorOptional`: each visible effect's colour weighted by its

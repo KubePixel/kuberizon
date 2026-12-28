@@ -6,3 +6,4 @@ horizon-client game::creatures::mob_travel_tests::a_mod_keeps_a_mob_from_travell
 horizon-client game::creatures::mob_travel_tests::a_travelling_horse_reads_its_passengers lib daily resources
 horizon-client game::decorated_pot::tests::a_mod_holds_a_decorated_pot lib daily resources
 horizon-client game::slot_pickup_tests::a_part_makes_the_result_of_a_loom_and_a_smithing_table lib daily resources
+horizon-client-lib mod_content::tests::content_root_registers_a_mod_potion lib daily resources

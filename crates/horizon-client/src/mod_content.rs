@@ -22,7 +22,7 @@ use horizon_core::{
 };
 use horizon_mod_package::content::{
     Block, BlockEntityType, BlockShapes, Content, CreativeTab, EntityType, FluidLook, MenuType,
-    MobEffect, Rarity, StateProperty, StateValues, VanillaBlockShapes, VanillaShape,
+    MobEffect, Potion, Rarity, StateProperty, StateValues, VanillaBlockShapes, VanillaShape,
 };
 use horizon_mod_package::manifest::{
     JarInputsError, JarRef, collect_jar_requirements, missing_jars,
@@ -99,6 +99,13 @@ pub fn mob_effects_with_owners(mods: &[ContentMod]) -> Vec<(&str, &MobEffect)> {
         .collect();
     effects.sort_by(|(_, a), (_, b)| a.id.cmp(&b.id));
     effects
+}
+
+/// The mods' potions in registry order, by id as effects are.
+pub fn potions(mods: &[ContentMod]) -> Vec<&Potion> {
+    let mut potions: Vec<&Potion> = mods.iter().flat_map(|m| &m.content.potions).collect();
+    potions.sort_by(|a, b| a.id.cmp(&b.id));
+    potions
 }
 
 /// The mods' fluids in registry order, by id as effects are. Each takes two
@@ -1072,6 +1079,7 @@ struct Plan<'a> {
     /// Every vanilla item id, including items omitted from the search tab.
     vanilla_items: BTreeSet<String>,
     effects: Vec<&'a MobEffect>,
+    potions: Vec<&'a Potion>,
     fluids: Vec<&'a FluidLook>,
     entity_types: Vec<&'a EntityType>,
     block_entity_types: Vec<&'a BlockEntityType>,
@@ -1251,6 +1259,7 @@ fn declared_ids(content: &horizon_mod_package::Content) -> impl Iterator<Item = 
     (c.blocks.iter().map(|x| ("block", x.id.as_str())))
         .chain(c.items.iter().map(|x| ("item", x.id.as_str())))
         .chain(c.effects.iter().map(|x| ("mob effect", x.id.as_str())))
+        .chain(c.potions.iter().map(|x| ("potion", x.id.as_str())))
         .chain(c.fluids.iter().map(|x| ("fluid", x.id.as_str())))
         .chain(c.entity_types.iter().map(|x| ("entity type", x.id.as_str())))
         .chain(c.block_entity_types.iter().map(|x| ("block entity type", x.id.as_str())))
@@ -1975,6 +1984,7 @@ impl<'a> Plan<'a> {
             items,
             vanilla_items,
             effects: mob_effects(mods),
+            potions: potions(mods),
             fluids: fluids(mods),
             entity_types: entity_types(mods),
             block_entity_types: block_entity_types
@@ -2534,6 +2544,10 @@ impl<'a> Plan<'a> {
                     let new_effects = self.effects.iter().map(|e| e.id.clone());
                     registries.push(("minecraft:mob_effect", new_effects.collect()));
                 }
+                if !self.potions.is_empty() {
+                    let new_potions = self.potions.iter().map(|p| p.id.clone());
+                    registries.push(("minecraft:potion", new_potions.collect()));
+                }
                 // Fluid tags go by these ids: a mod fluid's source, then its flowing form.
                 if !self.fluids.is_empty() {
                     let new_fluids = self
@@ -2596,6 +2610,9 @@ impl<'a> Plan<'a> {
                 }
                 if let Some(J::Arr(ids)) = doc.at("by_registry/minecraft:mob_effect/ids") {
                     ids.extend(new_effects());
+                }
+                if let Some(J::Arr(ids)) = doc.at("by_registry/minecraft:potion/ids") {
+                    ids.extend(self.potions.iter().map(|p| J::Str(p.id.clone())));
                 }
                 // Fluid tag files and fluid arguments.
                 if let Some(J::Arr(ids)) = doc.at("by_registry/minecraft:fluid/ids") {
@@ -2721,6 +2738,44 @@ impl<'a> Plan<'a> {
         Ok(())
     }
 
+    /// `CreativeModeTabs.generatePotionEffectTypes`: a stack of each of the mods' potions after
+    /// vanilla's last, wherever a tab lists them.
+    fn creative_potions(&self, tabs: &mut [J]) {
+        const LAST: &str = "potion:\"minecraft:infested\"";
+        for tab in tabs {
+            let Some(J::Arr(items)) = tab.get("items") else {
+                continue;
+            };
+            let last: Vec<(usize, String)> = items
+                .iter()
+                .enumerate()
+                .filter_map(|(i, item)| match item {
+                    J::Str(s) if s.contains(LAST) => Some((i, s.clone())),
+                    _ => None,
+                })
+                .collect();
+            for (at, stack) in last.into_iter().rev() {
+                for potion in self.potions.iter().rev() {
+                    let named = stack.replace(LAST, &format!("potion:\"{}\"", potion.id));
+                    let kind = ["splash_potion", "lingering_potion", "tipped_arrow"];
+                    let kind = kind.into_iter().find(|k| stack.contains(k));
+                    let key = format!("item.minecraft.{}.effect.{}", kind.unwrap_or("potion"), potion.name);
+                    let line = self.names.get(&key).cloned().unwrap_or(key);
+                    // The search tab's lists go in step with its items.
+                    for (list, new) in [
+                        ("items", J::Str(named)),
+                        ("lines", J::Arr(vec![J::Str(line)])),
+                        ("tags", J::Arr(Vec::new())),
+                    ] {
+                        if let Some(J::Arr(list)) = tab.get_mut(list) {
+                            list.insert((at + 1).min(list.len()), new);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// The creative inventory (`creative-inventory.json`): each mod tab after
     /// vanilla's, ten to a page (the top row's first
     /// five columns, then the bottom row's), with only the items the game has;
@@ -2736,6 +2791,7 @@ impl<'a> Plan<'a> {
             .iter()
             .position(|t| matches!(t.get("type"), Some(J::Str(k)) if k == "SEARCH"));
         let known = |id: &str| new.contains(&id) || self.vanilla_items.contains(id);
+        self.creative_potions(tabs);
         for (i, tab) in self.tabs.iter().enumerate() {
             let slot = i % 10;
             let mut row = J::Obj(Vec::new());
@@ -3920,6 +3976,7 @@ pub fn live_switch(content: &Content) -> std::result::Result<(), &'static str> {
     if !content.blocks.is_empty()
         || !content.items.is_empty()
         || !content.effects.is_empty()
+        || !content.potions.is_empty()
         || !content.fluids.is_empty()
         || !content.entity_types.is_empty()
         || !content.menu_types.is_empty()

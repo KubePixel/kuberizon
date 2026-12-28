@@ -520,9 +520,8 @@ impl Special {
                     .collect();
                 // Any potion's tipped arrow.
                 let potions = |item: ItemStack| -> Vec<ItemStack> {
-                    crate::brewing::POTIONS
-                        .iter()
-                        .map(|p| item.clone().with_potion(&format!("minecraft:{}", p.id)))
+                    crate::brewing::potion_ids()
+                        .map(|id| item.clone().with_potion(&id))
                         .collect()
                 };
                 let all = potions(result.create());

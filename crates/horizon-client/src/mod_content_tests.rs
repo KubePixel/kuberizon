@@ -766,6 +766,7 @@ fn creative_tabs_keep_vanilla_items_missing_from_search() {
         items: Vec::new(),
         vanilla_items: tab.items.iter().cloned().collect(),
         effects: Vec::new(),
+        potions: Vec::new(),
         fluids: Vec::new(),
         entity_types: Vec::new(),
         block_entity_types: Vec::new(),
@@ -2123,6 +2124,75 @@ fn content_root_registers_a_mod_mob_effect() {
         assert!(ids.contains(&"glow:radiance".into()) && ids.contains(&"minecraft:speed".into()));
     }
     assert!(root.join(crate::content_identity::MARKER).exists());
+    fs::remove_dir_all(&scratch).unwrap();
+}
+
+/// A mod's potion gets the network id after vanilla's last, the commands accept it, and the
+/// creative tabs that list potions show it after vanilla's last, the search tab's lines in step.
+#[test]
+#[ignore = "daily"]
+fn content_root_registers_a_mod_potion() {
+    let Some(base) = prepared() else {
+        return;
+    };
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-potion-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let m = folder_mod(
+        &scratch.join("glow"),
+        &[
+            ("horizon-mod.toml", &manifest("glow", "")),
+            (
+                "data/glow/horizon/potion/shine.json",
+                r#"{"effects": [{"effect": "minecraft:glowing", "duration": 600}]}"#,
+            ),
+            (
+                "assets/glow/lang/en_us.json",
+                r#"{"item.minecraft.splash_potion.effect.glow.shine": "Splash Potion of Shine"}"#,
+            ),
+        ],
+    );
+    let root = resource_root_fixture(
+        &base,
+        Path::new(""),
+        std::slice::from_ref(&m),
+        &scratch.join("cache"),
+    )
+    .unwrap();
+    let json = |root: &Path, name: &str| -> serde_json::Value {
+        serde_json::from_slice(&fs::read(root.join(name)).unwrap()).unwrap()
+    };
+    let ids = horizon_protocol::registry::Builtin::load(&root.join("registries.json")).unwrap();
+    let vanilla = json(&base, "registries.json")["minecraft:potion"]["entries"]
+        .as_object()
+        .unwrap()
+        .len();
+    let id = ids.get("minecraft:potion").unwrap().id("glow:shine");
+    assert_eq!(id, Some(vanilla as i32));
+    let commands = json(&root, "command-registries.json");
+    let ids = commands["by_registry"]["minecraft:potion"]["ids"].as_array();
+    assert!(ids.unwrap().contains(&"glow:shine".into()));
+    assert!(root.join(crate::content_identity::MARKER).exists());
+
+    let creative = json(&root, "creative-inventory.json");
+    let mut stacks = 0;
+    for tab in creative["tabs"].as_array().unwrap() {
+        let items: Vec<&str> = tab["items"].as_array().into_iter().flatten()
+            .filter_map(|i| i.as_str()).collect();
+        for (at, item) in items.iter().enumerate() {
+            if !item.contains("glow:shine") {
+                continue;
+            }
+            stacks += 1;
+            assert_eq!(items[at - 1], item.replace("glow:shine", "minecraft:infested"));
+            if let Some(lines) = tab["lines"].as_array() {
+                assert_eq!(lines.len(), items.len());
+                if item.contains("splash_potion") {
+                    assert_eq!(lines[at], serde_json::json!(["Splash Potion of Shine"]));
+                }
+            }
+        }
+    }
+    assert_eq!(stacks, 8, "four in their tabs, four in the search tab");
     fs::remove_dir_all(&scratch).unwrap();
 }
 
