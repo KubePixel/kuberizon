@@ -87,6 +87,12 @@ pub trait SlotRules {
         _may_pickup: &mut bool,
     ) {
     }
+    /// Whether a part answers `menu_result` for the menu type `menu`.
+    fn listens_result(&self, _menu: &str) -> bool {
+        false
+    }
+    /// `menu_result`: the result the menu worked out, which the parts may change.
+    fn result(&self, _menu: &str, _context: SlotContext<'_>, _result: &mut Option<ItemStack>) {}
 }
 
 /// What `AnvilUpdateEvent` asks about once `createResult` made vanilla's

@@ -1,6 +1,7 @@
 //! `menu_slot_pickup` through a real `MenuPart` on the read-only `Host`: a slot the part refuses
 //! keeps its stack under every kind of click, in the window's own menu and in the LAN hub's,
-//! the player's own inventory menu included. The fixtures need prepared resources.
+//! the player's own inventory menu included. And `menu_result`, the result a loom or a smithing
+//! table shows. The fixtures need prepared resources.
 use crate::game::native_entity_refs::tests::with_game;
 use crate::game::native_guest_turn_tests::with_guests;
 use horizon_client::{
@@ -44,6 +45,104 @@ impl Hooks for Listener {
         r.menu_part("minecraft:furnace", Lock);
         r.menu_part("horizon:player_inventory", Lock);
     }
+}
+
+/// A part whose ink goes where a loom's pattern item does and needs no dye, and which refuses the
+/// sword a smithing table would upgrade and makes something of a stick.
+struct Results;
+#[mod_api::horizon_part]
+impl MenuPart for Results {
+    fn menu_slot_rules(&self, _: &dyn mod_api::Host, event: &mut MenuSlotRulesEvent<'_>) {
+        event.may_place |= event.stack.item() == item("minecraft:glow_ink_sac") && event.slot == 2;
+    }
+    fn menu_result(&self, _: &dyn mod_api::Host, event: &mut mod_api::MenuResultEvent<'_>) {
+        let main = |slot| event.context.slot(MenuContainer::Main, slot);
+        if event.menu == "minecraft:loom" {
+            let ink = main(2).is_some_and(|ink| ink.item() == item("minecraft:glow_ink_sac"));
+            if ink && main(1).is_none() {
+                assert!(event.result.is_none(), "the game makes nothing of ink");
+                *event.result = main(0).cloned();
+            }
+        } else if main(1).is_some_and(|base| base.item() == item("minecraft:diamond_sword")) {
+            assert!(event.result.is_some(), "the game's own upgrade arrives");
+            *event.result = None;
+        } else if main(1).is_some_and(|base| base.item() == item("minecraft:stick")) {
+            *event.result = mod_api::ItemStack::new(item("minecraft:blaze_rod"), 1);
+        }
+    }
+}
+fn item(id: &str) -> mod_api::ItemKey {
+    mod_api::__private::item_key(id).unwrap()
+}
+struct Stations;
+#[mod_api::__subscriptions]
+impl Hooks for Stations {
+    fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
+        r.menu_part("minecraft:loom", Results);
+        r.menu_part("minecraft:smithing", Results);
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_part_makes_the_result_of_a_loom_and_a_smithing_table() {
+    let mods: Mods = vec![ModEntry::new("stations", Box::new(Stations))].into();
+    crate::game::api_values::install_parts(&mods).unwrap();
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            let env = game.menu_env();
+            let one = |id: &str| Some(ItemStack::new(id, 1));
+            let shown = |menu: &Menu| menu.slot(3).map(|stack| stack.item.to_string());
+
+            let mut loom = Menu::new(Kind::Loom);
+            loom.set_registry_id(Some("minecraft:loom"));
+            loom.set_slot(&env, 0, one("minecraft:red_banner"));
+            assert_eq!(shown(&loom), None);
+            loom.set_slot(&env, 0, ItemStack::new("minecraft:red_banner", 2).into());
+            loom.set_slot(&env, 2, one("minecraft:glow_ink_sac"));
+            assert_eq!(shown(&loom).as_deref(), Some("minecraft:red_banner"));
+            // One ink makes one banner: the take uses it up, and the second banner gets nothing.
+            let _ = loom.click(&env, 3, 0, Input::Pickup);
+            assert!(loom.carried.is_some());
+            assert_eq!(
+                [0, 1, 2, 3].map(|slot| count(loom.slot(slot))),
+                [1, 0, 0, 0]
+            );
+            // A dye is the game's own, and its take leaves the pattern item.
+            loom.carried = None;
+            loom.set_slot(&env, 1, one("minecraft:white_dye"));
+            assert_eq!(shown(&loom), None, "no pattern picked");
+            assert!(loom.button(&env, 0));
+            assert_eq!(shown(&loom).as_deref(), Some("minecraft:red_banner"));
+            loom.set_slot(&env, 2, one("minecraft:creeper_banner_pattern"));
+            assert_eq!(shown(&loom).as_deref(), Some("minecraft:red_banner"));
+            let _ = loom.click(&env, 3, 0, Input::Pickup);
+            assert_eq!(
+                [0, 1, 2, 3].map(|slot| count(loom.slot(slot))),
+                [0, 0, 1, 0]
+            );
+
+            let mut table = Menu::new(Kind::Smithing);
+            table.set_registry_id(Some("minecraft:smithing"));
+            table.set_slot(
+                &env,
+                0,
+                one("minecraft:netherite_upgrade_smithing_template"),
+            );
+            table.set_slot(&env, 2, one("minecraft:netherite_ingot"));
+            for (base, result) in [
+                ("minecraft:diamond_axe", Some("minecraft:netherite_axe")),
+                ("minecraft:diamond_sword", None),
+                ("minecraft:stick", Some("minecraft:blaze_rod")),
+            ] {
+                table.set_slot(&env, 1, one(base));
+                assert_eq!(shown(&table).as_deref(), result, "{base}");
+            }
+            let _ = table.click(&env, 3, 0, Input::Pickup);
+            assert_eq!(count(table.carried.as_ref()), 1);
+            assert_eq!([0, 1, 2, 3].map(|slot| count(table.slot(slot))), [0; 4]);
+        });
+    });
 }
 
 fn with_lock(test: impl FnOnce()) {

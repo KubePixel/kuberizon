@@ -147,9 +147,15 @@ impl Menu {
             return;
         }
         if self.state.slots[s].role == Role::LoomResult {
-            // LoomMenu's result onTake: one banner and one dye are used up.
+            // LoomMenu's result onTake: one banner and one dye are used up. Without a dye the
+            // result is a part's (`menu_result`), made with the pattern slot's item.
+            let used = if self.state.containers[MAIN][1].is_some() {
+                1
+            } else {
+                2
+            };
             self.remove(env, 0, 1);
-            self.remove(env, 1, 1);
+            self.remove(env, used, 1);
             if self.state.containers[MAIN][0].is_none() || self.state.containers[MAIN][1].is_none()
             {
                 self.state.data[0] = -1;

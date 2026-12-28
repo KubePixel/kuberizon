@@ -1051,6 +1051,7 @@ impl Menu {
         self.state.data[0] = id;
         let pattern = self.state.loom_patterns[id as usize].clone();
         self.loom_setup_result(env, &pattern);
+        self.parts_result(env);
         true
     }
 
@@ -1155,6 +1156,10 @@ impl Menu {
             self.state.containers[RESULT][0] = None;
             self.state.loom_patterns.clear();
             self.state.data[0] = -1;
+            // The parts may make something of what the game does not.
+            if self.state.containers[MAIN].iter().any(Option::is_some) {
+                self.parts_result(env);
+            }
             return;
         }
         let selected = self.state.data[0];
@@ -1197,6 +1202,21 @@ impl Menu {
             }
             None => self.state.containers[RESULT][0] = None,
         }
+        self.parts_result(env);
+    }
+
+    /// The parts' `menu_result`: what they make of the result this menu just worked out.
+    fn parts_result(&mut self, env: &Env) {
+        let (Some(rules), Some(menu)) = (env.slot_rules, self.registry_id()) else {
+            return;
+        };
+        if !rules.listens_result(menu) {
+            return;
+        }
+        let mut result = self.state.containers[RESULT][0].clone();
+        rules.result(menu, self.slot_context(env, 0), &mut result);
+        self.touch();
+        self.state.containers[RESULT][0] = result.filter(|stack| stack.count > 0);
     }
 
     /// `StonecutterMenu.slotsChanged`: a new input item lists its recipes
@@ -1533,6 +1553,9 @@ impl Menu {
         self.state.containers[RESULT][0] =
             env.station_recipes
                 .smithing_result(env.loop_context, env.enchantments, a, b, c);
+        if self.state.containers[MAIN].iter().any(Option::is_some) {
+            self.parts_result(env);
+        }
     }
 
     /// `SmithingMenu.slotsChanged`'s `hasRecipeError`: every input filled and no result.

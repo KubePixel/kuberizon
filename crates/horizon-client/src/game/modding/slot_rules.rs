@@ -4,7 +4,7 @@
 //! answers stay in what it planned. A menu type no part answers is never asked, and nothing is
 //! converted for it.
 use super::*;
-use crate::game::api_values::TryIntoApi;
+use crate::game::api_values::{TryIntoApi, TryIntoEngine};
 use horizon_client::menu::{SlotContext, SlotRules};
 
 impl SlotRules for Game<'_> {
@@ -88,6 +88,43 @@ impl SlotRules for Game<'_> {
             Ok(pickup) => *may_pickup = pickup,
             Err(_) => log::error!(
                 "menu_slot_pickup: a listener failed for {menu} slot {slot}; the slot gives its stack up"
+            ),
+        }
+    }
+
+    fn listens_result(&self, menu: &str) -> bool {
+        mod_api::__private::has_part_hook(mod_api::HookId::MenuResult)
+            && mod_api::__private::menu_listens(mod_api::HookId::MenuResult, menu)
+    }
+
+    fn result(&self, menu: &str, context: SlotContext<'_>, result: &mut Option<ItemStack>) {
+        let Ok(own) = result.as_ref().map(TryIntoApi::try_into_api).transpose() else {
+            return;
+        };
+        let mut owned = None;
+        let snapshot = snapshot(&context, &mut owned);
+        // As `rule`: a listener that panics is a failed ask, and the game's own result stays.
+        let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut answer = own.clone();
+            self.native_menu_result(mod_api::__private::MenuResultCall {
+                menu,
+                context: snapshot,
+                result: &mut answer,
+            });
+            answer
+        }));
+        match asked {
+            // An untouched answer keeps the game's own stack as it is, and one that cannot cross back
+            // changes nothing.
+            Ok(answer) if answer != own => {
+                let answer = answer.map(|stack| stack.try_into_engine(self.items()));
+                if let Ok(answer) = answer.transpose() {
+                    *result = answer;
+                }
+            }
+            Ok(_) => {}
+            Err(_) => log::error!(
+                "menu_result: a listener failed for {menu}; the game's own result stands"
             ),
         }
     }

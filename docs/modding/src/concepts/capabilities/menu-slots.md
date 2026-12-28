@@ -79,6 +79,25 @@ The player's own inventory menu has no registered type. A part registered on the
 | Hotbar | `Player` | 0-8 |
 | Offhand | `Player` | 40 |
 
+### Changing a loom's or a smithing table's result
+
+`menu_result` is the same part's say on what `minecraft:loom` and `minecraft:smithing` make of their inputs,
+as a mod that injects into `LoomMenu.setupResultSlot` or `SmithingMenu.createResult` has. `event.result`
+arrives holding the game's own result, or `None`, and the slot shows what the part leaves there. Read the
+inputs from `event.context`: `Main` slots 0 to 2 are the banner, the dye and the pattern item, or the
+template, the base and the addition. Let an input only your mod knows into its slot with `menu_slot_rules`.
+Taking the result uses up one of each input; the loom keeps its pattern item, unless the dye slot is empty: then it
+uses that up in the dye's place.
+
+```rust,ignore
+fn menu_result(&self, _host: &dyn mod_api::Host, event: &mut mod_api::MenuResultEvent<'_>) {
+    let main = |slot| event.context.slot(mod_api::MenuContainer::Main, slot);
+    if let (Some(banner), Some(ink)) = (main(0), main(2)) && is_ink(ink) {
+        *event.result = Some(marked(banner));
+    }
+}
+```
+
 ### Who and where: the slot's context
 
 A rule that depends on more than the stack reads `event.context`, a `MenuSlotContext` the game
