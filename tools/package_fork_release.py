@@ -64,6 +64,21 @@ def run(command, cwd=ROOT, env=None, check=True):
     return subprocess.run([str(c) for c in command], cwd=cwd, env=env, check=check)
 
 
+def rustflags(*flags: str) -> dict:
+    """The build's rustc flags. They write the builder's home folder (and so their account name) as `~`: cargo's
+    registry and the toolchain live there, and every panic message carries its source path."""
+    return {"CARGO_ENCODED_RUSTFLAGS": "\x1f".join([*flags, f"--remap-path-prefix={Path.home()}=~"])}
+
+
+def refuse_home_paths(files) -> None:
+    home = str(Path.home()).lower()
+    needles = [home.encode(), home.replace("\\", "/").encode()]
+    for file in files:
+        data = file.read_bytes().lower()
+        if any(needle in data for needle in needles):
+            sys.exit(f"{file}: holds the builder's home folder; not packaging it")
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as file:
@@ -97,7 +112,7 @@ def write_signed(folder: Path, tag: str, files, key_file: Path) -> None:
 
 def build_game(tag: str, config: dict, target: Path, jobs: str) -> Path:
     env = {**os.environ, **config, "HORIZON_VERSION": tag[1:], "CARGO_TARGET_DIR": str(target),
-           "CARGO_BUILD_JOBS": jobs, "RUSTFLAGS": "-C target-feature=+crt-static"}
+           "CARGO_BUILD_JOBS": jobs, **rustflags("-Ctarget-feature=+crt-static")}
     # horizon-game is the game without Horizon's own hosted parts (horizon-official: shop, cosmetics, telemetry).
     run(["cargo", "build", "--release", "--locked", "-p", "horizon-game", "--bin", "horizon-client",
          "-p", "horizon-client-lib", "--bin", "horizon-ctl", "-p", "horizon-prepare", "--bin", "horizon-prepare",
@@ -153,7 +168,7 @@ def payload_zip(path: Path, tag: str, folder: Path) -> None:
 
 def build_launcher(tag: str, config: dict, target: Path, jobs: str) -> Path:
     env = {**os.environ, **config, "HORIZON_LAUNCHER_VERSION": tag[1:], "CARGO_TARGET_DIR": str(target),
-           "CARGO_BUILD_JOBS": jobs}
+           "CARGO_BUILD_JOBS": jobs, **rustflags()}
     run(["cargo", "build", "--release", "--locked"], cwd=ROOT / "launcher", env=env)
     return target / "release/horizon-launcher.exe"
 
@@ -168,7 +183,7 @@ def make_server_edition(out: Path, tag: str, config: dict, folder: Path) -> None
     script = (ROOT / "packaging/fork/install-server.ps1").read_text(encoding="utf8")
     script = script.replace("@RELEASE_KEYS@", config["HORIZON_FORK_RELEASE_KEYS"])
     readme = (
-        f"Horizon, KubePixel fork {tag}: dedicated server edition for Windows x64.\n\n"
+        f"KubeRizon {tag}: dedicated server edition for Windows x64.\n\n"
         "UNOFFICIAL fork of Horizon (https://github.com/KubePixel/kuberizon); use is at your own risk.\n\n"
         "1. Unpack this archive, open PowerShell in the folder and run  .\\install.ps1\n"
         "   (offline: it installs the bundled, signed game release; no download, no admin rights).\n"
@@ -244,7 +259,7 @@ def release_notes(folder: Path, tag: str, files) -> None:
     (folder / "RELEASE.md").write_text(
         f"""# Title
 
-Horizon (KubePixel fork) {tag}: offline installer and server edition for Windows x64
+KubeRizon {tag}: offline installer and server edition for Windows x64
 
 Tag: `{tag}` (the launcher and `horizon-server update` read only tags that start with `v` and a digit, so the fork
 uses `v0.1.0-kubepixel.1` rather than `kubepixel-v0.1.0`). Publish it as the repository's latest release, not a
@@ -252,7 +267,7 @@ pre-release: `horizon-server update` asks GitHub for `releases/latest`.
 
 # Notes
 
-**An unofficial fork. Not the official Horizon project.** This is the KubePixel fork of Horizon, Minecraft 26.3 in
+**An unofficial fork. Not the official Horizon project.** KubeRizon is the KubePixel fork of Horizon, Minecraft 26.3 in
 Rust with a mod loader that answers the NeoForge public API. It is not made, endorsed or supported by the
 Horizon project or by Mojang or Microsoft. Use it at your own risk: no warranty of any kind.
 
@@ -328,6 +343,7 @@ def main() -> None:
     staged = args.out / f".stage-{tag}" / GAME_DIR
     shutil.rmtree(staged.parent, ignore_errors=True)
     stage_game(release, staged, config, args.target_dir, args.wasm_std)
+    refuse_home_paths(path for path in staged.rglob("*") if path.is_file())
     zip_tree(folder / GAME_ASSET, staged, GAME_DIR)
     shutil.rmtree(staged.parent, ignore_errors=True)
 
@@ -338,6 +354,7 @@ def main() -> None:
     launcher = args.launcher_target_dir / "release/horizon-launcher.exe"
     if not args.skip_build:
         launcher = build_launcher(tag, config, args.launcher_target_dir, args.jobs)
+    refuse_home_paths([launcher])
     make_setup(launcher, payload, folder / SETUP)
     make_server_edition(folder / SERVER, tag, config, folder)
     payload.unlink()

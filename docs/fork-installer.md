@@ -2,7 +2,7 @@
 
 How to build, sign, install, update and uninstall a release of the KubePixel fork
 ([github.com/KubePixel/kuberizon](https://github.com/KubePixel/kuberizon)) on Windows x64. It is an **unofficial fork**:
-the launcher's windows and the installer call it "Horizon (KubePixel fork)" and never "Horizon Launcher" or the
+the launcher's windows and the installer call it "KubeRizon (unofficial Horizon fork)" and never "Horizon Launcher" or the
 official project. Upstream builds are unchanged: they keep reading `horizon-rust/horizon` and trust Horizon's own
 release key.
 
