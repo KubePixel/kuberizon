@@ -221,7 +221,7 @@ fn screen_pack(info: PackInfo) -> mod_api::PackScreenPack {
         text.try_into_api()
             .unwrap_or_else(|_| mod_api::Text::literal(text.plain()))
     };
-    mod_api::PackScreenPack::from(mod_api::__private::built::PackScreenPack {
+    mod_api::PackScreenPack {
         title: text(&info.title),
         description: text(&info.description),
         id: info.id,
@@ -239,7 +239,7 @@ fn screen_pack(info: PackInfo) -> mod_api::PackScreenPack {
         },
         fixed: info.fixed,
         hidden: info.hidden,
-    })
+    }
 }
 
 #[cfg(test)]

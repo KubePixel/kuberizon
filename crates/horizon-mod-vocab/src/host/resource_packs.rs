@@ -1,5 +1,6 @@
 //! Host method declarations; access defaults and game forwarders are generated.
 #![allow(unused_variables)]
+use crate::PackScreenPack;
 use std::path::PathBuf;
 
 /// The client host's methods of the `resource_packs` area, implemented by the game and reached through [`crate::ClientHost`].
@@ -69,7 +70,7 @@ pub trait ResourcePacksClientHost {
     /// changed, not each frame. Empty with no pack screen up.
     #[access(ClientSetup)]
     #[default_on_unavailable]
-    fn pack_screen_packs(&self) -> Vec<crate::PackScreenPack>;
+    fn pack_screen_packs(&self) -> Vec<PackScreenPack>;
     /// Side: client.
     /// The ids selected on the pack screen that is up, the lowest first. Empty with none up.
     #[access(ClientSetup)]

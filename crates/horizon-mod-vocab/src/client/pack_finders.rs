@@ -207,7 +207,7 @@ pub enum PackCompatibility {
 /// A pack as the pack screen that is up offers it (`PackSelectionModel.Entry`), from
 /// [`pack_screen_packs`](crate::prelude::ResourcePacksClientHost::pack_screen_packs).
 #[derive(Clone, Debug)]
-#[non_exhaustive]
+// exhaustive: the game builds it with a literal; mods only read it
 #[derive(horizon_mod_api_macros::Wire)]
 pub struct PackScreenPack {
     /// The pack's id: `file/<name>`, `vanilla`, `mod/<location>`...
