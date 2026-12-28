@@ -5,12 +5,9 @@ impl Game<'_> {
     /// A column of rain or snow is about to be drawn; a mod may colour it or change its texture.
     pub(in crate::game) fn native_weather_column(
         &self,
-        pos: [i32; 3],
-        snow: bool,
-        color: &mut [f32; 3],
-        texture: &mut Option<String>,
+        call: mod_api::__private::WeatherColumnCall<'_>,
     ) {
-        self.fire_weather_column(pos, snow, color, texture);
+        self.fire_weather_column(call);
     }
     /// [`Self::native_weather_column`] for a column drawn with `sprite`: the colour its vertices
     /// are multiplied by, and its sprite.
@@ -21,7 +18,12 @@ impl Game<'_> {
         sprite: Rect,
     ) -> ([f32; 3], Rect) {
         let (mut color, mut texture) = ([1.0; 3], None);
-        self.native_weather_column(pos, snow, &mut color, &mut texture);
+        self.native_weather_column(mod_api::__private::WeatherColumnCall {
+            pos,
+            snow,
+            color: &mut color,
+            texture: &mut texture,
+        });
         let color = color.map(|v| if v.is_nan() { 1.0 } else { v.clamp(0.0, 1.0) });
         let own = texture.and_then(|name| self.gui.atlas.sprites.get(&name).copied());
         (color, own.unwrap_or(sprite))
