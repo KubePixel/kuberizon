@@ -15,6 +15,7 @@ use super::{
         stronghold::RingSearch,
     },
 };
+use crate::native_worldgen_hooks::{self, StartCheck};
 use horizon_core::{density::Beardifier, geometry::Direction, position::ChunkPos};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -891,12 +892,29 @@ impl StructureState {
         let wanted_structures: Vec<usize> = (0..self.registry.structures.len())
             .filter(|&s| wanted(s))
             .collect();
+        // `structure_start_check`: whether a mod lets `structure` start in `chunk`.
+        let allowed = |structure: usize, chunk: ChunkPos| {
+            (self
+                .possible_sets
+                .iter()
+                .map(|&set| &self.registry.sets[set]))
+            .filter(|set| set.structures.iter().any(|(s, _)| *s == structure))
+            .any(|set| {
+                native_worldgen_hooks::structure_start_allowed(&StartCheck {
+                    structure: &self.registry.structures[structure].name,
+                    set: &set.name,
+                    chunk,
+                    seed,
+                })
+            })
+        };
         let found_at = |this: &Self, context: &mut C, chunk: ChunkPos| -> Option<String> {
             // StructureCheck.checkStart: a chunk with no starts built or saved yet is first
             // asked whether a wanted structure could start there (canCreateStructure, a
             // jigsaw's start piece and its biome), and only then are all its starts built,
             // layouts included. A map's search for a camp of a rarer biome built thousands of
-            // chunks' starts on the server thread, seconds of it (#8669).
+            // chunks' starts on the server thread, seconds of it (#8669). One the mods veto
+            // cannot start either: without the question every candidate would be built.
             if this.starts.get((chunk.x, chunk.z)).is_none()
                 && !context.is_old_chunk(chunk)
                 && !wanted_structures.iter().any(|&s| {
@@ -907,7 +925,7 @@ impl StructureState {
                         context,
                         s,
                         chunk,
-                    )
+                    ) && allowed(s, chunk)
                 })
             {
                 return None;

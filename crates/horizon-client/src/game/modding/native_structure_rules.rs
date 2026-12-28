@@ -17,8 +17,8 @@ use horizon_world::worldgen::{
     structure::{
         BlockInfo, Mirror, Rotation,
         mod_rules::{
-            EntityPlacement, ModPlacementType, ModProcessorType, ModProcessorWorld, ModStructureRules,
-            ProcessorSite,
+            EntityPlacement, ModPlacementType, ModProcessorType, ModProcessorWorld,
+            ModStructureRules, ProcessorSite,
         },
         processor::{PlaceSettings, ProcessorRandom},
     },
@@ -60,10 +60,7 @@ pub(super) fn engine_heightmap(kind: HeightmapType) -> horizon_world::heightmap:
     }
 }
 
-pub(super) fn convert_config(
-    id: &str,
-    config: &serde_json::Value,
-) -> Result<Arc<Tag>, String> {
+pub(super) fn convert_config(id: &str, config: &serde_json::Value) -> Result<Arc<Tag>, String> {
     crate::json_nbt::json_to_tag(config)
         .map(Arc::new)
         .map_err(|error| format!("{id}: {error}"))
@@ -444,14 +441,13 @@ pub(in crate::game) fn structure_hooks() -> StructureHooks {
     }
 }
 
-
 #[cfg(test)]
-mod tests {
+pub(in crate::game) mod tests {
     use super::*;
     use horizon_core::{bounding_box::BoundingBox, nbt::Compound};
-    use mod_api::Flow;
     use horizon_world::native_load_context::{DataLoadOrigin, LoadContext, LoadInputs};
     use horizon_world::registry::BlockStateId;
+    use mod_api::Flow;
     use mod_api::{
         Hooks, JigsawPoolExpandedEvent, ModEntry, StructureStartCheckEvent,
         StructureTemplatePlacedEvent, StructureTemplatePlacingEvent, WorldgenHost,
@@ -461,7 +457,7 @@ mod tests {
     use std::sync::Mutex;
 
     /// The server's context, published as a server's resource load does.
-    fn publish() {
+    pub(in crate::game) fn publish() {
         let registries = BTreeMap::from([("block".to_owned(), vec!["minecraft:stone".to_owned()])]);
         let root = std::env::temp_dir().join("horizon-structure-rules-no-settings");
         let load = LoadContext::new(
@@ -514,7 +510,9 @@ mod tests {
             assert!(check("minecraft:village_plains"));
         });
         assert_eq!(asked.lock().unwrap().len(), 2);
-        assert!(asked.lock().unwrap()[0].starts_with("minecraft:village_desert minecraft:villages"));
+        assert!(
+            asked.lock().unwrap()[0].starts_with("minecraft:village_desert minecraft:villages")
+        );
         assert!(asked.lock().unwrap()[0].ends_with(" 99"));
     }
 
@@ -574,7 +572,10 @@ mod tests {
     fn mods_see_template_placements_and_may_stop_one() {
         publish();
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let mods = vec![ModEntry::new("templates", Box::new(Templates(seen.clone())))];
+        let mods = vec![ModEntry::new(
+            "templates",
+            Box::new(Templates(seen.clone())),
+        )];
         testing::with_mods(mods.into(), || {
             assert!(template_may_place(&placement("test:ok")));
             template_placed(&placement("test:ok"));
@@ -594,7 +595,10 @@ mod tests {
     fn mods_read_the_template_and_processors_of_a_pool_element() {
         publish();
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let mods = vec![ModEntry::new("templates", Box::new(Templates(seen.clone())))];
+        let mods = vec![ModEntry::new(
+            "templates",
+            Box::new(Templates(seen.clone())),
+        )];
         testing::with_mods(mods.into(), || {
             pool_expanded(
                 "minecraft:village_plains",
@@ -613,7 +617,9 @@ mod tests {
         });
         assert_eq!(
             *seen.lock().unwrap(),
-            [r#"pool minecraft:village_plains single minecraft:village/plains/houses/plains_small_house_1 "minecraft:mossify_10_percent" rigid"#]
+            [
+                r#"pool minecraft:village_plains single minecraft:village/plains/houses/plains_small_house_1 "minecraft:mossify_10_percent" rigid"#
+            ]
         );
     }
 
@@ -651,11 +657,19 @@ mod tests {
         fn fluid_is_empty(&mut self, _: [i32; 3]) -> Result<bool, PlacementQueryError> {
             Ok(true)
         }
-        fn height(&mut self, _: horizon_world::heightmap::HeightmapType, _: i32, _: i32)
-        -> Result<i32, PlacementQueryError> {
+        fn height(
+            &mut self,
+            _: horizon_world::heightmap::HeightmapType,
+            _: i32,
+            _: i32,
+        ) -> Result<i32, PlacementQueryError> {
             Ok(64)
         }
-        fn set_chunk_block(&mut self, pos: [i32; 3], state: BlockStateId) -> Result<(), PlacementQueryError> {
+        fn set_chunk_block(
+            &mut self,
+            pos: [i32; 3],
+            state: BlockStateId,
+        ) -> Result<(), PlacementQueryError> {
             self.0.push((pos, state));
             Ok(())
         }
@@ -747,7 +761,11 @@ mod tests {
     /// A placement that starts only where `x + z` is a multiple of the config's `step`.
     struct Diagonal;
     impl StructurePlacementType for Diagonal {
-        fn is_placement_chunk(&self, context: &mut dyn StructurePlacementContext, chunk: ChunkPos) -> bool {
+        fn is_placement_chunk(
+            &self,
+            context: &mut dyn StructurePlacementContext,
+            chunk: ChunkPos,
+        ) -> bool {
             let Tag::Compound(config) = &*context.config() else {
                 return false;
             };
@@ -770,9 +788,23 @@ mod tests {
         let config = adapter
             .prepare_config(&serde_json::json!({"type": "test:diagonal", "step": 4}))
             .unwrap();
-        let at = |x, z| adapter.is_placement_chunk(5, 0, &config, EngineChunk::new(x, z), EngineChunk::new(0, 0));
+        let at = |x, z| {
+            adapter.is_placement_chunk(
+                5,
+                0,
+                &config,
+                EngineChunk::new(x, z),
+                EngineChunk::new(0, 0),
+            )
+        };
         assert!(at(3, 1));
         assert!(!at(3, 2));
-        assert!(!adapter.is_placement_chunk(6, 0, &config, EngineChunk::new(3, 1), EngineChunk::new(0, 0)));
+        assert!(!adapter.is_placement_chunk(
+            6,
+            0,
+            &config,
+            EngineChunk::new(3, 1),
+            EngineChunk::new(0, 0)
+        ));
     }
 }

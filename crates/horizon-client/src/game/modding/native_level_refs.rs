@@ -3892,6 +3892,74 @@ mod environment_read_tests {
         });
     }
 
+    /// Vetoes every plains village and keeps the structures it was asked about.
+    struct NoPlains(Arc<std::sync::Mutex<Vec<String>>>);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for NoPlains {
+        fn structure_start_check(
+            &self,
+            _: &dyn mod_api::WorldgenHost,
+            event: &mut mod_api::StructureStartCheckEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(event.structure.to_string());
+            match event.structure == "minecraft:village_plains" {
+                true => mod_api::Flow::Cancel,
+                false => mod_api::Flow::Continue,
+            }
+        }
+    }
+
+    /// A search for a structure the mods veto passes its places by without building the chunks'
+    /// starts, which would ask about the other structures too.
+    #[test]
+    #[ignore = "daily"]
+    fn a_vetoed_structure_is_searched_without_building_its_chunks() {
+        use horizon_client::vanillagen::{TerrainResources, VanillaTerrain};
+        use mod_api::StructureSearch;
+
+        with_game(|game| {
+            use crate::game::native_structure_rules as rules;
+            use horizon_world::native_worldgen_hooks as hooks;
+            // The first installation in the process stays.
+            let _ = hooks::install_structure_hooks(rules::structure_hooks());
+            if hooks::context().is_none() {
+                rules::tests::publish();
+            }
+            let search = |game: &mut Game<'_>| {
+                let directory = game.options.resources.join("worldgen");
+                let terrain = VanillaTerrain::for_dimension(
+                    TerrainResources {
+                        data: Some(&game.pack.data_changes),
+                        dir: &directory,
+                        registry: game.pack.assets.registry,
+                        biomes: world_biomes!(game),
+                        item_data: &game.res.core.item_data,
+                    },
+                    12345,
+                    "minecraft:overworld",
+                )
+                .unwrap();
+                game.end.set_locator(Some(Arc::new(terrain)));
+                let level = game.level("minecraft:overworld").unwrap();
+                let search = StructureSearch::new([0, 64, 0], 10);
+                level.find_nearest_structure(game, "minecraft:village_plains", search)
+            };
+            assert!(search(game).is_some(), "a plains village is near");
+            let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let mods = vec![mod_api::ModEntry::new(
+                "no_plains",
+                Box::new(NoPlains(asked.clone())),
+            )];
+            mod_platform::testing::with_mods(mods.into(), || assert_eq!(search(game), None));
+            let asked = asked.lock().unwrap();
+            assert!(!asked.is_empty());
+            assert!(
+                asked.iter().all(|s| s == "minecraft:village_plains"),
+                "{asked:?}"
+            );
+        });
+    }
+
     /// The nearest stronghold lies on vanilla's first ring: 3 strongholds at
     /// `4 * 32 + (nextDouble - 0.5) * 32 * 2.5` chunks from the origin, 88 to 168
     /// (`ConcentricRingsStructurePlacement` with distance 32), each then moved
