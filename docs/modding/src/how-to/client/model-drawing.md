@@ -475,6 +475,9 @@ fn render_worn_equipment(&self, _: &dyn ClientHost, event: &mut RenderWornEquipm
 }
 ```
 
+An armour trim's own light is `armor_trim_light(stack, light)`: write a packed light for the trim of the worn `stack`
+to glow over armour lit as before, on players, mobs, armour stands and in previews.
+
 - The slots (`EquipmentRenderSlot`) are `Head`, `Chest`, `Legs` and `Feet`; `Body` (a wolf's,
   horse's or nautilus's armour, a llama's carpet, a happy ghast's harness); `Elytra`, the wings,
   a slot of its own though worn in the chest slot; and `MainHand` and `OffHand`. `Head` also

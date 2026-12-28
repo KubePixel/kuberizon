@@ -195,15 +195,9 @@ fn posed_parts_are_the_poses_the_draw_made_and_change_nothing() {
         gpu(&villager, hidden),
         gpu(&villager, Default::default()) - 8
     );
-    let armour = [(
-        &*villager.kind.model,
-        [0.0, 0.0, 1.0, 1.0],
-        0xf0f0,
-        0,
-        false,
-    )];
+    let armour = [(&*villager.kind.model, [0.0, 0.0, 1.0, 1.0], 0xf0f0, 0, None)];
     for gpu_path in [false, true] {
-        let draw_armoured = |hidden, extra: &[(&Part, [f32; 4], u32, u32, bool)]| {
+        let draw_armoured = |hidden, extra: &[(&Part, [f32; 4], u32, u32, Option<u32>)]| {
             let mut out = Vec::new();
             let mut models = super::super::skin::SkinModels::default();
             let mut frame = crate::gfx::entity_skin::SkinFrame::default();

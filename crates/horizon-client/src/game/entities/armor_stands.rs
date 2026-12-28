@@ -339,6 +339,7 @@ pub(super) fn worn_equipment_layers<'a>(
         Some(horizon_client::mobs::render::WornPiece {
             layers: std::borrow::Cow::Borrowed(layers.as_slice()),
             trim,
+            trim_light: None,
         })
     });
     horizon_client::mobs::render::WornArmor { armor, body }
@@ -417,13 +418,13 @@ impl Game<'_> {
     }
     /// `HumanoidArmorLayer` for the player: (model, texture rect, colour,
     /// overlay) of each worn piece, head to feet.
-    pub(super) fn player_armor_layers(&self) -> Vec<(&Part, [f32; 4], u32, u32, bool)> {
+    pub(super) fn player_armor_layers(&self) -> Vec<(&Part, [f32; 4], u32, u32, Option<u32>)> {
         self.stack_armor_layers(&self.armor)
     }
     /// First-person armor with the helmet slot omitted before resolving its textures.
     pub(super) fn player_armor_layers_without_helmet(
         &self,
-    ) -> Vec<(&Part, [f32; 4], u32, u32, bool)> {
+    ) -> Vec<(&Part, [f32; 4], u32, u32, Option<u32>)> {
         let [_, chest, legs, feet] = self.armor.each_ref();
         self.armor_layers(
             [None, chest.as_ref(), legs.as_ref(), feet.as_ref()]
@@ -434,7 +435,7 @@ impl Game<'_> {
     pub(super) fn stack_armor_layers(
         &self,
         armor: &[Option<ItemStack>; 4],
-    ) -> Vec<(&Part, [f32; 4], u32, u32, bool)> {
+    ) -> Vec<(&Part, [f32; 4], u32, u32, Option<u32>)> {
         self.armor_layers(
             armor
                 .each_ref()
@@ -443,7 +444,7 @@ impl Game<'_> {
     }
     /// `HumanoidArmorLayer` for another player's model: the armour it wears
     /// (`extra.equipment`, head to feet).
-    pub(super) fn worn_armor_layers(&self, m: &Mob) -> Vec<(&Part, [f32; 4], u32, u32, bool)> {
+    pub(super) fn worn_armor_layers(&self, m: &Mob) -> Vec<(&Part, [f32; 4], u32, u32, Option<u32>)> {
         let e = &m.extra;
         self.armor_layers(
             horizon_items::equipment::ARMOR
@@ -470,6 +471,9 @@ impl Game<'_> {
             if Self::draws_own_armor_model(&stack.item) {
                 *piece = None;
                 continue;
+            }
+            if let Some(piece) = piece.as_mut().filter(|p| p.trim.is_some()) {
+                piece.trim_light = self.armor_trim_light(stack);
             }
             let listens = |hook| mod_api::__private::item_listens(hook, &stack.item);
             if !listens(mod_api::HookId::ArmorLayerTint)
@@ -501,7 +505,7 @@ impl Game<'_> {
     fn armor_layers(
         &self,
         worn: [Option<(&str, Option<&ItemStack>)>; 4],
-    ) -> Vec<(&Part, [f32; 4], u32, u32, bool)> {
+    ) -> Vec<(&Part, [f32; 4], u32, u32, Option<u32>)> {
         let assets = &self.armor_stand_assets;
         let emissive = self
             .res
@@ -589,13 +593,14 @@ impl Game<'_> {
                 let Some((color, first)) = shown_layer else {
                     continue;
                 };
-                out.push((part, uv, color, first, false));
+                out.push((part, uv, color, first, None));
                 // The layer's OptiFine emissive overlay, full bright without the glint.
                 if let Some(g) = emissive
                     .overlay(texture)
                     .and_then(|e| self.gui.atlas.sprites.get(e))
                 {
-                    out.push((part, [g.u0, g.v0, g.u1, g.v1], color, 0, true));
+                    let glow = Some(horizon_client::mobs::render::FULL_BRIGHT);
+                    out.push((part, [g.u0, g.v0, g.u1, g.v1], color, 0, glow));
                 }
             }
             if let Some(r) = stack
@@ -609,7 +614,8 @@ impl Game<'_> {
                     overlay,
                 )
             {
-                out.push((part, [r.u0, r.v0, r.u1, r.v1], color, overlay, false));
+                let light = stack.and_then(|s| self.armor_trim_light(s));
+                out.push((part, [r.u0, r.v0, r.u1, r.v1], color, overlay, light));
             }
         }
         out
@@ -2189,6 +2195,13 @@ impl Game<'_> {
             }
         }
     }
+    /// A stand wearing `chest` in light 0.
+    #[cfg(test)]
+    pub(in crate::game) fn dark_stand_wearing(&self, chest: ItemStack, out: &mut Vec<Vertex>) {
+        let mut stand = ArmorStand::new(0, Vec3::ZERO, 0.0);
+        stand.equipment[4] = Some(chest);
+        self.armor_stand_vertices(&stand, glam::Mat4::IDENTITY, 0, None, out);
+    }
     /// `ArmorStandRenderer.submit` for stand `a` under `base` (its
     /// `setupRotations`): the body, the hand and head items, the armour and
     /// the wings, at packed light `packed`. With `skin`, the stand's own models
@@ -2387,7 +2400,7 @@ impl Game<'_> {
                     trim,
                     0.0,
                     0xFFFF_FFFF,
-                    packed,
+                    self.armor_trim_light(stack).unwrap_or(packed),
                     overlay,
                     out,
                 );

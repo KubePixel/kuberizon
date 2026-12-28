@@ -1720,3 +1720,4 @@ port	com/mojang/blaze3d/platform/Window	selectCursor	1	inject,wrap	hook	pointer_
 port	net/minecraft/world/inventory/LoomMenu	setupResultSlot	1	inject,wrap	hook	menu_result	the result a loom shows for its inputs	crates/horizon-mod-vocab/src/hooks/menu_result.rs	
 port	net/minecraft/world/inventory/LoomMenu	slotsChanged	1	inject,wrap	hook	menu_result	the result a loom shows for its inputs	crates/horizon-mod-vocab/src/hooks/menu_result.rs	
 port	net/minecraft/world/inventory/SmithingMenu	createResult	1	inject,wrap	hook	menu_result	the result a smithing table shows for its inputs	crates/horizon-mod-vocab/src/hooks/menu_result.rs	
+port	net/minecraft/client/renderer/entity/layers/EquipmentLayerRenderer	renderLayers	1	modifyvariable	hook	armor_trim_light	the packed light of the trim submit	crates/horizon-mod-vocab/src/hooks/armor_trim_light.rs; test crates/horizon-client/src/game/native_hooks/armor_trim_light_tests.rs	

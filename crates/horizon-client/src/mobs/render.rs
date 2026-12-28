@@ -1204,6 +1204,8 @@ pub struct WornPiece<'a> {
     /// The atlas sprite of the stack's trim (`TrimTexture::sprite`): none without
     /// a trim, and on a baby's `humanoid_baby` layers.
     pub trim: Option<String>,
+    /// The packed light the trim is drawn in instead of the mob's (a mod's `armor_trim_light`).
+    pub trim_light: Option<u32>,
 }
 /// `EquipmentLayerRenderer.renderLayers` for the body slot: each layer of the
 /// body stack's asset on `model`, coloured by [`armor_tint`]; a layer whose
@@ -1820,7 +1822,7 @@ pub fn render_with(
     light: u32,
     data: &MobData,
     worn: &WornArmor,
-    extra: &[(&Part, [f32; 4], u32, u32, bool)],
+    extra: &[(&Part, [f32; 4], u32, u32, Option<u32>)],
     out: &mut Vec<Vertex>,
 ) {
     render_with_hidden(
@@ -1851,7 +1853,7 @@ pub fn render_with_hidden(
     light: u32,
     data: &MobData,
     worn: &WornArmor,
-    extra: &[(&Part, [f32; 4], u32, u32, bool)],
+    extra: &[(&Part, [f32; 4], u32, u32, Option<u32>)],
     hidden: mod_api::HiddenParts,
     mut parts: Option<&mut Option<mod_api::PosedParts>>,
     out: &mut Vec<Vertex>,
@@ -2244,7 +2246,7 @@ pub fn render_layers(
     light: u32,
     data: &MobData,
     worn: &WornArmor,
-    extra: &[(&Part, [f32; 4], u32, u32, bool)],
+    extra: &[(&Part, [f32; 4], u32, u32, Option<u32>)],
     parts: Option<&mut Option<mod_api::PosedParts>>,
     out: &mut Vec<Vertex>,
 ) {
@@ -2272,7 +2274,7 @@ pub fn render_layers_with_hidden(
     light: u32,
     data: &MobData,
     worn: &WornArmor,
-    extra: &[(&Part, [f32; 4], u32, u32, bool)],
+    extra: &[(&Part, [f32; 4], u32, u32, Option<u32>)],
     hidden: mod_api::HiddenParts,
     parts: Option<&mut Option<mod_api::PosedParts>>,
     out: &mut Vec<Vertex>,
@@ -2615,7 +2617,7 @@ fn render_visible(
     light: u32,
     data: &MobData,
     worn: &WornArmor,
-    extra: &[(&Part, [f32; 4], u32, u32, bool)],
+    extra: &[(&Part, [f32; 4], u32, u32, Option<u32>)],
     // `submit`'s `tintedColor` to draw the body in, or `None` for its layers only.
     paint: Option<u32>,
     hidden: mod_api::HiddenParts,
@@ -2850,8 +2852,8 @@ fn render_visible(
         draw_body(out, &mut skin);
     }
     // The worn armour's layers (and their emissive overlays, full bright).
-    for (part, uv, color, layer_overlay, glows) in extra {
-        let light = if *glows { FULL_BRIGHT } else { light };
+    for (part, uv, color, layer_overlay, own_light) in extra {
+        let light = own_light.unwrap_or(light);
         let start = out.len();
         draw(part, base, &poses, *uv, *color, light, *layer_overlay, out);
         // A mod's `render_worn_equipment` faded it: the armour's own colours are opaque.
@@ -2934,7 +2936,17 @@ fn render_visible(
             }
             &*lp
         };
-        let light = if full_bright { FULL_BRIGHT } else { light };
+        // The armour's trim layer ([`humanoid_armor`]) hides on its own and may have its own light.
+        let trim = layer.worn.is_some() && layer.texture.starts_with("horizon/trim/");
+        let trim_light = armor_slot(&layer.model)
+            .filter(|_| trim)
+            .and_then(|slot| super::gear::ARMOR.iter().position(|s| *s == slot))
+            .and_then(|i| worn.armor[i].as_ref()?.trim_light);
+        let light = match trim_light {
+            _ if full_bright => FULL_BRIGHT,
+            Some(own) => own,
+            None => light,
+        };
         // EquipmentLayerRenderer draws armour with OverlayTexture.NO_OVERLAY: never
         // the hurt tint, the armour glint (`ARMOR_GLINT`) when enchanted.
         let overlay = match armor_slot(&layer.model) {
@@ -2946,8 +2958,6 @@ fn render_visible(
         let (color, overlay) = match layer.worn {
             Some(slot) => {
                 let base_part = mod_api::EquipmentRenderPart::Base;
-                // The armour's trim layer ([`humanoid_armor`]) also hides on its own.
-                let trim = layer.texture.starts_with("horizon/trim/");
                 if trim && shown.hides(slot, mod_api::EquipmentRenderPart::Trim) {
                     continue;
                 }
@@ -3585,32 +3595,33 @@ mod tests {
         let (mob, data) = humanoid_zombie();
         let atlas = |_: &str| Some([0.0, 0.0, 1.0, 1.0]);
         let armour = mob.kind.model.clone();
-        let extra = [(&*armour, [0.0, 0.0, 1.0, 1.0], 0xFFFF_FFFF, 0, false)];
+        let extra = [(&*armour, [0.0, 0.0, 1.0, 1.0], 0xFFFF_FFFF, 0, None)];
         let hide = |parts: &[mod_api::HumanoidPart]| {
             let mut hidden = mod_api::HiddenParts::default();
             parts.iter().for_each(|part| hidden.hide(*part));
             hidden
         };
-        let draw_parts = |hidden: mod_api::HiddenParts,
-                          extra: &[(&Part, [f32; 4], u32, u32, bool)]| {
-            let (mut out, mut parts) = (Vec::new(), None);
-            render_with_hidden(
-                &mob,
-                0.5,
-                glam::DVec3::ZERO,
-                &atlas,
-                0xf0f0,
-                &data,
-                &Default::default(),
-                extra,
-                hidden,
-                Some(&mut parts),
-                &mut out,
-            );
-            (out.len(), parts.expect("a humanoid"))
+        let draw_parts =
+            |hidden: mod_api::HiddenParts, extra: &[(&Part, [f32; 4], u32, u32, Option<u32>)]| {
+                let (mut out, mut parts) = (Vec::new(), None);
+                render_with_hidden(
+                    &mob,
+                    0.5,
+                    glam::DVec3::ZERO,
+                    &atlas,
+                    0xf0f0,
+                    &data,
+                    &Default::default(),
+                    extra,
+                    hidden,
+                    Some(&mut parts),
+                    &mut out,
+                );
+                (out.len(), parts.expect("a humanoid"))
+            };
+        let draw = |hidden, extra: &[(&Part, [f32; 4], u32, u32, Option<u32>)]| {
+            draw_parts(hidden, extra).0
         };
-        let draw =
-            |hidden, extra: &[(&Part, [f32; 4], u32, u32, bool)]| draw_parts(hidden, extra).0;
         let whole = draw(hide(&[]), &[]);
         let one_face = 4;
         assert_eq!(
@@ -3680,6 +3691,7 @@ mod tests {
                         .map(|_| WornPiece {
                             layers: std::borrow::Cow::Borrowed(&iron[..]),
                             trim: None,
+                            trim_light: None,
                         })
                 }),
                 body: None,
@@ -3755,6 +3767,33 @@ mod tests {
         assert_eq!(scoped(shown).len(), 3 * whole);
         assert_eq!(shown_equipment(), EquipmentRender::new());
         assert_eq!(colors(&draw(&mob)), colors(&worn));
+
+        // A trim's own light (`armor_trim_light`) is its layer's alone, slot by slot.
+        let piece = |trim_light| WornPiece {
+            layers: std::borrow::Cow::Borrowed(&iron[..]),
+            trim: Some("horizon/trim/minecraft:coast/minecraft:gold".to_owned()),
+            trim_light,
+        };
+        let worn = WornArmor {
+            armor: [Some(piece(Some(0x4040))), None, None, Some(piece(None))],
+            body: None,
+        };
+        let mut out = Vec::new();
+        render_with_hidden(
+            &mob,
+            0.5,
+            glam::DVec3::ZERO,
+            &atlas,
+            0x20,
+            &data,
+            &worn,
+            &[],
+            Default::default(),
+            None,
+            &mut out,
+        );
+        let lights: Vec<_> = out.chunks(whole).map(|layer| layer[0].light).collect();
+        assert_eq!(lights, [0x20, 0x20, 0x4040, 0x20, 0x20]);
     }
 
     #[test]
@@ -4424,7 +4463,7 @@ mod tests {
                 0xf0f0,
                 &data,
                 &Default::default(),
-                &[(part, [0.5, 0.5, 0.75, 0.75], 0xFFFF_FFFF, overlay, false)],
+                &[(part, [0.5, 0.5, 0.75, 0.75], 0xFFFF_FFFF, overlay, None)],
                 &mut vertices,
             );
             let (armour, body): (Vec<&Vertex>, Vec<&Vertex>) =
@@ -5146,8 +5185,14 @@ mod emissive_tests {
         let atlas = |_: &str| Some([0.0, 0.0, 0.5, 0.5]);
         let part = m.kind.model.clone();
         let extra = [
-            (part.as_ref(), [0.5, 0.0, 1.0, 0.5], 0xFFFF_FFFF, 0, false),
-            (part.as_ref(), [0.5, 0.5, 1.0, 1.0], 0xFFFF_FFFF, 0, true),
+            (part.as_ref(), [0.5, 0.0, 1.0, 0.5], 0xFFFF_FFFF, 0, None),
+            (
+                part.as_ref(),
+                [0.5, 0.5, 1.0, 1.0],
+                0xFFFF_FFFF,
+                0,
+                Some(FULL_BRIGHT),
+            ),
         ];
         let mut out = Vec::new();
         render_with(
