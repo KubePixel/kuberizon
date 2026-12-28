@@ -11,3 +11,4 @@ horizon-client game::native_hooks::armor_trim_light_tests::a_mod_lights_the_trim
 horizon-client game::native_pack_screen_tests::a_mods_screen_stands_in_for_the_pack_screens lib daily resources
 horizon-client game::pack_finders::tests::a_mod_offers_the_packs_of_a_folder lib daily resources
 horizon-client game::native_hooks::sky_attributes::tests::a_mod_changes_the_frames_sky lib daily resources
+horizon-client game::native_hooks::weather_column::tests::a_mod_colours_the_rain lib daily resources

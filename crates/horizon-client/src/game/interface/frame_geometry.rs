@@ -578,6 +578,7 @@ impl Game<'_> {
             .filter(|_| self.pack_ids.is_none() && self.native_shaders.picked.is_empty());
         let mut rain = Vec::new();
         let mut snow_vertices = Vec::new();
+        let asked = mod_api::__private::listened(mod_api::HookId::WeatherColumn);
         // Saturation keeps extreme camera coordinates from overflowing the loop.
         for z in cz.saturating_sub(radius)..=cz.saturating_add(radius) {
             for x in cx.saturating_sub(radius)..=cx.saturating_add(radius) {
@@ -615,8 +616,12 @@ impl Game<'_> {
                     v_offset: 0.0,
                     light_coords: lc,
                 };
-                let r = if snow { snow_tex } else { rain_tex };
-                let vertices = weather::vertices(
+                let mut r = if snow { snow_tex } else { rain_tex };
+                let mut color = [1.0; 3];
+                if asked {
+                    (color, r) = self.weather_column_look([x, y0, z], snow, r);
+                }
+                let mut vertices = weather::vertices(
                     &column,
                     parameters,
                     snow,
@@ -625,6 +630,11 @@ impl Game<'_> {
                     intensity,
                     [r.u0, r.v0, r.u1 - r.u0, r.v1 - r.v0],
                 );
+                if color != [1.0; 3] {
+                    for vertex in &mut vertices {
+                        vertex.color = weather::tint(vertex.color, color);
+                    }
+                }
                 if snow {
                     snow_vertices.extend(vertices);
                 } else {

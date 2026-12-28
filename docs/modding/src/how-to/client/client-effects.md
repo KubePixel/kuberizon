@@ -250,6 +250,22 @@ It is asked once a frame, so blend towards a new look over some ticks instead of
 water, lava, blindness and darkness still act on top. The size and shape of the clouds, the sun and the moon can't
 be changed here: draw your own clouds with `render_environment_effect`.
 
+## Colouring the rain
+
+`weather_column` is asked for each column of rain or snow about to be drawn, with the block `pos` of its lower end:
+
+```rust,ignore
+fn weather_column(&self, host: &dyn ClientHost, event: &mut WeatherColumnEvent<'_>) {
+    if !event.snow {
+        *event.color = water_colour(host, event.pos); // multiplies the texture
+        *event.texture = Some("mymod:environment/pale_rain".to_owned());
+    }
+}
+```
+
+The texture is `assets/mymod/textures/environment/pale_rain.png`; without one the pack's stays. It runs for up to 961
+columns a frame, so keep a colour once worked out. The splashes on the ground are `rain_particle`'s.
+
 ## Showing another time or weather
 
 `sky_environment` lets a client mod show the local player another time of day or weather, for example noon

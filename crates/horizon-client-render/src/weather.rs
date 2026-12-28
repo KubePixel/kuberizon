@@ -218,6 +218,15 @@ pub fn vertices(
     })
 }
 
+/// A vertex's packed colour (red in the low byte) multiplied by `tint`, its alpha kept.
+pub fn tint(color: u32, tint: [f32; 3]) -> u32 {
+    let mut channels = color.to_le_bytes();
+    for (channel, by) in channels.iter_mut().zip(tint) {
+        *channel = (f32::from(*channel) * by).round() as u8;
+    }
+    u32::from_le_bytes(channels)
+}
+
 /// `createRainColumnInstance`.
 #[allow(clippy::too_many_arguments)]
 pub fn rain_column(
@@ -414,6 +423,11 @@ fn pieces(a: f32, b: f32) -> impl Iterator<Item = (f32, f32)> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_tint_keeps_the_fade() {
+        assert_eq!(tint(0x7F_FF_FF_FF, [1.0; 3]), 0x7F_FF_FF_FF);
+        assert_eq!(tint(0x7F_FF_FF_FF, [0.0, 0.5, 1.0]), 0x7F_FF_80_00);
+    }
     #[test]
     fn column_size_table_matches_original_arithmetic() {
         for z in 0..32 {
