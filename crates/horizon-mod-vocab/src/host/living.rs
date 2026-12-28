@@ -18,6 +18,12 @@ pub trait LivingHost {
     /// player's `absorption`; the rest answer None there. API 382.
     #[access(WorldOnly)]
     fn living(&self, entity: EntityRef) -> Option<LivingRef>;
+    /// Side: both.
+    /// The colour of effect `id` (`minecraft:speed`, or a mod's), `0xRRGGBB`
+    /// (`MobEffect.getColor`), after the resource packs and mods that change it. None for an
+    /// effect that is not registered.
+    #[access(WorldOnly)]
+    fn mob_effect_color(&self, id: &str) -> Option<u32>;
 }
 /// The handles' reads of the `living` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

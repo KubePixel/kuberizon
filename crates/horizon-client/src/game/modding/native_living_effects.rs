@@ -143,6 +143,10 @@ impl Game<'_> {
         }
     }
 
+    /// `MobEffect.getColor` of effect `id`, as the packs and mods show it.
+    pub(super) fn mob_effect_color(&self, id: &str) -> Option<u32> {
+        horizon_client_core::potions::effect(id).map(|e| e.shown_color())
+    }
     /// The entity's instance of `effect` (`LivingEntity.getEffect`): its id
     /// namespaced as the registry has it, the ticks left (-1 infinite), the
     /// amplifier and the flags. The effect is a registration-slot key resolved at load.
@@ -829,6 +833,11 @@ mod tests {
                 zombie,
                 mod_platform::__private::part_tests::effect_key("minecraft:speed")
             ));
+
+            // MobEffects.SPEED and POISON.
+            assert_eq!(game.mob_effect_color("minecraft:speed"), Some(3402751));
+            assert_eq!(game.mob_effect_color("minecraft:poison"), Some(8889187));
+            assert_eq!(game.mob_effect_color("minecraft:no_such_effect"), None);
 
             // remove_all_effects takes the rest, and says when there was none.
             assert!(game.living_remove_all_effects(zombie));

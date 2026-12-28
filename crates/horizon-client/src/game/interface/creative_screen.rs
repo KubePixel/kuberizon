@@ -1,6 +1,7 @@
 //! The creative inventory screen (`CreativeModeInventoryScreen`): its tabs, pages, tooltips,
 //! trash slot, search box and clicks.
 use super::*;
+use crate::game::api_values::TryIntoApi;
 
 impl Game<'_> {
     /// `CreativeModeInventoryScreen.hasPermissions` (`canUseGameMasterBlocks`
@@ -62,6 +63,36 @@ impl Game<'_> {
     pub(in crate::game) fn creative_search_items(&mut self) -> Vec<ItemStack> {
         self.refresh_creative_tabs();
         self.creative_screen.search_items().to_vec()
+    }
+    /// `ServerHost::creative_tabs`. The server's own copy of the tabs: no screen shows it.
+    pub(in crate::game) fn creative_tabs(
+        &mut self,
+        operator: bool,
+    ) -> Vec<mod_api::CreativeTabContents> {
+        if !self.is_logical_server() {
+            return Vec::new();
+        }
+        let enchantments = Arc::clone(self.item_enchantments());
+        self.creative_screen.set_enchantments(enchantments);
+        if self.creative_screen.tabs_to_build(operator).is_some() {
+            self.creative_screen
+                .build(operator, Vec::new(), &self.pack.names);
+        }
+        let main_search = self.creative_screen.search_tab();
+        let tabs = self.creative_screen.tabs.iter().enumerate();
+        tabs.filter(|(i, t)| Some(*i) != main_search && !t.inventory && !t.hotbar)
+            .filter_map(|(_, t)| {
+                // A stack this side cannot name is left out.
+                let api = |stack: &ItemStack| stack.clone().try_into_api().ok();
+                let items = t.items.iter().filter_map(api).collect();
+                Some(mod_api::CreativeTabContents::new(
+                    t.id.clone(),
+                    t.title.clone(),
+                    api(&t.icon)?,
+                    items,
+                ))
+            })
+            .collect()
     }
     /// `ClientHost::rebuild_creative_tabs`.
     pub(in crate::game) fn rebuild_creative_tabs(&mut self) {

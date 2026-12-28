@@ -900,6 +900,33 @@ impl InteractionResult {
     }
 }
 
+/// A tab of the creative inventory with its stacks, from `ServerHost::creative_tabs`.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct CreativeTabContents {
+    /// The tab's registry id: `minecraft:building_blocks`.
+    pub id: String,
+    /// Its name, in English for vanilla's.
+    pub title: String,
+    /// The stack drawn on the tab.
+    pub icon: ItemStack,
+    /// Its stacks, in order.
+    pub items: Vec<ItemStack>,
+}
+
+impl CreativeTabContents {
+    /// Tab `id`, called `title`, showing `icon` and listing `items`.
+    pub fn new(id: String, title: String, icon: ItemStack, items: Vec<ItemStack>) -> Self {
+        Self {
+            id,
+            title,
+            icon,
+            items,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

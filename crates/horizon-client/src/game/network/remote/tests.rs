@@ -5823,6 +5823,28 @@ fn a_client_reads_what_every_entity_shows() {
         assert_eq!(shown(game, 64), Some(none));
         assert_eq!(shown(game, 65), None);
 
+        // What a mob of one kind does.
+        use mod_api::MobAct as Act;
+        let byte = |v| (s::BYTE, Value::Byte(v));
+        let bool = |v| (s::BOOLEAN, Value::Bool(v));
+        let acts = [
+            (90, "bat", Act::Resting, 16, [byte(1), byte(0)]),
+            (91, "cat", Act::Lying, 21, [bool(true), bool(false)]),
+            (92, "fox", Act::Sleeping, 19, [byte(32), byte(1)]),
+            (93, "creeper", Act::Ignited, 18, [bool(true), bool(false)]),
+            (94, "vex", Act::Charging, 16, [byte(1), byte(0)]),
+        ];
+        for (id, kind, act, index, values) in acts {
+            mob(game, id, &format!("minecraft:{kind}"));
+            for ((serializer, value), does) in values.into_iter().zip([true, false]) {
+                data(game, id, vec![(index, serializer, value)]);
+                let entity = game.entity(id as u32).unwrap();
+                assert_eq!(entity.mob_act(game, act), Some(does), "{kind}");
+            }
+            let cow = game.entity(65).unwrap();
+            assert_eq!(cow.mob_act(game, act), None);
+        }
+
         // Displays and what is no mob.
         track(game, 70, "minecraft:block_display");
         track(game, 71, "minecraft:item_display");

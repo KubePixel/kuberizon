@@ -761,6 +761,23 @@ impl Game<'_> {
             _ => None,
         }
     }
+    /// Whether the mob does `act` now ([`mod_api::MobAct`]).
+    pub(super) fn entity_mob_act(&self, entity: EntityRef, act: mod_api::MobAct) -> Option<bool> {
+        use horizon_client::mobs::{bat, fox};
+        use mod_api::MobAct as A;
+        let Target::Mob(id) = self.native_entity_read_target(entity)? else {
+            return None;
+        };
+        let mob = self.mobs.iter().find(|m| m.id == id)?;
+        match (act, mob.species()) {
+            (A::Resting, Species::Bat) => Some(bat::resting(mob)),
+            (A::Sleeping, Species::Fox) => Some(fox::flag(mob, fox::SLEEPING)),
+            (A::Lying, Species::Cat)
+            | (A::Ignited, Species::Creeper)
+            | (A::Charging, Species::Vex) => Some(mob.extra.flag),
+            _ => None,
+        }
+    }
     /// Sets the entity's frozen ticks (`Entity.setTicksFrozen`).
     pub(super) fn entity_set_ticks_frozen(&mut self, entity: EntityRef, ticks: i32) -> bool {
         match self.native_entity_target(entity) {

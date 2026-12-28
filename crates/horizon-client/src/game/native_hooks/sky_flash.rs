@@ -7,10 +7,14 @@ impl Game<'_> {
             return false;
         }
         let mut cancel = false;
-        self.fire_sky_flash(mod_api::__private::SkyFlashCall {
+        self.native_sky_flash(mod_api::__private::SkyFlashCall {
             cancel: &mut cancel,
         });
         !cancel
+    }
+    /// Lightning is about to light the sky; a mod may leave it dark.
+    pub(in crate::game) fn native_sky_flash(&self, call: mod_api::__private::SkyFlashCall<'_>) {
+        self.fire_sky_flash(call);
     }
 }
 

@@ -59,7 +59,7 @@ impl ParticleEngine {
             particle.serial = self.serial;
             // The mods' `particle_created`, after the packs'; the provider has drawn already.
             match hooks::particle_created(options, p, v, self.source, &mut particle) {
-                hooks::Created::Keep => {}
+                hooks::Created::Keep => hooks::particle_traits(options, p, v, &mut particle),
                 hooks::Created::Cancel => return,
                 hooks::Created::Replace(replacement) => {
                     // shortcut: the replacement skips the packs' Polytone modifiers; apply them

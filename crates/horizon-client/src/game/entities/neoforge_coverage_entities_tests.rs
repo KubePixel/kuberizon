@@ -518,6 +518,31 @@ fn a_mod_adds_a_stack_to_a_creative_tab() {
     );
 }
 
+/// `ServerHost::creative_tabs`: a server lists the item tabs with their stacks, the operator's
+/// only when asked for, and neither the search nor the inventory tab.
+#[test]
+#[ignore = "daily"]
+fn a_server_lists_the_creative_tabs() {
+    with_probe(TabProbe, |game| {
+        let ids = |tabs: &[mod_api::CreativeTabContents]| -> Vec<String> {
+            tabs.iter().map(|t| t.id.clone()).collect()
+        };
+        let all = game.creative_tabs(true);
+        assert!(ids(&all).contains(&"minecraft:op_blocks".to_string()));
+        let tabs = game.creative_tabs(false);
+        let ids = ids(&tabs);
+        assert_eq!(ids[0], "minecraft:building_blocks");
+        for absent in ["op_blocks", "search", "inventory", "hotbar"] {
+            assert!(!ids.contains(&format!("minecraft:{absent}")), "{absent}");
+        }
+        assert_eq!(tabs[0].title, "Building Blocks");
+        let name = |stack: &mod_api::ItemStack| mod_api::__private::item_key_id(stack.item());
+        assert_eq!(name(&tabs[0].icon), Some("minecraft:bricks"));
+        assert_eq!(name(&tabs[0].items[0]), Some("minecraft:oak_log"));
+        assert!(tabs.iter().all(|t| !t.items.is_empty()));
+    });
+}
+
 /// A mod whose stacks change with its settings: `rebuild_creative_tabs` asks for them again, where
 /// the tabs are otherwise built once (`CreativeModeTabs.tryRebuildTabContents`).
 #[test]

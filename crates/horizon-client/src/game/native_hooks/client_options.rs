@@ -1,6 +1,23 @@
 use super::*;
 use mod_api::CloudStatus;
 
+/// The setting that keeps block entities of `kind` with the chunk.
+fn cache_switch(
+    g: &mut horizon_client::graphics::Graphics,
+    kind: mod_api::BlockEntityCache,
+) -> &mut bool {
+    use mod_api::BlockEntityCache as K;
+    match kind {
+        K::ShulkerBoxes => &mut g.cache_shulker_boxes,
+        K::Signs => &mut g.cache_signs,
+        K::DecoratedPots => &mut g.cache_decorated_pots,
+        K::Bells => &mut g.cache_bells,
+        K::Chests => &mut g.cache_chests,
+        K::Banners => &mut g.cache_banners,
+        K::CopperGolemStatues => &mut g.cache_copper_golem_statues,
+    }
+}
+
 /// Helpers for native mods, kept as stable as the hook points.
 // Native mods use these; nothing in Horizon does.
 #[allow(dead_code)]
@@ -116,6 +133,22 @@ impl Game<'_> {
         self.settings.extras.fullbright = on;
         self.settings.save(&Self::options_path());
         true
+    }
+    /// `ClientHost::block_entity_cache`.
+    pub(in crate::game) fn block_entity_cache(&self, kind: mod_api::BlockEntityCache) -> bool {
+        *cache_switch(&mut self.settings.horizon.clone(), kind)
+    }
+    /// `ClientHost::set_block_entity_cache`: the switch set and saved.
+    pub(in crate::game) fn set_block_entity_cache(
+        &mut self,
+        kind: mod_api::BlockEntityCache,
+        on: bool,
+    ) {
+        let switch = cache_switch(&mut self.settings.horizon, kind);
+        if *switch != on {
+            *switch = on;
+            self.settings.save(&Self::options_path());
+        }
     }
     /// `ClientHost::set_render_distance`: the option set and applied, not saved.
     pub(in crate::game) fn set_render_distance(&mut self, chunks: i32) -> bool {
@@ -361,6 +394,31 @@ mod tests {
             game.answer_link_prompt(false);
             assert_eq!(game.menu_blur(), None);
             assert!(sharp(game) > bare, "the chat screen is back");
+        });
+    }
+
+    /// Each kind has its own switch.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_turns_the_cache_of_one_kind_of_block_entity() {
+        use mod_api::BlockEntityCache as K;
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let kinds = [
+                K::ShulkerBoxes,
+                K::Signs,
+                K::DecoratedPots,
+                K::Bells,
+                K::Chests,
+                K::Banners,
+                K::CopperGolemStatues,
+            ];
+            let read = |game: &crate::game::Game<'_>| kinds.map(|k| game.block_entity_cache(k));
+            for (i, kind) in kinds.into_iter().enumerate() {
+                let mut want = read(game);
+                want[i] = !want[i];
+                game.set_block_entity_cache(kind, want[i]);
+                assert_eq!(read(game), want, "{kind:?}");
+            }
         });
     }
 

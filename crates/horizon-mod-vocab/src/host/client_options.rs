@@ -89,6 +89,16 @@ pub trait ClientOptionsClientHost {
     #[access(ClientSetup)]
     fn set_fullbright(&mut self, on: bool) -> bool;
     /// Side: client.
+    /// Whether block entities of `kind` that stand still are drawn with the chunk (Video
+    /// Settings, Block Entities) and not each frame.
+    #[access(ClientSetup)]
+    fn block_entity_cache(&self, kind: BlockEntityCache) -> bool;
+    /// Side: client.
+    /// Turns that on or off for `kind`, saved with the rest of the settings as the Video
+    /// settings' switch does; the next frame draws it.
+    #[access(ClientSetup)]
+    fn set_block_entity_cache(&mut self, kind: BlockEntityCache, on: bool);
+    /// Side: client.
     /// Sets the Render Distance option to `chunks` (`Options.renderDistance().set`), applied at
     /// once as the Video Settings slider applies it: the world redraws and the server is told
     /// the new view distance. Not saved to `options.txt` (vanilla saves when the options screen

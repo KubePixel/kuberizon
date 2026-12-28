@@ -36,6 +36,9 @@ living entity's id), so a mod can swap only an effect's swirls without keying on
 particle by its own random factor, so a mod need not recover it from the darkened `color`.
 Version 6 adds `serial`, this particle's own number, which `particles_tick_post` gives back: key a map on
 it for what a Mixin would keep in a `@Unique` field on `Particle`, and drop the numbers no longer listed.
+`Hooks::particle_traits` follows it for each particle it kept: `light` set to `Some(240)` draws the particle at
+full block light for its whole life, as a Mixin answering `getLightCoords` does, and `lifetime` is how many ticks
+it lives, to read or change.
 
 `ClientHost::add_particle_with(options, at, velocity, override_limiter, always_show)` is
 `ClientLevel.addParticle` with vanilla's two flags: `override_limiter` draws past 32 blocks and under

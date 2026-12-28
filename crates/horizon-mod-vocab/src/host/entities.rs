@@ -748,6 +748,11 @@ pub trait EntitiesBackend {
     /// kind [`EntityShown`] does not name and for a stale handle.
     #[access(WorldOnly)]
     fn entity_shown(&self, entity: EntityRef, partial: f32) -> Option<EntityShown>;
+    /// Side: both.
+    /// Whether the mob does `act` now; see [`MobAct`]. On a client, any mob its server shows it.
+    /// None for a mob of another kind than the act's, for another entity and for a stale handle.
+    #[access(WorldOnly)]
+    fn entity_mob_act(&self, entity: EntityRef, act: MobAct) -> Option<bool>;
 }
 /// The handles' writes of the `entities` area, implemented by the game and reached through [`BackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

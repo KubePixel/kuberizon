@@ -90,6 +90,8 @@ enum Light {
     Firefly,
     /// A Polytone particle's `light_level`: block light at least this level.
     MinBlock(u8),
+    /// A mod's `light` in `particle_traits`: block light plus sky light shifted left by 16.
+    Fixed(u32),
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Behaviour {
@@ -872,6 +874,7 @@ impl Particle {
                 (sky, (block + (b.clamp(0.0, 1.0) * 240.0) as u32).min(240))
             }
             Light::MinBlock(level) => (sky, block.max(u32::from(level) * 16)),
+            Light::Fixed(light) => ((light >> 16).min(240), (light & 0xFFFF).min(240)),
             Light::Firefly => (
                 0,
                 (255.0 * fade_amount(self.lifetime_progress(self.age as f32 + partial), 0.1, 0.3))

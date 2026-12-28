@@ -12,6 +12,37 @@ pub fn native_particle_created(call: mod_api::__private::ParticleCreatedCall<'_>
     mod_api::dispatch_particle_created(call);
 }
 
+/// Hook point for native mods (`particle_traits`, vanilla's `Particle.getLightCoords` and
+/// `setLifetime`): the light and lifetime of a particle `particle_created` kept.
+#[inline(never)]
+pub fn native_particle_traits(call: mod_api::__private::ParticleTraitsCall<'_>) {
+    mod_api::dispatch_particle_traits(call);
+}
+
+/// The mods' `particle_traits` for `particle`, just made of `options`.
+pub(super) fn particle_traits(
+    options: &ParticleOptions,
+    position: [f64; 3],
+    velocity: [f64; 3],
+    particle: &mut Particle,
+) {
+    if !mod_api::__private::listened(HookId::ParticleTraits) {
+        return;
+    }
+    let mut light = None;
+    native_particle_traits(mod_api::__private::ParticleTraitsCall {
+        particle: &particle_id(options),
+        position,
+        velocity,
+        serial: particle.serial,
+        light: &mut light,
+        lifetime: &mut particle.lifetime,
+    });
+    if let Some(light) = light {
+        particle.light = super::Light::Fixed(light);
+    }
+}
+
 /// What the mods' `particle_created` decided for a particle just made.
 pub(super) enum Created {
     Keep,

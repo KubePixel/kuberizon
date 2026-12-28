@@ -24,3 +24,5 @@ horizon-client game::native_hooks::screen_init_post_tests::a_mods_screen_over_an
 horizon-client game::native_hooks::sky_body::tests::a_mod_places_the_sun_and_hides_the_moon lib daily resources
 horizon-client game::native_hooks::render_lightning_bolt::tests::a_mod_leaves_out_a_bolt lib daily resources
 horizon-client game::native_hooks::sky_flash::tests::a_mod_leaves_out_the_flash_of_lightning lib daily resources
+horizon-client game::native_hooks::client_options::tests::a_mod_turns_the_cache_of_one_kind_of_block_entity lib daily resources
+horizon-client game::neoforge_coverage_entities_tests::a_server_lists_the_creative_tabs lib daily resources

@@ -321,6 +321,28 @@ pub enum CloudStatus {
     Fancy,
 }
 
+/// A kind of block entity Horizon can keep with the chunk's mesh instead of drawing it each frame
+/// (Video Settings, Block Entities), for `ClientHost::block_entity_cache`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// exhaustive: a closed set, the switches the settings have
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum BlockEntityCache {
+    /// Shulker boxes.
+    ShulkerBoxes,
+    /// The text of signs (their boards are always part of the chunk).
+    Signs,
+    /// Decorated pots.
+    DecoratedPots,
+    /// Bells.
+    Bells,
+    /// Chests, ender chests and trapped chests.
+    Chests,
+    /// Banners.
+    Banners,
+    /// Copper golem statues.
+    CopperGolemStatues,
+}
+
 /// A snapshot of the client's GUI and accessibility preferences.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // exhaustive: the game builds it with a literal; mods only read it

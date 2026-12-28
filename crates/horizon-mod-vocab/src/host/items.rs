@@ -116,6 +116,15 @@ pub trait ItemsHost {
 #[horizon_mod_api_macros::host_area]
 pub trait ItemsServerHost {
     /// Side: server.
+    /// The tabs of the creative inventory that list items, in order, with vanilla's stacks and
+    /// those of the content mods' tabs (`CreativeModeTabs.tabs()` after `buildAllTabContents`);
+    /// `operator` asks for the operator items too (`hasPermissions`). Without the search, saved
+    /// toolbars and survival inventory tabs, and without the stacks
+    /// `build_creative_mode_tab_contents` adds, which only clients ask for. Each call builds
+    /// the whole list: keep it. Empty on a client.
+    #[access(WorldOnly)]
+    fn creative_tabs(&mut self, operator: bool) -> Vec<CreativeTabContents>;
+    /// Side: server.
     /// Drop one item as DefaultDispenseItemBehavior does. For a dispenser hook:
     /// return this remainder in its answer with `CLICK`; the caller plays the
     /// answer's event and smoke once. A client, another dimension or an unloaded

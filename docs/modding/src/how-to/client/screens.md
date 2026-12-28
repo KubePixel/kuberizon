@@ -93,6 +93,9 @@ do.
 takes extra stacks for the search results; `event.tab` is the tab searched, a mod's own search tab too. Tabs are built
 once: after your settings change what a tab holds, call `host.rebuild_creative_tabs()`.
 
+A server has them too: `ServerHost::creative_tabs(operator)` gives each item tab's id, title, icon and stacks, for a
+chest menu that hands them out. It leaves out what `build_creative_mode_tab_contents` adds, which only clients ask for.
+
 ## A config screen in the Mods list
 
 A config screen for Options > Mods (NeoForge's `IConfigScreenFactory`) is `config_screen`: only your mod is asked,

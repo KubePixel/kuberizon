@@ -1416,6 +1416,23 @@ impl ApplyEffectTickEvent<'_> {
     }
 }
 
+/// What a mob of one kind may be doing, as its entity data says (`EntityRef::mob_act`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum MobAct {
+    /// A bat that hangs (`Bat.isResting`).
+    Resting,
+    /// A cat that lies down, beside its owner's bed (`Cat.isLying`).
+    Lying,
+    /// A fox that sleeps (`Fox.isSleeping`).
+    Sleeping,
+    /// A creeper lit with a flint and steel (`Creeper.isIgnited`).
+    Ignited,
+    /// A vex that charges (`Vex.isCharging`).
+    Charging,
+}
+
 /// What an entity shows that only its own kind has (`EntityRef::shown`).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]

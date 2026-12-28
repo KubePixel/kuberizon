@@ -59,6 +59,12 @@ impl Hooks for Listener {
         }
         Flow::Continue
     }
+    fn particle_traits(&self, event: &mut mod_api::ParticleTraitsEvent<'_>) {
+        if *self.answer.lock().unwrap() {
+            *event.light = Some(240);
+            event.lifetime = 77;
+        }
+    }
     fn rain_particle(&self, event: &mut mod_api::RainParticleEvent<'_>) -> Flow {
         if *self.answer.lock().unwrap() {
             if event.position[0] < 0.0 {
@@ -186,7 +192,7 @@ fn a_mod_hears_and_cancels_a_vanilla_blocks_display_tick() {
 }
 
 /// The live particles once the engine has taken the queued ones in.
-fn live(game: &mut crate::game::Game<'_>) -> Vec<(ParticleType, [f32; 4], f32)> {
+fn live(game: &mut crate::game::Game<'_>) -> Vec<(ParticleType, [f32; 4], f32, u32, i32)> {
     let level = ParticleLevel {
         world: &game.world,
         facts: game.res.facts(),
@@ -199,7 +205,10 @@ fn live(game: &mut crate::game::Game<'_>) -> Vec<(ParticleType, [f32; 4], f32)> 
     let live = game
         .particles
         .live()
-        .map(|p| (p.ty, p.rgba, p.size))
+        .map(|p| {
+            let light = game.particles.snapshot(p).quad.unwrap().light;
+            (p.ty, p.rgba, p.size, light, p.lifetime)
+        })
         .collect();
     game.particles.clear();
     live
@@ -235,6 +244,9 @@ fn a_mod_cancels_or_recolours_each_particle_as_it_is_made() {
         assert_eq!(edited[0].1, [0.25, 0.5, 0.75, 1.0]);
         // Same seeds: the smoke drew its size before the mod tripled it.
         assert!(edited[0].2 > smoke_size * 2.0);
+        // Full sky light and no block light around it; the mod's block light alone replaces both.
+        assert_eq!((vanilla[1].3, edited[0].3), (240 << 16, 240));
+        assert_eq!(edited[0].4, 77);
         assert_eq!(
             *listener.created.lock().unwrap(),
             ["minecraft:flame", "minecraft:smoke"].repeat(2)
