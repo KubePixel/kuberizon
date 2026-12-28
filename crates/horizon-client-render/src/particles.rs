@@ -2150,11 +2150,14 @@ impl ParticleEngine {
                     .unwrap_or(0);
                 q.set = Some(set);
                 q.behaviour = Behaviour::Controlled { translucent: true };
-                q.controller = Some(Box::new(native::Provided::new(
-                    provider,
-                    frame as u32,
-                    o.params.clone(),
-                )));
+                let mut provided = native::Provided::new(provider, frame as u32, o.params.clone());
+                if let Some(frame) = provided.created(&mut q) {
+                    self.set_sprite_frame(&mut q, frame);
+                }
+                if q.removed {
+                    return None;
+                }
+                q.controller = Some(Box::new(provided));
             }
             return Some(q);
         }

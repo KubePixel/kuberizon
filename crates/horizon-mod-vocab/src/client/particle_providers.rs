@@ -118,6 +118,14 @@ pub trait ParticleLevelReader {
 /// A tick has no `Host`: the engine ticks particles inside the render crate, which reaches no
 /// gameplay. It reads the client level through [`ParticleProvider::tick_in_level`].
 pub trait ParticleProvider: Send + Sync + 'static {
+    /// What the constructor of a vanilla `Particle` sets (`setSize`, `setColor`, `quadSize`, the
+    /// sprite): called once when `particle` is made, before it is first drawn, with `age` 0, its
+    /// declared values and its `params`. What it writes is kept as a tick's is, but the move of
+    /// `position` is not collided and `previous` follows it; `removed` makes no particle. Without
+    /// it the particle is drawn with its declared values until its first tick.
+    fn created(&self, particle: &mut ModParticle) {
+        let _ = particle;
+    }
     /// `Particle.tick`: advance `particle` by one tick. The game has set `previous` and `age`
     /// already and expires the particle once `age` passes `lifetime`; the tick sets `position`,
     /// `frame`, `size`, `rgba`, `lifetime` and `removed`. A number that is not finite expires the

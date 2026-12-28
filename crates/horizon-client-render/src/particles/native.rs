@@ -120,13 +120,16 @@ impl Provided {
             flip: [false; 2],
         }
     }
-}
-impl ParticleController for Provided {
-    fn tick(&mut self, particle: &mut Particle, level: &ParticleLevel<'_>) -> ParticleUpdate {
-        if !particle.advance_age() {
-            return self.leave_behind(particle.position);
-        }
-        let mut view = ModParticle {
+    /// `ParticleProvider::created` for the `particle` just made; the frame it chose.
+    pub(super) fn created(&mut self, particle: &mut Particle) -> Option<usize> {
+        let mut view = self.view(particle);
+        self.provider.created(&mut view);
+        view.previous = view.position;
+        self.settle(particle, view, None).frame
+    }
+    /// `particle` as its provider reads and writes it.
+    fn view(&mut self, particle: &Particle) -> ModParticle {
+        ModParticle {
             position: particle.position,
             previous: particle.previous,
             velocity: particle.velocity,
@@ -148,9 +151,16 @@ impl ParticleController for Provided {
             previous_roll: particle.o_roll,
             rotation: self.rotation,
             flip: self.flip,
-        };
+        }
+    }
+    /// Takes over what the provider wrote in `view`; a move is collided in `level`.
+    fn settle(
+        &mut self,
+        particle: &mut Particle,
+        mut view: ModParticle,
+        level: Option<&ParticleLevel<'_>>,
+    ) -> ParticleUpdate {
         let from = particle.position;
-        self.provider.tick_in_level(&mut view, level);
         self.spawn_on_remove = view.spawn_on_remove.take();
         if view.emissive != (particle.light == super::Light::FullBright) {
             particle.set_full_bright(view.emissive);
@@ -197,7 +207,7 @@ impl ParticleController for Provided {
             particle.uv = [u[0], v[0], u[1], v[1]];
         }
         self.physics = view.physics;
-        if self.physics {
+        if let Some(level) = level.filter(|_| self.physics) {
             // `Particle.move`: the tick's step, collided from where the particle was.
             particle.position = from;
             particle.bb = super::aabb_at(from, particle.bb_width, particle.bb_height);
@@ -222,6 +232,16 @@ impl ParticleController for Provided {
             frame,
             ..Default::default()
         }
+    }
+}
+impl ParticleController for Provided {
+    fn tick(&mut self, particle: &mut Particle, level: &ParticleLevel<'_>) -> ParticleUpdate {
+        if !particle.advance_age() {
+            return self.leave_behind(particle.position);
+        }
+        let mut view = self.view(particle);
+        self.provider.tick_in_level(&mut view, level);
+        self.settle(particle, view, Some(level))
     }
 }
 /// The client level as a provider's tick reads it (`Particle.level`).
@@ -777,6 +797,37 @@ pub(super) mod tests {
             e.controlled("example:orbit", [0.0; 3], true, Moving(0))
                 .is_none()
         );
+    }
+    /// A ring as large as its spawn says, flat and see-through from the first frame it is drawn.
+    struct Ring;
+    impl ParticleProvider for Ring {
+        fn created(&self, particle: &mut ModParticle) {
+            assert_eq!(particle.age, 0);
+            particle.removed = particle.params.is_empty();
+            particle.size = particle.params.first().copied().unwrap_or(0.0);
+            particle.position[1] += 0.5;
+            particle.physics = true;
+            particle.frame = 1;
+            particle.state[0] = 7.0;
+        }
+        fn tick(&self, particle: &mut ModParticle) {
+            particle.size += particle.state[0] as f32;
+        }
+    }
+    #[test]
+    fn a_provider_sets_its_particle_up_before_it_is_drawn() {
+        let mut e = engine();
+        e.mod_sets.get_mut("example:orbit").unwrap().provider = Some(Arc::new(Ring));
+        let mut options = ParticleOptions::named("example:orbit");
+        assert!(e.make(&options, [1.0; 3], [0.0; 3], 5).is_none());
+        options.params = vec![3.0];
+        let mut p = e.make(&options, [1.0; 3], [0.0; 3], 5).unwrap();
+        assert_eq!((p.size, p.age), (3.0, 0));
+        assert_eq!((p.position, p.previous), ([1.0, 1.5, 1.0], [1.0, 1.5, 1.0]));
+        assert!(matches!(p.sprite, Sprite::Index(1)));
+        p.lifetime = 20;
+        e.tick_particle(&mut p, &Scene::new().level());
+        assert_eq!((p.size, p.age), (10.0, 1));
     }
     /// `BubbleParticle`'s `setSize(0.02F, 0.02F)` and a leaf's spin (`oRoll = roll; roll += 0.3`).
     struct Spinner;

@@ -49,6 +49,10 @@ brightness (`getLightColor` 15728880). Its `particles/<name>.json` may also decl
 and `"orientation"`: `look_at_xyz` (default, faces the camera), `look_at_y`, `look_up` (flat on the
 ground, as a shockwave ring), `movement_aligned` or `none`.
 
+`ParticleProvider::created(particle)` is the particle's constructor: it runs once, before the first frame that
+draws it, so a size, a rotation or a sprite that depends on `params` shows from the start. What only `tick` sets
+shows a tick later.
+
 A provider that reads the world answers `ParticleProvider::tick_in_level(particle, level)` in place of
 `tick`: `level` is the client level (`Particle.level`), with `block(pos)`, `fluid_state(pos)`,
 `fluid_height(pos)`, `can_see_sky(pos)` and `is_raining()`, and `entity_position(id)` for a particle that follows an
