@@ -84,6 +84,26 @@ pub const ENERGY_SWIRL_OVERLAY: u32 = 34;
 pub const SHADOW_OVERLAY: u32 = 14;
 /// The overlay of translucent-layer particles (`SingleQuadParticle.Layer.translucent`).
 pub const TRANSLUCENT_PARTICLE_OVERLAY: u32 = 15;
+/// A bit of a translucent-layer particle's `Vertex::layer`: it writes no depth, so a post chain
+/// that reads the depth sees what is behind it (a resource pack's translucent GPU particles).
+/// The bits above `OIT_ENTITY` hold other things only in the ordinary quads.
+pub const PARTICLE_WITHOUT_DEPTH: u32 = 1 << 31;
+/// The runs of particle `quads` that write depth or not, in order: each one's quads and whether
+/// it writes.
+pub(super) fn particle_depth_runs(
+    quads: &[Vertex],
+) -> impl Iterator<Item = (std::ops::Range<u32>, bool)> {
+    let writes = |quad: &[Vertex; 4]| quad[0].layer & PARTICLE_WITHOUT_DEPTH == 0;
+    let mut first = 0;
+    let quads = quads.as_chunks::<4>().0;
+    quads
+        .chunk_by(move |a, b| writes(a) == writes(b))
+        .map(move |run| {
+            let start = first;
+            first += run.len() as u32;
+            (start..first, writes(&run[0]))
+        })
+}
 /// The overlay of item quads with translucent pixels (`Sheets.translucentItemSheet`,
 /// `RenderPipelines.ITEM_TRANSLUCENT`); past the creeper swell range (16 to 31).
 pub const TRANSLUCENT_ITEM_OVERLAY: u32 = 32;
@@ -447,6 +467,27 @@ fn ordinary_vertices_before(vertices: &[Vertex], cut: u32, oit: bool) -> u32 {
 mod tests {
     use super::*;
     use std::{hint::black_box, time::Instant};
+
+    #[test]
+    fn particles_split_where_their_depth_writes_change() {
+        let plain = TRANSLUCENT_PARTICLE_OVERLAY;
+        let stream: Vec<Vertex> = [plain, plain | PARTICLE_WITHOUT_DEPTH, plain | 3 << 16]
+            .into_iter()
+            .flat_map(|layer| {
+                std::iter::repeat_n(
+                    Vertex {
+                        layer,
+                        ..geometry(1, false)[0]
+                    },
+                    8,
+                )
+            })
+            .collect();
+        assert!(stream.iter().all(|v| material(v.layer, true) == 7));
+        let runs: Vec<_> = particle_depth_runs(&stream).collect();
+        assert_eq!(runs, [(0..2, true), (2..4, false), (4..6, true)]);
+        assert_eq!(particle_depth_runs(&[]).count(), 0);
+    }
 
     #[test]
     fn ordinary_cuts_skip_shadows_and_text() {

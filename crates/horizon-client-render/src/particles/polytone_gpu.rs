@@ -248,7 +248,7 @@ impl Store {
         let blend_add = self.def.render_type == RenderType::AdditiveTranslucent;
         let target = if blend_add { additive } else { out };
         let layer = if translucent && !blend_add {
-            crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY
+            crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY | crate::gfx::PARTICLE_WITHOUT_DEPTH
         } else {
             0
         };

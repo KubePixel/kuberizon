@@ -318,11 +318,11 @@ use cull::occlusion_culling_requested;
 use entity_batch::EntityBatch;
 pub use entity_batch::{
     ADDITIVE_PARTICLE_OVERLAY, DISSOLVE_OVERLAY, DRAGON_RAYS_OVERLAY, ENERGY_SWIRL_OVERLAY,
-    FLUID_OVERLAY, OIT_ENTITY, SHADOW_OVERLAY, SPRITE_ADDITIVE_ON_TOP_OVERLAY,
-    SPRITE_ADDITIVE_OVERLAY, SPRITE_ALPHA_ON_TOP_OVERLAY, SPRITE_ALPHA_OVERLAY,
-    TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY, TERRAIN_MODEL_CUTOUT_OVERLAY, TERRAIN_MODEL_SOLID_OVERLAY,
-    TEXT_POLYGON_OFFSET_OVERLAY, TRANSLUCENT_GLINT_ITEM_OVERLAY, TRANSLUCENT_ITEM_OVERLAY,
-    TRANSLUCENT_PARTICLE_OVERLAY, WATER_MASK_OVERLAY, WORLD_TEXT_OVERLAY,
+    FLUID_OVERLAY, OIT_ENTITY, PARTICLE_WITHOUT_DEPTH, SHADOW_OVERLAY,
+    SPRITE_ADDITIVE_ON_TOP_OVERLAY, SPRITE_ADDITIVE_OVERLAY, SPRITE_ALPHA_ON_TOP_OVERLAY,
+    SPRITE_ALPHA_OVERLAY, TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY, TERRAIN_MODEL_CUTOUT_OVERLAY,
+    TERRAIN_MODEL_SOLID_OVERLAY, TEXT_POLYGON_OFFSET_OVERLAY, TRANSLUCENT_GLINT_ITEM_OVERLAY,
+    TRANSLUCENT_ITEM_OVERLAY, TRANSLUCENT_PARTICLE_OVERLAY, WATER_MASK_OVERLAY, WORLD_TEXT_OVERLAY,
     WORLD_TEXT_POLYGON_OFFSET_OVERLAY, is_native_only, is_sprite_quad, mark_oit,
 };
 use external::{shadow_box, shadow_runs, sort_shadow_sections};
@@ -1938,6 +1938,8 @@ pub struct Renderer {
     crumbling_pipeline: wgpu::RenderPipeline,
     shadow_blob_pipeline: wgpu::RenderPipeline,
     translucent_item_pipeline: wgpu::RenderPipeline,
+    /// The entity pipeline without depth writes (`PARTICLE_WITHOUT_DEPTH`).
+    particle_without_depth_pipeline: wgpu::RenderPipeline,
     /// A mod's sprite quads with the depth test, then without.
     sprite_quad_pipelines: [wgpu::RenderPipeline; 2],
     /// `RenderPipelines.WATER_MASK`: depth writes only, no colour.
@@ -4401,6 +4403,15 @@ impl Renderer {
             slope_scale: 0.0,
             clamp: 0.0,
         };
+        let particle_without_depth_pipeline = entity_pipeline(
+            "Particles without depth",
+            None,
+            false,
+            wgpu::CompareFunction::GreaterEqual,
+            entity_bias,
+            alpha_blend,
+            false,
+        );
         let entity_pipeline = entity_pipeline(
             "Entities",
             None,
@@ -5261,6 +5272,7 @@ impl Renderer {
             crumbling_pipeline,
             shadow_blob_pipeline,
             translucent_item_pipeline,
+            particle_without_depth_pipeline,
             sprite_quad_pipelines,
             water_mask_pipeline,
             cloud_pipeline,
@@ -13273,15 +13285,22 @@ impl Renderer {
             // or water behind them.
             if translucent_particle_quads > 0 && !oit_on {
                 pass.stage(self.own_timing.as_mut(), "translucent particles");
-                pass.set_pipeline(&self.entity_pipeline);
                 pass.set_bind_group(0, &self.entity_group, &[]);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
-                pass.draw_indexed(
-                    0..translucent_particle_quads * 6,
-                    ((base_quads - translucent_item_quads - translucent_particle_quads) * 4) as i32,
-                    0..1,
-                );
+                let first =
+                    (base_quads - translucent_item_quads - translucent_particle_quads) as usize * 4;
+                let batched = first - posed as usize;
+                let quads = &self.entity_batch.combined
+                    [batched..batched + translucent_particle_quads as usize * 4];
+                for (run, writes) in entity_batch::particle_depth_runs(quads) {
+                    pass.set_pipeline(if writes {
+                        &self.entity_pipeline
+                    } else {
+                        &self.particle_without_depth_pipeline
+                    });
+                    pass.draw_indexed(run.start * 6..run.end * 6, first as i32, 0..1);
+                }
                 pass.set_bind_group(0, &self.group, &[]);
             }
             if world_primitives && !pack_draws_water && !pack_draws_terrain {

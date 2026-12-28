@@ -671,10 +671,9 @@ fn a_gpu_particle_is_a_record_drawn_until_its_life_ends() {
     );
     assert_eq!(out.len(), 3 * 4);
     assert_eq!(engine.take_additive().len(), 4);
-    assert!(
-        out.iter()
-            .all(|v| v.layer == crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY)
-    );
+    // Rain and mist hide nothing from a post chain that reads the depth.
+    let layer = crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY | crate::gfx::PARTICLE_WITHOUT_DEPTH;
+    assert!(out.iter().all(|v| v.layer == layer));
     for _ in 0..3 {
         engine.tick(&level);
     }
