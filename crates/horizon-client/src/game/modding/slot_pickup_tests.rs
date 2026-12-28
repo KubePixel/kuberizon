@@ -2,7 +2,7 @@
 //! keeps its stack under every kind of click, in the window's own menu and in the LAN hub's,
 //! the player's own inventory menu included. And `menu_result`, the result a loom or a smithing
 //! table shows. The fixtures need prepared resources.
-use crate::game::native_entity_refs::tests::with_game;
+use crate::game::native_entity_refs::tests::{with_client_game, with_game};
 use crate::game::native_guest_turn_tests::with_guests;
 use horizon_client::{
     items::ItemStack,
@@ -152,13 +152,21 @@ fn the_smithing_screen_shows_the_parts_result() {
     let mods: Mods = vec![ModEntry::new("stations", Box::new(Stations))].into();
     crate::game::api_values::install_parts(&mods).unwrap();
     mod_platform::testing::with_mods(mods, || {
-        with_game(|game| {
+        with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "SmithingTest").unwrap();
             for (base, result) in [
                 ("minecraft:diamond_axe", Some("minecraft:netherite_axe")),
                 ("minecraft:diamond_sword", None),
                 ("minecraft:stick", Some("minecraft:blaze_rod")),
             ] {
-                assert!(game.open_station([0, 64, 0], "minecraft:smithing_table"));
+                game.remote_open_station(
+                    1,
+                    "minecraft:smithing".to_owned(),
+                    crate::game::stations::Kind::Smithing,
+                    horizon_client::text::Text::empty(),
+                    [0, 64, 0],
+                );
                 assert!(game.menu_session(|menu, env, _| {
                     let inputs = ["minecraft:netherite_upgrade_smithing_template", base];
                     for (slot, id) in inputs

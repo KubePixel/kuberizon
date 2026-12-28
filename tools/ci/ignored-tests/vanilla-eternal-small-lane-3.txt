@@ -13,4 +13,4 @@ horizon-client game::pack_finders::tests::a_mod_offers_the_packs_of_a_folder lib
 horizon-client game::native_hooks::sky_attributes::tests::a_mod_changes_the_frames_sky lib daily resources
 horizon-client game::native_hooks::weather_column::tests::a_mod_colours_the_rain lib daily resources
 horizon-client game::slot_pickup_tests::the_smithing_screen_shows_the_parts_result lib daily resources
-horizon-client game::native_level_refs::tests::a_vetoed_structure_is_searched_without_building_its_chunks lib daily resources
+horizon-client game::native_level_refs::environment_read_tests::a_vetoed_structure_is_searched_without_building_its_chunks lib daily resources
