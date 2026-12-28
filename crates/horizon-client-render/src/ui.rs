@@ -623,14 +623,12 @@ pub fn button(
         crate::widgets::Narratable::button(label.plain(), rect, active)
     });
 }
-/// A 20 pixel [`button`] with the 15 pixel sprite `icon` for a label (`SpriteIconButton.CenteredIcon`,
-/// untinted even when inactive).
-#[allow(clippy::too_many_arguments)]
+/// A [`button`] with the 15 pixel sprite `icon` in its middle for a label
+/// (`SpriteIconButton.CenteredIcon`, untinted even when inactive).
 pub fn icon_button(
     batch: &mut HudBatch,
     atlas: &HudAtlas,
-    x: f32,
-    y: f32,
+    [x, y, w, h]: [f32; 4],
     icon: &str,
     active: bool,
     hover: bool,
@@ -638,7 +636,7 @@ pub fn icon_button(
     let look = button_with_room(
         batch,
         atlas,
-        [x, y, 20.0, 20.0],
+        [x, y, w, h],
         &Text::empty(),
         active,
         hover,
@@ -648,7 +646,8 @@ pub fn icon_button(
         |rect| crate::widgets::Narratable::button("", rect, active),
     );
     let start = batch.vertices.len();
-    batch.sprite_scaled(atlas, icon, x + 3.0, y + 3.0, 15.0, 15.0, u32::MAX);
+    let (x, y) = (x + (w / 2.0).floor() - 7.0, y + (h / 2.0).floor() - 7.0);
+    batch.sprite_scaled(atlas, icon, x, y, 15.0, 15.0, u32::MAX);
     look.apply(batch, start);
 }
 /// A [`button`] with a job on its screen: its controller button and glyph come from `action`, so

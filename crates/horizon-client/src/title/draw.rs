@@ -898,26 +898,25 @@ impl Title {
             crate::widgets::record_with_id(
                 b.agent_id,
                 &b.label,
-                [b.x, b.y, b.w, 20.0],
+                b.rect(),
                 b.enabled,
                 crate::widgets::Kind::Button,
             );
             // Realms' icon buttons have no label to record.
             if b.enabled && b.label.trim().is_empty() {
-                crate::widgets::target([b.x, b.y, b.w, 20.0]);
+                crate::widgets::target(b.rect());
             }
             if let Some(action) = b.action.filter(|_| !self.preparing) {
-                crate::widgets::declare_action(action, [b.x, b.y, b.w, 20.0], b.enabled);
+                crate::widgets::declare_action(action, b.rect(), b.enabled);
             }
-            let inside =
-                cursor.0 >= b.x && cursor.0 < b.x + b.w && cursor.1 >= b.y && cursor.1 < b.y + 20.0;
+            let inside = b.holds(cursor);
             crate::widgets::narratable(|| self.button_narration(&b).hovered(inside));
             crate::widgets::widget_cursor(inside, b.enabled);
             if inside && let Some(key) = self.button_tooltip(b.id) {
-                button_tooltip = Some((key, [b.x, b.y, b.w, 20.0]));
+                button_tooltip = Some((key, b.rect()));
             }
             let is_focused = self.focused_button == Some(b.id);
-            let rect = [b.x, b.y, b.w, 20.0];
+            let rect = b.rect();
             let look =
                 crate::button_hooks::button_look(&b.label, rect, b.enabled, inside, is_focused);
             let start = batch.vertices.len();
@@ -925,7 +924,7 @@ impl Title {
             // a pack's button of another size (a 20x20 nine-slice) draws as it does on the
             // other screens.
             let sprite = look.sprite_in(atlas);
-            crate::ui::nine_slice(batch, atlas, sprite, b.x, b.y, b.w, 20.0, u32::MAX);
+            crate::ui::nine_slice(batch, atlas, sprite, b.x, b.y, b.w, b.h, u32::MAX);
             let color = if b.enabled {
                 u32::MAX
             } else {
@@ -938,7 +937,7 @@ impl Title {
                     atlas,
                     &format!("gui/sprites/{icon}"),
                     b.x + (b.w / 2.0).floor() - (size / 2.0).floor(),
-                    b.y + 10.0 - (size / 2.0).floor(),
+                    b.y + (b.h / 2.0).floor() - (size / 2.0).floor(),
                     size,
                     size,
                     u32::MAX,
@@ -953,7 +952,7 @@ impl Title {
                     atlas,
                     &format!("gui/sprites/{icon}"),
                     b.x + b.w - size - 2.0,
-                    b.y + 10.0 - (size / 2.0).floor(),
+                    b.y + (b.h / 2.0).floor() - (size / 2.0).floor(),
                     size,
                     size,
                     u32::MAX,

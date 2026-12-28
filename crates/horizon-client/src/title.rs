@@ -543,6 +543,7 @@ pub(crate) struct Button {
     pub(crate) x: f32,
     pub(crate) y: f32,
     w: f32,
+    h: f32,
     label: String,
     pub(crate) enabled: bool,
     pub(crate) id: u8,
@@ -555,6 +556,13 @@ pub(crate) struct Button {
     action: Option<crate::widgets::Action>,
 }
 impl Button {
+    fn rect(&self) -> [f32; 4] {
+        [self.x, self.y, self.w, self.h]
+    }
+    fn holds(&self, (x, y): (f32, f32)) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+
     fn identified(mut self, id: &'static str) -> Self {
         self.agent_id = Some(id);
         self
@@ -601,8 +609,8 @@ impl Button {
             self.x + 2.0 + room,
             right,
             self.y,
-            self.y + 20.0,
-            self.y + 6.0,
+            self.y + self.h,
+            self.y + ((self.h - 8.0) / 2.0).floor(),
             now_ms,
             color,
         );
@@ -2274,7 +2282,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
     /// buttons' own message and tooltip, in the order the screen adds them.
     fn button_narration(&self, b: &Button) -> crate::widgets::Narratable {
         use crate::widgets::Narratable;
-        let rect = [b.x, b.y, b.w, 20.0];
+        let rect = b.rect();
         match &self.mode {
             Mode::Main => {}
             Mode::Create {
@@ -2385,11 +2393,10 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
         {
             return;
         }
-        let (x, y) = cursor;
         let hovered = self
             .buttons(size.0, size.1)
             .into_iter()
-            .find(|b| x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + 20.0);
+            .find(|b| b.holds(cursor));
         let key = match hovered.map(|b| b.id) {
             Some(10) => "selectWorld.requiresFileFixingTooltip.play",
             Some(13) => "selectWorld.requiresFileFixingTooltip.edit",
@@ -2509,7 +2516,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
         let hit = self
             .buttons(w, h)
             .into_iter()
-            .find(|b| b.enabled && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + 20.0)
+            .find(|b| b.enabled && b.holds((x, y)))
             .map(|b| b.id);
         // Buttons retain focus; clicking a multiplayer text field drops it.
         if hit.is_some() || matches!(&self.mode, Mode::Multiplayer(screen) if screen.has_fields()) {
@@ -3525,13 +3532,13 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             self.focused_button = Some(enabled[0].id);
             return;
         };
-        let (cx, cy) = (cur_b.x + cur_b.w / 2.0, cur_b.y + 10.0);
+        let (cx, cy) = (cur_b.x + cur_b.w / 2.0, cur_b.y + cur_b.h / 2.0);
         let mut best: Option<(u8, f32)> = None;
         for b in &enabled {
             if b.id == cur_id {
                 continue;
             }
-            let (bx, by) = (b.x + b.w / 2.0, b.y + 10.0);
+            let (bx, by) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
             let (dx, dy) = (bx - cx, by - cy);
             let valid = match key {
                 KeyCode::ArrowUp => dy < -4.0,

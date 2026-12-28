@@ -256,10 +256,54 @@ fn icon_label(icon: usize, active: bool) -> &'static str {
 fn reporting_active(integrated: bool, has_player: bool, others: usize) -> bool {
     !integrated || !has_player || others > 0
 }
-fn pause_icon_focus_ids(friends: bool, reporting: bool) -> Vec<u8> {
-    (0..4)
-        .filter(|&i| icon_active(i, friends, reporting))
-        .map(|i| if i == FRIENDS_ICON { 10 } else { 12 + i as u8 })
+/// The name of the pause menu's button with this label key, for tools and mods.
+fn pause_widget_id(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "menu.returnToGame" => "back-to-game",
+        "gui.advancements" => "advancements",
+        "gui.stats" => "statistics",
+        "menu.server_links" => "server-links",
+        "menu.options" => "options",
+        "options.worldOptions.button" => "world-options",
+        "menu.disconnect" => "disconnect",
+        "menu.returnToMenu" => "save-and-quit-to-title",
+        "horizon.split.leave" => "leave",
+        SPLIT_SETTINGS => "splitscreen-settings",
+        _ => return None,
+    })
+}
+/// The same for the icon row.
+const ICON_IDS: [&str; 4] = [
+    "report-bugs",
+    "send-feedback",
+    "friends",
+    "player-reporting",
+];
+/// The icon's action id.
+fn icon_action(icon: usize) -> u8 {
+    if icon == FRIENDS_ICON {
+        10
+    } else {
+        12 + icon as u8
+    }
+}
+/// What a press can land on: the action ids and boxes of the widgets that are on, the buttons
+/// before the icons.
+fn pause_targets(layout: &PauseLayout, friends: bool, reporting: bool) -> Vec<(u8, [f32; 4])> {
+    let buttons = layout
+        .buttons
+        .iter()
+        .map(|b| (b.4, [b.0, b.1, b.2, 20.0], b.5));
+    let icons = layout.icons.iter().enumerate().map(|(i, icon)| {
+        let on = icon_active(i, friends, reporting);
+        (icon_action(i), [icon.0, icon.1, 20.0, 20.0], on)
+    });
+    buttons
+        .chain(icons)
+        .filter_map(|(id, rect, on)| {
+            let (rect, on, _) = layout.place(id, rect, on)?;
+            on.then_some((id, rect))
+        })
         .collect()
 }
 const SPLIT_SETTINGS: &str = "horizon.pages.split_settings";
@@ -407,7 +451,7 @@ impl Game<'_> {
     }
     /// `pause_layout` from inputs already read, as the build compares them.
     pub(super) fn pause_layout_for(&self, inputs: &PauseInputs, w: f32, h: f32) -> PauseLayout {
-        PauseLayout {
+        let mut layout = PauseLayout {
             inputs: inputs.clone(),
             buttons: pause_buttons(
                 w,
@@ -418,6 +462,40 @@ impl Game<'_> {
                 &inputs.rows,
             ),
             icons: pause_icons(w, h, inputs.links, inputs.additions, &inputs.rows),
+            placed: Vec::new(),
+        };
+        if horizon_client::widget_hooks::places() {
+            let additions = self.pause_screen_additions();
+            let buttons = layout.buttons.iter().map(|&(x, y, bw, key, id, _)| {
+                let name = pause_widget_id(key).unwrap_or(if id == 14 { "dialog" } else { key });
+                let label = self.pause_label(id, key, additions.as_ref());
+                (id, name, [x, y, bw, 20.0], label)
+            });
+            let icons = layout.icons.iter().enumerate().map(|(i, &(x, y, _))| {
+                let label = Text::translate(ICON_LABELS[i], &[]);
+                (icon_action(i), ICON_IDS[i], [x, y, 20.0, 20.0], label)
+            });
+            layout.placed = buttons
+                .chain(icons)
+                .map(|(id, name, rect, label)| {
+                    let label = label.plain();
+                    (
+                        id,
+                        horizon_client::widget_hooks::place("pause", (w, h), name, rect, label),
+                    )
+                })
+                .collect();
+        }
+        layout
+    }
+    /// The label of the pause menu's button `id`: a server's own dialog names its button.
+    fn pause_label(&self, id: u8, key: &str, additions: Option<&(Text, Tag)>) -> Text {
+        match additions {
+            Some((label, _)) if id == 14 => label.clone(),
+            _ if self.options.split_guest && key == "menu.disconnect" => {
+                Text::translate("horizon.split.leave", &[])
+            }
+            _ => Text::translate(key, &[]),
         }
     }
     pub(super) fn draw_pause_menu(&mut self, batch: &mut HudBatch) {
@@ -449,29 +527,20 @@ impl Game<'_> {
         };
         let mut tooltip = None;
         for &(x, y, bw, key, id, active) in &layout.buttons {
+            let Some((rect, active, relabel)) = layout.place(id, [x, y, bw, 20.0], active) else {
+                continue;
+            };
+            let [x, y, bw, bh] = rect;
             let is_focused = self.pause_focus == Some(id);
-            let hover = active && (ui::hovered(self.cursor, x, y, bw, 20.0) || is_focused);
-            let key = if self.options.split_guest && key == "menu.disconnect" {
-                "horizon.split.leave"
+            let hover = active && (ui::hovered(self.cursor, x, y, bw, bh) || is_focused);
+            let mut label = self.pause_label(id, key, additions.as_ref());
+            if let Some(new) = relabel.filter(|new| *new != label.plain()) {
+                label = Text::literal(new);
+            }
+            let agent_id = if self.options.split_guest && key == "menu.disconnect" {
+                Some("leave")
             } else {
-                key
-            };
-            let label = match (id, &additions) {
-                (14, Some((label, _))) => label.clone(),
-                _ => Text::translate(key, &[]),
-            };
-            let agent_id = match key {
-                "menu.returnToGame" => Some("back-to-game"),
-                "gui.advancements" => Some("advancements"),
-                "gui.stats" => Some("statistics"),
-                "menu.server_links" => Some("server-links"),
-                "menu.options" => Some("options"),
-                "options.worldOptions.button" => Some("world-options"),
-                "menu.disconnect" => Some("disconnect"),
-                "menu.returnToMenu" => Some("save-and-quit-to-title"),
-                "horizon.split.leave" => Some("leave"),
-                SPLIT_SETTINGS => Some("splitscreen-settings"),
-                _ => None,
+                pause_widget_id(key)
             };
             let action = match id {
                 0 => Some(horizon_client::widgets::Action::Back),
@@ -480,15 +549,7 @@ impl Game<'_> {
                 _ => None,
             };
             ui::focused_button(
-                batch,
-                atlas,
-                [x, y, bw, 20.0],
-                &label,
-                active,
-                hover,
-                false,
-                action,
-                agent_id,
+                batch, atlas, rect, &label, active, hover, false, action, agent_id,
             );
             // PauseScreen's customAdditions button: CUSTOM_OPTIONS_TOOLTIP.
             if (id == 11 || id == 14) && hover {
@@ -497,16 +558,20 @@ impl Game<'_> {
         }
         for (i, &(x, y, sprite)) in layout.icons.iter().enumerate() {
             let active = icon_active(i, friends, reporting);
-            let is_focused = (self.pause_focus == Some(10) && i == FRIENDS_ICON)
-                || (self.pause_focus == Some(12 + i as u8));
-            let hovered = ui::hovered(self.cursor, x, y, 20.0, 20.0);
+            let id = icon_action(i);
+            let Some((rect, active, _)) = layout.place(id, [x, y, 20.0, 20.0], active) else {
+                continue;
+            };
+            let [x, y, iw, ih] = rect;
+            let is_focused = self.pause_focus == Some(id);
+            let hovered = ui::hovered(self.cursor, x, y, iw, ih);
             let hover = active && (hovered || is_focused);
             // The icon has no label: name it for controller focus and the
             // control socket's widget tree.
             if i == FRIENDS_ICON {
-                horizon_client::widgets::record(super::friends::TITLE, [x, y, 20.0, 20.0], active);
+                horizon_client::widgets::record(super::friends::TITLE, rect, active);
             }
-            ui::icon_button(batch, atlas, x, y, sprite, active, hover);
+            ui::icon_button(batch, atlas, rect, sprite, active, hover);
             // PauseScreen adds the icon row after Statistics: the icons'
             // messages (their tooltips too), the friends button's own.
             widgets::last_narratable_at(3 + i, |n| {
@@ -628,34 +693,10 @@ impl Game<'_> {
                 &fallback
             }
         };
-        let reporting = self.player_reporting_active();
-        let friends_shown = self.friends_shown();
-        let icons = layout.icons;
-        let hit = layout
-            .buttons
-            .iter()
-            .copied()
-            .find(|b| b.5 && ui::hovered(self.cursor, b.0, b.1, b.2, 20.0))
-            .map(|b| b.4)
-            .or_else(|| {
-                // The report bugs, feedback and player reporting icons (ids 12, 13 and 15).
-                [0, 1, PLAYER_REPORTING]
-                    .into_iter()
-                    .filter(|&i| icon_active(i, friends_shown, reporting))
-                    .find(|&i| ui::hovered(self.cursor, icons[i].0, icons[i].1, 20.0, 20.0))
-                    .map(|i| 12 + i as u8)
-            })
-            .or_else(|| {
-                (friends_shown
-                    && ui::hovered(
-                        self.cursor,
-                        icons[FRIENDS_ICON].0,
-                        icons[FRIENDS_ICON].1,
-                        20.0,
-                        20.0,
-                    ))
-                .then_some(10)
-            });
+        let hit = pause_targets(layout, self.friends_shown(), self.player_reporting_active())
+            .into_iter()
+            .find(|(_, [x, y, w, h])| ui::hovered(self.cursor, *x, *y, *w, *h))
+            .map(|(id, _)| id);
         if let Some(id) = hit {
             self.pause_focus = Some(id);
             self.audio.play_button_click();
@@ -680,19 +721,8 @@ impl Game<'_> {
                 &fallback
             }
         };
-        // The widget tuples are `Copy`: one small copy per press keeps the
-        // build readable while the focus moves.
-        let buttons = layout.buttons.to_vec();
-        let icons = layout.icons;
-        let mut active_ids: Vec<u8> = buttons
-            .iter()
-            .copied()
-            .filter(|b| b.5)
-            .map(|b| b.4)
-            .collect();
-        let friends = self.friends_shown();
-        let reporting = self.player_reporting_active();
-        active_ids.extend(pause_icon_focus_ids(friends, reporting));
+        let rects = pause_targets(layout, self.friends_shown(), self.player_reporting_active());
+        let active_ids: Vec<u8> = rects.iter().map(|r| r.0).collect();
         if active_ids.is_empty() {
             return Ok(());
         }
@@ -730,29 +760,16 @@ impl Game<'_> {
                 self.pause_focus = next;
             }
             KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::ArrowLeft | KeyCode::ArrowRight => {
-                let mut rects: Vec<(u8, f32, f32, f32)> = buttons
-                    .iter()
-                    .copied()
-                    .filter(|b| b.5)
-                    .map(|b| (b.4, b.0, b.1, b.2))
-                    .collect();
-                let friends = self.friends_shown();
-                let reporting = self.player_reporting_active();
-                for (i, &(x, y, _)) in icons.iter().enumerate() {
-                    if icon_active(i, friends, reporting) {
-                        let id = if i == FRIENDS_ICON { 10 } else { 12 + i as u8 };
-                        rects.push((id, x, y, 20.0));
-                    }
-                }
                 let cur_id = self.pause_focus.unwrap_or(0);
                 if let Some(cur) = rects.iter().find(|r| r.0 == cur_id) {
-                    let (cx, cy) = (cur.1 + cur.3 / 2.0, cur.2 + 10.0);
+                    let centre = |[x, y, w, h]: [f32; 4]| (x + w / 2.0, y + h / 2.0);
+                    let (cx, cy) = centre(cur.1);
                     let mut best: Option<(u8, f32)> = None;
                     for r in &rects {
                         if r.0 == cur_id {
                             continue;
                         }
-                        let (rx, ry) = (r.1 + r.3 / 2.0, r.2 + 10.0);
+                        let (rx, ry) = centre(r.1);
                         let (dx, dy) = (rx - cx, ry - cy);
                         let valid = match key {
                             KeyCode::ArrowUp => dy < -4.0,
@@ -1211,9 +1228,59 @@ mod tests {
 
     #[test]
     fn pause_keyboard_focus_includes_the_active_icon_buttons() {
-        assert_eq!(pause_icon_focus_ids(false, true), [12, 13, 15]);
-        assert_eq!(pause_icon_focus_ids(true, true), [12, 13, 10, 15]);
-        assert_eq!(pause_icon_focus_ids(true, false), [12, 13, 10]);
+        let layout = PauseLayout {
+            inputs: PauseInputs::default(),
+            buttons: Vec::new(),
+            icons: pause_icons(427.0, 240.0, false, false, &[]),
+            placed: Vec::new(),
+        };
+        let ids = |friends, reporting| -> Vec<u8> {
+            let targets = pause_targets(&layout, friends, reporting);
+            targets.into_iter().map(|t| t.0).collect()
+        };
+        assert_eq!(ids(false, true), [12, 13, 15]);
+        assert_eq!(ids(true, true), [12, 13, 10, 15]);
+        assert_eq!(ids(true, false), [12, 13, 10]);
+    }
+
+    /// Statistics moved and resized, Advancements off, the feedback icon out, the last button
+    /// named anew; the others stay.
+    struct Menu;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Menu {
+        fn widget_layout(&self, event: &mut mod_api::WidgetLayoutEvent<'_>) {
+            assert_eq!((event.screen, event.size), ("pause", [427.0, 240.0]));
+            match event.widget {
+                "statistics" => *event.rect = [5.0, 6.0, 50.0, 30.0],
+                "advancements" => event.active = false,
+                "send-feedback" => event.visible = false,
+                "save-and-quit-to-title" => *event.label = "Leave".into(),
+                "options" => event.rect[2] = f32::NAN,
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_lays_out_the_pause_menu() {
+        let mods = vec![mod_api::ModEntry::new("menu", Box::new(Menu))].into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                let inputs = PauseInputs::default();
+                let layout = game.pause_layout_for(&inputs, 427.0, 240.0);
+                let stock = pause_buttons(427.0, 240.0, false, false, false, &[]);
+                let targets = pause_targets(&layout, true, true);
+                let of = |id: u8| targets.iter().find(|t| t.0 == id).map(|t| t.1);
+                assert_eq!(of(3), Some([5.0, 6.0, 50.0, 30.0]));
+                assert_eq!((of(4), of(13)), (None, None));
+                let options = stock.iter().find(|b| b.4 == 1).unwrap();
+                assert_eq!(of(1), Some([options.0, options.1, options.2, 20.0]));
+                let label = layout.place(2, [0.0; 4], true).unwrap().2;
+                assert_eq!(label, Some("Leave"));
+                assert_eq!(targets.len(), stock.len() + 4 - 2);
+            });
+        });
     }
 
     /// `PauseScreen.createPauseMenu`: player reporting is inactive when the

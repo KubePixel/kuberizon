@@ -137,6 +137,25 @@ pub(super) struct PauseLayout {
     /// `(x, y, sprite)`: the report bugs, feedback, friends and player reporting
     /// icons, in that order.
     pub(super) icons: [(f32, f32, &'static str); 4],
+    /// What the mods' `widget_layout` made of each of them, by action id: empty when none listens.
+    pub(super) placed: Vec<(u8, horizon_client::widget_hooks::Placed)>,
+}
+
+impl PauseLayout {
+    /// Where widget `id`, which the game has at `rect`, goes, whether it is on, and the label a
+    /// mod gave it. None when a mod took it out.
+    pub(super) fn place(
+        &self,
+        id: u8,
+        rect: [f32; 4],
+        active: bool,
+    ) -> Option<([f32; 4], bool, Option<&str>)> {
+        match self.placed.iter().find(|p| p.0 == id) {
+            None => Some((rect, active, None)),
+            Some((_, p)) if p.visible => Some((p.rect, active && p.active, Some(&p.label))),
+            Some(_) => None,
+        }
+    }
 }
 
 /// What `PauseScreen.init` reads and the paused screen can see change while it
@@ -1029,6 +1048,7 @@ mod tests {
                 (221.0, 122.0, "gui/sprites/friends/friends"),
                 (245.0, 122.0, "gui/sprites/pause_menu/player_reporting"),
             ],
+            placed: Vec::new(),
         };
         state.sync(
             Screen::Paused,
@@ -1054,6 +1074,7 @@ mod tests {
             inputs: PauseInputs::default(),
             buttons: vec![(500.0, 200.0, 204.0, "menu.returnToGame", 0, true)],
             icons: layout.icons,
+            placed: Vec::new(),
         };
         state.sync(
             Screen::Paused,
@@ -1088,6 +1109,7 @@ mod tests {
             },
             buttons: moved.buttons.clone(),
             icons: moved.icons,
+            placed: Vec::new(),
         };
         state.sync(
             Screen::Paused,

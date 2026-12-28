@@ -2,13 +2,67 @@
 //! how strongly a screen's widgets, list rows and title pieces draw. Screens draw them with no game
 //! at hand, so it is dispatched directly, with no host.
 use crate::{hud::HudBatch, screen_draw::Draw};
-use mod_api::{__private::WidgetDrawCall, HookId, WidgetKind};
+use mod_api::{
+    __private::{WidgetDrawCall, WidgetLayoutCall},
+    HookId, WidgetKind,
+};
 use std::cell::RefCell;
 
 /// Hook point for native mods (`widget_draw`, vanilla's `AbstractWidget.extractRenderState`).
 #[inline(never)]
 pub fn native_widget_draw(call: WidgetDrawCall<'_>) {
     mod_api::dispatch_widget_draw(call);
+}
+
+/// Hook point for native mods (`widget_layout`, a mod's setters on a screen's widgets).
+#[inline(never)]
+pub fn native_widget_layout(call: WidgetLayoutCall<'_>) {
+    mod_api::dispatch_widget_layout(call);
+}
+
+/// Where a button of the title or pause screen goes once the mods answered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub rect: [f32; 4],
+    pub label: String,
+    pub visible: bool,
+    pub active: bool,
+}
+
+/// Whether a mod lays out the menus, so [`place`] is worth asking.
+pub fn places() -> bool {
+    mod_api::__private::listened(HookId::WidgetLayout)
+}
+
+/// The button `widget` of `screen`, which the game has at `rect`, as the mods' `widget_layout`
+/// leave it.
+pub fn place(
+    screen: &str,
+    size: (f32, f32),
+    widget: &str,
+    rect: [f32; 4],
+    label: String,
+) -> Placed {
+    let mut placed = Placed {
+        rect,
+        label,
+        visible: true,
+        active: true,
+    };
+    native_widget_layout(WidgetLayoutCall {
+        screen,
+        size: [size.0.ceil(), size.1.ceil()],
+        widget,
+        rect: &mut placed.rect,
+        label: &mut placed.label,
+        visible: &mut placed.visible,
+        active: &mut placed.active,
+    });
+    let [.., w, h] = placed.rect;
+    if !placed.rect.iter().all(|v| v.is_finite()) || w <= 0.0 || h <= 0.0 {
+        placed.rect = rect;
+    }
+    placed
 }
 
 /// A row-major 2x3 pose that moves nothing.

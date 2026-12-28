@@ -509,6 +509,7 @@ pub(super) fn buttons(
         x,
         y,
         w,
+        h: 20.0,
         label,
         enabled,
         id,

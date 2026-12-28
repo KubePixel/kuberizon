@@ -140,6 +140,24 @@ fn button_draw(&self, event: &mut ButtonDrawEvent<'_>) {
 }
 ```
 
+## Laying out the title and pause menus
+
+`widget_layout` is asked where each button of the title and the pause screen goes. `widget` is its name, the same in every
+language (`singleplayer`, `back-to-game`; the hook's page lists them). Move and resize it through `rect`, rename it with
+`label`, take it out with `visible`, grey it out with `active`: the mouse, the keyboard and the controller follow. It is
+asked again on every resize, and several times a frame on the title, so answer from `size` alone and leave motion to `button_draw`.
+
+```rust,ignore
+fn widget_layout(&self, event: &mut WidgetLayoutEvent<'_>) {
+    match (event.screen, event.widget) {
+        // A column at the left edge.
+        ("title", "singleplayer") => *event.rect = [12.0, event.size[1] / 2.0, 120.0, 20.0],
+        ("title", "minecraft-realms") => event.visible = false,
+        _ => {}
+    }
+}
+```
+
 ## Gradient fills
 
 `DrawContext::fill_gradient(rect, top, bottom)` is vanilla's `GuiGraphics.fillGradient`, the call screen

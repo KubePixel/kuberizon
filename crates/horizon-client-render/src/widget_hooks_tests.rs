@@ -169,7 +169,14 @@ fn a_list_is_asked_about_once_and_fades_whole() {
 fn an_icon_moves_with_its_button() {
     let frame = |atlas: &HudAtlas| {
         let mut batch = HudBatch::scratch([400, 300]);
-        crate::ui::icon_button(&mut batch, atlas, 10.0, 20.0, "icon", true, false);
+        crate::ui::icon_button(
+            &mut batch,
+            atlas,
+            [10.0, 20.0, 20.0, 20.0],
+            "icon",
+            true,
+            false,
+        );
         batch.fill(atlas, 0.0, 0.0, 1.0, 1.0, u32::MAX);
         end_frame();
         seen(&batch)

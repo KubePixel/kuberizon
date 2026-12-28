@@ -2451,6 +2451,7 @@ fn a_button_label_wider_than_its_button_stays_inside_it() {
         x: 100.0,
         y: 40.0,
         w: 100.0,
+        h: 20.0,
         label: "Create Backup and Load the World Anyway".into(),
         enabled: true,
         id: 40,
@@ -2668,6 +2669,7 @@ mod text_and_icon {
             x: 30.0,
             y: 40.0,
             w: 150.0,
+            h: 20.0,
             label: label.into(),
             enabled: true,
             id: 0,
@@ -3131,4 +3133,46 @@ fn create_world_reads_the_seed_as_java_does() {
         };
         assert_eq!(seed, Some(expected), "{typed:?}");
     }
+}
+
+/// Singleplayer moved and resized, Realms out, Options off, Quit named anew.
+struct Menu;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for Menu {
+    fn widget_layout(&self, event: &mut mod_api::WidgetLayoutEvent<'_>) {
+        assert_eq!((event.screen, event.size), ("title", [427.0, 240.0]));
+        match event.widget {
+            "singleplayer" => *event.rect = [10.0, 20.0, 80.0, 40.0],
+            "minecraft-realms" => event.visible = false,
+            "options" => event.active = false,
+            "quit-game" => *event.label = "Leave".into(),
+            _ => {}
+        }
+    }
+}
+
+/// The title's buttons draw, press and take the focus where a mod put them.
+#[test]
+fn a_mod_lays_out_the_title() {
+    let root = std::path::Path::new("/nonexistent/horizon-test-resources");
+    let size = (427.0, 240.0);
+    let mut title = Title::new(Default::default(), root, "");
+    let stock = title.buttons(size.0, size.1);
+    let at = |id: u8| stock.iter().find(|b| b.id == id).unwrap();
+    let mods = vec![mod_api::ModEntry::new("menu", Box::new(Menu))].into();
+    mod_platform::testing::with_mods(mods, || {
+        let buttons = title.buttons(size.0, size.1);
+        assert_eq!(buttons.len(), stock.len() - 1);
+        let quit = buttons.iter().find(|b| b.id == 2).unwrap();
+        assert_eq!((quit.label.as_str(), quit.x), ("Leave", at(2).x));
+        // Off: Options; gone: Realms, and Singleplayer from its old place.
+        for id in [3, 8, 1] {
+            let b = at(id);
+            assert_eq!(title.click(b.x + 5.0, b.y + 5.0, size).1, false, "{id}");
+        }
+        title.tab_dir(false, size);
+        assert_eq!(title.focused_button, Some(1));
+        assert!(title.click(15.0, 55.0, size).1);
+        assert!(!matches!(title.mode, Mode::Main));
+    });
 }

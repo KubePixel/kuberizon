@@ -1,6 +1,22 @@
 use super::*;
 impl Title {
+    /// The screen's buttons, those of the title itself where the mods' `widget_layout` put them.
     pub(crate) fn buttons(&self, w: f32, h: f32) -> Vec<Button> {
+        let mut buttons = self.laid_out_buttons(w, h);
+        if matches!(self.mode, Mode::Main) && crate::widget_hooks::places() {
+            buttons.retain_mut(|b| {
+                let id = b.agent_id.unwrap_or_default();
+                let label = std::mem::take(&mut b.label);
+                let placed = crate::widget_hooks::place("title", (w, h), id, b.rect(), label);
+                [b.x, b.y, b.w, b.h] = placed.rect;
+                b.label = placed.label;
+                b.enabled &= placed.active;
+                placed.visible
+            });
+        }
+        buttons
+    }
+    fn laid_out_buttons(&self, w: f32, h: f32) -> Vec<Button> {
         // The game rules draw and press their own.
         if self.rules.borrow().is_some() {
             return Vec::new();
@@ -10,6 +26,7 @@ impl Title {
             x,
             y,
             w,
+            h: 20.0,
             label: label.into(),
             enabled,
             id,

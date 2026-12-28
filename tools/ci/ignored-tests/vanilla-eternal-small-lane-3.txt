@@ -16,3 +16,4 @@ horizon-client game::slot_pickup_tests::the_smithing_screen_shows_the_parts_resu
 horizon-client game::native_level_refs::environment_read_tests::a_vetoed_structure_is_searched_without_building_its_chunks lib daily resources
 horizon-client game::native_equine_reads::tests::a_client_follows_a_thrown_bottle lib daily resources
 horizon-client game::native_hooks::mob_model_transform::tests::a_mod_lowers_a_mobs_whole_model lib daily resources
+horizon-client game::screens::tests::a_mod_lays_out_the_pause_menu lib daily resources
