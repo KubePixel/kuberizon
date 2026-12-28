@@ -431,6 +431,43 @@ mod tests {
         assert_pack_coloured(&draw_edge(&device, &queue, &program));
     }
 
+    /// GL counts rows from the bottom edge: the stroke's upper rows have the greater
+    /// `gl_FragCoord.y`, and `dFdy` of something that grows upwards is positive.
+    #[test]
+    fn a_pack_fragment_shader_sees_gls_rows() {
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some((device, queue)) = device() else {
+            eprintln!("no GPU: skipping");
+            return;
+        };
+        let fragment = r#"#version 330
+            #moj_import <minecraft:globals.glsl>
+            in vec4 vertexColor;
+            out vec4 fragColor;
+            void main() {
+                vec2 at = gl_FragCoord.xy / ScreenSize;
+                float up = 0.5-dFdy(gl_FragCoord.y) * -0.25;
+                fragColor = vec4(at.y, up, at.x, vertexColor.a);
+            }"#;
+        let program = crate::core_shader::translate_core(LINES_VSH, fragment, &[], &include, &GLUE)
+            .expect("the shaders translate");
+        let pixels = draw_edge(&device, &queue, &program);
+        for y in [31, 32] {
+            let pixel = &pixels[(y * 64 + 32) * 4..(y * 64 + 32) * 4 + 4];
+            let part = |v: f32| (v * 255.0).round() as u8;
+            let want = [
+                part((63.5 - y as f32) / 64.0),
+                part(0.75),
+                part(32.5 / 64.0),
+                255,
+            ];
+            assert!(
+                pixel.iter().zip(want).all(|(&p, w)| p.abs_diff(w) <= 1),
+                "row {y}: {pixel:?}, not {want:?}"
+            );
+        }
+    }
+
     /// A pack's own include with a bigger block than vanilla's (an older `DynamicTransforms`)
     /// is not used, and the outline draws natively, rather than failing at the draw.
     #[test]

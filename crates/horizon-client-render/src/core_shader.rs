@@ -11,7 +11,8 @@
 //!   into a texture and a sampler object, combined again where the sampler is named;
 //! - the vertex inputs become globals the caller's [`Glue`] fills before the pack's `main`
 //!   (renamed `hz_main`) runs, and `gl_VertexID` and `gl_VertexIndex` read the glue's expression;
-//! - varyings get locations by name across the stages, the fragment output location 0.
+//! - varyings get locations by name across the stages, the fragment output location 0;
+//! - the fragment shader sees GL's rows, counted from the bottom edge ([`gl_rows`]).
 
 use std::collections::HashSet;
 use std::fmt::Write;
@@ -111,7 +112,9 @@ pub(crate) fn translate_core_mapped(
 ) -> Result<CoreProgram, String> {
     const CORE: &str = "minecraft:shaders/core/";
     let vertex_text = glsl_fixups::fixups(&strip_comments(&expand(vertex, CORE, include)?));
-    let fragment_text = glsl_fixups::fixups(&strip_comments(&expand(fragment, CORE, include)?));
+    let fragment_text = gl_rows(&glsl_fixups::fixups(&strip_comments(&expand(
+        fragment, CORE, include,
+    )?)));
     let mut names = Names::default();
     let vertex_code = rewrite(&vertex_text, ShaderStage::Vertex, glue, &mut names, None)
         .map_err(|e| format!("vertex shader: {e}"))?;
@@ -212,6 +215,19 @@ pub(crate) fn expand(
     let mut out = String::new();
     walk(text, dir, include, &mut HashSet::new(), &mut 0, 0, &mut out)?;
     Ok(out)
+}
+
+/// The fragment shader with GL's rows, which count up from the bottom edge where the engine's
+/// count down from the top: `dFdy` is negated, and `gl_FragCoord` is read as `hz_FragCoord`, which
+/// [`rewrite`] turns over where `Globals` gives the target's height.
+/// shortcut: a shader without `Globals` keeps the engine's rows, until a pack that has another
+/// source for the height needs them.
+fn gl_rows(text: &str) -> String {
+    let mut text = replace_ident(text, "gl_FragCoord", "hz_FragCoord");
+    for derivative in ["dFdy", "dFdyFine", "dFdyCoarse"] {
+        text = replace_ident(&text, derivative, &format!(" -{derivative}"));
+    }
+    format!("#define hz_FragCoord gl_FragCoord\n{text}")
 }
 
 /// `<ns:path>` under `shaders/include` (`minecraft` when there's no namespace), or `"path"` from
@@ -444,6 +460,12 @@ fn rewrite(
                     .find(|(block, _)| *block == name)
                     .map_or_else(|| names.other_binding(name), |(_, b)| *b);
                 let tail = line[line.find("uniform").unwrap_or(0)..].trim();
+                if !vertex && name == "Globals" {
+                    out.push_str(
+                        "#undef hz_FragCoord\n#define hz_FragCoord vec4(gl_FragCoord.x, \
+                         ScreenSize.y - gl_FragCoord.y, gl_FragCoord.zw)\n",
+                    );
+                }
                 writeln!(out, "layout(std140, set = 0, binding = {binding}) {tail}").unwrap();
                 continue;
             }
