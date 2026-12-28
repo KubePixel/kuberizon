@@ -948,6 +948,17 @@ pub fn mod_pose_of<R>(m: &Mob, f: impl FnOnce(&ModPose) -> R) -> Option<R> {
         .flatten()
 }
 
+/// The whole model's transform the scope holds for `m`, a player or any other mob.
+pub fn mod_transform_of(m: &Mob) -> Option<glam::Mat4> {
+    MOD_POSE
+        .try_with(|scope| match &*scope.borrow() {
+            Some((id, pose)) if *id == m.id => pose.transform,
+            _ => None,
+        })
+        .ok()
+        .flatten()
+}
+
 /// Lays the scope's parts over `m`'s model, those the model has (an armour model's legs, a
 /// cape model's body), when `m` is the player it names.
 fn mod_pose(m: &Mob, p: &mut Poses) {

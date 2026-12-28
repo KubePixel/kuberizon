@@ -355,6 +355,9 @@ in with `render_first_person_body` (`body.show`, `body.hidden` for the head, bod
 (`showRightItem`, `showLeftItem`, `showArmor`), and canceling `render_hand` and `render_arm` leaves vanilla's
 first-person hands out.
 
+Any other mob is moved whole by `mob_model_transform(mob, transform)`, the same matrix in the same place: its body, saddle,
+armour and held items go together (`event.transform[7] += 0.25` lowers it a quarter of a block, for its feet on a step below).
+
 ## A player's cape and wings
 
 `player_cape_textures(player, who, cape, elytra, show_cape)` is asked once a frame for each player drawn, and for each

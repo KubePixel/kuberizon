@@ -1474,8 +1474,9 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
     }
     base *= species_rotations(m, alpha);
     base *= glam::Mat4::from_scale(glam::Vec3::new(-1.0, -1.0, 1.0));
-    // A mod's `player_model_pose` transform, where Player Animation Library bends the body.
-    if let Some(Some(t)) = anim::mod_pose_of(m, |pose| pose.transform) {
+    // A mod's `player_model_pose` or `mob_model_transform`, where Player Animation Library bends
+    // the body.
+    if let Some(t) = anim::mod_transform_of(m) {
         base *= t;
     }
     base *= species_scale(m, alpha);

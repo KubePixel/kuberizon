@@ -498,6 +498,31 @@ impl Game<'_> {
         (!pose.parts.is_empty() || moved.iter().any(Option::is_some))
             .then(|| anim::PoseScope::enter(mob.id, pose))
     }
+    /// The mods' `mob_model_transform` for `mob`, no player, asked after its pre hooks didn't
+    /// cancel: a scope that draws all its models moved until it is dropped. None when no mod
+    /// listens or none moved it.
+    pub(in crate::game) fn mod_mob_model_transform(
+        &self,
+        mob: &Mob,
+        partial: f32,
+    ) -> Option<anim::PoseScope> {
+        if !mod_api::__private::listened(HookId::MobModelTransform) {
+            return None;
+        }
+        let state = mob_render(mob, render_id(mob.id, false, self.own_entity_id()), partial);
+        let mut transform = IDENTITY_3X4;
+        self.native_mob_model_transform(mod_api::__private::MobModelTransformCall {
+            mob: &state,
+            transform: &mut transform,
+        });
+        (transform != IDENTITY_3X4 && transform.iter().all(|v| v.is_finite())).then(|| {
+            let pose = anim::ModPose {
+                transform: Some(crate::world_geometry::row_major_3x4(transform)),
+                ..anim::ModPose::default()
+            };
+            anim::PoseScope::enter(mob.id, pose)
+        })
+    }
     /// The mods' `cem_animation_start` and `cem_animation_end` for `mob` (`local` marks this
     /// window's own player), asked after its pre hooks didn't cancel: a scope that draws its
     /// custom models as they answered until it is dropped. None when no mod listens or its body

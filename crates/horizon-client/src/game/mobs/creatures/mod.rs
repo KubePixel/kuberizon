@@ -8552,6 +8552,10 @@ impl Game<'_> {
             let mob = posed.as_deref().unwrap_or(mob);
             // A player's models posed as the mods' `player_model_pose` wrote, until the next entity.
             let _pose = self.mod_player_model_pose(mob, who, alpha as f32, &mut hidden);
+            // Any other mob's moved whole as their `mob_model_transform` wrote.
+            let _moved = (!is_player)
+                .then(|| self.mod_mob_model_transform(mob, alpha as f32))
+                .flatten();
             // Its custom models animated as the mods' `cem_animation_start` / `_end` answered.
             let _cem = self.mod_cem_animation(mob, false, alpha as f32);
             // What it wears and holds as a mod's `render_worn_equipment` lets it be drawn, until
