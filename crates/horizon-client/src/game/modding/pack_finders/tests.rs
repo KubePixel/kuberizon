@@ -912,7 +912,14 @@ fn a_config_folder_pack_is_read_from_disk_at_the_top() {
     struct Layer;
     #[mod_api::__subscriptions]
     impl Hooks for Layer {
-        fn add_pack_finders(&self, _host: HostSide<'_>, event: &mut AddPackFindersEvent<'_>) {
+        fn add_pack_finders(&self, host: HostSide<'_>, event: &mut AddPackFindersEvent<'_>) {
+            // A mod's own settings can say which packs to add, before any game exists too.
+            let settings = mod_api::ConfigPath::new("packmod.json").unwrap();
+            let files = match &host {
+                HostSide::Client(host) => host.config_files(),
+                HostSide::Server(host) => host.config_files(),
+            };
+            assert!(files.stat(&settings).unwrap().is_none());
             let kind = event.packs.pack_type();
             let mut pack = PackRegistration::new(
                 Identifier::parse("packmod:").unwrap(),

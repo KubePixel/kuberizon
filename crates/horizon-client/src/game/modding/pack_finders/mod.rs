@@ -223,10 +223,16 @@ impl Registry {
 }
 
 /// A repository may be discovered before Game exists. As with startup reload
-/// listeners, registration has no world reads; only the supplied builder is live.
+/// listeners, registration has no world reads; only the supplied builder and the mod's own files
+/// (its settings may say which packs to add) are live.
 struct DiscoveryHost;
 impl Host for DiscoveryHost {}
-mod_api::impl_host_areas!(DiscoveryHost);
+mod_api::impl_host_areas!(DiscoveryHost, except(config));
+impl mod_api::prelude::ConfigHost for DiscoveryHost {
+    fn config_files(&self) -> &'static dyn mod_api::ConfigFiles {
+        Game::config_files()
+    }
+}
 impl ClientHost for DiscoveryHost {}
 mod_api::impl_client_host_areas!(DiscoveryHost);
 impl ServerHost for DiscoveryHost {}
