@@ -88,6 +88,7 @@ pub(crate) mod terrain_section;
 pub(crate) mod title_request;
 pub(crate) mod types;
 /// Buttons and text fields for mod screens.
+pub(crate) mod widget_kind;
 pub mod widgets;
 pub(crate) mod world_draw;
 pub(crate) mod world_request;

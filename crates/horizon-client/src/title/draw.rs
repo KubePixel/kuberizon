@@ -165,6 +165,9 @@ impl Title {
                             69.0 + scale * (x * sin + y * cos),
                         ];
                     }
+                    let rect = [w / 2.0 + 123.0 - tw / 2.0, 65.0, tw, 9.0];
+                    crate::widget_hooks::look(mod_api::WidgetKind::Splash, splash, rect)
+                        .apply(batch, start);
                 }
                 let version = format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION);
                 batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
@@ -281,6 +284,9 @@ impl Title {
                         );
                         crate::widgets::target_as(rect, crate::widgets::Kind::Row);
                     }
+                    let row_rect = [x - 2.0, y - 2.0, ROW_WIDTH, ROW_HEIGHT];
+                    let look = crate::widget_hooks::row(row, &world.name, row_rect);
+                    let start = batch.vertices.len();
                     // extractSelection: white once the list has focus.
                     if *selected == Some(i) {
                         batch.fill(atlas, x - 2.0, y - 2.0, ROW_WIDTH, ROW_HEIGHT, u32::MAX);
@@ -338,6 +344,7 @@ impl Title {
                             batch.sprite_scaled(atlas, &sprite, x, y, 32.0, 32.0, u32::MAX);
                         }
                     }
+                    look.apply(batch, start);
                 }
                 // Clip list quads, including their UVs, to the content area.
                 for quad in batch.vertices[first..].as_chunks_mut::<6>().0 {

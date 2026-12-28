@@ -9,7 +9,9 @@ use crate::{
     font::Font,
     hud::{HudAtlas, HudBatch},
     text::{Style, Text},
+    widget_hooks,
 };
+use mod_api::WidgetKind;
 
 /// The screen-owned boundaries between its background, contents and overlays.
 ///
@@ -76,12 +78,13 @@ pub enum Draw {
         y1: i32,
     },
     NoScissor,
-    /// What a mod's `button_draw` made of the draws up to the `PopPose`: a row-major 2x3 pose
-    /// about `centre`, or none of them.
+    /// What a mod's `button_draw` or `widget_draw` made of the draws up to the `PopPose`: a
+    /// row-major 2x3 pose about `centre` and an opacity, or none of them.
     PushPose {
         pose: Option<[f32; 6]>,
         centre: [f32; 2],
         hidden: bool,
+        alpha: f32,
     },
     PopPose,
     /// `setTooltipForNextFrame`: the split lines and the mouse.
@@ -424,7 +427,11 @@ pub fn string_widget(
     } else {
         message.clone()
     };
+    let rect = [x, y, w.min(max), 9].map(|v| v as f32);
+    let look = widget_hooks::look(WidgetKind::Text, &message.plain(), rect);
+    look.push(out);
     text(out, line, x, y, WHITE, true);
+    look.pop(out);
 }
 
 /// `MultiLineLabel.create(font, maxWidth, maxRows, message)`: the lines and their widths;
@@ -614,11 +621,13 @@ pub fn focusable_button(
     let rect = [x, y, w, h].map(|v| v as f32);
     let look = crate::button_hooks::button_look(&label.plain(), rect, active, hovered, focused);
     let posed = look.hidden || look.pose.is_some();
+    look.widget.push(out);
     if posed {
         out.push(Draw::PushPose {
             pose: look.pose,
             centre: look.centre,
             hidden: look.hidden,
+            alpha: 1.0,
         });
     }
     let sprite_id = look.sprite.replacen("gui/sprites/", "", 1);
@@ -636,6 +645,7 @@ pub fn focusable_button(
     if posed {
         out.push(Draw::PopPose);
     }
+    look.widget.pop(out);
 }
 /// `Tooltip.splitTooltip` of a widget's tooltip, shown under the mouse.
 pub fn tooltip(out: &mut Vec<Draw>, m: &Measure, message: &Text, mouse: (i32, i32)) {
@@ -947,6 +957,8 @@ impl TextField {
             self.width as f32,
             self.height as f32,
         ];
+        let look = widget_hooks::look(WidgetKind::TextField, &self.message, rect);
+        look.push(out);
         let first_draw = out.len();
         crate::widgets::target_as(rect, crate::widgets::Kind::Field);
         crate::widgets::narratable(|| {
@@ -1076,6 +1088,7 @@ impl TextField {
                 draws: Some(first_draw..out.len()),
             });
         }
+        look.pop(out);
     }
 }
 
@@ -1237,10 +1250,12 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
                 pose,
                 centre,
                 hidden,
-            } => poses.push((batch.vertices.len(), *pose, *centre, *hidden)),
+                alpha,
+            } => poses.push((batch.vertices.len(), *pose, *centre, *hidden, *alpha)),
             Draw::PopPose => {
-                if let Some((start, pose, centre, hidden)) = poses.pop() {
+                if let Some((start, pose, centre, hidden, alpha)) = poses.pop() {
                     crate::button_hooks::apply_look(batch, start, pose, centre, hidden);
+                    batch.alpha_since(start, alpha);
                 }
             }
             Draw::Tooltip { .. } => tooltip = Some(index),

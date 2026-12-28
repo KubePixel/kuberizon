@@ -1401,19 +1401,21 @@ impl Screen {
                         Row::Lan(k) => Some(servers.len() + k),
                         Row::LanHeader => None,
                     };
+                    let name = match row {
+                        Row::Server(k) => servers[k].name.as_str(),
+                        Row::Lan(k) => games[k].motd.as_str(),
+                        Row::LanHeader => "",
+                    };
                     if index.is_some()
                         && y + ROW_HEIGHT / 2.0 > top
                         && y + ROW_HEIGHT / 2.0 < bottom
                     {
                         // The control socket's widget tree names the row.
-                        let name = match row {
-                            Row::Server(k) => servers[k].name.as_str(),
-                            Row::Lan(k) => games[k].motd.as_str(),
-                            Row::LanHeader => "",
-                        };
                         crate::widgets::record_as(name, rect, true, crate::widgets::Kind::Row);
                         crate::widgets::target_as(rect, crate::widgets::Kind::Row);
                     }
+                    let look = crate::widget_hooks::row(i, name, rect);
+                    let start = batch.vertices.len();
                     // extractSelection: a white outline round black (the list
                     // has focus once a row is clicked).
                     if index.is_some() && *selected == index {
@@ -1568,6 +1570,7 @@ impl Screen {
                             batch.text(atlas, &address, cx + 35.0, cy + 23.0, gray, false);
                         }
                     }
+                    look.apply(batch, start);
                 }
                 batch.clip_since(first, 0.0, top, w, bottom);
                 drop(icons);

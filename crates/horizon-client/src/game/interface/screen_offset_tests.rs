@@ -100,6 +100,84 @@ fn a_mod_moves_the_open_screen_and_its_mouse() {
     });
 }
 
+/// What it answers, and the screens and rectangles it heard.
+#[derive(Default)]
+struct Turn {
+    pose: Option<[f32; 6]>,
+    alpha: f32,
+    background: f32,
+    heard: Vec<(String, [f32; 4])>,
+}
+struct Opening(Arc<Mutex<Turn>>);
+
+#[mod_api::__subscriptions]
+impl Hooks for Opening {
+    fn screen_transform(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenTransformEvent<'_>) {
+        let mut turn = self.0.lock().unwrap();
+        turn.heard.push((event.screen.to_owned(), event.rect));
+        if let Some(pose) = turn.pose {
+            *event.pose = pose;
+            event.alpha = turn.alpha;
+            event.background_alpha = turn.background;
+        }
+    }
+}
+
+/// `screen_transform` poses the screen about its panel's centre and fades it, its background by
+/// itself, and leaves the mouse.
+#[test]
+#[ignore = "daily"]
+fn a_mod_poses_and_fades_the_open_screen() {
+    let turn: Arc<Mutex<Turn>> = Arc::default();
+    let mods = vec![mod_api::ModEntry::new(
+        "opening",
+        Box::new(Opening(turn.clone())),
+    )];
+    mod_platform::testing::with_mods(mods.into(), || {
+        with_client_game(|game| {
+            game.title = None;
+            game.ui.hide_gui = true;
+            game.screen = Screen::Playing;
+            game.hud_layers(SIZE);
+            assert!(turn.lock().unwrap().heard.is_empty(), "no screen");
+            game.screen = Screen::Inventory;
+            game.inventory[9] = Some(ItemStack::new("minecraft:stone", 5));
+            game.move_cursor((5.0, 6.0));
+            let still = game.hud_layers(SIZE);
+            {
+                let mut turn = turn.lock().unwrap();
+                let panel = [72.0, 37.0, 176.0, 166.0];
+                assert_eq!(turn.heard, [("inventory".to_owned(), panel)]);
+                turn.pose = Some([0.5, 0.0, 0.0, 0.0, 0.5, 20.0]);
+                (turn.alpha, turn.background) = (0.5, 0.25);
+            }
+            let posed = game.hud_layers(SIZE);
+            assert_eq!(game.cursor, (5.0, 6.0));
+            assert_eq!(posed.vertices.len(), still.vertices.len());
+            let first = still.blur_at as usize;
+            assert!(first < still.background_end);
+            for (i, (a, b)) in still.vertices.iter().zip(&posed.vertices).enumerate() {
+                let (at, strength) = if i < first {
+                    (a.pos, 1.0)
+                } else if i < still.background_end {
+                    (a.pos, 0.25)
+                } else {
+                    let [x, y] = a.pos;
+                    let at = [160.0 + (x - 160.0) * 0.5, 140.0 + (y - 120.0) * 0.5];
+                    (at, 0.5)
+                };
+                assert!(
+                    (at[0] - b.pos[0]).abs() < 1e-3 && (at[1] - b.pos[1]).abs() < 1e-3,
+                    "{i}: {at:?} {:?}",
+                    b.pos
+                );
+                let alpha = (a.color >> 24) as f32 * strength;
+                assert!((alpha - (b.color >> 24) as f32).abs() <= 1.0, "{i}");
+            }
+        });
+    });
+}
+
 /// The textures it heard, what it answers for the inventory's, and whether it gives [`BUTTON`]
 /// its own too.
 struct Painter(Arc<Mutex<(Vec<String>, Option<String>, bool)>>);

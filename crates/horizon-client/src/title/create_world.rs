@@ -795,6 +795,12 @@ impl Title {
                 crate::widgets::Kind::Button,
             );
             crate::widgets::target_as([x, 0.0, tw, TAB_BAR], crate::widgets::Kind::Tab(selected));
+            let look = crate::widget_hooks::look(
+                mod_api::WidgetKind::Tab,
+                &label.plain(),
+                [x, 0.0, tw, TAB_BAR],
+            );
+            let start = batch.vertices.len();
             let sprite = match (selected, ui::hovered(cursor, x, 0.0, tw, TAB_BAR)) {
                 (true, true) => "gui/sprites/widget/tab_selected_highlighted",
                 (true, false) => "gui/sprites/widget/tab_selected",
@@ -825,6 +831,7 @@ impl Title {
                 true,
                 crate::hud_overlays::now_ms(),
             );
+            look.apply(batch, start);
         }
         let (gx, gy) = grid(w, h, o.tab);
         let label = |batch: &mut HudBatch, key: &str, x: f32, y: f32| {

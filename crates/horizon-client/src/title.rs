@@ -115,6 +115,9 @@ fn recover_issues(dir: &Path) -> [Option<crate::save::DatIssue>; 2] {
 /// `LogoRenderer.extractRenderState`: the logo's top 44 of 64 rows, then the
 /// edition banner's top 14 of 16 rows overlapping its bottom by 7.
 fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
+    let rect = [(w / 2.0).floor() - 128.0, 30.0, 256.0, 51.0];
+    let look = crate::widget_hooks::look(mod_api::WidgetKind::Logo, "", rect);
+    let start = batch.vertices.len();
     batch.texture_blit(
         atlas,
         "gui/title/minecraft",
@@ -130,6 +133,7 @@ fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
         128.0,
         16.0,
     );
+    look.apply(batch, start);
 }
 
 /// `OptimizeWorldScreen.DIMENSION_COLORS`.
@@ -4006,15 +4010,12 @@ pub(crate) fn world_request_offset(amount: f32) -> f32 {
     amount.floor()
 }
 fn centered(atlas: &HudAtlas, batch: &mut HudBatch, text: &str, y: f32, color: u32) {
-    batch.text(
-        atlas,
-        text,
-        (batch.width.ceil() / 2.0).floor()
-            - (HudBatch::text_width(atlas, text).ceil() / 2.0).floor(),
-        y,
-        color,
-        true,
-    );
+    let tw = HudBatch::text_width(atlas, text).ceil();
+    let x = (batch.width.ceil() / 2.0).floor() - (tw / 2.0).floor();
+    let look = crate::widget_hooks::look(mod_api::WidgetKind::Text, text, [x, y, tw, 9.0]);
+    let start = batch.vertices.len();
+    batch.text(atlas, text, x, y, color, true);
+    look.apply(batch, start);
 }
 fn wrapped(atlas: &HudAtlas, text: &str, width: f32) -> Vec<String> {
     atlas

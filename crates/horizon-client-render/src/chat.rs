@@ -2354,6 +2354,7 @@ impl ChatScreen {
                 pose: Some([1.0, 0.0, 0.0, 0.0, 1.0, self.y_offset]),
                 centre: [0.0; 2],
                 hidden: false,
+                alpha: 1.0,
             });
         }
         if self.layout.anchor_to_bottom {

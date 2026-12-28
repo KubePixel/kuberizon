@@ -2174,22 +2174,36 @@ impl Blend {
         }
     }
 
-    /// Moves the scissor by `[dx, dy]` GUI pixels of `scale` window pixels.
-    fn translate(&mut self, [dx, dy]: [f32; 2], scale: f32) {
+    /// Moves the scissor as `pose` moves its corners, in GUI pixels of `scale` window pixels.
+    fn pose(&mut self, pose: impl Fn([f32; 2]) -> [f32; 2], scale: f32) {
+        // The rectangle round the posed corners.
+        let posed = |[x0, y0, x1, y1]: [f32; 4]| {
+            let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(&pose);
+            let edge = |axis: usize, pick: fn(f32, f32) -> f32| {
+                corners[1..]
+                    .iter()
+                    .fold(corners[0][axis], |v, c| pick(v, c[axis]))
+            };
+            [
+                edge(0, f32::min),
+                edge(1, f32::min),
+                edge(0, f32::max),
+                edge(1, f32::max),
+            ]
+        };
         match self {
             Self::GuiFill(_, Some(clip))
             | Self::PackBlitClipped(_, clip)
             | Self::ModPipeline {
                 clip: Some(clip), ..
             } => {
-                let [x0, y0, x1, y1] = clip.map(f32::from_bits);
-                *clip = [x0 + dx, y0 + dy, x1 + dx, y1 + dy].map(f32::to_bits);
+                *clip = posed(clip.map(f32::from_bits)).map(f32::to_bits);
             }
             Self::Depth(clip) | Self::DepthGlint(clip) | Self::DepthScene { clip, .. } => {
-                let moved = |edge: u32, by: f32| (edge as f32 + by * scale).round().max(0.0) as u32;
                 let [x, y, w, h] = *clip;
-                let (x0, y0) = (moved(x, dx), moved(y, dy));
-                *clip = [x0, y0, moved(x + w, dx) - x0, moved(y + h, dy) - y0];
+                let [x0, y0, x1, y1] = posed([x, y, x + w, y + h].map(|edge| edge as f32 / scale))
+                    .map(|edge| (edge * scale).round().max(0.0) as u32);
+                *clip = [x0, y0, x1 - x0, y1 - y0];
             }
             _ => {}
         }
@@ -2862,7 +2876,23 @@ impl HudBatch {
     pub(crate) fn translate_blends_since(&mut self, start: usize, dx: f32, dy: f32) {
         let first = self.blends_since(start);
         for (_, blend) in &mut self.blends[first..] {
-            blend.translate([dx, dy], self.scale);
+            blend.pose(|[x, y]| [x + dx, y + dy], self.scale);
+        }
+    }
+    /// Poses what was drawn since `start`, and its scissors: a row-major 2x3 matrix in GUI pixels
+    /// about `centre`.
+    pub fn pose_since(&mut self, start: usize, [cx, cy]: [f32; 2], pose: [f32; 6]) {
+        let [a, b, c, d, e, f] = pose;
+        let to = |[x, y]: [f32; 2]| {
+            let (x, y) = (x - cx, y - cy);
+            [cx + a * x + b * y + c, cy + d * x + e * y + f]
+        };
+        for v in self.vertices.iter_mut().skip(start) {
+            v.pos = to(v.pos);
+        }
+        let first = self.blends_since(start);
+        for (_, blend) in &mut self.blends[first..] {
+            blend.pose(to, self.scale);
         }
     }
     /// Clip the quads drawn since `start` to `[x0, x1) x [y0, y1)` (the

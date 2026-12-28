@@ -1747,6 +1747,13 @@ impl PackScreen {
             if e.y + e.height < l.y || e.y > l.bottom() {
                 continue;
             }
+            let label = match &e.row {
+                Row::Header => String::new(),
+                Row::Pack(id) => id.clone(),
+            };
+            let rect = [left, e.y, w, e.height].map(|v| v as f32);
+            let look = crate::widget_hooks::row(i, &label, rect);
+            look.push(out);
             if l.selected == Some(i) {
                 let color = if l.focused { -1 } else { -8355712 };
                 d::fill(out, left, e.y, left + w, e.y + e.height, color);
@@ -1778,7 +1785,10 @@ impl PackScreen {
                     );
                 }
                 Row::Pack(id) => {
-                    let Some(p) = self.info(id) else { continue };
+                    let Some(p) = self.info(id) else {
+                        look.pop(out);
+                        continue;
+                    };
                     if p.compat != Compat::Compatible {
                         d::fill(
                             out,
@@ -1863,6 +1873,7 @@ impl PackScreen {
                     d::label(out, &lines, cx + 34, cy + 12, max, false);
                 }
             }
+            look.pop(out);
         }
         out.push(Draw::NoScissor);
         if let Some(t) = tooltip {

@@ -54,7 +54,7 @@ pub use horizon_client_render::{
     section_mask, server_terrain, settings, shader_options, shader_pack_list, signs, skins, social,
     sound_engine, sound_events, sound_preview, spans, split_layout, split_map, split_profiles,
     sprites, spyglass_polar_look, streaming, structure_block, tab_list, terrain_model, test_block,
-    test_instance_block, testgen, title_edition, trims, ui, vault, weather, widgets, world,
+    test_instance_block, testgen, title_edition, trims, ui, vault, weather, widget_hooks, widgets, world,
     worldborder, zip,
 };
 pub mod attack_strength;

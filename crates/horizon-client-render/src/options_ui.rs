@@ -7759,6 +7759,64 @@ mod tests {
         });
     }
 
+    /// `widget_draw` moves and fades a list row with the widgets on it, inside the list, and leaves
+    /// the page's title and Done where they are.
+    #[test]
+    fn a_mod_moves_and_fades_the_rows_of_an_options_page() {
+        use mod_api::{Hooks, ModEntry, WidgetDrawEvent, WidgetKind};
+        use std::sync::{Arc, Mutex};
+        type Rows = Arc<Mutex<Vec<(u64, [f32; 4])>>>;
+        struct Rise(Rows);
+        #[mod_api::__subscriptions]
+        impl Hooks for Rise {
+            fn widget_draw(&self, event: &mut WidgetDrawEvent<'_>) {
+                if event.kind == WidgetKind::Row {
+                    self.0.lock().unwrap().push((event.widget, event.rect));
+                    event.pose[5] = 15.0;
+                    event.alpha = 0.0;
+                }
+            }
+        }
+        let frame = || {
+            let mut ui = OptionsUi::default();
+            ui.show(Page::KeyBinds);
+            let mut batch = HudBatch::scratch([480, 240]);
+            let layout = ui.scroll_frame(&Settings::default(), batch.width, batch.height);
+            let (_, top, bottom, _) = layout.parts();
+            let mut start = 0;
+            ui.draw_test_frame(
+                &Settings::default(),
+                NONE,
+                &mut batch,
+                &atlas(),
+                (-1.0, -1.0),
+                &mut |phase, batch| {
+                    if phase == crate::screen_draw::RenderPhase::Background {
+                        start = batch.vertices.len();
+                    }
+                },
+            );
+            let faded: Vec<_> = batch.vertices[start..]
+                .iter()
+                .filter(|v| v.color >> 24 == 0)
+                .collect();
+            for v in &faded {
+                assert!(v.pos[1] >= top && v.pos[1] <= bottom, "{:?}", v.pos);
+            }
+            faded.len()
+        };
+        assert_eq!(frame(), 0);
+        let rows: Rows = Arc::default();
+        let mods = vec![ModEntry::new("rise", Box::new(Rise(rows.clone())))].into();
+        mod_platform::testing::with_mods(mods, || assert!(frame() > 60));
+        let rows = rows.lock().unwrap();
+        assert!(rows.len() > 3);
+        assert!(
+            rows.windows(2)
+                .all(|r| r[0].0 < r[1].0 && r[0].1[1] < r[1].1[1])
+        );
+    }
+
     #[test]
     fn classic_resize_positions_rows_at_the_clamped_offset() {
         let s = Settings::default();

@@ -1,6 +1,7 @@
 //! What a frame draws behind the screens: the title panorama, the level loading background, the
 //! menu blur and transparent background, the world border wall, and the screens' render events.
 use super::*;
+use horizon_client::widget_hooks::{IDENTITY, moving, opacity};
 
 impl Game<'_> {
     /// The frame shows the title's panorama, not a level: the title screen, or a
@@ -302,8 +303,38 @@ impl Game<'_> {
         self.title_screen_render_uncovered()
             .then(|| title.mode.id())
     }
-    /// Moves the screen drawn since its background by this frame's `screen_offset`.
+    /// Poses and fades the screen as the mods' `screen_transform` says.
+    fn transform_screen(&self, batch: &mut HudBatch) {
+        if !mod_api::__private::listened(mod_api::HookId::ScreenTransform)
+            || self.active_editor_overlay().is_some()
+        {
+            return;
+        }
+        let Some(screen) = self.movable_screen_id() else {
+            return;
+        };
+        let rect = self.screen_rect(batch, self.screen);
+        let (mut pose, mut alpha, mut background) = (IDENTITY, 1.0, 1.0);
+        self.native_screen_transform(mod_api::__private::ScreenTransformCall {
+            screen,
+            rect,
+            pose: &mut pose,
+            alpha: &mut alpha,
+            background_alpha: &mut background,
+        });
+        let end = batch.background_end;
+        if let Some(pose) = moving(pose) {
+            let [x, y, w, h] = rect;
+            batch.pose_since(end, [x + w / 2.0, y + h / 2.0], pose);
+        }
+        batch.alpha_since(end, opacity(alpha));
+        let start = (batch.blur_at as usize).min(end);
+        batch.alpha_within(start..end, opacity(background));
+    }
+    /// Moves the screen drawn since its background by this frame's `screen_transform` and
+    /// `screen_offset`.
     pub(super) fn move_screen(&self, batch: &mut HudBatch) {
+        self.transform_screen(batch);
         if self.screen_offset != [0.0; 2] {
             let [dx, dy] = self.screen_offset;
             batch.translate_since(batch.background_end, dx, dy);

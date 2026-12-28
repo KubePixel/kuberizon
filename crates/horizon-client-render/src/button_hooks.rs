@@ -2,6 +2,7 @@
 //! `horizon-mod-vocab/src/hooks/`): every screen's buttons draw through here, the title's too, so
 //! no game is at hand and each calls its dispatch directly, with no host.
 use crate::hud::{HudAtlas, HudBatch};
+use crate::widget_hooks::{self, IDENTITY};
 use mod_api::HookId;
 use std::{borrow::Cow, cell::RefCell};
 
@@ -18,9 +19,6 @@ pub fn native_button_draw(call: mod_api::__private::ButtonDrawCall<'_>) {
 pub fn native_button_pressed(call: mod_api::__private::ButtonPressedCall<'_>) {
     mod_api::dispatch_button_pressed(call);
 }
-
-/// A row-major 2x3 pose that moves nothing.
-const IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
 /// A button drawn this frame, for the press that lands on it.
 #[derive(Clone)]
@@ -45,6 +43,8 @@ pub struct ButtonLook {
     /// About `centre`, row-major 2x3; None leaves it where it is.
     pub pose: Option<[f32; 6]>,
     pub centre: [f32; 2],
+    /// What `widget_draw` made of it, over all of the above.
+    pub widget: widget_hooks::Look,
 }
 
 /// The buttons that share a name are told apart by their order; a cycle button's name is its
@@ -75,6 +75,7 @@ pub fn button_look(
         hidden: false,
         pose: None,
         centre: [x + w / 2.0, y + h / 2.0],
+        widget: widget_hooks::look(mod_api::WidgetKind::Button, label, rect),
     };
     let draws = mod_api::__private::listened(HookId::ButtonDraw);
     if !draws && !mod_api::__private::listened(HookId::ButtonPressed) {
@@ -110,7 +111,7 @@ pub fn button_look(
         Some(id) => Cow::Owned(gui_sprite_key(&id)),
         None => Cow::Borrowed(sprite(highlighted)),
     };
-    look.pose = (pose != IDENTITY && pose.iter().all(|v| v.is_finite())).then_some(pose);
+    look.pose = widget_hooks::moving(pose);
     look
 }
 
@@ -136,6 +137,7 @@ impl ButtonLook {
     /// Poses or takes out what `batch` holds of the button, drawn since vertex `start`.
     pub fn apply(&self, batch: &mut HudBatch, start: usize) {
         apply_look(batch, start, self.pose, self.centre, self.hidden);
+        self.widget.apply(batch, start);
     }
 }
 
@@ -143,21 +145,15 @@ pub(crate) fn apply_look(
     batch: &mut HudBatch,
     start: usize,
     pose: Option<[f32; 6]>,
-    [cx, cy]: [f32; 2],
+    centre: [f32; 2],
     hidden: bool,
 ) {
-    let Some(vertices) = batch.vertices.get_mut(start..) else {
-        return;
-    };
     if hidden {
-        for v in vertices {
+        for v in batch.vertices.iter_mut().skip(start) {
             v.pos = [0.0, 0.0];
         }
-    } else if let Some([a, b, c, d, e, f]) = pose {
-        for v in vertices {
-            let (x, y) = (v.pos[0] - cx, v.pos[1] - cy);
-            v.pos = [cx + a * x + b * y + c, cy + d * x + e * y + f];
-        }
+    } else if let Some(pose) = pose {
+        batch.pose_since(start, centre, pose);
     }
 }
 

@@ -176,6 +176,7 @@ pub mod trims;
 pub mod ui;
 pub mod vault;
 pub mod weather;
+pub mod widget_hooks;
 pub mod widgets;
 pub mod world;
 pub mod worldborder;

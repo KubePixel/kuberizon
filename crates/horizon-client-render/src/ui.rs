@@ -816,6 +816,9 @@ pub fn slider_ext(
         // A controller's D-pad can focus it (Horizon's controller support).
         crate::widgets::target_as([x, y, w, 20.0], kind);
     }
+    let look =
+        crate::widget_hooks::look(mod_api::WidgetKind::Slider, &label.plain(), [x, y, w, 20.0]);
+    let start = batch.vertices.len();
     let (track, handle) = slider_sprites_ext(hover, active, focused, can_change_value, dragging);
     nine_slice(batch, atlas, track, x, y, w, 20.0, u32::MAX);
     nine_slice(
@@ -844,6 +847,7 @@ pub fn slider_ext(
         y + 6.0,
         color,
     );
+    look.apply(batch, start);
 }
 #[cfg(test)]
 fn slider_sprites(hover: bool, active: bool, dragging: bool) -> (&'static str, &'static str) {
@@ -2015,6 +2019,7 @@ impl EditBox {
             crate::widgets::Narratable::edit_box(self.message.clone(), self.value.clone(), rect)
                 .focused(self.focused)
         });
+        let look = crate::widget_hooks::look(mod_api::WidgetKind::TextField, &self.message, rect);
         if self.bordered {
             let sprite = skin.unwrap_or(if self.focused {
                 "gui/sprites/widget/text_field_highlighted"
@@ -2126,6 +2131,7 @@ impl EditBox {
                 batch.text(atlas, "_", cursor_x, ty, color, true);
             }
         }
+        look.apply(batch, first_vertex);
         if self.focused {
             crate::preedit::report_caret(cursor_x, ty, 10.0);
         }

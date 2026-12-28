@@ -287,6 +287,37 @@ fn screen_offset(&self, _: &dyn ClientHost, event: &mut ScreenOffsetEvent<'_>) {
 }
 ```
 
+To scale or fade it instead, write `screen_transform(screen, rect, pose, alpha, background_alpha)`: a 2x3 matrix about the
+centre of `rect` (the panel) and two opacities, the screen's and its background's. The mouse does not go along.
+
+```rust
+fn screen_transform(&self, _: &dyn ClientHost, event: &mut ScreenTransformEvent<'_>) {
+    let t = self.progress();
+    *event.pose = [t, 0.0, 0.0, 0.0, t, 0.0];
+    (event.alpha, event.background_alpha) = (t, t);
+}
+```
+
+`widget_draw(kind, widget, label, rect, pose, alpha)` does the same for one piece at a time: buttons, sliders, text
+boxes, titles, tabs, the rows of the Options, world, server and pack lists, and the title's logo and splash. `widget` is
+the same number every frame, so rows can come in one after another. It fires without a host, from the drawing itself.
+
+```rust
+fn widget_draw(&self, event: &mut WidgetDrawEvent<'_>) {
+    if event.kind == WidgetKind::Row {
+        let t = self.row_progress(event.widget);
+        event.pose[5] = 15.0 * (1.0 - t);
+        event.alpha = t;
+    }
+}
+```
+
+## The mouse pointer's picture and shape
+
+`host.set_cursor_image(shape, Some(&image))` shows `image` (RGBA, its size and its hotspot) whenever the pointer has that
+`PointerShape`, until `None` takes it away. `pointer_shape(shape)` is asked each frame which shape it has: write another,
+`PointerShape::Custom(n)` for one of your own. For an animation, give the shape its next picture.
+
 ## Replacing the title splash
 
 Native and Wasm mods can call `host.title_splash()` from the title's screen render hooks

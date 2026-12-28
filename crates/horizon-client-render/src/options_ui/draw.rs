@@ -2,6 +2,20 @@
 use super::*;
 use crate::screen_draw::Draw;
 
+/// What the mods make of the list row `first` starts, with the widgets that follow on it.
+fn row_look(widgets: &[Widget], first: &Widget) -> crate::widget_hooks::Look {
+    let [mut x0, mut y0, mut x1, mut y1] = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for wd in widgets.iter().filter(|wd| wd.list && wd.row == first.row) {
+        (x0, y0) = (x0.min(wd.x), y0.min(wd.y));
+        (x1, y1) = (x1.max(wd.x + wd.w), y1.max(wd.y + wd.h));
+    }
+    let label = match &first.kind {
+        WKind::LanguageRow { label, .. } => label.plain(),
+        _ => String::new(),
+    };
+    crate::widget_hooks::row(first.row, &label, [x0, y0, x1 - x0, y1 - y0])
+}
+
 /// Stable agent handles for the options menu actions, not for their captions.
 fn button_id(page: Page, act: &Act) -> Option<&'static str> {
     match (page, act) {
@@ -351,6 +365,7 @@ impl OptionsUi {
         // The widget a keyboard-focused tooltip belongs to: `MenuTooltipPositioner`
         // keeps it against that widget, not at the pointer.
         let mut tooltip_rect: Option<[f32; 4]> = None;
+        let mut row: Option<(usize, crate::widget_hooks::Look)> = None;
         for (wd_idx, wd) in widgets.iter().enumerate() {
             if !visible(wd) {
                 continue;
@@ -359,6 +374,10 @@ impl OptionsUi {
                 .focus
                 .as_ref()
                 .is_some_and(|fid| matches_focus(fid, wd_idx, wd));
+            // A row's widgets follow one another.
+            if wd.list && row.is_none_or(|(r, _)| r != wd.row) {
+                row = Some((wd.row, row_look(widgets, wd)));
+            }
             let start = batch.vertices.len();
             let pointer_over = ui::hovered(cursor, wd.x, wd.y, wd.w, wd.h)
                 && (!wd.list || cursor.1 >= top && cursor.1 < bottom);
@@ -428,6 +447,16 @@ impl OptionsUi {
                     color,
                     centered,
                 } => {
+                    let look = (!wd.list && !text.is_empty()).then(|| {
+                        let tw = atlas.font.width_text(text);
+                        let x = if *centered {
+                            wd.x + ((wd.w - tw) / 2.0).floor()
+                        } else {
+                            wd.x
+                        };
+                        let kind = mod_api::WidgetKind::Text;
+                        crate::widget_hooks::look(kind, &text.plain(), [x, wd.y, tw, 9.0])
+                    });
                     if text.is_empty() {
                         batch.fill(atlas, wd.x, wd.y, wd.w, wd.h, *color);
                     } else if *centered {
@@ -456,6 +485,9 @@ impl OptionsUi {
                         );
                     } else {
                         batch.text_styled(atlas, text, wd.x, wd.y, *color, true);
+                    }
+                    if let Some(look) = look {
+                        look.apply(batch, start);
                     }
                 }
                 WKind::LanguageRow {
@@ -491,7 +523,12 @@ impl OptionsUi {
                     );
                 }
             }
-            if wd.list && (wd.y < top || wd.y + wd.h > bottom) {
+            let look = row.filter(|_| wd.list).map(|(_, look)| look);
+            if let Some(look) = &look {
+                look.apply(batch, start);
+            }
+            let moved = look.is_some_and(|look| !look.is_still());
+            if wd.list && (moved || wd.y < top || wd.y + wd.h > bottom) {
                 batch.clip_since(start, 0.0, top, w, bottom);
             }
         }
@@ -517,20 +554,11 @@ impl OptionsUi {
             if self.focus == Some(FocusId::Search) {
                 search.focused = true;
             }
+            search.hint = Some(tr("gui.language.search").with_color(text::GRAY).italic());
             search.draw(batch, atlas, None);
             // LanguageSelectScreen's header search box (no message), added
             // before the list.
             crate::widgets::last_narratable(|n| n.order = -1);
-            if search.value.is_empty() && !search.focused {
-                batch.text_styled(
-                    atlas,
-                    &tr("gui.language.search").with_color(text::GRAY).italic(),
-                    search.text_x(),
-                    search.text_y(),
-                    u32::MAX,
-                    true,
-                );
-            }
             self.language_search = search;
         }
         if matches!(
@@ -541,11 +569,12 @@ impl OptionsUi {
             if self.focus == Some(FocusId::Search) {
                 search.focused = true;
             }
-            search.draw(batch, atlas, None);
             let hint = match self.page() {
                 Page::ModBrowser => "horizon.mods.browse.search",
                 _ => "horizon.options.search",
             };
+            search.hint = Some(tr(hint).with_color(text::GRAY).italic());
+            search.draw(batch, atlas, None);
             // Horizon's search box sits in the header, before the list.
             crate::widgets::last_narratable(|n| {
                 n.order = -1;
@@ -553,16 +582,6 @@ impl OptionsUi {
                     *message = tr(hint).plain();
                 }
             });
-            if search.value.is_empty() && !search.focused {
-                batch.text_styled(
-                    atlas,
-                    &tr(hint).with_color(text::GRAY).italic(),
-                    search.text_x(),
-                    search.text_y(),
-                    u32::MAX,
-                    true,
-                );
-            }
             self.settings_search = search;
         }
         FrameDraw::Tooltip(tooltip, tooltip_rect)
