@@ -135,6 +135,26 @@ pub fn contents_color(stack: &ItemStack) -> u32 {
                 .map(|e| (e.id, e.amplifier)),
         )
 }
+/// `PotionContents.getColorOptional` of a `potion_contents` component: the mix of the potion's
+/// effects and the custom ones, or none when no effect is visible.
+pub fn visible_color(contents: &Value) -> Option<u32> {
+    let base = contents["potion"].as_str().and_then(potion);
+    let mut effects: Vec<(&str, i32)> = base
+        .map(|p| p.effects.iter().map(|(id, _, amp)| (*id, *amp)).collect())
+        .unwrap_or_default();
+    for e in contents["custom_effects"].as_array().into_iter().flatten() {
+        // A stack from NBT has its booleans as bytes.
+        let shown = &e["show_particles"];
+        if shown.as_bool() == Some(false) || shown.as_i64() == Some(0) {
+            continue;
+        }
+        if let Some(def) = e["id"].as_str().and_then(effect) {
+            let amp = e["amplifier"].as_i64().unwrap_or(0).clamp(0, 255);
+            effects.push((def.id, amp as i32));
+        }
+    }
+    (!effects.is_empty()).then(|| horizon_client_core::potions::effects_color(effects.into_iter()))
+}
 /// `PotionContents.equals(EMPTY)`: colour and custom name also make contents
 /// nonempty, even when there is no registered potion or custom effect.
 pub fn contents_empty(stack: &ItemStack) -> bool {
@@ -785,6 +805,24 @@ mod tests {
             assert_eq!(stand.fuel, 6);
             assert_eq!(stand.items[4].as_ref().unwrap().count, 1);
         }
+    }
+
+    #[test]
+    fn a_custom_effect_colours_its_item_unless_its_particles_are_off() {
+        let color = |contents: &str| visible_color(&serde_json::from_str(contents).unwrap());
+        let speed = r#"{"custom_effects":[{"id":"minecraft:speed","duration":100}]}"#;
+        assert_eq!(color(speed), Some(0x33EBFF));
+        for off in ["false", "0"] {
+            let hidden = speed.replace("100", &format!("100,\"show_particles\":{off}"));
+            assert_eq!(color(&hidden), None);
+        }
+        // Swiftness (amplifier 0) and a custom slowness II: one part to two.
+        let both = r#"{"potion":"minecraft:swiftness",
+            "custom_effects":[{"id":"minecraft:slowness","amplifier":1}]}"#;
+        let (a, b) = (0x33EBFFu32, 9154528u32);
+        let mix = |sh: u32| ((a >> sh & 255) + (b >> sh & 255) * 2) / 3;
+        assert_eq!(color(both), Some(mix(16) << 16 | mix(8) << 8 | mix(0)));
+        assert_eq!(color(r#"{"potion":"minecraft:water"}"#), None);
     }
 
     #[test]

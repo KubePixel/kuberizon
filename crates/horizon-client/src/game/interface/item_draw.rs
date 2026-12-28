@@ -219,12 +219,7 @@ impl ItemEnv for Env<'_, '_> {
         self.game.stations().enchantments.in_tag(tag, enchantment)
     }
     fn potion_effect_color(&self, contents: &Value) -> Option<i32> {
-        // `PotionContents.getColorOr`: the effect mix when any effect is visible.
-        let id = contents["potion"].as_str();
-        let effects = id
-            .and_then(horizon_client::brewing::potion)
-            .is_some_and(|p| !p.effects.is_empty());
-        effects.then(|| (0xFF00_0000 | horizon_client::brewing::potion_color(id)) as i32)
+        horizon_client::brewing::visible_color(contents).map(|color| (0xFF00_0000 | color) as i32)
     }
     fn grass_color(&self, temperature: f64, downfall: f64) -> i32 {
         self.game
