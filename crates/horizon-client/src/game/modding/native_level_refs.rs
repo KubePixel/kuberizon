@@ -3925,7 +3925,7 @@ mod environment_read_tests {
             if hooks::context().is_none() {
                 rules::tests::publish();
             }
-            let search = |game: &mut Game<'_>| {
+            let search = |game: &mut crate::game::Game<'_>| {
                 let directory = game.options.resources.join("worldgen");
                 let terrain = VanillaTerrain::for_dimension(
                     TerrainResources {
