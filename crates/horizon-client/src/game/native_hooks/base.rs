@@ -4774,6 +4774,7 @@ impl Game<'_> {
         self.native_mod_screen_pauses = false;
         self.native_mod_screen_parent = None;
         self.native_mod_screen_for_packs = false;
+        self.native_mod_screens_under.clear();
         self.set_screen(Screen::Mod);
         if self.screen != Screen::Mod {
             // `screen_opening` kept the world.

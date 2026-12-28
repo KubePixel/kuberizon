@@ -24,15 +24,15 @@ impl Game<'_> {
         self.native_config_screen(mod_id, false, &mut provides);
         provides
     }
-    /// Options > Mods' Config for the mod at `index` of the list, one with a screen of its
-    /// own: the mod hears it opens, then its screen opens over the list
-    /// (`open_mod_screen_over`). False when nothing opened.
-    pub(in crate::game) fn open_mod_config_screen(&mut self, index: usize) -> bool {
-        let Some(id) = (self.settings.mods.installed.get(index)).map(|row| row.id.clone()) else {
+    /// Options > Mods' Config for a mod with a screen of its own, and
+    /// `ClientHost::open_mod_config_screen`: the mod hears it opens, then its screen opens over
+    /// the open one (`open_mod_screen_over`). False when nothing opened.
+    pub(in crate::game) fn open_mod_config_screen(&mut self, mod_id: &str) -> bool {
+        if !self.mod_has_config_screen(mod_id) {
             return false;
-        };
+        }
         let mut provides = true;
-        self.native_config_screen(&id, true, &mut provides);
-        provides && self.open_mod_screen_over(&id)
+        self.native_config_screen(mod_id, true, &mut provides);
+        provides && self.open_mod_screen_over(mod_id)
     }
 }

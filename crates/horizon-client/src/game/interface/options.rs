@@ -625,7 +625,10 @@ impl Game<'_> {
                     self.press_pack_button(&pack);
                 }
                 Event::ModConfigScreen(i) => {
-                    self.open_mod_config_screen(i);
+                    let row = self.settings.mods.installed.get(i);
+                    if let Some(id) = row.map(|row| row.id.clone()) {
+                        self.open_mod_config_screen(&id);
+                    }
                 }
                 Event::NativeSetting(i, j) => self.native_setting_event(i, j),
                 Event::Credits => self.open_win_screen(false, super::win::Finish::Options),

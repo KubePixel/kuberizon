@@ -185,6 +185,7 @@ impl Game<'_> {
             self.native_mod_screen = Some(owner.to_owned());
             self.native_mod_screen_parent = None;
             self.native_mod_screen_for_packs = false;
+            self.native_mod_screens_under.clear();
         }
         let had_grab = self.native_screen_pointer.grab;
         self.native_screen_pointer.screen_changed(screen);
@@ -2440,6 +2441,10 @@ impl Game<'_> {
     /// A mod's own screen closes (Escape, or `mod_screen_close`).
     /// One opened over another screen (`open_mod_screen_over`) goes back to it.
     pub(super) fn close_mod_screen(&mut self) {
+        if self.screen == Screen::Mod && !self.native_mod_screens_under.is_empty() {
+            self.back_to_mod_screen_under();
+            return;
+        }
         if self.screen == Screen::Mod {
             let parent = self.native_mod_screen_parent.take();
             self.set_screen(parent.unwrap_or(Screen::Playing));
@@ -4022,6 +4027,64 @@ fn box_meets(b: &horizon_core::geometry::Aabb, min: [f64; 3], max: [f64; 3]) -> 
         && hi.y > min[1]
         && lo.z < max[2]
         && hi.z > min[2]
+}
+
+/// A mod's screen with another mod's over it, as it was.
+pub(in crate::game) struct ModScreenUnder {
+    mod_id: String,
+    parent: Option<Screen>,
+    pauses: bool,
+    for_packs: bool,
+}
+
+impl Game<'_> {
+    /// One mod's screen for another's, both `Screen::Mod`: the screen hooks hear it as any
+    /// change. False when a mod keeps the open one.
+    fn swap_mod_screen(&mut self, mod_id: &str) -> bool {
+        if self.screen_hooks_heard() {
+            let view = self.screen_change_view(Screen::Mod);
+            if matches!(self.decide_screen(&view, &view, true), ScreenDecision::Keep) {
+                return false;
+            }
+        }
+        let under = std::mem::take(&mut self.native_mod_screens_under);
+        self.apply_screen_with_mod_book(Screen::Mod, Some(mod_id));
+        self.native_mod_screens_under = under;
+        true
+    }
+    /// Opens `mod_id`'s own screen over the one of another mod (`setScreen(new Screen(parent))`).
+    pub(in crate::game) fn put_over_mod_screen(&mut self, mod_id: &str) -> bool {
+        let Some(open) = self.native_mod_screen.clone() else {
+            return false;
+        };
+        if open == mod_id {
+            return true;
+        }
+        let under = ModScreenUnder {
+            mod_id: open,
+            parent: self.native_mod_screen_parent,
+            pauses: self.native_mod_screen_pauses,
+            for_packs: self.native_mod_screen_for_packs,
+        };
+        if !self.swap_mod_screen(mod_id) {
+            return false;
+        }
+        self.native_mod_screens_under.push(under);
+        self.native_mod_screen_pauses = true;
+        true
+    }
+    fn back_to_mod_screen_under(&mut self) {
+        let Some(under) = self.native_mod_screens_under.pop() else {
+            return;
+        };
+        if !self.swap_mod_screen(&under.mod_id) {
+            self.native_mod_screens_under.push(under);
+            return;
+        }
+        self.native_mod_screen_parent = under.parent;
+        self.native_mod_screen_pauses = under.pauses;
+        self.native_mod_screen_for_packs = under.for_packs;
+    }
 }
 
 /// What `mod_screen_open(mod_id)` does over `screen` (`blocked`: an

@@ -20,3 +20,4 @@ horizon-client game::native_hooks::mob_model_transform::tests::a_mod_lowers_a_mo
 horizon-client game::pad::parity_tests::a_mods_key_goes_on_a_button_and_in_a_radial_slot lib daily resources
 horizon-client game::screen_render_phase_tests::a_links_question_replaces_the_title lib daily resources
 horizon-client game::screens::tests::a_mod_lays_out_the_pause_menu lib daily resources
+horizon-client game::native_hooks::screen_init_post_tests::a_mods_screen_over_another_mods_comes_back_to_it lib daily resources

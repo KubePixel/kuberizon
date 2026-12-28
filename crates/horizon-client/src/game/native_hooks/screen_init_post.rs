@@ -108,8 +108,12 @@ impl Game<'_> {
         {
             return false;
         }
+        if self.mod_screen().is_some() {
+            return self.put_over_mod_screen(mod_id);
+        }
         let parent = self.screen;
         self.native_mod_screen = Some(mod_id.to_owned());
+        self.native_mod_screens_under.clear();
         self.set_screen(Screen::Mod);
         if self.mod_screen() != Some(mod_id) {
             if self.screen != Screen::Mod {

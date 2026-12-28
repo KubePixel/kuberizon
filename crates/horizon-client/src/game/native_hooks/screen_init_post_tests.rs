@@ -67,6 +67,32 @@ fn a_mod_adds_a_button_to_the_options_screen_and_escape_comes_back() {
     });
 }
 
+/// A mod's screen opened over another mod's comes back to it, and that one to what it was over.
+#[test]
+#[ignore = "daily"]
+fn a_mods_screen_over_another_mods_comes_back_to_it() {
+    use crate::game::{PlayerMotion, Vec3};
+    crate::game::native_entity_refs::tests::with_client_game(|game| {
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+        game.screen = Screen::Options;
+        assert!(game.put_mod_screen_over("list"));
+        assert!(game.put_mod_screen_over("list"), "already open");
+        assert!(game.put_mod_screen_over("tweaks"));
+        assert_eq!(game.mod_screen(), Some("tweaks"));
+        game.close_mod_screen();
+        assert_eq!(game.mod_screen(), Some("list"));
+        game.close_mod_screen();
+        assert_eq!((game.screen, game.mod_screen()), (Screen::Options, None));
+        // Closed by something else, the ones under it are forgotten.
+        assert!(game.put_mod_screen_over("list"));
+        assert!(game.put_mod_screen_over("tweaks"));
+        game.set_screen(Screen::Playing);
+        assert!(game.put_mod_screen_over("list"));
+        game.close_mod_screen();
+        assert_eq!((game.screen, game.mod_screen()), (Screen::Playing, None));
+    });
+}
+
 /// A page of Options a mod opens goes back to the screen it was opened over: the mod's own, the
 /// pause menu or the world.
 #[test]

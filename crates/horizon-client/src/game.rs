@@ -1834,6 +1834,8 @@ struct Game<'a> {
     native_mod_screen_parent: Option<Screen>,
     /// The mod's screen stands in for the pack page of Options below it.
     native_mod_screen_for_packs: bool,
+    /// The other mods' screens the open one is over, the lowest first: Escape comes back to them.
+    native_mod_screens_under: Vec<native_hooks::ModScreenUnder>,
     /// The pointer grab a mod asked for on its own screen, and the motion since.
     native_screen_pointer: native_hooks::ModScreenPointer,
     /// Meshed sections waiting for an upload budget (Horizon settings).
@@ -12085,6 +12087,7 @@ impl<'a> Game<'a> {
             first_person_item_tips: [None; 2],
             native_mod_screen_parent: None,
             native_mod_screen_for_packs: false,
+            native_mod_screens_under: Vec::new(),
             native_screen_pointer: Default::default(),
             sky_darken_memo: Default::default(),
             water_plane_memo: Default::default(),

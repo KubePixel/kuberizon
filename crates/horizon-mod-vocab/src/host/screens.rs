@@ -235,6 +235,16 @@ pub trait ScreensClientHost {
     #[access(ClientSetup)]
     fn open_options_page(&mut self, page: &str) -> bool;
     /// Side: client.
+    /// Opens the config screen of mod `mod_id`, any mod that has one of its own (`config_screen`),
+    /// over the open screen, as `setScreen(factory.create(parent))` does with Mod Menu's or
+    /// NeoForge's factory. That mod's `config_screen` hears `open` first; Escape on its screen goes
+    /// back to the one that was open, another mod's own included. Over the title screen too. False,
+    /// and nothing opens, for a mod without one, one that clears `provides`, where a mod's screen
+    /// cannot open (a world loading, a book, sign editor or prompt up), and anywhere but the
+    /// window's own client.
+    #[access(ClientSetup)]
+    fn open_mod_config_screen(&mut self, mod_id: &str) -> bool;
+    /// Side: client.
     /// The open menu's title (the block's name, or the one it was given),
     /// as plain text.
     #[access(ClientSetup)]
