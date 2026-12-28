@@ -325,6 +325,16 @@ impl Game<'_> {
         } else {
             Vec::new()
         };
+        let own = avatar && self.player_model.as_ref().is_some_and(|m| m.id == mob.id);
+        let name = match own {
+            true => Some(self.own_profile_name()),
+            false if avatar => self.remote_player_name(mob.id).map(str::to_owned),
+            false => None,
+        };
+        let who = || {
+            let name = name.as_deref()?;
+            Some(PlayerRender { name, local: own })
+        };
         horizon_client::mobs::cem_anim::in_gui(|| {
             if modded {
                 return;
@@ -346,22 +356,14 @@ impl Game<'_> {
                 return;
             }
             if avatar {
-                let own = self.player_model.as_ref().is_some_and(|m| m.id == mob.id);
-                let name = match own {
-                    true => Some(self.own_profile_name()),
-                    false => self.remote_player_name(mob.id).map(str::to_owned),
-                };
-                let who = name
-                    .as_deref()
-                    .map(|name| PlayerRender { name, local: own });
-                self.avatar_layers_geometry(mob, who, true, camera, partial, FULL_BRIGHT, out);
+                self.avatar_layers_geometry(mob, who(), true, camera, partial, FULL_BRIGHT, out);
             } else {
                 self.humanoid_mob_wings_geometry(mob, camera, partial, FULL_BRIGHT, out);
             }
             let alpha = f64::from(partial);
             self.mob_block_geometry(mob, camera, alpha, FULL_BRIGHT, false, None, out);
         });
-        self.mod_layer_geometry(mob, None, parts, added, partial, camera, FULL_BRIGHT, out);
+        self.mod_layer_geometry(mob, who(), parts, added, partial, camera, FULL_BRIGHT, out);
     }
 }
 

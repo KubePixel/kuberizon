@@ -384,6 +384,11 @@ fn this_windows_player_is_told_its_own_entity_id() {
                 &mut out,
             );
             assert_eq!(scene.wide.id.load(Ordering::Relaxed), own);
+            // In a screen too, as the inventory's preview.
+            scene.wide.id.store(0, Ordering::Relaxed);
+            game.player_model = Some(model.clone());
+            game.gui_entity_geometry(&model, &mut out);
+            assert_eq!(scene.wide.id.load(Ordering::Relaxed), own);
             // Another player keeps its own mob's id.
             let other = mob(game, "minecraft:player", false);
             let layers = game.mod_layers(&other);
