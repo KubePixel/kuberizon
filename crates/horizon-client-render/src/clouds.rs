@@ -144,6 +144,8 @@ pub struct Input<'a> {
     pub range: i32,
     pub fast: bool,
     pub color: [f32; 4],
+    /// The layer's bottom, in blocks (`visual/cloud_height`).
+    pub height: f64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -185,7 +187,7 @@ impl Input<'_> {
         z -= (z / th).floor() * th;
         let cell_x = (x / 12.0).floor() as i64 / SNAP_CELLS * SNAP_CELLS;
         let cell_z = (z / 12.0).floor() as i64 / SNAP_CELLS * SNAP_CELLS;
-        let bottom = (CLOUD_HEIGHT - self.camera.y) as f32;
+        let bottom = (self.height - self.camera.y) as f32;
         // In fast mode every filled cell emits the same flat double-sided quad regardless of
         // camera height, so vertical movement through the cloud layer needs no mesh rebuild.
         let (top, bottom_face, sub_x, sub_z) = if self.fast {
@@ -676,6 +678,7 @@ mod tests {
             range: 2,
             fast: false,
             color: [1.0; 4],
+            height: CLOUD_HEIGHT,
         };
         let mut mesh = Mesh::default();
         assert!(mesh.prepare(&input).0);
@@ -753,6 +756,7 @@ mod tests {
             range: 2,
             fast: false,
             color: [1.0; 4],
+            height: CLOUD_HEIGHT,
         };
         // One snap cell, in blocks.
         let cell = SNAP_CELLS as f64 * 12.0;
@@ -794,6 +798,7 @@ mod tests {
             range: 2,
             fast: false,
             color: [1.0; 4],
+            height: CLOUD_HEIGHT,
         };
         let mut mesh = Mesh::default();
         assert!(mesh.prepare(&input).0);
@@ -989,6 +994,7 @@ mod tests {
                             range: 4,
                             fast,
                             color: [1.0; 4],
+                            height: CLOUD_HEIGHT,
                         };
                         mesh.prepare(&input);
                         let expected = reference_vertices(&input);
@@ -1017,6 +1023,7 @@ mod tests {
             range: 32,
             fast: true,
             color: [1.0; 4],
+            height: CLOUD_HEIGHT,
         };
         let mut mesh = Mesh::default();
         assert!(mesh.prepare(&input).0);
@@ -1027,6 +1034,12 @@ mod tests {
             input.camera.y = y;
             assert!(!mesh.prepare(&input).0, "fast clouds rebuilt at y={y}");
         }
+        // A dimension's or a mod's height moves the layer, not its mesh.
+        let (_, low) = mesh.prepare(&input);
+        input.height += 128.0;
+        let (rebuilt, high) = mesh.prepare(&input);
+        assert!(!rebuilt);
+        assert!((high.offset[1] - low.offset[1] - 128.0).abs() < 1.0e-3);
         // Shrinking cloud range releases excess vertex buffer capacity.
         input.range = 2;
         assert!(mesh.prepare(&input).0);

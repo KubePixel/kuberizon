@@ -9165,6 +9165,7 @@ impl Game<'_> {
             post_blend: Some(&post_blend),
             post_biome: Some(post_of(biome)),
         });
+        self.ask_sky_attributes(&mut sky, alpha as f32, camera.to_array());
         self.end_flash_sky(&mut sky, alpha);
         if self.flash > 0 && !self.settings.file.bool("hideLightningFlashes") {
             // ClientLevel's flash layer while skyFlashTime > 0: the sky colour
@@ -9678,6 +9679,7 @@ impl Game<'_> {
                     range: self.settings.cloud_range,
                     fast: self.settings.clouds == "fast",
                     color: sky.cloud_color,
+                    height: f64::from(sky.cloud_height),
                 }
             }),
             entities: &entities,

@@ -149,7 +149,7 @@ it draws itself: `EnvironmentEffect::Precipitation` (rain and snow) or `Environm
 skips that effect in dimensions of that type, and each frame `render_environment_effect` is asked for it with the
 view's `WorldDrawContext`; what it draws appears with the weather (`RenderLevelStage::AfterWeather`). Other
 dimensions are unaffected, and with no claim nothing changes. The sky, sun, moon and stars stay vanilla's:
-change their values with `sky_environment` or draw over them at `RenderLevelStage::AfterSky`.
+change their values with `sky_environment` and `sky_attributes`, or draw over them at `RenderLevelStage::AfterSky`.
 
 ## `RegisterFeatureRenderersEvent`
 

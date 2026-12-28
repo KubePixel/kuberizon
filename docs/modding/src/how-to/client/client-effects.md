@@ -232,6 +232,24 @@ impl mod_api::PcmStream for Tone {
 let tone = host.play_local_stream(&mod_api::SoundPlay::ui("mymod:tone"), std::sync::Arc::new(Tone(0.into())), 48_000, 1, 0);
 ```
 
+## Changing the sky, the fog and the clouds
+
+`sky_attributes` gives a client mod what the frame's sky, fog and clouds are drawn with, after the biomes, the
+time, the weather and the packs had their say. Write the ones to change:
+
+```rust,ignore
+fn sky_attributes(&self, _: &dyn ClientHost, event: &mut SkyAttributesEvent<'_>) {
+    *event.sky_color = [0.28, 0.63, 1.0];
+    *event.fog_end *= 0.5;
+    event.sunrise_color[3] = 0.0; // no sunrise or sunset
+    *event.cloud_height += 128.0;
+}
+```
+
+It is asked once a frame, so blend towards a new look over some ticks instead of jumping to it. Lightning's flash,
+water, lava, blindness and darkness still act on top. The size and shape of the clouds, the sun and the moon can't
+be changed here: draw your own clouds with `render_environment_effect`.
+
 ## Showing another time or weather
 
 `sky_environment` lets a client mod show the local player another time of day or weather, for example noon
