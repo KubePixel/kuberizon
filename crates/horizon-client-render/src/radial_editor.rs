@@ -42,18 +42,21 @@ fn slot_label(slot: &Slot) -> String {
     slot_caption(slot).unwrap_or_else(|| lang::get("horizon.radial.empty"))
 }
 
+/// What a slot can hold: nothing, an action, or a loaded mod's key.
+fn choices() -> impl Iterator<Item = Slot> {
+    let mods = gamepad::mod_actions().iter();
+    std::iter::once(Slot::Empty)
+        .chain(RadialAction::ALL.map(Slot::Action))
+        .chain(mods.map(|a| Slot::Missing(a.name.to_owned())))
+}
+
 /// What the slot after `slot` (before, `back`) holds: Empty between the last action and the first.
 /// A missing action steps as Empty does.
 fn step(slot: &Slot, back: bool) -> Slot {
-    let order: Vec<_> = std::iter::once(None)
-        .chain(RadialAction::ALL.map(Some))
-        .collect();
-    let at = order
-        .iter()
-        .position(|entry| *entry == slot.action())
-        .unwrap_or(0);
+    let mut order: Vec<_> = choices().collect();
+    let at = order.iter().position(|entry| entry == slot).unwrap_or(0);
     let next = if back { at + order.len() - 1 } else { at + 1 };
-    order[next % order.len()].into()
+    order.swap_remove(next % order.len())
 }
 
 fn page_of(page: usize, pages: usize) -> String {
@@ -107,7 +110,9 @@ fn page_groups(pages: &Pages, page: usize) -> [Group<RadialRow>; 2] {
         let cell = pages.page(page).slot(slot);
         let value = Value::Choice(slot_label(cell));
         let missing = match cell {
-            Slot::Missing(id) => Some(lang::tr("horizon.radial.missing.about", &[id])),
+            Slot::Missing(id) if cell.mod_action().is_none() => {
+                Some(lang::tr("horizon.radial.missing.about", &[id]))
+            }
             _ => None,
         };
         Row {
@@ -270,15 +275,27 @@ impl Screen for RadialScreen {
 const PICK_TITLE: &str = "horizon.radial.pick_title";
 const PICK_GROUP: &str = "horizon.radial.group.actions";
 
-/// A row of a slot's list: the line naming the slot, then Empty and every action.
+/// A row of a slot's list: the line naming the slot, then Empty, every action and the loaded
+/// mods' keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PickRow {
     Slot,
     Pick(Option<RadialAction>),
+    Mod(&'static str),
 }
 
 /// One slot's list of every action and Empty, on the settings shell: it names the slot, marks
 /// what the slot holds and opens on it; a press puts that in the slot and goes back.
+impl PickRow {
+    /// The row of what a slot holds; none for an action this game doesn't know.
+    fn of(slot: &Slot) -> Option<Self> {
+        match slot {
+            Slot::Missing(_) => slot.mod_action().map(|a| Self::Mod(a.name)),
+            _ => Some(Self::Pick(slot.action())),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct PickScreen {
     /// The page and the slot.
@@ -302,11 +319,7 @@ impl PickScreen {
     }
     /// The row of what the slot holds; none for an action this game doesn't know.
     fn current(&self, pages: &Pages) -> Option<PickRow> {
-        match pages.page(self.at.0).slot(self.at.1) {
-            Slot::Empty => Some(PickRow::Pick(None)),
-            Slot::Action(action) => Some(PickRow::Pick(Some(*action))),
-            Slot::Missing(_) => None,
-        }
+        PickRow::of(pages.page(self.at.0).slot(self.at.1))
     }
 }
 
@@ -332,14 +345,16 @@ impl Screen for PickScreen {
         let about = lang::get("horizon.radial.pick.about");
         let mut rows =
             vec![Row::new(PickRow::Slot, named.clone(), Value::Note).about(about.clone())];
-        for action in std::iter::once(None).chain(RadialAction::ALL.map(Some)) {
-            let id = PickRow::Pick(action);
+        for slot in choices() {
+            let Some(id) = PickRow::of(&slot) else {
+                continue;
+            };
             let value = if current == Some(id) {
                 Value::Choice(lang::get("horizon.radial.pick.current"))
             } else {
                 Value::Press
             };
-            let name = slot_label(&action.into());
+            let name = slot_label(&slot);
             rows.push(Row::new(id, name, value).about(about.clone()));
         }
         vec![Sheet::new(
@@ -353,11 +368,13 @@ impl Screen for PickScreen {
         )]
     }
     fn press(&mut self, s: &mut Settings, row: PickRow, _back: bool) -> Vec<Output> {
-        let PickRow::Pick(action) = row else {
-            return Vec::new();
+        let to = match row {
+            PickRow::Pick(action) => action.into(),
+            PickRow::Mod(key) => Slot::Missing(key.to_owned()),
+            PickRow::Slot => return Vec::new(),
         };
         let (page, slot) = self.at;
-        s.controller.radial.set_slot(page, slot, action.into());
+        s.controller.radial.set_slot(page, slot, to);
         self.picked = true;
         vec![Output::Event(Event::Changed), Output::Done]
     }

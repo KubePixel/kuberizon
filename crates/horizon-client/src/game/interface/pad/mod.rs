@@ -710,6 +710,10 @@ impl Game<'_> {
     /// A bound action: a vanilla mapping acts as its default key or mouse
     /// button, like a rebound keyboard key.
     fn pad_action(&mut self, action: &str, down: bool) -> Result<()> {
+        if gamepad::mod_action(action).is_some() {
+            self.pad_mod_mapping(action, down);
+            return Ok(());
+        }
         let Some(route) = gamepad::route(action) else {
             log::warn!("Horizon: controller action {action} has no handler");
             return Ok(());

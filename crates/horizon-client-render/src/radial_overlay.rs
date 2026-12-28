@@ -43,14 +43,21 @@ pub fn action_label(action: RadialAction) -> String {
     lang::get(action.caption_key())
 }
 
-/// A slot's caption: its action's, or that its action is missing (an id this game doesn't
-/// know); `None` for an empty slot.
+/// A slot's caption: its action's, a mod's key's, or that its action is missing (an id this game
+/// doesn't know); `None` for an empty slot.
 pub fn slot_caption(slot: &Slot) -> Option<String> {
     match slot {
         Slot::Empty => None,
         Slot::Action(action) => Some(action_label(*action)),
-        Slot::Missing(_) => Some(lang::get(MISSING)),
+        Slot::Missing(_) => Some(lang::get(slot.mod_action().map_or(MISSING, |a| a.label))),
     }
+}
+/// What stands for the icon of a slot without one: a mod's key's first letter, or a question
+/// mark for a missing action.
+fn mark(slot: &Slot) -> String {
+    slot.mod_action()
+        .and_then(|a| lang::get(a.label).chars().find(|c| c.is_alphanumeric()))
+        .map_or(MISSING_MARK.to_owned(), |c| c.to_uppercase().collect())
 }
 /// What a slot whose action this game doesn't know says.
 pub const MISSING: &str = "horizon.radial.missing";
@@ -847,19 +854,13 @@ fn draw_tiles(
                 icon::draw(batch, atlas, painter, icon(*action), area, dim);
             }
             Slot::Missing(_) => {
-                // A question mark in the muted ink: the hub says what is missing.
-                let mw = atlas.font.width(MISSING_MARK);
+                // In the muted ink: the hub says what is missing.
+                let mark = mark(cell);
+                let mw = atlas.font.width(&mark);
                 let mx = (x + (t - mw) / 2.0).floor();
                 let my = (y + (t - LINE_H) / 2.0).ceil();
                 let waiting = if dial.seen.waiting { WAITING_DIM } else { 1.0 };
-                batch.text(
-                    atlas,
-                    MISSING_MARK,
-                    mx,
-                    my,
-                    shapes::faded(muted(), waiting),
-                    true,
-                );
+                batch.text(atlas, &mark, mx, my, shapes::faded(muted(), waiting), true);
             }
             Slot::Empty => {}
         }
@@ -987,6 +988,9 @@ fn hub_lines(
     };
     match page.slot(slot) {
         Slot::Empty => (vec![(lang::get(EMPTY), muted())], None),
+        slot @ Slot::Missing(_) if let Some(action) = slot.mod_action() => {
+            (vec![(lang::get(action.label), INK)], None)
+        }
         Slot::Missing(id) => (
             vec![
                 (lang::get(MISSING), INK),

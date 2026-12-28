@@ -244,11 +244,19 @@ pub enum Slot {
     #[default]
     Empty,
     Action(RadialAction),
-    /// An id this game doesn't know (a newer Horizon's action, a mod's, a typo): kept as it was
+    /// An id that is none of [`RadialAction`]'s: a loaded mod's key ([`Slot::mod_action`]), or one
+    /// this game doesn't know (a newer Horizon's action, an absent mod's, a typo), kept as it was
     /// saved, shown as missing, and never run.
     Missing(String),
 }
 impl Slot {
+    /// The loaded mod's key it holds.
+    pub fn mod_action(&self) -> Option<&'static crate::gamepad::ModAction> {
+        match self {
+            Self::Missing(id) => crate::gamepad::mod_action(id),
+            _ => None,
+        }
+    }
     /// The slot a saved id reads as.
     fn read(id: &str) -> Self {
         match id.trim() {

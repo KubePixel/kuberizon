@@ -190,7 +190,9 @@ const BIND_TEXT: &str = "Press this row, then the button that should do it.";
 pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
     let binds: Vec<Setting> = gamepad::ACTIONS
         .iter()
-        .map(|(action, _)| Setting {
+        .map(|(action, _)| *action)
+        .chain(gamepad::mod_actions().iter().map(|a| a.name))
+        .map(|action| Setting {
             item: Item::Bind(action),
             text: BIND_TEXT,
         })

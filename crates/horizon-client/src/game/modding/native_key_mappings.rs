@@ -16,6 +16,9 @@ impl Game<'_> {
             self.options.execution_role,
             mod_api::__private::key_mappings(),
         );
+        horizon_client::gamepad::set_mod_actions(
+            (mappings.iter()).map(|(owner, key)| (*owner, key.id.as_str(), key.label.as_str())),
+        );
         let settings = &self.settings;
         self.native_input
             .mappings
@@ -104,6 +107,15 @@ impl Game<'_> {
         self.native_input
             .mappings
             .button(button, action, screen_open, held);
+    }
+    /// A controller's button bound to a mod's key, `<mod id>:<key id>`.
+    pub(in crate::game) fn pad_mod_mapping(&mut self, name: &str, pressed: bool) {
+        let screen_open = self.mod_mappings_screen_open();
+        if let Some((owner, id)) = name.split_once(':') {
+            self.native_input
+                .mappings
+                .pad(owner, id, pressed, screen_open);
+        }
     }
     fn mod_mappings_input(&mut self, input: &str, action: KeyAction, mouse: bool) {
         let screen_open = self.mod_mappings_screen_open();

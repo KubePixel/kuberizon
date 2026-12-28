@@ -63,6 +63,44 @@ impl crate::game::event_loop::EventLoopCtl for NoEventLoop {
     }
 }
 
+/// A mod's key on a pad button is held with it, whatever its keyboard modifiers; from a radial
+/// slot it is clicked once.
+#[test]
+#[ignore = "daily"]
+fn a_mods_key_goes_on_a_button_and_in_a_radial_slot() {
+    use horizon_client::keymapping::{MappingContext, ModBinding};
+    use horizon_client_input::{gamepad, radial::Slot};
+    playing(|game| {
+        let name = "padplay:zoom";
+        gamepad::set_mod_actions([("padplay", "zoom", "key.padplay.zoom")]);
+        game.native_input.mappings.bind([ModBinding {
+            owner: "padplay",
+            id: "zoom",
+            input: "key.keyboard.z".into(),
+            modifiers: 1,
+            context: MappingContext::InGame,
+        }]);
+        game.settings.controller.bind(name, Some(Button::DPadUp));
+        game.settings.controller.bind("key.chat", None);
+        pad_press(game, Button::DPadUp, name);
+        assert!(game.is_down("padplay", "zoom") && game.consume_click("padplay", "zoom"));
+        game.pad_action(name, false).unwrap();
+        assert!(!game.is_down("padplay", "zoom"));
+
+        let pages = &mut game.settings.controller.radial;
+        pages.set_slot(0, 0, Slot::Missing(name.to_owned()));
+        pages.set_slot(0, 1, Slot::Missing("absent:key".to_owned()));
+        let available = game.pad_radial_available();
+        assert!(available[0] && !available[1]);
+        game.pad_action(gamepad::RADIAL, true).unwrap();
+        game.pad.state.right = [0.0, 1.0];
+        game.pad_radial_frame();
+        game.pad_action(gamepad::RADIAL, false).unwrap();
+        assert!(game.consume_click("padplay", "zoom"));
+        assert!(!game.consume_click("padplay", "zoom") && !game.is_down("padplay", "zoom"));
+    });
+}
+
 /// Hold `button` through the real press dispatcher, including its action ownership.
 pub(super) fn pad_press(game: &mut Game, button: Button, action: &str) {
     assert!(

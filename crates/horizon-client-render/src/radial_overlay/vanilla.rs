@@ -174,10 +174,11 @@ fn draw_cells(
                 icon::draw(batch, atlas, painter, icon(*action), [ix, iy, ICON], dim);
             }
             Slot::Missing(_) => {
-                let mw = atlas.font.width(MISSING_MARK);
+                let letter = mark(item);
+                let mw = atlas.font.width(&letter);
                 let (mx, my) = ((cx - mw / 2.0).floor(), (cy - LINE_H / 2.0).ceil());
                 let mark = shapes::faded(GREY, dim.max(DIM));
-                batch.text(atlas, MISSING_MARK, mx, my, mark, true);
+                batch.text(atlas, &letter, mx, my, mark, true);
             }
             Slot::Empty => {}
         }
@@ -212,8 +213,7 @@ pub(super) fn tooltip_lines(
     };
     let text = match page.slot(slot) {
         Slot::Empty => return Vec::new(),
-        Slot::Missing(_) => lang::get(MISSING),
-        Slot::Action(action) => action_label(*action),
+        slot => slot_caption(slot).unwrap_or_default(),
     };
     let text = fit::clip_text(atlas, &text, tooltip_room(lay)).into_owned();
     vec![(text, WHITE)]

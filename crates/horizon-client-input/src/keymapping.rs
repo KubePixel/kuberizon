@@ -258,18 +258,23 @@ struct ModKey {
     input: Option<Arc<str>>,
     modifiers: u32,
     context: MappingContext,
+    /// A controller's button holds it: the binding's keyboard modifiers don't count.
+    pad: bool,
 }
 impl ModKey {
+    /// Its context's screens are showing.
+    fn shown(&self, screen_open: bool) -> bool {
+        match self.context {
+            MappingContext::Universal => true,
+            MappingContext::InGame => !screen_open,
+            MappingContext::Gui => screen_open,
+        }
+    }
     /// `isConflictContextAndModifierActive`: its context's screens are showing
     /// (in game with none open, a GUI with one) and every modifier its binding
     /// holds is down (`KeyModifier.isActive`).
     fn active(&self, held: u32, screen_open: bool) -> bool {
-        let shown = match self.context {
-            MappingContext::Universal => true,
-            MappingContext::InGame => !screen_open,
-            MappingContext::Gui => screen_open,
-        };
-        shown && self.modifiers & held == self.modifiers
+        self.shown(screen_open) && self.modifiers & held == self.modifiers
     }
 }
 
@@ -329,6 +334,7 @@ impl ModKeys {
                 input,
                 modifiers: binding.modifiers,
                 context,
+                pad: false,
             };
             match self.keys.get_mut(index) {
                 Some(old) => {
@@ -391,6 +397,19 @@ impl ModKeys {
             );
         }
     }
+    /// A controller's button bound to mod `owner`'s mapping `id`, as `button` for its own.
+    pub fn pad(&mut self, owner: &str, id: &str, pressed: bool, screen_open: bool) {
+        let Some(index) = self.index(owner, id) else {
+            return;
+        };
+        let key = &mut self.keys[index];
+        if pressed && !key.shown(screen_open) {
+            return;
+        }
+        key.pad = pressed;
+        key.state.button(pressed, screen_open, false);
+        self.idle = false;
+    }
     fn dispatch(
         keys: &mut [ModKey],
         idle: &mut bool,
@@ -427,7 +446,8 @@ impl ModKeys {
     pub fn is_down(&self, owner: &str, id: &str, held: u32, screen_open: bool) -> bool {
         self.index(owner, id).is_some_and(|index| {
             let key = &self.keys[index];
-            key.state.is_down && key.active(held, screen_open)
+            key.state.is_down
+                && (key.pad && key.shown(screen_open) || key.active(held, screen_open))
         })
     }
     /// `isConflictContextAndModifierActive` of mod `owner`'s mapping `id`.
@@ -484,6 +504,7 @@ impl ModKeys {
         }
         for key in &mut self.keys {
             key.state.release(false);
+            key.pad = false;
         }
         self.idle = true;
     }
@@ -491,6 +512,7 @@ impl ModKeys {
     pub fn set_all_up(&mut self) {
         for key in &mut self.keys {
             key.state.set_down(false, false);
+            key.pad = false;
         }
     }
 }
@@ -510,6 +532,22 @@ mod tests {
             modifiers,
             context,
         }
+    }
+    #[test]
+    fn a_controllers_button_holds_a_mapping_without_its_modifiers() {
+        let mut keys = keys();
+        // `boost` is Shift + Z, in game only.
+        keys.pad("m", "boost", true, true);
+        assert!(!keys.is_down("m", "boost", 0, false) && !keys.consume_click("m", "boost"));
+        keys.pad("m", "boost", true, false);
+        assert!(keys.is_down("m", "boost", 0, false) && !keys.is_down("m", "zoom", 0, false));
+        assert!(keys.consume_click("m", "boost") && !keys.consume_click("m", "boost"));
+        keys.pad("m", "boost", false, false);
+        assert!(!keys.is_down("m", "boost", 1, false));
+        keys.pad("m", "boost", true, false);
+        keys.release_all();
+        assert!(!keys.is_down("m", "boost", 0, false));
+        keys.pad("m", "gone", true, false);
     }
     /// `zoom` on Z, `boost` on Shift + Z in game, `grab` on the left button.
     fn keys() -> ModKeys {

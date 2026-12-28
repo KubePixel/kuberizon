@@ -174,7 +174,7 @@ impl Game<'_> {
         page.slots().map(|slot| match slot {
             Slot::Empty => true,
             Slot::Action(action) => self.pad_radial_runs(*action),
-            Slot::Missing(_) => false,
+            Slot::Missing(_) => slot.mod_action().is_some(),
         })
     }
 
@@ -320,35 +320,32 @@ impl Game<'_> {
         self.pad_radial_closed(selecting);
         // Social, dimmed in single player, still goes through its key there: vanilla's action
         // bar says it isn't available (`Gui.handleKeybinds`).
-        let action = slot
-            .and_then(|slot| {
-                self.settings
-                    .controller
-                    .radial
-                    .page(page)
-                    .slot(slot)
-                    .action()
-            })
-            .filter(|action| {
-                self.pad_radial_runs(*action) || *action == RadialAction::SocialInteractions
-            });
-        let Some(action) = action else {
+        let held = slot.map(|slot| self.settings.controller.radial.page(page).slot(slot));
+        let key = held.and_then(Slot::mod_action);
+        let action = held.and_then(Slot::action).filter(|action| {
+            self.pad_radial_runs(*action) || *action == RadialAction::SocialInteractions
+        });
+        // Its id in a slot, and the pad action it runs.
+        let run = (action.map(|a| (a.id(), a.action()))).or(key.map(|key| (key.name, key.name)));
+        let Some((id, name)) = run else {
             if aimed {
                 self.pad_rumble(Rumble::RadialNothing);
             }
             return Ok(());
         };
-        self.pad.radial_runs.push(action.id());
+        self.pad.radial_runs.push(id);
         if let Some(slot) = slot {
             self.pad.radial_look.ran(slot);
         }
-        let shoots = matches!(action, RadialAction::Screenshot | RadialAction::ToggleGui);
-        let action = action.action();
+        let shoots = matches!(
+            action,
+            Some(RadialAction::Screenshot | RadialAction::ToggleGui)
+        );
         self.audio
             .play("minecraft:ui.button.click", None, UI_CLICK_VOLUME, 1.0);
         // The release runs whatever the press did, so no key stays held.
-        let pressed = self.pad_action(action, true);
-        let released = self.pad_action(action, false);
+        let pressed = self.pad_action(name, true);
+        let released = self.pad_action(name, false);
         // What opened a screen, takes a screenshot or hides the HUD gets the view to itself at
         // once: no flash or fade over it.
         if shoots || self.pad_in_menu() || self.screen_over_playing() {

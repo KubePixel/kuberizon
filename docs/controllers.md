@@ -34,6 +34,11 @@ once per loop iteration next to winit's events.
   ...), and the game handles it as that mapping's default key or mouse button.
   Toggle sneak/sprint/attack/use, screens releasing held keys, and the
   multiplayer client all behave as they do on the keyboard.
+- A key a mod registers (`Registrar::register_key_mapping`) is an action too, by
+  `<mod id>:<key id>`, with no default button: the binds list and the radial
+  slots list the loaded mods' keys after the game's, and a button or a slot
+  presses the mod's mapping itself, whatever key and modifiers it is on. A
+  slot presses and lets go at once, so it suits a key read by its clicks.
 - Movement is analog: the left stick's direction and tilt feed the player's
   move vector directly (a half-tilted stick walks slowly, like Bedrock),
   instead of being rounded to WASD. The forward/back/left/right flags other
@@ -243,9 +248,9 @@ version shows with empty slots. Slot ids are vanilla key mappings by name
 (`key.chat`) and Horizon's own in its namespace (`horizon:emote`,
 `horizon:hotbar_next`, `horizon:hotbar_previous`); the ids they had before
 (`key.emote`, `pad.hotbarNext`, `pad.hotbarPrevious`) read through an alias
-table. An id this game doesn't know (a newer Horizon's, a mod's) stays in its
-slot, drawn as Missing and dimmed, and never runs, so a slot can't run a
-command. Fields and kinds it doesn't read stay too. A file can hold up to 16
+table. An id this game doesn't know (a newer Horizon's, a mod's that isn't loaded)
+stays in its slot, drawn as Missing and dimmed, and never runs, so a slot can't
+run a command. Fields and kinds it doesn't read stay too. A file can hold up to 16
 pages (`PARSE_MAX`), and the lines of any past them are kept; the menu and the
 editor show the first six, and a page deleted there brings the next forward.
 Removing an action empties its slot and moves no other.

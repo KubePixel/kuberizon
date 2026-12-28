@@ -258,8 +258,10 @@ pub const HOTBAR_NEXT: &str = "pad.hotbarNext";
 /// Held, opens the radial menu (`radial.rs`).
 pub const RADIAL: &str = "pad.radial";
 
+mod mod_actions;
 mod radial_file;
 pub mod store;
+pub use mod_actions::{ModAction, mod_action, mod_actions, set_mod_actions};
 pub use radial_file::{RadialMode, RadialStick, opener_refused};
 
 /// The `bindLayout` the settings file is written in. 1: the defaults of the binds list as they
@@ -309,6 +311,15 @@ pub const ACTIONS: &[(&str, Option<Button>)] = &[
     ("key.hotbar.8", None),
     ("key.hotbar.9", None),
 ];
+
+/// The bindable action called `name` and its default button: one of [`ACTIONS`], or a mod's key,
+/// loaded or not.
+fn known(name: &str) -> Option<(&'static str, Option<Button>)> {
+    ACTIONS.iter().find(|a| a.0 == name).copied().or_else(|| {
+        name.contains(':')
+            .then(|| (mod_actions::intern(name), None))
+    })
+}
 
 /// How a bindable action reaches the game: one of its own handlers, shared
 /// with the keyboard where the keyboard has one, or else the vanilla default
@@ -364,7 +375,7 @@ pub fn action_caption(action: &str) -> &str {
         HOTBAR_PREVIOUS => "Hotbar: Previous Slot",
         HOTBAR_NEXT => "Hotbar: Next Slot",
         RADIAL => RADIAL_CAPTION,
-        other => other,
+        other => mod_action(other).map_or(other, |a| a.label),
     }
 }
 
@@ -771,7 +782,12 @@ impl PadSettings {
         let mut saved_opener = None;
         let mut legacy_split_vibration = true;
         for line in text.lines() {
-            let Some((key, value)) = line.split_once(':') else {
+            // A mod's key has a colon of its own.
+            let split = match line.trim_start().starts_with("bind_") {
+                true => line.rsplit_once(':'),
+                false => line.split_once(':'),
+            };
+            let Some((key, value)) = split else {
                 continue;
             };
             let value = value.trim();
@@ -830,15 +846,15 @@ impl PadSettings {
                 // The radial menu's pages (`radial::Pages::parse`).
                 other if other.starts_with("radial_") || other == crate::radial::LAYOUT_KEY => {}
                 other => {
-                    let known = other
+                    let action = other
                         .strip_prefix("bind_")
-                        .filter(|action| ACTIONS.iter().any(|a| a.0 == *action));
+                        .filter(|action| known(action).is_some());
                     let button = if value == "none" {
                         Some(None)
                     } else {
                         Button::parse(value).map(Some)
                     };
-                    match (known, button) {
+                    match (action, button) {
                         // The opener once the selecting stick is known.
                         (Some(RADIAL), Some(button)) => saved_opener = Some(button),
                         (Some(action), Some(button)) => s.bind(action, button),
@@ -992,13 +1008,13 @@ impl PadSettings {
     /// Put `action` on `button`, or unbind it. An unknown action, or a button it can't take
     /// (`can_bind`), changes nothing.
     pub fn bind(&mut self, action: &str, button: Option<Button>) {
-        let Some((name, default)) = ACTIONS.iter().find(|a| a.0 == action) else {
+        let Some((name, default)) = known(action) else {
             return;
         };
         if button.is_some_and(|b| !self.can_bind(action, b)) {
             return;
         }
-        if button == *default {
+        if button == default {
             self.bindings.remove(name);
         } else {
             self.bindings.insert(name, button);
@@ -1024,11 +1040,12 @@ impl PadSettings {
     pub fn is_default(&self, action: &str) -> bool {
         self.binding(action) == Self::default_of(action).filter(|b| self.can_bind(action, *b))
     }
-    /// The actions a button triggers, in `ACTIONS` order.
+    /// The actions a button triggers, in `ACTIONS` order, then the loaded mods' keys.
     pub fn actions_of(&self, button: Button) -> Vec<&'static str> {
         ACTIONS
             .iter()
             .map(|a| a.0)
+            .chain(mod_actions().iter().map(|a| a.name))
             .filter(|a| self.binding(a) == Some(button))
             .collect()
     }

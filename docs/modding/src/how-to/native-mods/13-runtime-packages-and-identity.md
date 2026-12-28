@@ -21,7 +21,8 @@ Declare Controls bindings through `Registrar::register_key_mapping`, and read on
 count, as `KeyMapping.consumeClick`). Each press, auto-repeat and mouse press counts while no screen is open and
 the mapping's conflict context and modifiers are active; a screen opening drops the count. A key or mouse
 button sent through the control socket counts as the window's does, and a key fires `input_key` once per press,
-repeat and release, as the window's.
+repeat and release, as the window's. The player can also put the key on a controller's button or in a slot of
+its radial menu (Controller Settings > Bindings); it has none until then.
 
 `native-mods.json` is provenance and rebuild status, not game identity, authentication, announcements
 or startup input. The launcher retains it for build/status displays. The separate `horizon-server`

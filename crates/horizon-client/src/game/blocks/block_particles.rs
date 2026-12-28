@@ -105,7 +105,7 @@ impl Game<'_> {
     /// The emitters a resource pack gives the block `state` for `source` (`block_broken`,
     /// `block_cracking`).
     fn pack_block_emitters(&mut self, pos: [i32; 3], state: BlockStateId, source: &str) {
-        let level = ParticleLevel {
+        let level = horizon_client::particles::ParticleLevel {
             world: &self.world,
             facts: self.res.facts(),
             collision: self.collision,

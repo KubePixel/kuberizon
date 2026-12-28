@@ -39,7 +39,11 @@ impl Game<'_> {
 
     pub(in crate::game) fn mod_input_glyph(&self, mod_id: &str, id: &str) -> Option<InputGlyph> {
         if self.controller_driving_glyphs() {
-            return None;
+            let action = gamepad::mod_action(&format!("{mod_id}:{id}"))?.name;
+            let settings = &self.settings.controller;
+            let glyphs = Glyphs::of(settings, self.pad.style);
+            let glyph = Glyph::of(GlyphOf::Bound(action), settings, glyphs)?;
+            return Some(self.pad_input_glyph(glyph));
         }
         let (key, modifiers) = self.native_input.mappings.binding(mod_id, id)?;
         self.key_binding_glyph(key, modifiers)
