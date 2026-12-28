@@ -2121,6 +2121,10 @@ impl ParticleEngine {
             q.sprite = Sprite::Index(
                 sprites[r.next_int_bound(sprites.len() as i32).unwrap_or(0) as usize],
             );
+            if provider.is_some() {
+                // A provider's own code spreads it, if anything does.
+                q.velocity = v;
+            }
             if let Some(behaviour) = behaviour {
                 behaviour.apply(&mut q, v, &mut r);
                 if behaviour.starts_on_first_sprite() {

@@ -731,11 +731,13 @@ pub(super) mod tests {
             .make(
                 &ParticleOptions::named("mymod:orbit"),
                 [0.0; 3],
-                [0.0; 3],
+                [0.25, 0.0, -2.0],
                 3,
             )
             .unwrap();
-        // The declared spawn values seed it, and its sprite is drawn by frame from the set.
+        // The spawn's velocity and the declared values seed it, and its sprite is drawn by frame
+        // from the set.
+        assert_eq!(orbit.velocity, [0.25, 0.0, -2.0]);
         assert!(orbit.controller.is_some());
         assert_eq!((orbit.lifetime, orbit.size), (7, 0.3));
         assert_eq!(orbit.set, Some(e.mod_sets["mymod:orbit"].set));
