@@ -614,6 +614,8 @@ impl Game<'_> {
             // Mouse movement turns the camera (`apply_mouse_look`): the real
             // pointer is grabbed, or an agent's `mouse-move` stands in for it.
             "pointer_grabbed": self.captured || self.agent_pointer,
+            // What the free pointer shows, which no screenshot has in it.
+            "cursor": self.cursor_images.status(),
             "player": player,
             "selected": self.selected + 1,
             "held": self.held().map(|s| self.stack_value(s)),

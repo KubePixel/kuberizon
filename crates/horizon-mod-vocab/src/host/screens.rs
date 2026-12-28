@@ -67,6 +67,16 @@ pub trait ScreensClientHost {
     #[access(ClientSetup)]
     fn menu_blur_radius(&self) -> f32;
     /// Side: client.
+    /// Shows `image` for the mouse pointer whenever it has the shape `shape`, whichever screen, widget
+    /// or mod asks for it, or the system's own cursor again with `None`. It stays until another call
+    /// changes it, and one mod's takes the place of another's. For an animation, set the next picture
+    /// when it is due: those shown lately cost nothing to show again. A picture with nothing in it
+    /// hides the pointer. False, with nothing changed, on a server and for an image whose sizes don't
+    /// agree (`CursorImage`). `horizon-ctl status` tells the shape and picture under `cursor`: a
+    /// screenshot doesn't have the pointer in it.
+    #[access(ClientSetup)]
+    fn set_cursor_image(&mut self, shape: PointerShape, image: Option<&CursorImage>) -> bool;
+    /// Side: client.
     /// The stack a quick-craft drag is spreading over slots right now, as the open inventory
     /// screen draws it at the cursor (`AbstractContainerScreen.draggingItem` in the drag-split
     /// gesture): the carried item with the count still in hand, after the slots the drag has

@@ -7,6 +7,7 @@
 
 use std::time::{Duration, Instant};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::window::{CustomCursor, CustomCursorSource};
 
 /// A successful frame only permits polling until the next idle iteration. If
 /// the compositor stops delivering redraws, the old result must not keep the
@@ -25,6 +26,11 @@ pub(super) trait EventLoopCtl {
     fn exit(&self);
     /// When the loop wakes next (`ActiveEventLoop::set_control_flow`).
     fn set_control_flow(&self, flow: ControlFlow);
+    /// A cursor of a mod's picture (`ActiveEventLoop::create_custom_cursor`); None without a window
+    /// system.
+    fn custom_cursor(&self, _: CustomCursorSource) -> Option<CustomCursor> {
+        None
+    }
 }
 
 impl EventLoopCtl for ActiveEventLoop {
@@ -33,6 +39,9 @@ impl EventLoopCtl for ActiveEventLoop {
     }
     fn set_control_flow(&self, flow: ControlFlow) {
         ActiveEventLoop::set_control_flow(self, flow);
+    }
+    fn custom_cursor(&self, source: CustomCursorSource) -> Option<CustomCursor> {
+        Some(self.create_custom_cursor(source))
     }
 }
 

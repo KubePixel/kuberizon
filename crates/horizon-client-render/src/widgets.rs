@@ -6,21 +6,8 @@
 use crate::gamepad::ScrollArea;
 use std::cell::{Cell, RefCell};
 
-/// The mouse cursor a frame's widgets asked for (`CursorTypes`; the others
-/// aren't asked for yet).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Cursor {
-    #[default]
-    Arrow,
-    PointingHand,
-    /// `CursorTypes.IBEAM`: over a text field that takes input.
-    Ibeam,
-    NotAllowed,
-    /// `CursorTypes.RESIZE_NS`: a scroller held vertically (`MerchantScreen`).
-    ResizeNs,
-    /// `CursorTypes.RESIZE_EW`: a slider held horizontally.
-    ResizeEw,
-}
+/// The mouse cursor a frame's widgets asked for (`CursorTypes`).
+pub use mod_api::PointerShape as Cursor;
 
 thread_local! {
     /// `GuiGraphicsExtractor.requestCursor`: the last request since [`take_cursor`].

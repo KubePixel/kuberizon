@@ -1106,8 +1106,8 @@ struct Game<'a> {
     cursor: (f32, f32),
     /// How far the mods' `screen_offset` moves the open screen this frame, in GUI pixels.
     screen_offset: [f32; 2],
-    /// The cursor icon the window shows (`widgets::take_cursor` each frame).
-    cursor_icon: horizon_client::widgets::Cursor,
+    /// The cursor the window shows (`widgets::take_cursor` each frame).
+    cursor_images: cursor_images::CursorImages,
     captured: bool,
     /// Native grab mode used by winit. Linux window managers can drop the
     /// grab without a focus event, leaving `captured` true but stale.
@@ -11676,7 +11676,7 @@ impl<'a> Game<'a> {
             right: false,
             cursor: (0.0, 0.0),
             screen_offset: [0.0; 2],
-            cursor_icon: horizon_client::widgets::Cursor::Arrow,
+            cursor_images: Default::default(),
             captured: false,
             capture_mode: None,
             regrab_on_refocus: false,
