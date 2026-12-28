@@ -422,6 +422,8 @@ impl ModelLibrary {
             Some(Loader::Registered { kind, config }) => Some(ResolvedLoader::Registered(
                 self.loader_quads(&names[0], kind, config),
             )),
+            // The renderer reads these from the pack's files itself (`horizon-client-render`'s `fusion`).
+            Some(Loader::Unknown(kind)) if kind == "fusion:model" => None,
             Some(Loader::Unknown(kind)) => {
                 let mut logged = self
                     .unknown_loaders
