@@ -720,6 +720,24 @@ impl StateModels {
             .iter_mut()
             .map(|(variant, model)| (&*variant, model))
     }
+    /// Every model the definition of one of `states` can draw, each once.
+    pub fn models_of_mut(
+        &mut self,
+        states: impl IntoIterator<Item = BlockStateId>,
+    ) -> impl Iterator<Item = &mut BakedModel> {
+        let definitions: std::collections::BTreeSet<usize> = states
+            .into_iter()
+            .filter_map(|state| Some(self.state(state)?.0))
+            .collect();
+        let mut slots = std::collections::BTreeSet::new();
+        for definition in definitions {
+            self.choices[definition].map(|&slot| slots.insert(slot));
+        }
+        self.models_mut()
+            .enumerate()
+            .filter(move |(slot, _)| slots.contains(&(*slot as u32)))
+            .map(|(_, (_, model))| model)
+    }
     /// Precomputed cull flags for every slot in this catalog's baked store,
     /// lazily built and invalidated before mutable access via [`Self::models_mut`].
     pub fn cull_flags(&self) -> &[CullFlags] {
@@ -971,7 +989,8 @@ mod tests {
             ("model-states.json", b"this is not the prepared schema".as_slice()),
             ("assets/demo/blockstates/stone.json", br#"{"variants":{"":{"model":"demo:block/child"}}}"#),
             ("assets/demo/models/block/child.json", br#"{"loader":"fusion:model","type":"fusion:connecting","parent":"demo:block/base"}"#),
-            ("assets/demo/models/block/base.json", br##"{"textures":{"all":"demo:block/stone","particle":"#all"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"north":{"texture":"#all"}}}]}"##),
+            ("assets/demo/models/block/base.json", br##"{"textures":{"all":"demo:block/stone","particle":"#all"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"north":{"texture":"#all"},"up":{"texture":"#all"}}}]}"##),
+            ("assets/demo/fusion/model_modifiers/blocks/panes.json", br#"{"pane_culling_fix":true,"targets":["demo:stone"]}"#),
             ("assets/demo/textures/block/stone.png.mcmeta", br#"{"fusion":{"type":"connecting","layout":"simple"}}"#),
             ("assets/demo/optifine/ctm/stone.properties", b"matchBlocks=demo:stone\nmethod=fixed\ntiles=./tile\n"),
         ] {
@@ -1013,7 +1032,7 @@ mod tests {
         assert_eq!(picked.len(), 1);
         assert_eq!(
             picked[0].1.faces.len(),
-            1,
+            2,
             "parent geometry loaded from the jar"
         );
         assert_eq!(picked[0].1.faces[0].layer, base);
@@ -1041,6 +1060,14 @@ mod tests {
                 .fusion
                 .is_some()
         );
+        // The pack's `pane_culling_fix`: the top is hidden as a face with a `cullface`.
+        for face in &catalog.collect(BlockStateId(0), BlockPos::new(0, 0, 0))?[0]
+            .1
+            .faces
+        {
+            let up = face.quad.facing == Direction::Up;
+            assert_eq!(face.quad.cull, up.then_some(Direction::Up));
+        }
         let connected = crate::connected::ConnectedTextures::load(
             root.source(),
             horizon_optifine::ctm::load(root.source()),

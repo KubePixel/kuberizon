@@ -1,8 +1,33 @@
 //! Fusion block models (`"loader": "fusion:model"`): the model type, and the `connections` of a
-//! connecting model, which name the predicates each face's connecting texture joins by.
+//! connecting model, which name the predicates each face's connecting texture joins by. And of
+//! the block model modifiers (`fusion/model_modifiers/blocks`), `pane_culling_fix`.
 
 use super::{Connection, kind};
+use crate::BlockMatch;
 use crate::cem::json::Json;
+
+/// The `targets` of a block model modifier with `pane_culling_fix`: panes whose top and bottom
+/// are hidden between two of them, one above the other. Empty for a modifier without it.
+pub fn pane_culling_fix(modifier: &Json) -> Result<Vec<BlockMatch>, String> {
+    if super::bool_field(modifier, "pane_culling_fix")? != Some(true) {
+        return Ok(Vec::new());
+    }
+    let targets = modifier
+        .get("targets")
+        .and_then(Json::as_array)
+        .ok_or("a modifier without a `targets` array")?;
+    let mut out = Vec::new();
+    for target in targets {
+        match target.as_str() {
+            Some(id) => out.push(BlockMatch {
+                id: crate::matchers::namespaced(id),
+                states: Vec::new(),
+            }),
+            None => out.extend(super::predicate::blocks(target, true)?),
+        }
+    }
+    Ok(out)
+}
 
 /// A model's Fusion type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,7 +151,6 @@ impl Connections {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::BlockMatch;
 
     fn json(text: &str) -> Json {
         Json::parse(text).unwrap()
@@ -137,6 +161,19 @@ mod tests {
             id: id.into(),
             states: vec![],
         }])
+    }
+
+    #[test]
+    fn pane_culling_fixes_name_their_targets() {
+        let fix = |text| pane_culling_fix(&json(text));
+        let targets = fix(r#"{"pane_culling_fix": true, "targets": ["glass_pane",
+                {"block": "demo:bars", "properties": {"lit": ["true"]}}]}"#)
+        .unwrap();
+        assert_eq!(targets[0].id, "minecraft:glass_pane");
+        assert_eq!(targets[1].id, "demo:bars");
+        assert_eq!(targets[1].states, [("lit".into(), vec!["true".into()])]);
+        assert_eq!(fix(r#"{"targets": ["glass_pane"]}"#), Ok(vec![]));
+        assert!(fix(r#"{"pane_culling_fix": true}"#).is_err());
     }
 
     #[test]

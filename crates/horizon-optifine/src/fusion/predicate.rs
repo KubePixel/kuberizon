@@ -82,7 +82,7 @@ fn names<'a>(json: &'a Json, one: &str, many: &str) -> Result<Vec<&'a str>, Stri
 
 /// `block`/`blocks`, each with `properties` (a value or an array of values per property) when
 /// `states` is set.
-fn blocks(json: &Json, states: bool) -> Result<Vec<BlockMatch>, String> {
+pub(super) fn blocks(json: &Json, states: bool) -> Result<Vec<BlockMatch>, String> {
     let mut properties = Vec::new();
     if states && let Some(map) = json.get("properties") {
         for (key, values) in map.as_object().ok_or("`properties` is not an object")? {

@@ -17,7 +17,7 @@ use horizon_optifine::cem::json::Json;
 use horizon_optifine::ctm::connect::{self, Axes, Face};
 use horizon_optifine::fusion::{
     Connection, Layout, Tiles,
-    model::{Connections, ModelType},
+    model::{Connections, ModelType, pane_culling_fix},
     predicate::Query,
     texture::{Kind, Meta},
 };
@@ -223,6 +223,54 @@ fn sheet(sprites: &mut Sprites, name: &str, meta: Meta) -> Option<(Sheet, Connec
     Some((Sheet { layout, tiles }, connections))
 }
 
+/// The block model modifiers' `pane_culling_fix`: a target's top and bottom get the `cullface`
+/// their models lack, so the game's own rule (`IronBarsBlock.skipRendering`) hides them
+/// between stacked panes.
+/// shortcut: a target with `properties` changes its block's other states too, until a pack
+/// targets some states only.
+fn fix_pane_culling(
+    root: &crate::resource_source::ResourceSource,
+    registry: &BlockRegistry,
+    catalog: &mut StateModels,
+) {
+    use horizon_assets::model::Direction as D;
+    let mut targets = Vec::new();
+    for file in root.list_under("assets", &["fusion/model_modifiers/blocks"]) {
+        if !file.ends_with(".json") {
+            continue;
+        }
+        let Ok(text) = root.read_to_string(&file) else {
+            continue;
+        };
+        match Json::parse(&text).and_then(|json| pane_culling_fix(&json)) {
+            Ok(own) => targets.extend(own),
+            Err(e) => log::warn!("Horizon: Fusion model modifier {file}: {e}"),
+        }
+    }
+    if targets.is_empty() {
+        return;
+    }
+    let states = (0..registry.len() as u32).map(BlockStateId).filter(|&id| {
+        registry.state(id).is_some_and(|s| {
+            let property = |k: &str| s.properties.get(k).map(String::as_str);
+            targets.iter().any(|t| t.matches(&s.name, property))
+        })
+    });
+    for model in catalog.models_of_mut(states) {
+        for face in &mut model.faces {
+            let quad = &mut face.quad;
+            let plane = match quad.facing {
+                D::Down => 0.0,
+                D::Up => 1.0,
+                _ => continue,
+            };
+            if quad.positions.iter().all(|p| (p[1] - plane).abs() < 1e-4) {
+                quad.cull.get_or_insert(quad.facing);
+            }
+        }
+    }
+}
+
 impl FusionTextures {
     /// The connecting textures under `root`: the tiles of those `fusion:connecting` models
     /// draw are inserted into `sprites` (before it finishes), and each face in `catalog` that
@@ -233,6 +281,7 @@ impl FusionTextures {
         sprites: &mut Sprites,
         catalog: &mut StateModels,
     ) -> Self {
+        fix_pane_culling(root, registry, catalog);
         let mut textures = connecting_textures(root);
         if textures.is_empty() {
             return Self::default();
