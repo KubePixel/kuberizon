@@ -232,7 +232,7 @@ impl Title {
             top,
             bottom,
             lines.len() as f32 * 9.0,
-            scroll.amount,
+            scroll.unheard(),
         );
     }
 

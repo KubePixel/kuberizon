@@ -284,6 +284,7 @@ impl Game<'_> {
             self.screen_offset = offset;
             self.move_cursor(window);
         }
+        horizon_client::widgets::set_pointer(self.cursor);
     }
     /// The screen drawn between the pre and post hooks this frame, as its `ScreenView.id`: an
     /// editor, the open screen or the title's own; none with a prompt or a dialog instead.

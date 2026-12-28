@@ -345,6 +345,6 @@ pub(super) fn draw(
         top,
         bottom,
         content,
-        state.scroll.amount,
+        state.scroll.unheard(),
     );
 }

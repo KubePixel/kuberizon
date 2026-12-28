@@ -975,8 +975,7 @@ pub fn separators(
         ("gui/header_separator", "gui/footer_separator")
     };
     let w = batch.width;
-    let look =
-        crate::widget_hooks::list([0.0, header_bottom, w, footer_top - header_bottom]);
+    let look = crate::widget_hooks::list([0.0, header_bottom, w, footer_top - header_bottom]);
     let start = batch.vertices.len();
     // AbstractSelectionList.extractListSeparators: u and v 0, a 32 x 2 texture.
     for (sprite, y) in [(header, header_bottom - 2.0), (footer, footer_top)] {
@@ -1074,6 +1073,10 @@ impl Scroll {
             ..amount.into()
         }
     }
+    /// This, as a list mods hear nothing of.
+    pub fn unheard(self) -> Self {
+        Self { area: 0, ..self }
+    }
     /// The list is about to be drawn: keeps the amount within the content, or where a mod moved it.
     pub fn frame(&mut self, top: f32, bottom: f32, content: f32) {
         let max = Self::max(top, bottom, content);
@@ -1149,6 +1152,7 @@ pub fn scrollbar(
             scroll.amount,
             content - (bottom - top),
         );
+        crate::widgets::scrollbar_cursor([x, top, 6.0, bottom - top], scroll.held.is_some());
     }
     scrollbar_sprites(batch, atlas, x, top, bottom, content, scroll);
 }
@@ -2915,6 +2919,29 @@ mod tests {
         let bar = b.vertices.len() as u32 - 6..b.vertices.len() as u32;
         assert_eq!(span(&b, &bar), (end - 1.0, end, 19.0, 30.0));
     }
+    /// `AbstractScrollArea.extractScrollbar`'s request, for each list drawn by `scrollbar`.
+    #[test]
+    fn a_scrollbar_asks_for_its_pointer() {
+        use crate::widgets::{Cursor, set_pointer, take_cursor};
+        let atlas = HudAtlas::build(&crate::resource_source::ResourceSource::directory(
+            "/nonexistent/horizon-test-assets".into(),
+        ))
+        .unwrap();
+        let mut scroll = Scroll::default();
+        let mut asked = |scroll: Scroll, pointer: (f32, f32), content: f32| {
+            take_cursor();
+            set_pointer(pointer);
+            let mut batch = HudBatch::scratch([400, 300]);
+            scrollbar(&mut batch, &atlas, 300.0, 30.0, 200.0, content, scroll);
+            take_cursor()
+        };
+        assert_eq!(asked(scroll, (303.0, 100.0), 900.0), Cursor::PointingHand);
+        assert_eq!(asked(scroll, (299.0, 100.0), 900.0), Cursor::Arrow);
+        assert_eq!(asked(scroll, (303.0, 100.0), 90.0), Cursor::Arrow, "no bar");
+        assert!(scroll.press((303.0, 100.0), 300.0, 30.0, 200.0, 900.0));
+        let held = asked(scroll.unheard(), (303.0, 100.0), 900.0);
+        assert_eq!(held, Cursor::ResizeNs);
+    }
     #[test]
     fn held_scrollbars_follow_the_pointer_and_stop_at_the_ends() {
         // A 100-pixel list holding 400: the thumb is 25 -> 32 high, so a
@@ -2981,7 +3008,10 @@ mod tests {
         assert_ne!(drawn[1].id, f.id);
         // The next frame names the same fields alike.
         let (_, again) = frame(&mut e, &mut b);
-        assert_eq!(again.iter().map(|f| f.id).collect::<Vec<_>>(), [f.id, drawn[1].id]);
+        assert_eq!(
+            again.iter().map(|f| f.id).collect::<Vec<_>>(),
+            [f.id, drawn[1].id]
+        );
     }
     #[test]
     fn edit_box_clicks_place_the_cursor_and_select() {

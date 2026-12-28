@@ -473,6 +473,7 @@ impl Game<'_> {
                 );
             }
             let hover = ui::hovered(self.cursor, x, 0.0, tw, TAB_H);
+            horizon_client::widgets::widget_cursor(hover, active);
             if hover && !active {
                 tab_tip = true;
             }

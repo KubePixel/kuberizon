@@ -8236,7 +8236,7 @@ impl Screen {
                             top,
                             bottom,
                             content,
-                            scroll.amount,
+                            scroll.unheard(),
                         );
                     }
                 }
@@ -8428,7 +8428,7 @@ impl Screen {
                             top,
                             bottom,
                             content,
-                            scroll.amount,
+                            scroll.unheard(),
                         );
                     }
                     // `fetchRealmsBackups` only logs a failure: the list stays empty.
@@ -8602,7 +8602,7 @@ impl Screen {
                     top,
                     bottom,
                     content,
-                    scroll.amount,
+                    scroll.unheard(),
                 );
             }
             SubScreen::Configure {
@@ -9129,7 +9129,7 @@ impl Screen {
                                 list_top,
                                 list_bottom,
                                 content,
-                                players_scroll.amount,
+                                players_scroll.unheard(),
                             );
                         }
                         Some(Err(e)) => {
@@ -9413,7 +9413,7 @@ impl Screen {
                     top,
                     bottom,
                     content,
-                    scroll.amount,
+                    scroll.unheard(),
                 );
                 // `AbstractSelectionList` scissors its items to the list: a row that
                 // pokes past either separator stays inside (`extractListItems`).
@@ -9919,7 +9919,7 @@ impl Screen {
                     list_top,
                     bottom,
                     total,
-                    scroll.amount,
+                    scroll.unheard(),
                 );
                 // `ObjectSelectionList.extractListItems`: what the list draws is clipped to
                 // its rectangle, so text never leaves the border.
@@ -10681,7 +10681,7 @@ impl Screen {
                         top,
                         bottom,
                         content,
-                        scroll.amount,
+                        scroll.unheard(),
                     );
                     if templates.is_empty() {
                         if error.is_some() {
@@ -10940,7 +10940,7 @@ impl Screen {
                     top,
                     bottom,
                     content,
-                    scroll.amount,
+                    scroll.unheard(),
                 );
                 if shown.is_empty() {
                     centered(

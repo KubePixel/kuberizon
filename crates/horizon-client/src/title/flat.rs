@@ -853,7 +853,7 @@ fn draw_layers(
         top,
         bottom,
         content,
-        state.scroll.amount,
+        state.scroll.unheard(),
     );
 }
 
@@ -986,7 +986,7 @@ fn draw_presets(
         top,
         bottom,
         content,
-        state.preset_scroll.amount,
+        state.preset_scroll.unheard(),
     );
 }
 

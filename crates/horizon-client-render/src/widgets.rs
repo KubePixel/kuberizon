@@ -12,6 +12,24 @@ pub use mod_api::PointerShape as Cursor;
 thread_local! {
     /// `GuiGraphicsExtractor.requestCursor`: the last request since [`take_cursor`].
     static CURSOR: Cell<Cursor> = const { Cell::new(Cursor::Arrow) };
+    /// Where the pointer is on the screen being drawn, in GUI pixels ([`set_pointer`]).
+    static POINTER: Cell<(f32, f32)> = const { Cell::new((-1.0, -1.0)) };
+}
+
+/// The pointer's place on the screen about to be drawn, for the widgets that aren't given it.
+pub fn set_pointer(at: (f32, f32)) {
+    POINTER.set(at);
+}
+/// `AbstractScrollArea.extractScrollbar`: over a list's scroll bar the pointer
+/// points, or resizes while the bar is held.
+pub(crate) fn scrollbar_cursor([x, y, w, h]: [f32; 4], held: bool) {
+    if crate::ui::hovered(POINTER.get(), x, y, w, h) {
+        request_cursor(if held {
+            Cursor::ResizeNs
+        } else {
+            Cursor::PointingHand
+        });
+    }
 }
 
 /// `GuiGraphicsExtractor.requestCursor`: the last request of a frame wins.

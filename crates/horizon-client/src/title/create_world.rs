@@ -797,7 +797,9 @@ impl Title {
             crate::widgets::target_as([x, 0.0, tw, TAB_BAR], crate::widgets::Kind::Tab(selected));
             let look = crate::widget_hooks::tab(&label.plain(), [x, 0.0, tw, TAB_BAR], selected);
             let start = batch.vertices.len();
-            let sprite = match (selected, ui::hovered(cursor, x, 0.0, tw, TAB_BAR)) {
+            let hover = ui::hovered(cursor, x, 0.0, tw, TAB_BAR);
+            crate::widgets::widget_cursor(hover, true);
+            let sprite = match (selected, hover) {
                 (true, true) => "gui/sprites/widget/tab_selected_highlighted",
                 (true, false) => "gui/sprites/widget/tab_selected",
                 (false, true) => "gui/sprites/widget/tab_highlighted",

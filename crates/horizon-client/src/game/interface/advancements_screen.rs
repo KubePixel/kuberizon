@@ -340,6 +340,21 @@ impl Game<'_> {
         }
         (title, desc, longest + 3.0 + 5.0)
     }
+    /// `AdvancementsScreen.extractRenderState`: while the tree is dragged, the pointer shows the
+    /// ways it moves.
+    fn adv_drag_cursor(&self, view: &View) {
+        use horizon_client::widgets::{Cursor, request_cursor};
+        let (min_x, min_y, max_x, max_y) = view.bounds;
+        if !self.adv_ui.scrolling || self.adv_ui.tab.is_none() {
+            return;
+        }
+        match (max_x - min_x > INSIDE_W, max_y - min_y > INSIDE_H) {
+            (true, true) => request_cursor(Cursor::ResizeAll),
+            (true, false) => request_cursor(Cursor::ResizeEw),
+            (false, true) => request_cursor(Cursor::ResizeNs),
+            (false, false) => {}
+        }
+    }
     pub(super) fn draw_advancements(&mut self, batch: &mut HudBatch) {
         horizon_client::widgets::begin_screen(|| {
             horizon_client::widgets::ScreenInfo::new(
@@ -349,6 +364,7 @@ impl Game<'_> {
         });
         let (w, h) = (batch.width, batch.height);
         let view = self.adv_view();
+        self.adv_drag_cursor(&view);
         let (left, top) = window(w, h);
         let (ix, iy) = (left + 9.0, top + 18.0);
         // Centre a freshly opened tab.

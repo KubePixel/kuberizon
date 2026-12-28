@@ -43,7 +43,7 @@ impl Title {
             area.top,
             area.bottom,
             content,
-            scroll.amount,
+            scroll.unheard(),
         );
     }
 
