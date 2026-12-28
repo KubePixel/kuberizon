@@ -191,6 +191,51 @@ fn a_block_emitter_spawns_a_custom_particle_its_values_seed() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// `tick_source`: a broken block runs its `block_broken` emitters though the level no longer
+/// holds it, and a mined one its `block_cracking` ones; `spawn_particles_on_break` is its own.
+#[test]
+fn a_broken_blocks_emitters_see_the_block_that_was() {
+    let blocks = blocks();
+    let emitter = |source: &str, x: &str| {
+        serde_json::json!({"particle": "minecraft:flame", "chance": "1", "x": x,
+            "tick_source": source, "state_predicate": {
+                "predicate_type": "minecraft:block_match", "block": "minecraft:torch"}})
+    };
+    let root = pack(&[(
+        "assets/minecraft/polytone/block_modifiers/torch.json",
+        serde_json::json!({"spawn_particles_on_break": false, "particle_emitters": [
+            emitter("block_broken", "0.125"), emitter("block_cracking", "0.25")]}),
+    )]);
+    let scene = scene(blocks);
+    let level = ParticleLevel {
+        world: &scene.world,
+        facts: &scene.facts,
+        collision: &scene.collision,
+        player: None,
+        cached_chunk: std::cell::Cell::new(None),
+        entities: None,
+    };
+    let mut engine = engine(Registry::read(
+        &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
+        Default::default(),
+        blocks,
+    ));
+    std::fs::remove_dir_all(root).unwrap();
+    let torch = blocks.default_state("minecraft:torch").unwrap();
+    assert!(engine.polytone_hides_break_particles(torch));
+    assert!(!engine.polytone_disables_particles(torch));
+    // The torch in the level has none for its animate tick.
+    engine.polytone_animate(&level, [1, 64, 1]);
+    assert!(engine.pending.is_empty());
+    // Air stands where the broken torch was.
+    engine.polytone_block(&level, [1, 64, 2], torch, "block_broken");
+    engine.polytone_block(&level, [1, 64, 1], torch, "block_cracking");
+    let x: Vec<f64> = (engine.pending.iter())
+        .map(|p| p.ordinary().unwrap().position[0])
+        .collect();
+    assert_eq!(x, [1.625, 1.75]);
+}
+
 /// `light_level` is a floor under the block light a custom particle is drawn with (as the
 /// real mod draws a lit `light_level` 8 particle at night, measured beside it): the world's
 /// light where it is brighter.

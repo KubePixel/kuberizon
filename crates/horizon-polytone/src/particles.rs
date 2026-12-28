@@ -453,11 +453,13 @@ pub struct BlockEmitters {
     /// `disable_particles`: the block's own particles (its `Block.animateTick`, as a torch's
     /// flame) don't spawn (observed on the real mod); the emitters of block modifiers are apart.
     pub disable_particles: bool,
+    /// `spawn_particles_on_break: false`: the block breaks without the game's burst.
+    pub hide_break_particles: bool,
 }
 
 impl BlockEmitters {
-    /// `None` when the file neither has emitters nor disables the block's particles (it modifies
-    /// other things), or is switched off.
+    /// `None` when the file neither has emitters nor stops any of the block's particles (it
+    /// modifies other things), or is switched off.
     pub fn parse(json: &Json, implicit: Option<&str>) -> Result<Option<Self>, String> {
         if json.get("polytone_ignore").and_then(Json::as_bool) == Some(true) {
             return Ok(None);
@@ -465,7 +467,13 @@ impl BlockEmitters {
         let particle_emitters = emitters(json.get("particle_emitters"))?;
         let sound_emitters = sound_emitters(json.get("sound_emitters"))?;
         let disable_particles = json.get("disable_particles").and_then(Json::as_bool) == Some(true);
-        if particle_emitters.is_empty() && sound_emitters.is_empty() && !disable_particles {
+        let hide_break_particles =
+            json.get("spawn_particles_on_break").and_then(Json::as_bool) == Some(false);
+        if particle_emitters.is_empty()
+            && sound_emitters.is_empty()
+            && !disable_particles
+            && !hide_break_particles
+        {
             return Ok(None);
         }
         Ok(Some(Self {
@@ -474,6 +482,7 @@ impl BlockEmitters {
             particle_emitters,
             sound_emitters,
             disable_particles,
+            hide_break_particles,
         }))
     }
 }

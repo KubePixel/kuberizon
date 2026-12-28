@@ -16,7 +16,7 @@ use horizon_polytone::particles::{
     BlockEmitters, CustomParticle, Emitter, EntityEmitters, LiquidAffinity, ParticleModifier,
     RenderType, SoundEmitter,
 };
-use horizon_world::registry::BlockRegistry;
+use horizon_world::registry::{BlockRegistry, BlockStateId};
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -238,10 +238,7 @@ impl Registry {
         let mut by_name: HashMap<&str, Option<Arc<[Arc<BlockEmitters>]>>> = HashMap::new();
         let block_emitters = (0..blocks.len() as u32)
             .map(|i| {
-                let name = blocks
-                    .state(horizon_world::registry::BlockStateId(i))?
-                    .name
-                    .as_str();
+                let name = blocks.state(BlockStateId(i))?.name.as_str();
                 by_name
                     .entry(name)
                     .or_insert_with(|| {
@@ -485,11 +482,15 @@ const RANDOM: u32 = 5;
 /// Block objects (`o.relative(...)`) are ids from here, indexes into `Ctx::blocks`.
 const BLOCKS: u32 = 16;
 
+/// The `tick_source` of an emitter that names none.
+const ANIMATE_TICK: &str = "animate_tick";
+
 /// What `o` is: a custom particle (tickers, particle emitters), a block (block emitters) or an
 /// entity (entity emitters).
 enum Subject<'a> {
     Particle(&'a mut Particle),
-    Block([i32; 3]),
+    /// Where it is, and its state: a block just broken is no longer in the level.
+    Block([i32; 3], BlockStateId),
     Entity([f64; 3]),
 }
 
@@ -523,8 +524,15 @@ impl Ctx<'_, '_> {
     fn position(&self) -> [f64; 3] {
         match &self.subject {
             Subject::Particle(p) => p.position,
-            Subject::Block(b) => b.map(f64::from),
+            Subject::Block(b, _) => b.map(f64::from),
             Subject::Entity(at) => *at,
+        }
+    }
+    /// The state at a block: the subject's own at its place.
+    fn block(&self, level: &ParticleLevel, at: [i32; 3]) -> BlockStateId {
+        match self.subject {
+            Subject::Block(b, state) if b == at => state,
+            _ => level.world.block(at[0], at[1], at[2]),
         }
     }
     /// The biome at a block, when the level and biomes are known.
@@ -582,7 +590,7 @@ impl Ctx<'_, '_> {
             return Ok(self.block_object(n));
         }
         let level = self.level.ok_or("no level here")?;
-        let state = level.world.block(at[0], at[1], at[2]);
+        let state = self.block(level, at);
         let fluid = fluid_at(level, at);
         let light = level.world.light(at[0], at[1], at[2]);
         match name {
@@ -837,7 +845,7 @@ fn state_matches(predicate: &Json, ctx: &Ctx, at: [i32; 3]) -> bool {
     let Some(level) = ctx.level else {
         return false;
     };
-    let state = level.world.block(at[0], at[1], at[2]);
+    let state = ctx.block(level, at);
     let kind = predicate["predicate_type"]
         .as_str()
         .unwrap_or("")
@@ -910,15 +918,17 @@ fn options_for(id: &str, registry: &Registry) -> ParticleOptions {
     }
 }
 
-/// Runs `emitters` from the subject: each fires `count` times when its `chance` beats a random
+/// Runs the `emitters` of `source` (their `tick_source`) from the subject: each fires `count` times when its `chance` beats a random
 /// draw, its position relative to `base` (the particle, or the block's spawn location).
-fn emit(emitters: &[Emitter], ctx: &mut Ctx, out: &mut Vec<(ParticleOptions, [f64; 3], [f64; 3])>) {
+fn emit(
+    emitters: &[Emitter],
+    source: &str,
+    ctx: &mut Ctx,
+    out: &mut Vec<(ParticleOptions, [f64; 3], [f64; 3])>,
+) {
     for emitter in emitters {
-        if emitter
-            .tick_source
-            .as_deref()
-            .is_some_and(|s| s.trim_start_matches("minecraft:") != "animate_tick")
-        {
+        let own = emitter.tick_source.as_deref().unwrap_or(ANIMATE_TICK);
+        if own.trim_start_matches("minecraft:") != source {
             continue;
         }
         // No `chance` always fires; one that fails to run never does.
@@ -935,7 +945,7 @@ fn emit(emitters: &[Emitter], ctx: &mut Ctx, out: &mut Vec<(ParticleOptions, [f6
             Subject::Particle(p) => p.position,
             // Bones aren't resolved yet: offsets count from the entity's feet, in world axes.
             Subject::Entity(at) => *at,
-            Subject::Block(b) => {
+            Subject::Block(b, _) => {
                 let corner = b.map(f64::from);
                 match emitter.spawn_location.as_deref() {
                     Some("lower_corner") => corner,
@@ -1009,7 +1019,7 @@ fn emit_sounds(emitters: &[SoundEmitter], ctx: &mut Ctx, out: &mut Vec<Sound>) {
         }
         let field = |ctx: &mut Ctx, key: &str| emitter.fields.get(key).and_then(|p| eval(p, ctx));
         let base = match &ctx.subject {
-            Subject::Block(b) => b.map(|c| f64::from(c) + 0.5),
+            Subject::Block(b, _) => b.map(|c| f64::from(c) + 0.5),
             _ => ctx.position(),
         };
         if let Some(biomes) = &emitter.biomes
@@ -1173,7 +1183,7 @@ impl super::ParticleController for Controller {
                         ctx.customs.insert(name.to_lowercase(), v);
                     }
                 }
-                emit(&def.emitters, &mut ctx, &mut update.spawned);
+                emit(&def.emitters, ANIMATE_TICK, &mut ctx, &mut update.spawned);
                 if !def.sound_emitters.is_empty() {
                     let mut sounds = Vec::new();
                     emit_sounds(&def.sound_emitters, &mut ctx, &mut sounds);
@@ -1521,7 +1531,12 @@ impl ParticleEngine {
             for emitter in &modifier.emitters {
                 // `max_distance`: 32 blocks from the camera unless the emitter says otherwise.
                 if distance_sq <= emitter.max_distance.unwrap_or(32.0).powi(2) {
-                    emit(std::slice::from_ref(emitter), &mut ctx, &mut out);
+                    emit(
+                        std::slice::from_ref(emitter),
+                        ANIMATE_TICK,
+                        &mut ctx,
+                        &mut out,
+                    );
                 }
             }
         }
@@ -1532,26 +1547,46 @@ impl ParticleEngine {
         }
     }
 
-    /// Whether the packs' block modifiers stop `state`'s own particles (`disable_particles`): its
-    /// `Block.animateTick` doesn't run.
-    pub fn polytone_disables_particles(
-        &self,
-        state: horizon_world::registry::BlockStateId,
-    ) -> bool {
+    /// Whether one of the packs' block modifiers aimed at `state` passes `test`.
+    fn polytone_modifies(&self, state: BlockStateId, test: fn(&BlockEmitters) -> bool) -> bool {
         self.polytone
             .as_ref()
             .and_then(|r| r.block_emitters.get(state.0 as usize))
             .and_then(Option::as_ref)
-            .is_some_and(|modifiers| modifiers.iter().any(|m| m.disable_particles))
+            .is_some_and(|modifiers| modifiers.iter().any(|m| test(m)))
+    }
+
+    /// Whether the packs' block modifiers stop `state`'s own particles (`disable_particles`): its
+    /// `Block.animateTick` doesn't run.
+    pub fn polytone_disables_particles(&self, state: BlockStateId) -> bool {
+        self.polytone_modifies(state, |m| m.disable_particles)
+    }
+
+    /// Whether they stop the burst of a broken `state` (`spawn_particles_on_break: false`).
+    pub fn polytone_hides_break_particles(&self, state: BlockStateId) -> bool {
+        self.polytone_modifies(state, |m| m.hide_break_particles)
     }
 
     /// The block emitters of the packs' block modifiers aimed at the block at `at`, run from a
     /// block animate tick (`Block.animateTick`, as torches spawn their flames).
     pub fn polytone_animate(&mut self, level: &ParticleLevel<'_>, at: [i32; 3]) {
+        let state = level.world.block(at[0], at[1], at[2]);
+        self.polytone_block(level, at, state, ANIMATE_TICK);
+    }
+
+    /// The emitters of the packs' block modifiers aimed at `state` at `at` whose `tick_source` is
+    /// `source`: `animate_tick`, `block_broken` (once as it breaks) or `block_cracking` (with each
+    /// crumb of mining it). Sound emitters have no source: they run with `animate_tick`.
+    pub fn polytone_block(
+        &mut self,
+        level: &ParticleLevel<'_>,
+        at: [i32; 3],
+        state: BlockStateId,
+        source: &str,
+    ) {
         let Some(registry) = self.polytone.clone() else {
             return;
         };
-        let state = level.world.block(at[0], at[1], at[2]);
         let Some(Some(modifiers)) = registry.block_emitters.get(state.0 as usize) else {
             return;
         };
@@ -1562,7 +1597,7 @@ impl ParticleEngine {
         let mut out = Vec::new();
         let (mut custom, mut customs) = (0.0, BTreeMap::new());
         let mut ctx = Ctx {
-            subject: Subject::Block(at),
+            subject: Subject::Block(at, state),
             random: &mut self.random,
             custom: &mut custom,
             customs: &mut customs,
@@ -1573,8 +1608,10 @@ impl ParticleEngine {
         };
         let mut sounds = Vec::new();
         for modifier in modifiers.iter() {
-            emit(&modifier.particle_emitters, &mut ctx, &mut out);
-            emit_sounds(&modifier.sound_emitters, &mut ctx, &mut sounds);
+            emit(&modifier.particle_emitters, source, &mut ctx, &mut out);
+            if source == ANIMATE_TICK {
+                emit_sounds(&modifier.sound_emitters, &mut ctx, &mut sounds);
+            }
         }
         drop(ctx);
         drop(frame);

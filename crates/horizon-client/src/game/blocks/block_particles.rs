@@ -86,6 +86,10 @@ impl Game<'_> {
         {
             return;
         }
+        self.pack_block_emitters(pos, state, "block_broken");
+        if self.particles.polytone_hides_break_particles(state) {
+            return;
+        }
         let Some((sprite, tint)) = self.particle_sprite(state, pos) else {
             return;
         };
@@ -98,6 +102,20 @@ impl Game<'_> {
 }
 
 impl Game<'_> {
+    /// The emitters a resource pack gives the block `state` for `source` (`block_broken`,
+    /// `block_cracking`).
+    fn pack_block_emitters(&mut self, pos: [i32; 3], state: BlockStateId, source: &str) {
+        let level = ParticleLevel {
+            world: &self.world,
+            facts: self.res.facts(),
+            collision: self.collision,
+            player: None,
+            cached_chunk: std::cell::Cell::new(None),
+            entities: None,
+        };
+        self.particles.polytone_block(&level, pos, state, source);
+    }
+
     /// ClientLevel.addBreakingParticles: one crumb on the face being mined.
     pub(super) fn crack_particle(&mut self, pos: [i32; 3], face: [i32; 3], state: BlockStateId) {
         if self.settings.extras.hide_block_particles
@@ -105,6 +123,7 @@ impl Game<'_> {
         {
             return;
         }
+        self.pack_block_emitters(pos, state, "block_cracking");
         let Some((sprite, tint)) = self.particle_sprite(state, pos) else {
             return;
         };
