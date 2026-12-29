@@ -124,6 +124,14 @@ pub trait ClientOptionsClientHost {
     #[access(ClientSetup)]
     fn open_config_file(&mut self, file: &ConfigPath) -> bool;
     /// Side: client.
+    /// Shows one of the calling mod's own config folders in the player's file manager, for a
+    /// button that asks them to drop files in it (`Util.getPlatform().openPath`). `folder` is a
+    /// path [`crate::ConfigFiles`] lists. False, opening nothing, when it does not exist, is not
+    /// the mod's or is no folder: write a file into it first. An offscreen client checks the
+    /// folder and leaves the desktop alone.
+    #[access(ClientSetup)]
+    fn open_config_folder(&mut self, folder: &ConfigPath) -> bool;
+    /// Side: client.
     /// The Glint Speed accessibility option (`Options.glintSpeed`), 0 to 1, 0.5 unless changed:
     /// the enchantment glint moves by `millis * glint_speed * 8`.
     #[access(ClientSetup)]

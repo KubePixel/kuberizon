@@ -36,6 +36,16 @@ pub trait ResourcesHost {
         identifier: &Identifier,
     ) -> Option<(String, PackSource)>;
     /// Side: both.
+    /// The files under folder `folder` of `namespace` in `pack_type`'s stack, those of its folders
+    /// too, sorted, each as [`resource`](Self::resource) takes it (`ResourceManager.listResources`):
+    /// for a mod whose own file names the folders to look in. `folder` is a path without a slash at
+    /// its ends (`basic/regions`); empty lists the whole namespace. What a pack's `pack.mcmeta`
+    /// filters out of the packs below it is not listed. Empty where nothing is there, and for client
+    /// resources on a side without that stack. It walks every pack: call it as
+    /// `client_resources_reloaded` or a data reload tells of new ones and keep the answer.
+    #[access(PublishedResources)]
+    fn resource_list(&self, pack_type: PackType, namespace: &str, folder: &str) -> Vec<Identifier>;
+    /// Side: both.
     /// Every selected pack's copy of resource `identifier`, the lowest first, each with its
     /// pack's id (`ResourceManager.getResourceStack`): for a file the packs add to instead of
     /// replacing, as vanilla reads `sounds.json` and tags. The last one is what

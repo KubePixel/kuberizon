@@ -178,14 +178,21 @@ impl Game<'_> {
         if self.is_logical_server() {
             return false;
         }
-        let Some(path) = Self::openable_config_file(file) else {
+        Self::openable_config_file(file).is_some_and(|path| self.open_on_desktop(&path))
+    }
+    /// `ClientHost::open_config_folder`: the calling mod's config folder in the file manager.
+    pub(in crate::game) fn open_config_folder(&mut self, folder: &mod_api::ConfigPath) -> bool {
+        if self.is_logical_server() {
             return false;
-        };
+        }
+        Self::openable_config_folder(folder).is_some_and(|path| self.open_on_desktop(&path))
+    }
+    fn open_on_desktop(&self, path: &std::path::Path) -> bool {
         if self.options.offscreen {
-            log::info!("Horizon: {} would open in its editor", path.display());
+            log::info!("Horizon: {} would open on the desktop", path.display());
             return true;
         }
-        horizon_client::desktop::open_path(&path)
+        horizon_client::desktop::open_path(path)
             .inspect_err(|e| log::warn!("Horizon: could not open {}: {e}", path.display()))
             .is_ok()
     }

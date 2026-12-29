@@ -288,6 +288,77 @@ fn a_mod_turns_moves_and_hides_any_vanilla_entitys_draw() {
     });
 }
 
+/// An item frame with what is in it, and a block display, turn about where they are, move and hide.
+#[test]
+#[ignore = "daily"]
+fn a_mod_turns_moves_and_hides_frames_and_displays() {
+    with_poser(|game, wish| {
+        game.item_frames.push(horizon_client::entities::ItemFrame {
+            id: ID,
+            pos: [0, 64, 0],
+            facing: 3,
+            glow: false,
+            item: Some(ItemStack::new("minecraft:stone", 1)),
+            rotation: 0,
+            drop_chance: 1.0,
+            fixed: false,
+            invisible: false,
+            check_interval: 0,
+            attachment_lifetime: Default::default(),
+            join: Default::default(),
+            custom_name: None,
+            random: horizon_core::random::EntityRandom::own(
+                horizon_core::random::LegacyRandom::new(0),
+            ),
+        });
+        use crate::game::text_displays::{RemoteTextDisplay, Shows};
+        let mut display = RemoteTextDisplay::new(Shows::Block, [0.5, 64.0, 0.5], 0.0);
+        let stone = game.pack.assets.registry.default_state("minecraft:stone");
+        let stone = horizon_protocol::entity_data::Value::Id(stone.unwrap().0 as i32);
+        display.show(&[(23, 0, stone)], None);
+        game.text_displays.insert(ID as i32, display);
+        let draw = |game: &mut Game<'_>, frame: bool| {
+            let mut out = Vec::new();
+            match frame {
+                true => game.frame_geometry(CAMERA, &mut out),
+                false => game.block_item_display_geometry(CAMERA, 1.0, &mut out),
+            }
+            out
+        };
+        for (frame, kind, at) in [
+            // On the north block's south face: `BlockAttachedEntity`'s 0.46875 behind the centre.
+            (true, "minecraft:item_frame", [0.5, 64.5, 0.03125]),
+            (false, "minecraft:block_display", [0.5, 64.0, 0.5]),
+        ] {
+            *wish.lock().unwrap() = Wish::default();
+            let vanilla = draw(game, frame);
+            assert!(!vanilla.is_empty(), "{kind} draws");
+            let asked = std::mem::take(&mut wish.lock().unwrap().asked);
+            assert_eq!((asked.len(), asked[0].kind.as_str()), (1, kind));
+            assert_eq!(asked[0].position, at);
+            assert_eq!(asked[0].stack.is_some(), frame);
+            {
+                let mut wish = wish.lock().unwrap();
+                (wish.turn, wish.offset) = (true, [0.0, 1.0, 0.0]);
+            }
+            let moved = draw(game, frame);
+            assert_eq!(moved.len(), vanilla.len(), "{kind}");
+            let pivot = (glam::DVec3::from(at) - CAMERA).as_vec3();
+            for (moved, vanilla) in moved.iter().zip(&vanilla) {
+                let v = glam::Vec3::from(vanilla.pos) - pivot;
+                let wanted = pivot + glam::Vec3::new(v.z, v.y + 1.0, -v.x);
+                let off = (glam::Vec3::from(moved.pos) - wanted).length();
+                assert!(off < 1e-3, "{kind}: {:?} {wanted}", moved.pos);
+            }
+            *wish.lock().unwrap() = Wish {
+                hidden: true,
+                ..Wish::default()
+            };
+            assert!(draw(game, frame).is_empty(), "{kind} hidden");
+        }
+    });
+}
+
 /// `AbstractArrow.isInGround`, `ArrowRenderState.shake` (`shakeTime - partialTick`), its pickup
 /// stack and motion, and `ItemSupplier.getItem` of a thrown item.
 #[test]

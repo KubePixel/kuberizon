@@ -9631,18 +9631,20 @@ impl Renderer {
         // tests them where they stand, and through pipelines of their own where the stock ones
         // would shade them. One out of view changes nothing: it can wait for the player's look
         // for as long as the level is open (a cave's), and GPU culling goes on until then. Its
-        // whole box counts, a little more than the walk's. The other cameras see what they see.
+        // whole box counts, whether it has a quad to draw or not, or one without would wait for
+        // good. The other cameras see what they see.
         let min_y = self.layout.min_y();
         let coming = !frame.title && {
             let others = shadow_view.is_some() || self.world_views.sections.viewed();
             let frusta = Frusta(view, mirror);
-            self.mod_terrain.young.in_view(|&key| {
-                others
-                    || (!culling || self.occlusion.contains(key)) && {
-                        let origin = resident::origin(key, min_y, camera).as_vec3();
-                        frustum::Cull::intersects(&frusta, origin, origin + Vec3::splat(16.0))
-                    }
-            })
+            let sees = |key| {
+                (!culling || self.occlusion.contains(key)) && {
+                    let origin = resident::origin(key, min_y, camera).as_vec3();
+                    frustum::Cull::intersects(&frusta, origin, origin + Vec3::splat(16.0))
+                }
+            };
+            self.mod_terrain.young.look_at(sees, Instant::now())
+                || others && self.mod_terrain.young.any()
         };
         let looks = coming && self.mod_terrain.young.changed();
         let own_terrain = !frame.title
@@ -9929,12 +9931,6 @@ impl Renderer {
             self.instances = buffer;
         }
         self.origins.clear();
-        if changed {
-            // Not in a GPU frame: `visible` leaves out what GPU culling draws.
-            self.mod_terrain
-                .young
-                .drawn(visible.iter().map(|v| v.key), now);
-        }
         let (sections, retiring) = (&self.sections, &self.lod_retiring);
         laps.lap("r_cameras");
         // `LevelRenderer.extractSectionDrawGroups`: each section's `getVisibility`. Once

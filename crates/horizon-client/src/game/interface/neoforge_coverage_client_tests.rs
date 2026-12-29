@@ -552,22 +552,24 @@ fn a_mod_scales_or_cancels_the_damage_tilt_of_the_view_bob() {
 
 /// `view_bob`: a mod's strength multiplies the walking bob (`GameRenderer.bobView`): none leaves a
 /// still view, a half is the bob of half the steps, a value that is no number is vanilla's, and with
-/// View Bobbing off nobody is asked.
+/// View Bobbing off it starts at 0 and a mod can turn the bob on.
 #[test]
 #[ignore = "daily"]
 fn a_mod_scales_the_walking_bob() {
     use std::sync::atomic::{AtomicU32, Ordering};
-    struct Bob(Arc<AtomicU32>, Arc<AtomicU32>);
+    struct Bob(Arc<AtomicU32>, Arc<AtomicU32>, Arc<AtomicU32>);
     #[mod_api::__subscriptions]
     impl Hooks for Bob {
         fn view_bob(&self, _: &dyn ClientHost, event: &mut mod_api::ViewBobEvent) {
-            assert_eq!(event.strength, 1.0);
+            // What it starts at: the option.
+            self.2.store(event.strength as u32, Ordering::SeqCst);
             event.strength = f32::from_bits(self.0.load(Ordering::SeqCst));
             self.1.fetch_add(1, Ordering::SeqCst);
         }
     }
     let (strength, asked) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
-    let bob = Bob(strength.clone(), asked.clone());
+    let first = Arc::new(AtomicU32::new(9));
+    let bob = Bob(strength.clone(), asked.clone(), first.clone());
     let mods: mod_api::Mods = vec![ModEntry::new("bob", Box::new(bob))].into();
     mod_platform::testing::with_mods(mods, || {
         with_client_game(|game| {
@@ -589,11 +591,29 @@ fn a_mod_scales_the_walking_bob() {
             assert!(close(&view(0.1, 0.0), &still));
             assert!(close(&view(0.1, 0.5), &view(0.05, 1.0)));
             assert!(close(&view(0.1, f32::NAN), &vanilla));
-            let before = asked.load(Ordering::SeqCst);
+            assert_eq!(first.load(Ordering::SeqCst), 1);
+            // With the option off the view stands still, unless a mod turns the bob on.
             game.settings.view_bobbing = false;
-            assert!(close(&game.bob_matrix(0.0), &still));
-            assert_eq!(asked.load(Ordering::SeqCst), before);
+            for (scale, wanted) in [(f32::NAN, still), (0.0, still), (1.0, vanilla)] {
+                strength.store(scale.to_bits(), Ordering::SeqCst);
+                assert!(close(&game.bob_matrix(0.0), &wanted), "{scale}");
+            }
+            assert_eq!(first.load(Ordering::SeqCst), 0);
         });
+    });
+}
+
+/// `LivingEntity.yBodyRot` of the players a client sees, its own first: what third person draws.
+#[test]
+#[ignore = "daily"]
+fn a_client_mod_reads_the_local_players_body_yaw() {
+    with_client_game(|game| {
+        joined_client(game);
+        let own = game.entity(7).unwrap();
+        assert_eq!(game.entity_body_yaw(own), None, "no tick yet");
+        game.tick_player_model();
+        game.player_model.as_mut().unwrap().body_yaw = 33.0;
+        assert_eq!(game.entity_body_yaw(own), Some(33.0));
     });
 }
 

@@ -386,12 +386,13 @@ pub trait EntitiesBackend {
     /// player's own, zero for the kinds without a head.
     #[access(WorldOnly)]
     fn entity_head_yaw(&self, entity: EntityRef) -> Option<f32>;
-    /// Side: server.
+    /// Side: both.
     /// The yaw of a mob's body (`LivingEntity.yBodyRot`), which its model
     /// turns with and its head turns against; `entity_head_yaw` reads the
-    /// head. None for an entity that is gone and for the other kinds, whose
-    /// body yaw Horizon doesn't keep (a player's body trails its head, so its
-    /// facing yaw would be wrong).
+    /// head. On a client also a player's, the local one too, as it is this
+    /// tick whether it is drawn or not. None for an entity that is gone and for
+    /// the other kinds; on a server for a player, whose body yaw it doesn't keep
+    /// (their body trails their head, so the facing yaw would be wrong).
     #[access(WorldOnly)]
     fn entity_body_yaw(&self, entity: EntityRef) -> Option<f32>;
     /// Side: server.

@@ -12,6 +12,16 @@ pub trait LevelsHost {
     #[static_call]
     fn is_loaded(&self, id: &str) -> bool;
     /// Side: both.
+    /// Whether a jigsaw of a structure tries each element of its template pool once, in the order
+    /// of its first draw, instead of as often as its weight put it in the shuffled list
+    /// (`StructureTemplatePool.getShuffledTemplates`): pools with large weights lay out faster, and
+    /// an element that did not fit is not tried again, so a seed's structures can come out otherwise
+    /// than vanilla's. Only for the target pool, not its fallback, and only in vanilla's own
+    /// placement. False to begin with; the last call holds for the whole game, for the structures
+    /// laid out from then on.
+    #[access(ClientSetup)]
+    fn set_jigsaw_pools_distinct(&self, distinct: bool);
+    /// Side: both.
     /// Find a loaded chunk in an open server level.
     #[access(WorldOnly)]
     fn chunk(&self, level: LevelRef, pos: [i32; 2]) -> Option<ChunkRef>;

@@ -199,6 +199,14 @@ impl Game<'_> {
     /// with and its head turns against; `entity_head_yaw` reads the head. None
     /// for the other kinds, whose body yaw Horizon doesn't keep.
     pub(super) fn entity_body_yaw(&self, entity: EntityRef) -> Option<f32> {
+        if self.remote.is_some() {
+            self.native_client_entity_target(entity)?;
+            // Its body in third person turns in every view.
+            if entity.id() as i32 == self.own_entity_id() {
+                return Some(self.player_model.as_ref()?.body_yaw);
+            }
+            return Some(self.mobs.iter().find(|m| m.id == entity.id())?.body_yaw);
+        }
         let Target::Mob(id) = self.native_entity_target(entity)? else {
             return None;
         };

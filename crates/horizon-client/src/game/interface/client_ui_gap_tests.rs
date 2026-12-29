@@ -14,6 +14,7 @@ struct Probe {
     heard: Arc<Mutex<Vec<String>>>,
     cancel_connect: Arc<Mutex<bool>>,
     cancel_look: Arc<Mutex<bool>>,
+    cancel_turn: Arc<Mutex<bool>>,
     shadow: Arc<Mutex<Option<(f32, f32, bool)>>>,
 }
 impl Probe {
@@ -81,6 +82,16 @@ impl Hooks for Probe {
     ) {
         self.say(format!("look {} {}", event.dx, event.dy));
         event.cancel = *self.cancel_look.lock().unwrap();
+    }
+    fn player_look_turn(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::PlayerLookTurnEvent,
+    ) {
+        event.cancel = *self.cancel_turn.lock().unwrap();
+        if event.cancel {
+            self.say(format!("turn {:.4} {:.4}", event.x, event.y));
+        }
     }
     fn entity_shadow(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::EntityShadowEvent) {
         if let Some((radius, opacity, cancel)) = *self.shadow.lock().unwrap() {
@@ -456,6 +467,7 @@ fn a_mod_hears_and_swallows_the_mouse_look_delta() {
     let probe = Probe::default();
     let heard = probe.clone();
     let cancel = probe.cancel_look.clone();
+    let cancel_turn = probe.cancel_turn.clone();
     with_probe(probe, |game| {
         game.player = Some(
             horizon_client::motion::PlayerMotion::new(
@@ -482,6 +494,13 @@ fn a_mod_hears_and_swallows_the_mouse_look_delta() {
         game.apply_mouse_look();
         assert_eq!(heard.heard(), ["look 30 10"]);
         assert_eq!(game.yaw, yaw, "a canceled movement turns nothing");
+        // `Entity.turn`: the sensitivity of 50% is a factor of 1, (0.5 * 0.6 + 0.2)^3 * 8.
+        *cancel.lock().unwrap() = false;
+        *cancel_turn.lock().unwrap() = true;
+        game.mouse.add_motion(6.0, -2.0);
+        game.apply_mouse_look();
+        assert_eq!(heard.heard(), ["look 6 -2", "turn 6.0000 -2.0000"]);
+        assert_eq!(game.yaw, yaw, "a canceled turn turns nothing");
     });
 }
 

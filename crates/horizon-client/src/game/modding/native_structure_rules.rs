@@ -30,6 +30,13 @@ use mod_api::{
 };
 use std::sync::Arc;
 
+impl super::Game<'_> {
+    /// `Host::set_jigsaw_pools_distinct`: one setting for the process, whose worldgen threads read it.
+    pub(in crate::game) fn set_jigsaw_pools_distinct(&self, distinct: bool) {
+        horizon_world::worldgen::structure::jigsaw::set_pools_distinct(distinct);
+    }
+}
+
 fn api_rotation(rotation: Rotation) -> mod_api::StructureRotation {
     match rotation {
         Rotation::None => mod_api::StructureRotation::None,

@@ -282,17 +282,17 @@ impl Game<'_> {
             }
         }
         let mut bob = self.avatar.interpolated_bob(partial);
-        if self.settings.view_bobbing
-            && bob != 0.0
-            && mod_api::__private::listened(mod_api::HookId::ViewBob)
-        {
-            let mut strength = 1.0;
+        let mut bobbing = self.settings.view_bobbing;
+        if bob != 0.0 && mod_api::__private::listened(mod_api::HookId::ViewBob) {
+            // With the option off a mod can turn it on.
+            let mut strength = f32::from(u8::from(bobbing));
             self.native_view_bob(mod_api::__private::ViewBobCall {
                 partial_tick: partial,
                 strength: &mut strength,
             });
             if (bob * strength).is_finite() {
                 bob *= strength;
+                bobbing |= strength != 0.0;
             }
         }
         let state = BobState {
@@ -303,7 +303,7 @@ impl Game<'_> {
                 bob,
             )),
         };
-        glam::Mat4::from_cols_array(&bob_matrix(&state, strength, self.settings.view_bobbing).m)
+        glam::Mat4::from_cols_array(&bob_matrix(&state, strength, bobbing).m)
             * self.native_shake_matrix(partial)
     }
     /// `AbstractClientPlayer.tick` and `aiStep` (`ClientAvatarState.tick`,

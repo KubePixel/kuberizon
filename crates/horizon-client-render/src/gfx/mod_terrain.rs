@@ -51,7 +51,7 @@ pub struct YoungSection {
 #[derive(Default)]
 pub(super) struct Young {
     looks: Option<FxHashMap<SectionKey, Option<SectionLook>>>,
-    /// When each of them was first in view, in a frame drawn from the CPU's lists.
+    /// When each of them was first in view.
     seen: FxHashMap<SectionKey, Instant>,
     changed: bool,
 }
@@ -64,19 +64,21 @@ impl Young {
             self.seen.remove(&key);
         }
     }
-    /// A frame draws these sections.
-    pub(super) fn drawn(&mut self, keys: impl Iterator<Item = SectionKey>, now: Instant) {
-        if let Some(looks) = self.looks.as_ref().filter(|looks| !looks.is_empty()) {
-            for key in keys.filter(|key| looks.contains_key(key)) {
+    /// A frame sees the sections `sees` takes: whether one of them is still coming in. All of
+    /// those are seen from now on, so that each can be done.
+    pub(super) fn look_at(&mut self, sees: impl Fn(SectionKey) -> bool, now: Instant) -> bool {
+        let mut coming = false;
+        for &key in self.looks.iter().flat_map(|looks| looks.keys()) {
+            if sees(key) {
                 self.seen.entry(key).or_insert(now);
+                coming = true;
             }
         }
+        coming
     }
-    /// Whether a frame that sees the sections `sees` takes has one still coming in.
-    pub(super) fn in_view(&self, sees: impl FnMut(&SectionKey) -> bool) -> bool {
-        self.looks
-            .as_ref()
-            .is_some_and(|looks| looks.keys().any(sees))
+    /// Whether any section is still coming in, in view or not.
+    pub(super) fn any(&self) -> bool {
+        self.looks.as_ref().is_some_and(|looks| !looks.is_empty())
     }
     /// Whether any section draws otherwise than vanilla's.
     pub(super) fn changed(&self) -> bool {
@@ -656,8 +658,14 @@ impl Renderer {
             Ok(built) => {
                 // Refused, the others shade the whole sections too.
                 whole = shades_whole(&text)
-                    .then(|| build(Some(&*text), true).ok())
-                    .flatten();
+                    .then(|| build(Some(&*text), true))
+                    .and_then(|built| {
+                        built
+                            .inspect_err(|error| {
+                                log::warn!("Horizon: a mod's terrain shader shades whole sections the slow way: {error}")
+                            })
+                            .ok()
+                    });
                 Some(built)
             }
             Err(error) => {
@@ -878,9 +886,9 @@ mod tests {
         young.answer([(a, Some(LOOK), false), (b, None, true)].into_iter());
         assert!(young.changed() && young.look(a) == Some(&LOOK) && young.look(b).is_none());
         // Only its first frame in view counts, and one that is done is not kept.
-        assert!(young.in_view(|key| *key == a) && !young.in_view(|key| *key == b));
+        assert!(!young.look_at(|key| key == b, now) && young.seen.is_empty());
         for at in [now, now + Duration::from_secs(1)] {
-            young.drawn([a, b].into_iter(), at);
+            assert!(young.look_at(|_| true, at) && young.any());
         }
         assert_eq!(young.seen.iter().collect::<Vec<_>>(), [(&a, &now)]);
         assert_eq!(young.ask(&uploaded, 750, -64, now).len(), 1);
@@ -889,7 +897,7 @@ mod tests {
         // changes nothing.
         uploaded.remove(&a);
         assert!(young.ask(&uploaded, 750, -64, now).is_empty());
-        assert!(!young.changed() && young.seen.is_empty() && !young.in_view(|_| true));
+        assert!(!young.changed() && young.seen.is_empty() && !young.look_at(|_| true, now));
         young.answer([(b, None, false)].into_iter());
         assert!(!young.changed());
     }

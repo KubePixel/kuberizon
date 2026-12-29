@@ -298,6 +298,30 @@ impl Game<'_> {
         self.entity_sight(camera, origin, range, lo, hi)
     }
 
+    /// Asks the mods' `entity_draw` about a display.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what a frame knows of one display"
+    )]
+    fn display_draw(
+        &self,
+        id: i32,
+        kind: &str,
+        camera: glam::DVec3,
+        partial: f64,
+        position: glam::DVec3,
+        rotation: [f32; 2],
+        light: u32,
+        out: &mut Vec<Vertex>,
+    ) -> super::native_entity_draw::EntityDraw {
+        self.entity_draw(camera, partial as f32, out, || {
+            super::native_entity_draw::DrawnEntity {
+                rotation,
+                ..super::native_entity_draw::DrawnEntity::new(id as u32, kind, position, light)
+            }
+        })
+    }
+
     /// `DisplayRenderer.BlockDisplayRenderer` and `ItemDisplayRenderer`: the
     /// block model or the item under the display's transformation, lit like
     /// any entity and never tinted by a hurt overlay.
@@ -337,6 +361,12 @@ impl Game<'_> {
                 }
                 let light =
                     Self::display_light(&self.world, &d, position, self.own_light(*id as u32));
+                let drawn =
+                    self.display_draw(*id, kind, camera, partial, position, rotation, light, out);
+                if drawn.hidden {
+                    continue;
+                }
+                let matrix = drawn.place(matrix);
                 let start = out.len();
                 if let Some(state) = display.block {
                     // BlockModelResolver.update: model seed 42.
@@ -451,6 +481,14 @@ impl Game<'_> {
             }
             let batch = &cached.batch;
             let light = Self::display_light(&self.world, &d, position, self.own_light(*id as u32));
+            let kind = "minecraft:text_display";
+            let drawn = self.display_draw(
+                *id, kind, camera, partial, position, rotation, light, normal,
+            );
+            if drawn.hidden {
+                continue;
+            }
+            let matrix = drawn.place(matrix);
             // Font.DisplayMode: SEE_THROUGH over everything, else POLYGON_OFFSET.
             let through = d.flags & 2 != 0;
             let (out, layer) = if through {

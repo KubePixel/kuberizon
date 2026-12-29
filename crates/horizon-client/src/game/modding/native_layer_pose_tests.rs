@@ -98,7 +98,12 @@ fn a_mods_layer_starts_at_the_model_as_vanillas_do() {
         ];
         let mut zombie = mob(game, "minecraft:zombie");
         let close = |out: &[Vertex], from_feet: [[f32; 3]; 4]| {
-            assert_eq!(out.len(), 4);
+            assert_eq!(out.len(), 8);
+            // The back is the same corners the other way round; each side culls the other.
+            for (front, back) in out.iter().zip(out.iter().rev()) {
+                assert_eq!((front.pos, front.uv), (back.pos, back.uv));
+                assert_eq!(front.normal, [0, 0, 0, 1]);
+            }
             for (v, want) in out.iter().zip(from_feet) {
                 for axis in 0..3 {
                     let off = v.pos[axis] - FEET[axis] - want[axis];
@@ -122,6 +127,8 @@ fn a_mods_layer_starts_at_the_model_as_vanillas_do() {
         assert_eq!(out[1].color >> 24, 0xFF);
         assert_ne!(out[1].color, out[2].color, "up and ahead are lit apart");
         assert_eq!(out[2].color, out[3].color);
+        // `PER_FACE_LIGHTING`: seen from behind, up is lit as down is: 0.4 of full light.
+        assert_eq!(out[6].color.to_le_bytes(), [102, 102, 102, 255]);
         assert!(out.iter().all(|v| v.layer & OIT_ENTITY != 0));
         // deathTime 20: sqrt((20 + 1 - 1) / 20 * 1.6), at most 1, times getFlipDegrees' 90.
         zombie.death_time = 20;

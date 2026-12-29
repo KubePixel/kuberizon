@@ -7,9 +7,12 @@ use horizon_core::{
 use serde_json::Value;
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     rc::Rc,
-    sync::{Arc, Mutex, OnceLock, RwLock},
+    sync::{
+        Arc, Mutex, OnceLock, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use {
     super::{
@@ -397,6 +400,14 @@ pub(super) fn can_attach(source: &Jigsaw, target: &Jigsaw) -> bool {
             .name
             .as_ref()
             .is_none_or(|name| *name == source.target)
+}
+
+/// Whether a jigsaw tries each element of its pool once, in the order of its first draw: a mod's
+/// setting (`set_jigsaw_pools_distinct`).
+static DISTINCT: AtomicBool = AtomicBool::new(false);
+/// Sets [`DISTINCT`] for the structures laid out from now on.
+pub fn set_pools_distinct(distinct: bool) {
+    DISTINCT.store(distinct, Ordering::Relaxed);
 }
 
 #[derive(Debug)]
@@ -962,6 +973,7 @@ impl Candidates {
         target: &Arc<Pool>,
         fallback: &Arc<Pool>,
         below_max_depth: bool,
+        distinct: bool,
         random: &mut impl RandomSource,
     ) -> Self {
         let pools = if below_max_depth {
@@ -972,10 +984,14 @@ impl Candidates {
         match draws {
             Draws::Vanilla => {
                 let mut listed = Vec::new();
-                for pool in &pools {
+                for (i, pool) in pools.iter().enumerate() {
                     listed.extend(pool.guaranteed.iter().map(|&e| (pool.clone(), e)));
+                    // The target pool's list alone, not its fallback's.
+                    let once = distinct && below_max_depth && i == 0;
+                    let mut met = HashSet::new();
                     let drawn = pool.shuffled(random).into_iter();
-                    let drawn = drawn.filter(|&e| !pool.guaranteed.contains(&e));
+                    let drawn = drawn.filter(|e| !once || met.insert(*e));
+                    let drawn = drawn.filter(|e| !pool.guaranteed.contains(e));
                     listed.extend(drawn.map(|e| (pool.clone(), e)));
                 }
                 Self::Listed(listed.into_iter())
@@ -1415,6 +1431,7 @@ impl Placer<'_, '_> {
                 &target_pool,
                 &fallback,
                 depth != self.config.max_depth,
+                DISTINCT.load(Ordering::Relaxed),
                 random,
             );
             while let Some(Pick {
@@ -1679,9 +1696,25 @@ mod tests {
         depth: i32,
         below_max: bool,
     ) -> Vec<usize> {
+        tried_with(target, fallback, counts, depth, below_max, false)
+    }
+    fn tried_with(
+        target: &Arc<Pool>,
+        fallback: &Arc<Pool>,
+        counts: &HashMap<Arc<str>, i32>,
+        depth: i32,
+        below_max: bool,
+        distinct: bool,
+    ) -> Vec<usize> {
         let mut random = LegacyRandom::new(7);
-        let mut candidates =
-            Candidates::new(Draws::Vanilla, target, fallback, below_max, &mut random);
+        let mut candidates = Candidates::new(
+            Draws::Vanilla,
+            target,
+            fallback,
+            below_max,
+            distinct,
+            &mut random,
+        );
         let index = |pool: &Arc<Pool>, element: &Arc<PoolElement>| {
             pool.raw.iter().position(|(e, _)| Arc::ptr_eq(e, element))
         };
@@ -1745,6 +1778,27 @@ mod tests {
         counts.insert(Arc::from(guaranteed.to_string()), 1);
         let full = tried(&p, &empty, &counts, 3, true);
         assert_eq!(full, [0, 0, 0]);
+    }
+
+    /// A distinct pool keeps the first of each element of the same shuffle; its fallback, and a
+    /// fallback alone at the most depth, keep them all.
+    #[test]
+    fn a_distinct_pool_tries_each_element_once() {
+        let target = pool(&[(4, delegate()), (3, delegate()), (1, delegate())]);
+        let fallback = pool(&[(2, delegate())]);
+        let counts = HashMap::new();
+        let all = tried(&target, &fallback, &counts, 0, true);
+        let mut firsts: Vec<usize> = Vec::new();
+        for &e in &all {
+            if e < 100 && !firsts.contains(&e) {
+                firsts.push(e);
+            }
+        }
+        firsts.extend([100, 100]);
+        let once = tried_with(&target, &fallback, &counts, 0, true, true);
+        assert_eq!((once, all.len()), (firsts, 10));
+        let last = tried_with(&target, &fallback, &counts, 0, false, true);
+        assert_eq!(last, [100, 100]);
     }
 
     /// A fallback pool's guaranteed entries come first once it is reached,

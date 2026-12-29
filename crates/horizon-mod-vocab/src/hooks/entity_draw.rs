@@ -8,9 +8,11 @@ pub trait Hooks {
     /// (`minecraft:snowball`, `egg`, `ender_pearl`, `experience_bottle`, the potions, fireballs,
     /// `eye_of_ender`), wind charges, shulker bullets and wither skulls, `firework_rocket`,
     /// `falling_block`, `tnt`, `item`, `experience_orb`, boats and minecarts, `end_crystal`,
-    /// `ender_dragon`, `armor_stand`, `painting`, `evoker_fangs` and `fishing_bobber`. An item or
+    /// `ender_dragon`, `armor_stand`, `painting`, `evoker_fangs`, `fishing_bobber`, `item_frame`
+    /// and `glow_item_frame` (what is in it moves and hides with it) and the three displays (a
+    /// display's `pose` applies outside its own transformation). An item or
     /// arrow flying to who picked it up is asked too, as vanilla draws it with the same renderer.
-    /// Not asked for item frames, leash knots, lightning and displays, nor for mod entities.
+    /// Not asked for leash knots and lightning, nor for mod entities.
     /// Client-side.
     ///
     /// Read: `partial` (the partial tick), `position` (where it is drawn this frame, its feet),

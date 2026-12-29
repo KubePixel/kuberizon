@@ -85,6 +85,49 @@ impl Game<'_> {
         copies
     }
 
+    /// The files under `folder` of `namespace`, as `resource` finds them.
+    pub(in crate::game) fn resource_list(
+        &self,
+        pack_type: PackType,
+        namespace: &str,
+        folder: &str,
+    ) -> Vec<Identifier> {
+        let client = pack_type == PackType::ClientResources;
+        // A namespace of more than one part would list another's files.
+        if namespace.is_empty()
+            || namespace.contains('/')
+            || client && !self.options.execution_role.is_client()
+        {
+            return Vec::new();
+        }
+        let top = format!("{}/{namespace}/", if client { "assets" } else { "data" });
+        let prefix = match folder {
+            "" => top.clone(),
+            folder => format!("{top}{folder}/"),
+        };
+        let mut names = std::collections::BTreeSet::new();
+        if client {
+            names.extend(self.pack.source.list(&prefix));
+        } else {
+            if !self.cmds.vanilla_disabled {
+                names.extend(self.pack.data_source.list(&prefix));
+            }
+            names.extend(self.pack.data_changes.list(&prefix));
+            if self.options.execution_role.is_logical_server() {
+                for pack in self.fns.enabled_world_packs().rev() {
+                    if let Some(filter) = pack.filter() {
+                        names.retain(|name| !filter.hides_file(name));
+                    }
+                    names.extend(pack.source().list(&prefix));
+                }
+            }
+        }
+        let id = |name: &String| {
+            Identifier::parse(&format!("{namespace}:{}", name.strip_prefix(&top)?)).ok()
+        };
+        names.iter().filter_map(id).collect()
+    }
+
     fn data_pack_of(&self, identifier: &Identifier) -> Option<(String, PackSource)> {
         let name = format!("data/{}/{}", identifier.namespace(), identifier.path());
         if self.options.execution_role.is_logical_server()
@@ -203,6 +246,17 @@ mod tests {
                 game.resource_stack(PackType::ServerData, &id("demo:value/order.json")),
                 [copy("file/low", "low"), copy("file/high", "high")]
             );
+            // Each file once, the folders inside too; a folder's name is no prefix.
+            let list = |space, folder| game.resource_list(PackType::ServerData, space, folder);
+            assert_eq!(list("demo", "value"), [id("demo:value/order.json")]);
+            assert_eq!(list("demo", ""), [id("demo:value/order.json")]);
+            assert!(list("demo", "val").is_empty());
+            assert!(list("demo", "value/order.json").is_empty());
+            assert!(
+                list("minecraft", "enchantment")
+                    .contains(&id("minecraft:enchantment/sharpness.json"))
+            );
+            assert!(list("", "").is_empty() && list("demo/value", "").is_empty());
             assert!(game.run_command("datapack disable \"file/low\""));
             assert!(game.run_command("datapack enable \"file/low\" last"));
             assert_eq!(
@@ -302,6 +356,10 @@ mod tests {
                 ]
             );
             assert_eq!(stack("minecraft:models/block/dirt.json").len(), 1);
+            let blocks = game.resource_list(PackType::ClientResources, "minecraft", "models/block");
+            let count = |value| blocks.iter().filter(|b| **b == id(value)).count();
+            assert_eq!(count("minecraft:models/block/stone.json"), 1);
+            assert_eq!(count("minecraft:models/block/dirt.json"), 1);
             assert!(stack("minecraft:models/block/not_real.json").is_empty());
         });
     }

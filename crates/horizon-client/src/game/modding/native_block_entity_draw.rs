@@ -1299,11 +1299,17 @@ impl Game<'_> {
         // Normals turn by the inverse transpose (`PoseStack.Pose.normal`).
         let turn = glam::Mat3::from_mat4(pose).inverse().transpose();
         let start = draw.vertices.len();
-        for i in 0..4 {
+        // `PER_FACE_LIGHTING`: the back, the corners the other way round, is lit by the turned
+        // normal; each face draws from its own side alone (normal w 1).
+        for (i, side) in [0, 1, 2, 3]
+            .map(|i| (i, 1.0))
+            .into_iter()
+            .chain([3, 2, 1, 0].map(|i| (i, -1.0)))
+        {
             let normal = (turn * Vec3::from_array(normals[i])).normalize_or(Vec3::Y);
             let brightness = match draw.flat {
                 true => 1.0,
-                false => diffuse(normal, draw.lights),
+                false => diffuse(normal * side, draw.lights),
             };
             draw.vertices.push(Vertex {
                 pos: at[i].to_array(),
@@ -1314,7 +1320,7 @@ impl Game<'_> {
                 layer: 0,
                 color: shaded(colors[i], brightness) & 0xFF_FFFF | colors[i] & 0xFF00_0000,
                 light: draw.light,
-                normal: [0; 4],
+                normal: [0, 0, 0, 1],
                 glint_uv: [0.0; 2],
             });
         }

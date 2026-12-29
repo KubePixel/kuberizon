@@ -1074,10 +1074,25 @@ impl Game<'_> {
             };
             let frame_packed =
                 (u32::from(frame_light >> 4) * 16) | ((u32::from(frame_light & 15) * 16) << 8);
+            let pitch = -90.0 * f.step()[1] as f32;
+            let drawn = self.entity_draw(camera, self.frame_partial_ticks().0, out, || {
+                super::native_entity_draw::DrawnEntity {
+                    rotation: [visual_rotation_y_degrees(f), pitch],
+                    stack: f.item.as_ref().map(std::borrow::Cow::Borrowed),
+                    ..super::native_entity_draw::DrawnEntity::new(
+                        f.id,
+                        f.kind(),
+                        glam::DVec3::from(center(f)),
+                        frame_packed,
+                    )
+                }
+            });
+            if drawn.hidden {
+                continue;
+            }
             if let Some(resolved) = super::native_entity_renderers::item_frame_renderer(f.glow) {
                 let c = center(f);
                 let partial = self.frame_partial_ticks().0;
-                let pitch = -90.0 * f.step()[1] as f32;
                 let entity: mod_api::EntityRenderState =
                     mod_api::__private::built::EntityRenderState {
                         id: f.id,
@@ -1096,6 +1111,7 @@ impl Game<'_> {
                     frame_packed,
                     out,
                 ) {
+                    drawn.apply(out);
                     self.finish_lit_entity(culling, f, out, entity_start);
                     self.lit_entity(entity_start..out.len());
                     continue;
@@ -1151,6 +1167,7 @@ impl Game<'_> {
                     }
                 }
             }
+            drawn.apply(out);
             self.finish_lit_entity(culling, f, out, entity_start);
             // The frame; what it shows is an item or a map, Horizon's to light: not the layer's.
             self.lit_entity(entity_start..out.len());
@@ -1201,7 +1218,13 @@ impl Game<'_> {
                     * glam::DMat4::from_rotation_z(std::f64::consts::PI)
                     * glam::DMat4::from_scale(glam::DVec3::splat(0.0078125 * scale))
                     * glam::DMat4::from_translation(glam::DVec3::new(-64.0, -64.0, -1.0));
-                maps.push((id, m.as_mat4(), item_light, cull_contents, f.kind()));
+                maps.push((
+                    id,
+                    drawn.place(m.as_mat4()),
+                    item_light,
+                    cull_contents,
+                    f.kind(),
+                ));
                 continue;
             }
             // `GlowItemFrame` items render full bright (15728880).
@@ -1224,7 +1247,7 @@ impl Game<'_> {
             items.push(FramedItem {
                 stack: FramedStack(frame_idx),
                 id: f.id,
-                matrix: m.as_mat4(),
+                matrix: drawn.place(m.as_mat4()),
                 light: item_light,
                 cull: cull_contents,
                 kind: f.kind(),

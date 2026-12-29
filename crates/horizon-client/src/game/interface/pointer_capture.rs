@@ -79,7 +79,19 @@ impl Game<'_> {
     pub(super) fn look_turn(&mut self, x: f64, y: f64) {
         self.tutorial.mouse(x, y);
         let zoom = self.zoom_turn_scale();
-        self.turn_player(x * zoom, y * zoom);
+        let (x, y) = (x * zoom, y * zoom);
+        if mod_api::__private::listened(mod_api::HookId::PlayerLookTurn) {
+            let mut cancel = false;
+            self.native_player_look_turn(mod_api::__private::PlayerLookTurnCall {
+                x,
+                y,
+                cancel: &mut cancel,
+            });
+            if cancel {
+                return;
+            }
+        }
+        self.turn_player(x, y);
     }
     /// The frame's pause check: the proposed pause goes to `client_pause_change_pre` and,
     /// unless a mod cancels it, `client_pause_change_post` hears the new state.

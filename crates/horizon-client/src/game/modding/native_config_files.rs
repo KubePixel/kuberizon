@@ -440,7 +440,19 @@ fn openable_for(root: &FileRoot, file: &ConfigPath, mod_id: &str) -> Option<Path
     meta.is_file().then(|| root.path.join(file.as_str()))
 }
 
+/// `folder` on disk when it is an existing config folder of `mod_id`, reached through no link.
+fn openable_folder_for(root: &FileRoot, folder: &ConfigPath, mod_id: &str) -> Option<PathBuf> {
+    let (directory, name) = resolve_for(root, folder, false, mod_id).ok()?;
+    let meta = directory.symlink_metadata(name).ok()?;
+    meta.is_dir().then(|| root.path.join(folder.as_str()))
+}
+
 impl Game<'_> {
+    /// The calling mod's config folder `folder` for `open_config_folder`.
+    pub(in crate::game) fn openable_config_folder(folder: &ConfigPath) -> Option<PathBuf> {
+        let mod_id = mod_api::content::crash::current_native_mod()?;
+        openable_folder_for(&CONFIG_FILES.root().ok()?, folder, mod_id)
+    }
     /// The calling mod's config file `file` for `open_config_file`.
     pub(in crate::game) fn openable_config_file(file: &ConfigPath) -> Option<PathBuf> {
         let mod_id = mod_api::content::crash::current_native_mod()?;
@@ -681,6 +693,14 @@ mod tests {
             assert_eq!(open(refused), None, "{refused}");
         }
         assert_eq!(openable_for(root, &path("fd.json5"), "other"), None);
+        // Its folders open in the file manager, a folder named as a file too.
+        let show = |folder: &str, owner| openable_folder_for(root, &path(folder), owner);
+        assert_eq!(show("fd", "fd"), Some(root.path.join("fd")));
+        assert!(show("fd/dir.txt", "fd").is_some());
+        for refused in ["fd/a.TOML", "fd/none"] {
+            assert_eq!(show(refused, "fd"), None, "{refused}");
+        }
+        assert_eq!(show("fd", "other"), None);
     }
 
     #[test]
