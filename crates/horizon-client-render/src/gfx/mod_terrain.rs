@@ -5,7 +5,9 @@
 //! A frame with a changed section or a mod's functions draws the terrain from the CPU's section lists through copies
 //! of the terrain pipelines whose instances also carry a transform, a visibility and a colour.
 //! Their shader is terrain.wgsl with a few lines replaced ([`shader`]), so the stock one stays as it
-//! is. Where another program shades the terrain (a shader pack, improved transparency), the
+//! is. Once no section in view is coming in, functions that leave whole sections where they are
+//! ([`shades_whole`]) shade them through pipelines that read the stock instance ([`Draws::Whole`]),
+//! so GPU culling goes on. Where another program shades the terrain (a shader pack, improved transparency), the
 //! instance the stock pipelines read carries the visibility and the translation alone.
 use super::section_fade::{section_instance, section_visibility};
 use super::{Renderer, SectionKey, SolidPipeline, TERRAIN_ATTRIBUTES, world_views};
@@ -69,6 +71,12 @@ impl Young {
                 self.seen.entry(key).or_insert(now);
             }
         }
+    }
+    /// Whether a frame that sees the sections `sees` takes has one still coming in.
+    pub(super) fn in_view(&self, sees: impl FnMut(&SectionKey) -> bool) -> bool {
+        self.looks
+            .as_ref()
+            .is_some_and(|looks| looks.keys().any(sees))
     }
     /// Whether any section draws otherwise than vanilla's.
     pub(super) fn changed(&self) -> bool {
@@ -309,11 +317,29 @@ const REPLACED: [(&str, usize, &str); 9] = [
     ),
 ];
 
-/// The terrain shader whose sections carry an [`Instance`], with a mod's `functions`.
-fn shader(functions: Option<&str>) -> String {
+/// What stands for [`REPLACED`]'s first line where every section is whole and in its place: the
+/// instance is the stock one.
+const WHOLE: &str = "@location(5) origin: vec4<f32>) -> TerrainWire {
+    horizon_section = HorizonSection(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0),
+        vec4(0.0, 0.0, 1.0, 0.0), vec4(0u, bitcast<u32>(-1.0), bitcast<u32>(3600.0), 0u));";
+
+/// Whether a mod's `functions` can shade whole sections from the stock instance: they move no
+/// corner, so culling stays right, and read nothing that instance lacks.
+// shortcut: found by their text, so a comment inside `point.age` hides it; parse it if one does.
+fn shades_whole(functions: &str) -> bool {
+    let text: String = functions.split_whitespace().collect();
+    !["fnterrain_position(", ".age", ".section"]
+        .iter()
+        .any(|name| text.contains(name))
+}
+
+/// The terrain shader with a mod's `functions`, whose sections carry an [`Instance`], or the
+/// stock one where they are `whole`.
+fn shader(functions: Option<&str>, whole: bool) -> String {
     let mut source = super::terrain_shader();
-    for (line, count, new) in REPLACED {
+    for (i, (line, count, new)) in REPLACED.into_iter().enumerate() {
         debug_assert_eq!(source.matches(line).count(), count, "{line}");
+        let new = if whole && i == 0 { WHOLE } else { new };
         source = source.replace(line, new);
     }
     source += ADDED;
@@ -338,7 +364,7 @@ fn check(functions: &str) -> Result<(), String> {
                 .into(),
         );
     }
-    let source = shader(Some(functions));
+    let source = shader(Some(functions), false);
     let before = source.len() - functions.len();
     let located =
         |at: Option<usize>, message: String| match at.and_then(|at| at.checked_sub(before)) {
@@ -413,7 +439,8 @@ fn change(
     Ok(true)
 }
 
-/// The terrain pipelines that read an [`Instance`], for the CPU's section lists.
+/// The terrain pipelines that read an [`Instance`], for the CPU's section lists, or the stock
+/// instance (`whole`), for GPU culling's too.
 pub(super) struct Pipelines {
     pub(super) solid: SolidPipeline,
     pub(super) translucent: wgpu::RenderPipeline,
@@ -421,7 +448,7 @@ pub(super) struct Pipelines {
 }
 
 impl Pipelines {
-    fn new(r: &Renderer, functions: Option<&str>) -> Result<Self, String> {
+    fn new(r: &Renderer, functions: Option<&str>, whole: bool) -> Result<Self, String> {
         let device = &r.device;
         // A backend may turn the shader down where it takes the stock one: the sections then
         // draw through that.
@@ -429,7 +456,7 @@ impl Pipelines {
         let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Mod terrain"),
-            source: wgpu::ShaderSource::Wgsl(shader(functions).into()),
+            source: wgpu::ShaderSource::Wgsl(shader(functions, whole).into()),
         });
         let layout = |groups: &[Option<&wgpu::BindGroupLayout>]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -444,15 +471,20 @@ impl Pipelines {
             .as_ref()
             .map(|f| layout(&[Some(&r.terrain_layout), Some(&f.draw_layout)]));
         let attributes = wgpu::vertex_attr_array![5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Uint32x4];
+        let (stride, attributes) = if whole {
+            (16, &attributes[..1])
+        } else {
+            (std::mem::size_of::<Instance>(), &attributes[..])
+        };
         let vertices = Some(wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<super::TerrainVertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &TERRAIN_ATTRIBUTES,
         });
         let instances = Some(wgpu::VertexBufferLayout {
-            array_stride: std::mem::size_of::<Instance>() as u64,
+            array_stride: stride as u64,
             step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &attributes,
+            attributes,
         });
         let frame = &r.output.frame;
         // As the stock pipelines: the solid ones read the arena page themselves where flat
@@ -547,6 +579,18 @@ impl Pipelines {
     }
 }
 
+/// What a frame's terrain draws through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Draws {
+    /// The stock pipelines.
+    #[default]
+    Stock,
+    /// A mod's functions, every section whole: the stock pipelines' instances and lists.
+    Whole,
+    /// The pipelines that read an [`Instance`], from the CPU's lists.
+    Changed,
+}
+
 /// What a renderer keeps for the mods' changes to its terrain.
 #[derive(Default)]
 pub(super) struct ModTerrain {
@@ -554,21 +598,35 @@ pub(super) struct ModTerrain {
     /// Built with the first question to the mods or their first functions; the inner none is a
     /// device that refused them.
     pipelines: Option<Option<Pipelines>>,
+    /// The mod's functions for whole sections, where they can shade those ([`shades_whole`]).
+    whole: Option<Pipelines>,
     /// The [`GENERATION`] the pipelines were built for.
     generation: u64,
     /// They have a mod's functions in them.
     pub(super) functions: bool,
-    /// This frame's terrain draws through them.
-    pub(super) on: bool,
+    pub(super) draws: Draws,
 }
 
 impl ModTerrain {
     pub(super) fn built(&self) -> bool {
         matches!(self.pipelines, Some(Some(_)))
     }
+    /// What a frame that may draw through them does, `coming` one with a section still coming in,
+    /// `looks` one that a mod changes.
+    pub(super) fn choose(&self, coming: bool, looks: bool) -> Draws {
+        match self.built() && (looks || self.functions) {
+            false => Draws::Stock,
+            true if !coming && self.whole.is_some() => Draws::Whole,
+            true => Draws::Changed,
+        }
+    }
     /// This frame's pipelines; none where the stock ones draw.
     pub(super) fn pipelines(&self) -> Option<&Pipelines> {
-        self.pipelines.as_ref()?.as_ref().filter(|_| self.on)
+        match self.draws {
+            Draws::Stock => None,
+            Draws::Whole => self.whole.as_ref(),
+            Draws::Changed => self.pipelines.as_ref()?.as_ref(),
+        }
     }
 }
 
@@ -589,12 +647,19 @@ impl Renderer {
     /// Builds them, without the mod's functions where the device refuses those.
     fn build_mod_terrain(&mut self, given: Option<Given>) {
         // A backend's shader translator can panic where it should refuse.
-        let build = |functions: Option<&str>| {
-            crate::crash::contain(|| Pipelines::new(self, functions))
+        let build = |functions: Option<&str>, whole: bool| {
+            crate::crash::contain(|| Pipelines::new(self, functions, whole))
                 .unwrap_or_else(|panic| Err(format!("translator panicked: {panic}")))
         };
-        let with = given.and_then(|(owner, text)| match build(Some(&*text)) {
-            Ok(built) => Some(built),
+        let mut whole = None;
+        let with = given.and_then(|(owner, text)| match build(Some(&*text), false) {
+            Ok(built) => {
+                // Refused, the others shade the whole sections too.
+                whole = shades_whole(&text)
+                    .then(|| build(Some(&*text), true).ok())
+                    .flatten();
+                Some(built)
+            }
             Err(error) => {
                 let owner = owner.as_deref().unwrap_or("the game");
                 log::warn!(
@@ -604,7 +669,7 @@ impl Renderer {
             }
         });
         let functions = with.is_some();
-        let built = with.or_else(|| match build(None) {
+        let built = with.or_else(|| match build(None, false) {
             Ok(built) => Some(built),
             Err(error) => {
                 log::warn!(
@@ -614,6 +679,7 @@ impl Renderer {
             }
         });
         self.mod_terrain.pipelines = Some(built);
+        self.mod_terrain.whole = whole;
         self.mod_terrain.functions = functions;
     }
     /// The sections still coming in, for the mods to change with [`Self::set_section_looks`]
@@ -664,7 +730,7 @@ mod tests {
         for (line, count, _) in REPLACED {
             assert_eq!(stock.matches(line).count(), count, "{line}");
         }
-        assert!(!shader(None).contains("let pos = position + origin;"));
+        assert!(!shader(None, false).contains("let pos = position + origin;"));
         // Vanilla's own functions, given as a mod would.
         let vanilla = FUNCTIONS.map(|(_, text)| text).concat();
         assert_eq!(check(&vanilla), Ok(()));
@@ -699,6 +765,31 @@ mod tests {
         assert!(check("fn terrain_position(p: vec3<f32>) -> vec3<f32> { return p; }").is_err());
         let other = check("fn position(point: TerrainPoint) -> f32 { return 1.0; }").unwrap_err();
         assert!(other.contains("terrain_position"), "{other}");
+    }
+
+    /// Functions that move no corner and read only what the stock instance has shade whole
+    /// sections from it: that shader compiles too, and takes no more of an instance.
+    #[test]
+    fn whole_sections_are_shaded_from_the_stock_instance() {
+        let sky =
+            "fn terrain_fog(point: TerrainPoint, color: vec3<f32>, fog: vec4<f32>) -> vec3<f32> {
+    return mix(color, terrain_sky(point) * point.visibility, fog.a);
+}
+";
+        assert!(shades_whole(sky) && !shades_whole(CURVED));
+        for read in ["point\n    .age", "point.section.x"] {
+            assert!(!shades_whole(&sky.replace("point.visibility", read)));
+        }
+        let source = shader(Some(sky), true);
+        assert!(!source.contains("@location(6) horizon_x") && check(sky) == Ok(()));
+        let module = naga::front::wgsl::parse_str(&source).unwrap();
+        let (flags, able) = (
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        );
+        naga::valid::Validator::new(flags, able)
+            .validate(&module)
+            .unwrap();
     }
 
     /// One mod's functions at a time: another's are refused until the first takes them back.
@@ -787,6 +878,7 @@ mod tests {
         young.answer([(a, Some(LOOK), false), (b, None, true)].into_iter());
         assert!(young.changed() && young.look(a) == Some(&LOOK) && young.look(b).is_none());
         // Only its first frame in view counts, and one that is done is not kept.
+        assert!(young.in_view(|key| *key == a) && !young.in_view(|key| *key == b));
         for at in [now, now + Duration::from_secs(1)] {
             young.drawn([a, b].into_iter(), at);
         }
@@ -797,7 +889,7 @@ mod tests {
         // changes nothing.
         uploaded.remove(&a);
         assert!(young.ask(&uploaded, 750, -64, now).is_empty());
-        assert!(!young.changed() && young.seen.is_empty());
+        assert!(!young.changed() && young.seen.is_empty() && !young.in_view(|_| true));
         young.answer([(b, None, false)].into_iter());
         assert!(!young.changed());
     }

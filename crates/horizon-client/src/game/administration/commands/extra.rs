@@ -322,7 +322,7 @@ impl Game<'_> {
     /// joins tracked when transmitting; a changed range takes effect when the
     /// entity next ticks (`LivingEntity.onAttributeUpdated`), and
     /// `/waypoint modify` re-tracks its waypoint whatever its range.
-    fn waypoint_transmitters(&mut self) -> Vec<Target> {
+    pub(in crate::game) fn waypoint_transmitters(&mut self) -> Vec<Target> {
         if self.cmds.waypoints.is_none() {
             let tracked = if self.transmit_range(Target::Player) > 0.0 {
                 vec![self.waypoint_target(Target::Player)]
@@ -337,8 +337,16 @@ impl Game<'_> {
             .filter(|t| self.target_position(*t).is_some())
             .collect();
         self.cmds.waypoints = Some(alive.clone());
+        let here = self.dim.id();
         alive
             .into_iter()
+            // Each level has a manager of its own; the players of all of them are in the set.
+            .filter(|t| match t {
+                Target::Guest(conn) if self.lan_acting != Some(*conn) => self
+                    .command_guest(*conn)
+                    .is_some_and(|g| g.dimension == here),
+                _ => true,
+            })
             .map(|t| match t {
                 Target::Guest(conn) if self.lan_acting == Some(conn) => Target::Player,
                 _ => t,
@@ -377,6 +385,19 @@ impl Game<'_> {
             }
         }
     }
+    /// Tracks the players that transmit, and no other, once a tick (`LivingEntity.tick`'s dirty
+    /// `waypoint_transmit_range`): sneaking or a worn head takes a player off `/waypoint list` too.
+    pub(in crate::game) fn track_player_waypoints(&mut self, players: &[(Target, bool)]) {
+        let tracked = self.cmds.waypoints.get_or_insert_default();
+        for &(t, on) in players {
+            let known = tracked.contains(&t);
+            if on && !known {
+                tracked.push(t);
+            } else if !on && known {
+                tracked.retain(|x| *x != t);
+            }
+        }
+    }
     pub(in crate::game) fn waypoint_icon(&self, t: Target) -> Icon {
         self.cmds
             .waypoint_icons
@@ -399,7 +420,14 @@ impl Game<'_> {
         Ok(t)
     }
     fn is_living(&self, t: Target) -> bool {
-        matches!(t, Target::Player | Target::Mob(_) | Target::Stand(_))
+        matches!(
+            t,
+            Target::Player
+                | Target::Guest(_)
+                | Target::Mob(_)
+                | Target::Stand(_)
+                | Target::Dragon(_)
+        )
     }
     pub(super) fn cmd_waypoint(&mut self, id: &str, ctx: &Context) -> R<i32> {
         if id == "waypoint.list" {
@@ -505,6 +533,11 @@ impl Game<'_> {
     }
     /// `WaypointCommand.mutateIcon`: untrack, change, track again.
     pub(in crate::game) fn set_waypoint_icon(&mut self, t: Target, icon: Icon) {
+        if matches!(t, Target::Guest(conn) if self.lan_acting != Some(conn)) {
+            // In that player's own turn, whose data keeps the icon.
+            self.for_player(t, |game| game.set_waypoint_icon(Target::Player, icon));
+            return;
+        }
         if t == Target::Player {
             Self::save_waypoint_icon(&icon, &mut self.level.player_extra);
         }

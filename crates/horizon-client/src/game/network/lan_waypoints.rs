@@ -205,6 +205,10 @@ impl Game<'_> {
                 },
             ));
         }
+        let transmitting: Vec<(Target, bool)> = players
+            .iter()
+            .filter_map(|(_, p)| Some((Target::Guest(p.conn?), p.transmit_range > 0.0)))
+            .collect();
         host.waypoint_dead
             .retain(|uuid| players.iter().any(|(_, p)| p.uuid == *uuid));
         let locator_bar = self
@@ -241,6 +245,7 @@ impl Game<'_> {
                 host.waypoints.remove(&level);
             }
         }
+        self.track_player_waypoints(&transmitting);
         self.refuse_waypoints(&mut out);
         let Some(host) = self.lan.as_mut() else {
             return;

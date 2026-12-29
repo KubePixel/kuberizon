@@ -997,6 +997,18 @@ mod tests {
             );
             assert_eq!(step(game), [], "nothing moved");
 
+            // `/waypoint list` counts the players of the level too, and `modify` takes one.
+            let list = |game: &mut super::super::Game<'_>| game.waypoint_transmitters().len();
+            assert_eq!(list(game), 3);
+            let attribute = "attribute guest12 minecraft:waypoint_transmit_range base set";
+            assert!(game.run_command(&format!("{attribute} 0")));
+            assert_eq!((step(game), list(game)), (vec![], 2));
+            assert!(game.run_command(&format!("{attribute} 100")));
+            assert_eq!((step(game), list(game)), (vec![], 3));
+            assert!(game.run_command("waypoint modify guest12 color hex 12AB34"));
+            let icon = game.waypoint_icon(super::super::commands::Target::Guest(12));
+            assert_eq!(icon.color, Some(0x12_AB34));
+
             assert!(game.run_command("team add red"));
             assert!(game.run_command("team modify red color red"));
             assert!(game.run_command("team join red @e[type=pig]"));

@@ -855,10 +855,16 @@ impl Game<'_> {
     }
     /// Returns the entity's frozen ticks (`Entity.getTicksFrozen`).
     pub(super) fn entity_ticks_frozen(&self, entity: EntityRef) -> Option<i32> {
-        match self.native_entity_body(entity)? {
-            Body::Player(p) => Some(p.ticks_frozen),
-            Body::Mob(m) => Some(m.ticks_frozen),
-            _ => None,
+        // A synced count (`DATA_TICKS_FROZEN`): a client reads its own copy, another player's too.
+        match self.native_own_state_body(entity) {
+            Some(Body::Player(p)) => Some(p.ticks_frozen),
+            Some(Body::Mob(m)) => Some(m.ticks_frozen),
+            Some(Body::Other(_)) => None,
+            None => {
+                self.native_client_tracked(entity)?;
+                let copy = self.mobs.iter().find(|m| m.id == entity.id())?;
+                Some(copy.ticks_frozen)
+            }
         }
     }
     /// Ticks the entity has lived (`Entity.tickCount`): mobs, item entities,

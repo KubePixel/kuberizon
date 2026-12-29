@@ -61,6 +61,8 @@ of the kind vanilla picks, and only while the camera is the player (a rider send
 packet). Several calls in one tick send the last values once, and a call after the sync goes out the
 next tick. NaN or infinity returns `NotFinite` and changes nothing; outside a world the call returns
 `NoWorld`. The server sees an ordinary client look, at tick granularity, as from a mouse.
+`ClientHost::send_local_rotation()` sends the look at once instead, for a mod that turns the player right before
+a use: the block it places then faces the new look.
 `ClientHost::set_local_position(position)` moves the local player's feet there (`Entity.setPos`), for a mod that
 seats the player on a block: the same sync tells the server, which may refuse the move as any other.
 `client_player_position` tells when the server put the player somewhere and whether it turned them, for a camera of
@@ -289,7 +291,9 @@ Pick Block keep the game's target. `use_delay()` and `set_use_delay(ticks)` read
 `Minecraft.rightClickDelay` (4 after each use); a value set after the use stands.
 
 A camera that aims from beside the player keeps the crosshair and the spyglass's scope, which vanilla
-shows in first person only: set `crosshair` and `scope` true in the `first_person_hud` hook.
+shows in first person only: set `crosshair` and `scope` true in the `first_person_hud` hook. Give the game its
+ray with `ClientHost::set_crosshair_ray(Some([from, toward]))` from `client_tick_pre`: the outline, the clicks and
+Pick Block then act on what that ray meets, other players included. `None` is a miss.
 
 Reach remains attribute-backed: use the server player's living handle and
 `set_attribute_base(host, "minecraft:block_interaction_range", value)` or

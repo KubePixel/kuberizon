@@ -65,6 +65,30 @@ impl Game<'_> {
         self.tick_hit.set(None);
         true
     }
+    /// `set_crosshair_ray`: the ray `aim` answers until the next client tick starts, from the first
+    /// point toward the second, or none. False, with nothing changed, without a client world and
+    /// for points that give no direction.
+    pub(in crate::game) fn set_crosshair_ray(&mut self, ray: Option<[[f64; 3]; 2]>) -> bool {
+        if !self.native_window()
+            || self.title.is_some()
+            || self.player.is_none()
+            || !self.remote.as_ref().is_some_and(|r| r.logged_in)
+        {
+            return false;
+        }
+        let aim = ray.map(|[from, to]| {
+            let d: [f64; 3] = std::array::from_fn(|i| to[i] - from[i]);
+            let length = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+            (from, d.map(|v| v / length))
+        });
+        if aim.is_some_and(|(from, dir)| !from.iter().chain(&dir).all(|v| v.is_finite())) {
+            return false;
+        }
+        self.mod_aim = Some(aim);
+        self.tick_hit.set(None);
+        self.tick_mob = None;
+        true
+    }
     /// `set_use_target_block`: a client mod's block hit for the use key alone, until the next
     /// client tick starts; the same refusals as `set_crosshair_block`.
     pub(in crate::game) fn set_use_target_block(

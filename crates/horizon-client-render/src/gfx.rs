@@ -9629,17 +9629,36 @@ impl Renderer {
         let displaced = self.executor.is_some_and(|c| c.displacement);
         // Sections mods change (`mod_terrain`) draw from the CPU's lists, untouched by culling that
         // tests them where they stand, and through pipelines of their own where the stock ones
-        // would shade them.
-        let looks = !frame.title && self.mod_terrain.young.changed();
-        self.mod_terrain.on = !frame.title
-            && (looks || self.mod_terrain.functions)
-            && self.mod_terrain.built()
+        // would shade them. One out of view changes nothing: it can wait for the player's look
+        // for as long as the level is open (a cave's), and GPU culling goes on until then. Its
+        // whole box counts, a little more than the walk's. The other cameras see what they see.
+        let min_y = self.layout.min_y();
+        let coming = !frame.title && {
+            let others = shadow_view.is_some() || self.world_views.sections.viewed();
+            let frusta = Frusta(view, mirror);
+            self.mod_terrain.young.in_view(|&key| {
+                others
+                    || (!culling || self.occlusion.contains(key)) && {
+                        let origin = resident::origin(key, min_y, camera).as_vec3();
+                        frustum::Cull::intersects(&frusta, origin, origin + Vec3::splat(16.0))
+                    }
+            })
+        };
+        let looks = coming && self.mod_terrain.young.changed();
+        let own_terrain = !frame.title
             && !pack_terrain
             && self.external.is_none()
             && self.executor.is_none()
             && shadow_view.is_none()
             && !self.improved_transparency_runs();
-        let modded = self.mod_terrain.on;
+        self.mod_terrain.draws = if own_terrain {
+            self.mod_terrain.choose(coming, looks)
+        } else {
+            mod_terrain::Draws::Stock
+        };
+        // The stock pipelines alone, not the paths that shade terrain with programs of their own.
+        let stock_terrain = self.mod_terrain.draws == mod_terrain::Draws::Stock;
+        let modded = self.mod_terrain.draws == mod_terrain::Draws::Changed;
         let changed = looks || modded;
         let mut gpu_frame = self.gpu_culling.is_some()
             && !changed
@@ -10045,6 +10064,7 @@ impl Renderer {
                     .all(|(page, _)| page < visbuffer::MAX_PAGES))
             && !gpu_frame
             && !changed
+            && stock_terrain
             && !msaa_on
             && !frame.title
             && !pack_terrain
@@ -10062,7 +10082,7 @@ impl Renderer {
         // then the cutout ones (`Part`), each solid pass drawing its own:
         // `[..opaque_draws]`, then the rest; phase 2 likewise. A fading list's
         // quads all draw in the cutout pass.
-        let split_solid = tiled_solid_gpu(&self.info) && !msaa_on && !modded;
+        let split_solid = tiled_solid_gpu(&self.info) && !msaa_on && stock_terrain;
         let parts = |fading: bool| -> &'static [(u8, Quads)] {
             match (split_solid, fading) {
                 (false, _) => &[(0, Quads::All)],
@@ -11348,7 +11368,7 @@ impl Renderer {
         let flat_frame = match &mut self.flat {
             Some(flat)
                 if self.flat_on
-                    && !modded
+                    && stock_terrain
                     && !mesh_frame
                     // They copy the CPU's lists alone (GPU culling is never offered
                     // where vanilla frames draw flat).
@@ -11871,7 +11891,7 @@ impl Renderer {
         // Two solid passes only where a discard costs the GPU its hidden surface
         // removal: Apple's tiled GPUs, behind Metal. Elsewhere the second pass
         // would double the solid draw calls and vertex work for nothing.
-        let split_solid = tiled_solid_gpu(&self.info) && !msaa_on && !modded;
+        let split_solid = tiled_solid_gpu(&self.info) && !msaa_on && stock_terrain;
         let translucent = own.map_or(&self.translucent, |p| &p.translucent);
         let translucent_pipeline = material.map_or(translucent, |m| m.translucent);
         let pack_flat = material.and_then(|m| m.flat);

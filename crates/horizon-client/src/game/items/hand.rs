@@ -400,8 +400,14 @@ impl Game<'_> {
         &self,
         range: &serde_json::Value,
     ) -> Option<Option<(usize, f64, [f64; 3])>> {
-        let eye = v3(self.eye_position()?);
-        let look = v3(super::view_vector(self.yaw, self.pitch));
+        let (eye, look) = match self.mod_aim {
+            Some(ray) => ray?,
+            None => (
+                self.eye_position()?,
+                super::view_vector(self.yaw, self.pitch),
+            ),
+        };
+        let (eye, look) = (v3(eye), v3(look));
         let reach = attack_reach(range, self.creative);
         let camera = self.remote_camera_id();
         let boxes: Vec<(usize, Aabb)> = (self.mobs.iter().enumerate())

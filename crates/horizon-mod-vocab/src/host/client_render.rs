@@ -378,7 +378,9 @@ pub trait ClientRenderClientHost {
     ///
     /// Terrain blocks and fluids alone: entities, block entities and the block outline stay where
     /// they are, and a section is culled where it stands. Not under a shader pack or Improved
-    /// Transparency. While one is set the terrain draws without GPU culling. The pipelines are
+    /// Transparency. Functions that move no corner and name neither `age` nor
+    /// `section` cost little: only a frame with a section still coming in (`terrain_sections`) in
+    /// view draws without GPU culling. With any other, every frame does. The pipelines are
     /// built in the frame after: set it once, not each tick.
     #[access(PublishedResources)]
     fn set_terrain_shader(&mut self, functions: Option<&str>) -> Result<(), String>;

@@ -447,3 +447,47 @@ fn a_mods_use_target_takes_only_the_use_and_its_use_delay_stands() {
         })
     });
 }
+
+/// `set_crosshair_ray`: what the crosshair is on comes from a mod's ray, another player included;
+/// no ray is a miss; the player's own view stays.
+#[test]
+#[ignore = "daily"]
+fn a_mods_ray_finds_what_the_crosshair_is_on() {
+    mod_platform::testing::with_mods(Vec::new().into(), || {
+        with_interaction_game(true, |game| {
+            use horizon_core::geometry::Vec3;
+            game.remote.as_mut().unwrap().logged_in = true;
+            game.set_mode_id(0);
+            (game.block_reach, game.entity_reach) = (4.5, 3.0);
+            game.forced_hit = None;
+            let stone = (game.pack.assets.registry)
+                .default_state("minecraft:stone")
+                .unwrap();
+            game.world.set(0, 63, 0, stone).unwrap();
+            let view = game.view_ray();
+            let down = Some([[0.5, 67.0, 0.5], [0.5, 60.0, 0.5]]);
+            let block = |game: &Game<'_>| game.pick().map(|h| (h.pos, h.face));
+            let entity = |game: &Game<'_>| {
+                [true, false].map(|attack| game.crosshair_entity(attack).map(|e| e.id))
+            };
+            for bad in [[[0.5; 3]; 2], [[f64::NAN; 3], [0.0; 3]]] {
+                assert!(!game.set_crosshair_ray(Some(bad)));
+            }
+            assert!(game.set_crosshair_ray(down));
+            assert_eq!(block(game), Some(([0, 63, 0], [0, 1, 0])));
+            assert_eq!(entity(game), [None; 2]);
+            let player = game.res.player_type().clone().unwrap();
+            let feet = Vec3::new(0.5, 64.0, 0.5);
+            game.mobs
+                .push(horizon_client::mobs::Mob::new(66, player, feet, 0.0));
+            assert_eq!(entity(game), [Some(66); 2]);
+            assert!(game.set_crosshair_ray(None));
+            assert_eq!((block(game), entity(game)), (None, [None; 2]));
+            assert!(!game.entity_targeted());
+            assert_eq!(game.view_ray(), view, "the look is the player's");
+            // Out of the player's reach, counted from the first point.
+            assert!(game.set_crosshair_ray(Some([[0.5, 70.0, 0.5], [0.5, 60.0, 0.5]])));
+            assert_eq!((block(game), entity(game)), (None, [None; 2]));
+        })
+    });
+}

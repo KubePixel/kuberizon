@@ -16,8 +16,9 @@ impl Game<'_> {
             let started = Instant::now();
             horizon_client::social::set_presence_status(self.presence_status());
             horizon_client::social::tick();
-            // A mod's crosshair block lasts one tick: its mod sets it again from here.
+            // A mod's crosshair block or ray lasts one tick: its mod sets it again from here.
             self.mod_crosshair = None;
+            self.mod_aim = None;
             self.mod_use_target = None;
             // Minecraft.tick: every client tick, paused or not, in menus too.
             self.native_client_tick_pre();

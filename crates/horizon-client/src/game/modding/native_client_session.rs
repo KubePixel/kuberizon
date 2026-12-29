@@ -174,6 +174,27 @@ impl Game<'_> {
         Ok(())
     }
 
+    /// `ServerboundMovePlayerPacket.Rot` with the look as it is, now: a use later in this tick
+    /// finds it on the server. False, sending nothing, outside a client world and while the camera
+    /// is another entity.
+    pub(in crate::game) fn send_local_rotation(&mut self) -> bool {
+        if self.native_session().is_none() || !self.controls_camera() {
+            return false;
+        }
+        let Some(p) = self.player.as_ref() else {
+            return false;
+        };
+        let flags = u8::from(p.ground.on_ground) | u8::from(p.collision.horizontal) << 1;
+        self.send(horizon_protocol::packets::play::Serverbound::MovePlayerRot(
+            horizon_protocol::packets::play::MovePlayerRot {
+                yaw: self.yaw,
+                pitch: self.pitch,
+                flags,
+            },
+        ));
+        true
+    }
+
     /// `Entity.setPos` of the local player by a client mod: the previous position stays, so the
     /// frame eases there, and the tick's player sync (`remote_send_state`) sends the move.
     pub(in crate::game) fn set_local_position(&mut self, position: [f64; 3]) -> bool {

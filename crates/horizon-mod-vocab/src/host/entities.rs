@@ -642,8 +642,9 @@ pub trait EntitiesBackend {
     /// Returns the mob's no-gravity flag (`Entity.isNoGravity`).
     #[access(WorldOnly)]
     fn entity_no_gravity(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
-    /// Returns the entity's frozen ticks (`Entity.getTicksFrozen`).
+    /// Side: both.
+    /// Returns the entity's frozen ticks (`Entity.getTicksFrozen`), on a client as the server last
+    /// sent them. None for an entity that is neither a player nor a mob.
     #[access(WorldOnly)]
     fn entity_ticks_frozen(&self, entity: EntityRef) -> Option<i32>;
     /// Side: both.

@@ -1,2 +1,3 @@
 # A mod's use-only target and use delay (bridgingmod G2, G4), using prepared vanilla resources.
 horizon-client game::remote::interaction_event_tests::interaction_key_tests::a_mods_use_target_takes_only_the_use_and_its_use_delay_stands lib daily resources
+horizon-client game::remote::interaction_event_tests::interaction_key_tests::a_mods_ray_finds_what_the_crosshair_is_on lib daily resources

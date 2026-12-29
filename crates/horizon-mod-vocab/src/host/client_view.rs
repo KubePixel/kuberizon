@@ -209,6 +209,13 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn set_local_rotation(&mut self, yaw: f32, pitch: f32) -> Result<(), LocalRotationError>;
     /// Side: client.
+    /// Sends the local player's look to the server now (`ServerboundMovePlayerPacket.Rot`), as a
+    /// mod that turns the player right before a use does: the furnace the use then places faces
+    /// the new look. Call it after `set_local_rotation`; the tick's own player sync still follows.
+    /// False, sending nothing, outside a client world and while the camera is another entity.
+    #[access(WorldOnly)]
+    fn send_local_rotation(&mut self) -> bool;
+    /// Side: client.
     /// Moves the local player's feet to `position` (`Entity.setPos`), through blocks as vanilla's
     /// does: velocity, look and fall distance stay, and the frame eases there from the last tick's
     /// position. Sends no packet of its own: this client tick's player sync tells the server, which
@@ -474,6 +481,18 @@ pub trait ClientViewClientHost {
     /// is not a unit axis, or a point or box that is not finite.
     #[access(WorldOnly)]
     fn set_crosshair_block(&mut self, pos: [i32; 3], hit: BlockHit, outline: &[[f64; 6]]) -> bool;
+    /// Side: client.
+    /// Replaces the ray that finds what the crosshair is on (`GameRenderer.pick`), for a camera
+    /// that aims from beside the player: from the first point toward the second, met by blocks,
+    /// fluids and every entity, other players too, within the player's reach counted from the
+    /// first point. `None` is a ray that meets nothing: a miss. The outline, `crosshair_target`,
+    /// the clicks and Pick Block follow it; the player's look, what F3 reads and an entity of
+    /// `set_targeting` do not, and a block of `set_crosshair_block` goes before it. It lasts until
+    /// the next client tick starts: set it from each `client_tick_pre`, and again between ticks for
+    /// an outline that follows the frame. False, with nothing changed, without a client world and
+    /// for two points that give no direction (the same one, or not finite).
+    #[access(WorldOnly)]
+    fn set_crosshair_ray(&mut self, ray: Option<[[f64; 3]; 2]>) -> bool;
     /// Side: client.
     /// `MultiPlayerGameMode.destroyDelay`: the ticks a held attack waits before it mines again
     /// (5 after a creative break or a finished block). 0 without a client world.

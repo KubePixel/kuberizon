@@ -1994,6 +1994,9 @@ struct Game<'a> {
     /// A client mod's crosshair block for this client tick (`set_crosshair_block`): the hit
     /// and its block-local outline boxes.
     mod_crosshair: Option<(Hit, Vec<[f64; 6]>)>,
+    /// A client mod's crosshair ray for this client tick (`set_crosshair_ray`): `Some(None)` meets
+    /// nothing.
+    mod_aim: Option<Option<([f64; 3], [f64; 3])>>,
     /// A client mod's block hit for the use key alone (`set_use_target_block`), for one tick.
     mod_use_target: Option<Hit>,
     /// `Minecraft.hitResult` while the clicks of a tick act (game/network/remote/mod.rs
@@ -2425,6 +2428,13 @@ impl Game<'_> {
     /// crosshair target (blocks, fluids, entities, mod raycasts) is found
     /// along this ray, so a tracked controller can stand in for it.
     fn aim(&self) -> Option<([f64; 3], [f64; 3])> {
+        match self.mod_aim {
+            Some(ray) => ray,
+            None => self.view_ray(),
+        }
+    }
+    /// The camera entity's eyes along its view, whatever ray a mod gave the crosshair.
+    fn view_ray(&self) -> Option<([f64; 3], [f64; 3])> {
         // Minecraft.pick: from the camera entity's eyes along its view
         // (LivingEntity.getViewYRot: the head's yaw).
         if let Some(e) = self.spectated_camera_snapshot() {
@@ -12165,6 +12175,7 @@ impl<'a> Game<'a> {
             world_icon: None,
             forced_hit: None,
             mod_crosshair: None,
+            mod_aim: None,
             mod_use_target: None,
             tick_hit: Default::default(),
             tick_mob: None,

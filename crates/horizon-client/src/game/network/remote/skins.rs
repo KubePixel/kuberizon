@@ -344,8 +344,10 @@ impl Game<'_> {
         }
         // ClientMannequin.updateSkin (PlayerSkinRenderCache.lookup): a
         // mannequin's DATA_PROFILE `textures` property resolves like a
-        // player's, never required to be signed.
-        let mannequins: Vec<(usize, horizon_client::skins::Textures)> = self
+        // player's, never required to be signed. The profile's own body, cape
+        // and model go over it (`PlayerSkin.with`).
+        type Patch = (Option<String>, Option<String>, Option<bool>);
+        let mannequins: Vec<(usize, horizon_client::skins::Textures, Patch)> = self
             .mobs
             .iter()
             .enumerate()
@@ -382,24 +384,32 @@ impl Game<'_> {
                     )
                     .unwrap_or_default()
                 };
-                (i, textures)
+                let patch = profile.map(|p| (p.body.clone(), p.cape.clone(), p.slim));
+                (i, textures, patch.unwrap_or_default())
             })
             .collect();
-        let mut resolved: Vec<(usize, Option<String>, bool)> = Vec::new();
-        for (id, textures) in mannequins {
+        for (i, textures, (body, own_cape, model)) in mannequins {
             let skin = {
                 let mut downloads = self.skin_downloads.borrow_mut();
                 horizon_client::skins::lookup(&textures, false, |kind, url| {
                     downloads.state(kind, url)
                 })
             };
-            let slim = skin.is_some() && textures.slim;
-            resolved.push((id, skin, slim));
-        }
-        for (i, skin, slim) in resolved {
+            let cape = skin
+                .is_some()
+                .then(|| horizon_client::skins::cape(&textures))
+                .flatten()
+                .filter(|c| self.again_skin(c));
             let skin = skin.filter(|s| !s.starts_with("skins/") || self.again_skin(s));
+            let slim = model.unwrap_or(textures.slim && skin.is_some());
+            let patched = |texture: Option<String>| {
+                let downloads = &mut self.skin_downloads.borrow_mut();
+                let drawn = |location: &str| self.gui.atlas.sprites.contains_key(location);
+                horizon_client::skins::patch_skin(&texture?, downloads, drawn)
+            };
+            let (body, own_cape) = (patched(body), patched(own_cape));
+            let (skin, cape) = (body.or(skin), own_cape.or(cape));
             // Resolution and atlas uploads do not insert or remove mobs.
-            let slim = slim && skin.is_some();
             let kind = &self.mobs[i].kind;
             let drawn = skin.as_deref().unwrap_or(&kind.texture);
             let skin_3d = self.skin_mesh_model(kind, drawn, slim);
@@ -407,6 +417,7 @@ impl Game<'_> {
             mob.slim = slim;
             mob.skin_3d = skin_3d;
             mob.skin = skin;
+            mob.cape = cape;
         }
     }
     /// Puts a downloaded skin in an atlas skin slot (`SkinSlots::place`),

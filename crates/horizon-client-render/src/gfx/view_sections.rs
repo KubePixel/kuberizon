@@ -60,6 +60,10 @@ impl Sections {
     pub fn put_back(&mut self, views: WorldViews) {
         self.views = views;
     }
+    /// Whether any view is drawn.
+    pub fn viewed(&self) -> bool {
+        !self.views.views().is_empty()
+    }
     /// Every view's sections, the first view's first.
     pub fn sections(&self) -> impl Iterator<Item = &resident::Visible> {
         self.visible.iter().flatten()

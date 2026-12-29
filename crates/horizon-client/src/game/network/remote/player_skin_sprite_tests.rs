@@ -47,11 +47,67 @@ fn a_mod_reads_another_players_skin_sprite() {
             ClientRenderClientHost::player_skin_sprite(&*game, entity),
             Some(("entity/player/slim/alex", true))
         );
+        // `getTicksFrozen` is synced: a client reads every copy it holds.
+        for (id, ticks) in [(66, 141), (67, 7)] {
+            let copy = game.mobs.iter_mut().find(|m| m.id == id).unwrap();
+            copy.ticks_frozen = ticks;
+            let entity = EntitiesHost::entity(&*game, id).unwrap();
+            assert_eq!(game.entity_ticks_frozen(entity), Some(ticks));
+        }
         // A mob that is not a player has no skin.
         let zombie = EntitiesHost::entity(&*game, 67).unwrap();
         assert_eq!(
             ClientRenderClientHost::player_skin_sprite(&*game, zombie),
             None
         );
+    });
+}
+
+/// A mannequin wears what its profile names itself (`PlayerSkin.with(ResolvableProfile.skinPatch)`):
+/// body, cape and model, and loses them with the profile.
+#[test]
+#[ignore = "daily"]
+fn a_mannequin_wears_its_profiles_own_textures() {
+    with_client_game(|game| {
+        let (client, _server) = horizon_protocol::connection::Pipe::pair();
+        game.connect_local(client, "skin-sprite").unwrap();
+        let rect = horizon_client::hud::Rect {
+            u0: 0.0,
+            v0: 0.0,
+            u1: 1.0,
+            v1: 1.0,
+            w: 64,
+            h: 64,
+        };
+        for sprite in ["entity/statue/body", "entity/statue/cape"] {
+            game.gui.atlas.sprites.insert(sprite.into(), rect);
+        }
+        let kind = game
+            .res
+            .mob_types()
+            .get("minecraft:mannequin")
+            .unwrap()
+            .clone();
+        game.mobs.push(Mob::new(67, kind, Vec3::ZERO, 0.0));
+        let look = |game: &mut super::Game<'_>| {
+            game.update_remote_skins_body();
+            let m = game.mobs.iter().find(|m| m.id == 67).unwrap();
+            (m.skin.clone(), m.cape.clone(), m.slim)
+        };
+        assert_eq!(look(game), (None, None, false));
+        let profile = game
+            .mobs
+            .last_mut()
+            .unwrap()
+            .profile
+            .get_or_insert_default();
+        profile.body = Some("minecraft:entity/statue/body".into());
+        profile.cape = Some("entity/statue/cape".into());
+        profile.slim = Some(true);
+        let body = Some("entity/statue/body".to_owned());
+        let cape = Some("entity/statue/cape".to_owned());
+        assert_eq!(look(game), (body, cape, true));
+        game.mobs.last_mut().unwrap().profile = Some(Default::default());
+        assert_eq!(look(game), (None, None, false));
     });
 }

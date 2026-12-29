@@ -13,8 +13,8 @@ pub trait Hooks {
     ///
     /// Sections that replace far terrain appear whole and are not asked for. Under a shader pack or
     /// Improved Transparency only `visibility` and the transform's translation apply, `visibility`
-    /// from 32 blocks out as vanilla's does. Frames with a changed section draw the terrain without
-    /// GPU culling. With no listener nothing is kept or asked. Client-side.
+    /// from 32 blocks out as vanilla's does. Frames with a changed section in view draw the
+    /// terrain without GPU culling. With no listener nothing is kept or asked. Client-side.
     #[hook(
         side = "client",
         contract = "listen",

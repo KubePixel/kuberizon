@@ -209,7 +209,15 @@ fn a_mod_set_look_is_clamped_and_sent_once_by_the_tick() {
             assert_eq!(sent_moves(game, &mut server), [("rot", 12.0, 3.0)]);
             game.riding = None;
 
+            // `send_local_rotation`: the look goes out before the tick's sync, which still follows.
+            game.set_local_rotation(77.0, 7.0).unwrap();
+            assert!(game.send_local_rotation());
+            assert_eq!(sent_moves(game, &mut server), [("rot", 77.0, 7.0)]);
+            game.remote_send_state(0);
+            assert_eq!(sent_moves(game, &mut server), [("rot", 77.0, 7.0)]);
+
             game.remote.as_mut().unwrap().logged_in = false;
+            assert!(!game.send_local_rotation());
             assert_eq!(
                 game.set_local_rotation(0.0, 0.0),
                 Err(LocalRotationError::NoWorld)
