@@ -1134,7 +1134,8 @@ impl Game<'_> {
             horizon_client::particles::ParticleType::Block,
             sprite,
             tint,
-        );
+        )
+        .with_source(&self.res.facts().get(state).name);
         // Entity.getY(2/3): the box's height is scaled by 2/3 from the feet.
         let centre = [at[0], at[1] + height * (2.0 / 3.0), at[2]];
         let spread = [width / 4.0, height / 4.0, width / 4.0];

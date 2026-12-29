@@ -737,6 +737,7 @@ impl Game<'_> {
                             .particle_sprite(state, at)
                             .unwrap_or_else(|| ("block/stone".into(), 0xFFFFFF));
                         ParticleOptions::block(ty, sprite, tint)
+                            .with_source(&self.res.facts().get(state).name)
                     }
                     _ => ParticleOptions::simple(ty),
                 }

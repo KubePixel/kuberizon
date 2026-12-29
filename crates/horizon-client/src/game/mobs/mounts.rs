@@ -750,8 +750,11 @@ impl Game<'_> {
             self.held().map(|s| s.item.as_ref()),
             self.offhand_worn().map(|s| s.item.as_ref()),
         );
-        let jump = self.charge_mount_jump(i, keys);
+        let mut jump = self.charge_mount_jump(i, keys);
         let m = &mut self.mobs[i];
+        if crate::mobs::camel::is_camel(m.species()) && !crate::mobs::camel::takes_jump(m) {
+            jump = 0.0;
+        }
         if jump > 0.0 {
             // AbstractHorse.onPlayerJump: slide on the keys and rear (horses,
             // donkeys and mules). The jump sound is not played here: vanilla's

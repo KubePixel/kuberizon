@@ -48,3 +48,9 @@ impl Hooks for Emoji {
 - Your entries join vanilla's list as two Brigadier lists merge: one of each, sorted ignoring case.
   Tab then shows the entries that start with the typed word first, as vanilla does.
 - Picking one fires `chat_suggestion_applied` with the entry and the replaced range.
+
+## Drawing beside the entries
+
+`chat_suggestion_list` is asked as the list opens, for commands too: `x` moves it and `left` puts that many pixels of
+its background before the text. `chat_suggestion_rows` then draws over it each frame, for example a player's head at
+`(-9, 12 * row)`: `(0, 0)` is the corner of the first shown entry's text and each row is 12 pixels high.

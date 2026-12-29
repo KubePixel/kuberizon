@@ -30,6 +30,8 @@ screen does not close this way. The screen hooks' closing notices fire as they d
 `false` when no screen is open.
 
 `ClientHost::open_pause_screen()` opens the pause menu as Escape does over the game, closing the open screen first.
+`ClientHost::forget_slot_click()` makes the next click on a container's slot a first one, never the second of a double
+click.
 `Hooks::leave_bed_button` with `visible = false` takes the Leave Bed button off a sleeper's chat.
 
 `ClientHost::open_inventory()` does what `key.inventory` does: it opens the player's inventory screen

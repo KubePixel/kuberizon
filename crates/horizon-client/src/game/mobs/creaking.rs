@@ -230,6 +230,8 @@ impl Game<'_> {
             else {
                 return;
             };
+            let options = ParticleOptions::block(ParticleType::BlockCrumble, sprite, tint)
+                .with_source(&this.res.facts().get(id).name);
             for _ in 0..count {
                 let r = &mut this.world.random;
                 let p = [
@@ -237,11 +239,7 @@ impl Game<'_> {
                     center[1] + r.next_gaussian() * spread[1],
                     center[2] + r.next_gaussian() * spread[2],
                 ];
-                this.particles.add(
-                    &ParticleOptions::block(ParticleType::BlockCrumble, sprite.clone(), tint),
-                    p,
-                    [0.0; 3],
-                );
+                this.particles.add(&options, p, [0.0; 3]);
             }
         };
         crumble(self, "minecraft:pale_oak_wood", &[], 100);

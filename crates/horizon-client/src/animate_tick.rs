@@ -1619,7 +1619,8 @@ fn block_animate_tick(
                     let r = engine.random();
                     let p = [fx + r.next_double(), fy - 0.05, fz + r.next_double()];
                     engine.add(
-                        &ParticleOptions::block_at(T::FallingDust, String::new(), color, pos),
+                        &ParticleOptions::block_at(T::FallingDust, String::new(), color, pos)
+                            .with_source(&ctx.facts.get(state).name),
                         p,
                         [0.0; 3],
                     );

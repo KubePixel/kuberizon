@@ -185,6 +185,13 @@ fn a_block_part_picks_its_particle_sprite_by_position() {
             assert_ne!(own, "minecraft:block/oak_planks");
             let cover = game.particle_sprite(glass, [2, 64, 2]).unwrap().0;
             assert_eq!(cover, "minecraft:block/oak_planks");
+            // The state's own sprite, wherever it stands: the model's `particle`.
+            let host: &dyn ClientHost = game;
+            let furnace = host.block_state_id("minecraft:furnace").unwrap();
+            assert_eq!(
+                host.block_state_particle_sprite(furnace).as_deref(),
+                Some("minecraft:block/furnace_front")
+            );
         });
     });
 }

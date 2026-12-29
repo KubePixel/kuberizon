@@ -468,6 +468,8 @@ pub struct Guest {
     pub vehicle_effects: Option<(u32, Vec<SentEffect>)>,
     /// What the client believes the inventory menu holds (for change detection).
     pub menu_sent: Vec<Option<ItemStack>>,
+    /// A mod wrote the cursor's stack: the client, which predicts only its own clicks, is told.
+    pub cursor_written: bool,
     pub menu_state: i32,
     /// `lastSentHealth`, `lastSentFood` and `lastFoodSaturationZero`.
     pub sent_health: Option<(f32, i32, bool)>,
@@ -908,6 +910,7 @@ impl Guest {
             sent_effects: Vec::new(),
             vehicle_effects: None,
             menu_sent: vec![None; 46],
+            cursor_written: false,
             menu_state: 0,
             sent_health: None,
             sent_xp: None,

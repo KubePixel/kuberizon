@@ -1942,8 +1942,14 @@ impl Game<'_> {
             .chat_opened
             .map_or(0, |t| t.elapsed().as_millis() as u64);
         let draws = screen.draw(&m, mouse, blink, background);
+        let rows = mod_api::__private::listened(mod_api::HookId::ChatSuggestionRows)
+            .then(|| screen.suggestion_rows())
+            .flatten();
         self.ui.chat_screen = Some(screen);
         let tooltip = horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
+        if let Some((entries, at)) = rows {
+            self.draw_over_chat_suggestions(batch, &self.gui.atlas, &entries, at);
+        }
         if in_bed && self.leave_bed_shown() {
             let (w, h) = (batch.width, batch.height);
             let rect = self

@@ -266,6 +266,12 @@ pub fn native_chat_line_draw(
 ) {
     mod_api::dispatch_chat_line_draw(message, line, age, focused, alpha, background_alpha);
 }
+/// Hook point for native mods (`chat_suggestion_list`): the chat's list of suggestions is about to
+/// open with its entries, their text at `x` with `left` more pixels of background before it.
+#[inline(never)]
+pub fn native_chat_suggestion_list(call: mod_api::__private::ChatSuggestionListCall<'_>) {
+    mod_api::dispatch_chat_suggestion_list(call);
+}
 /// A wrapped line (`GuiMessage.Line`).
 #[derive(Clone, Debug)]
 struct Line {
@@ -1370,6 +1376,8 @@ fn suggestion_narration(index: usize, count: usize, text: &str, tooltip: Option<
 struct SuggestionList {
     /// `rect`: x, y, width, height.
     rect: [i32; 4],
+    /// The part of the rect before the text a mod asked for (`chat_suggestion_list`).
+    left: i32,
     original: String,
     list: Vec<Suggestion>,
     offset: usize,
@@ -2032,8 +2040,22 @@ impl ChatScreen {
         } else {
             y - bordered
         };
+        let (mut text_x, mut left) = (x - (1 - bordered) + 1, 0);
+        if self.layout == SuggestLayout::CHAT
+            && mod_api::__private::listened(mod_api::HookId::ChatSuggestionList)
+        {
+            let entries: Vec<String> = first.iter().map(|s| s.text.clone()).collect();
+            native_chat_suggestion_list(mod_api::__private::ChatSuggestionListCall {
+                entries: &entries,
+                x: &mut text_x,
+                left: &mut left,
+            });
+            left = left.clamp(0, self.width);
+            text_x = text_x.clamp(left + 1, self.width.max(left + 1));
+        }
         let mut l = SuggestionList {
-            rect: [x - (1 - bordered), top, width + 1, n * 12],
+            rect: [text_x - 1 - left, top, left + width + 1, n * 12],
+            left,
             original: value,
             list: first,
             offset: 0,
@@ -2446,7 +2468,7 @@ impl ChatScreen {
             d::text(
                 out,
                 Text::literal(s.text.clone()),
-                rx + 1,
+                rx + l.left + 1,
                 ry + 2 + 12 * i as i32,
                 color,
                 true,
@@ -2470,6 +2492,13 @@ impl ChatScreen {
             .collect::<Vec<_>>()
             .join(" ");
         collapsed.chars().take(256).collect()
+    }
+    /// The entries the open list shows, the top one first, and where the text of that one is.
+    pub fn suggestion_rows(&self) -> Option<(Vec<String>, [f32; 2])> {
+        let l = self.suggestions.as_ref()?;
+        let rows = l.list.iter().skip(l.offset).take(self.layout.line_limit);
+        let at = [(l.rect[0] + l.left + 1) as f32, (l.rect[1] + 2) as f32];
+        Some((rows.map(|s| s.text.clone()).collect(), at))
     }
     pub fn suggestions_visible(&self) -> bool {
         self.suggestions.is_some()

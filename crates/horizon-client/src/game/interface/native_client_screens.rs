@@ -32,6 +32,11 @@ impl Game<'_> {
         let _ = self.key_pressed(KeyCode::Escape, KeyCode::Escape);
         self.screen != before
     }
+    /// `AbstractContainerScreen.lastClickTime` and `doubleclick` put back for a mod.
+    pub(in crate::game) fn forget_slot_click(&mut self) {
+        self.last_inv_click = None;
+        self.inv_double_click = false;
+    }
     /// `Minecraft.setScreen(new PauseScreen(true))` for a mod: whatever screen is open closes as
     /// its Escape does. False with no world, or when that screen does not close.
     pub(in crate::game) fn open_pause_screen(&mut self) -> bool {
@@ -345,6 +350,16 @@ mod client_screen_tests {
     fn a_mod_opens_the_pause_menu_over_the_game_or_a_screen() {
         with_client_game(|game| {
             let mut reader = logged_in(game);
+            // `forget_slot_click`: the next click on that slot is a first one again.
+            let second = |game: &mut Game<'_>| {
+                let now = std::time::Instant::now();
+                let last = &mut game.last_inv_click;
+                horizon_client::container_screen::double_click(last, Some(3), false, now)
+            };
+            assert_eq!([second(game), second(game)], [false, true]);
+            game.inv_double_click = true;
+            game.forget_slot_click();
+            assert!(!game.inv_double_click && !second(game));
             for screen in [Screen::Playing, Screen::Inventory, Screen::Paused] {
                 game.set_screen(screen);
                 game.pause_menu = false;

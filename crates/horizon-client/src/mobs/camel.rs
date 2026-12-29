@@ -546,14 +546,16 @@ fn animation_states(m: &mut Mob, pose_time: i64, sitting: bool) {
         st[2].animate_when(transition, age);
     }
 }
-/// `Camel.executeRidersJump`: the dash along the look, once cooled down. Returns whether the
-/// jump is used up: it is, by a dash or when the camel cannot dash at all (cooling down,
-/// refusing to move: `onPlayerJump` would not have taken it); it waits while the camel is off
-/// the ground (`AbstractHorse.tickRidden` runs a pending jump when it lands).
+/// `Camel.canJump` and `getJumpCooldown`, asked as the rider lets the jump key go: a camel that
+/// sits, changes its pose or still cools down takes no jump.
+pub fn takes_jump(m: &Mob) -> bool {
+    m.extra.anim_ticks == 0 && !refuse_to_move(m)
+}
+/// `Camel.executeRidersJump`: the dash along the look. Returns whether the jump is used up; it
+/// waits while the camel is off the ground (`AbstractHorse.tickRidden` runs a pending jump when it
+/// lands). The cooldown is not asked again: the server's DASH may start it between the key and
+/// this tick.
 pub fn dash(m: &mut Mob, context: &LoopContext, amount: f32, events: &mut Vec<MobEvent>) -> bool {
-    if m.extra.anim_ticks > 0 || refuse_to_move(m) {
-        return true;
-    }
     if !m.on_ground {
         return false;
     }

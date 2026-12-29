@@ -134,6 +134,66 @@ fn chat_completion_reaches_mods_from_keyboard_and_mouse_isolated() {
     });
 }
 
+/// `chat_suggestion_list` moves the list and gives it room before the text, which a click on
+/// the room still picks; `chat_suggestion_rows` draws there, from the first text's corner.
+#[test]
+#[ignore = "daily"]
+fn a_mod_moves_the_suggestion_list_and_draws_beside_its_rows() {
+    struct Beside;
+    #[mod_api::__subscriptions]
+    impl Hooks for Beside {
+        fn chat_suggestion_list(&self, e: &mut mod_api::ChatSuggestionListEvent<'_>) {
+            assert_eq!(e.entries, ["Steve", "Steven"]);
+            e.x = 2;
+            e.left = 11;
+        }
+        fn chat_suggestion_rows(
+            &self,
+            _: &dyn ClientHost,
+            e: &mut mod_api::ChatSuggestionRowsEvent<'_>,
+        ) {
+            assert_eq!(e.entries, ["Steve", "Steven"]);
+            e.draws.push(mod_api::client::hud_layout::GuiDraw::Fill {
+                x0: -9,
+                y0: 12,
+                x1: -1,
+                y1: 20,
+                color: 0xFF01_0203,
+            });
+        }
+    }
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("beside", Box::new(Beside))].into();
+    mod_platform::testing::with_mods(mods, || {
+        let mut resources = None;
+        let mut game = crate::game::game_tests::tests::server_game(&mut resources);
+        game.ui.registries.players = vec!["Steve".into(), "Steven".into()];
+        open_chat(&mut game);
+        game.chat_type("hi st");
+        game.chat_key_code(KeyCode::Tab, None);
+        let (_, at) = game
+            .ui
+            .chat_screen
+            .as_ref()
+            .unwrap()
+            .suggestion_rows()
+            .unwrap();
+        // Wanted at 2, with 11 more before the text: the list begins at the window's edge.
+        assert_eq!(at, [12.0, 360.0 - 12.0 - 3.0 - 24.0 + 2.0]);
+        let mut batch = HudBatch::scratch([640, 360]);
+        game.draw_chat_screen(&mut batch);
+        let mark = horizon_client::hud::rgba(1, 2, 3, 255);
+        let marked = batch.vertices.iter().filter(|v| v.color == mark);
+        let corner = marked.fold([f32::MAX; 2], |c, v| {
+            [c[0].min(v.pos[0]), c[1].min(v.pos[1])]
+        });
+        assert_eq!(corner, [at[0] - 9.0, at[1] + 12.0]);
+        // The room before the text belongs to the row.
+        game.cursor = (at[0] - 5.0, at[1] + 14.0);
+        game.chat_click();
+        assert_eq!(game.ui.chat_screen.as_ref().unwrap().value(), "hi Steven");
+    });
+}
+
 /// The chat box open on an empty line, as T opens it.
 fn open_chat(game: &mut Game<'_>) {
     game.screen = Screen::Chat;

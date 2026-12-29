@@ -897,7 +897,8 @@ impl Game<'_> {
         let Some((sprite, tint)) = self.particle_sprite(state, [pos.x, pos.y, pos.z]) else {
             return;
         };
-        let options = ParticleOptions::block(ParticleType::DustPillar, sprite, tint);
+        let options = ParticleOptions::block(ParticleType::DustPillar, sprite, tint)
+            .with_source(&self.res.facts().get(state).name);
         let center = [
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 1.0,

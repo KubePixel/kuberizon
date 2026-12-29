@@ -341,6 +341,34 @@ fn a_glide_ended_this_tick_reaches_its_client_a_tick_later() {
     );
 }
 
+/// `AbstractContainerMenu.synchronizeCarriedToRemote`: a cursor a mod wrote reaches the client once,
+/// with the tick's other changes.
+#[test]
+fn a_cursor_a_mod_wrote_reaches_its_client_once() {
+    let (mut hub, rx) = hub_with_a_guest();
+    let cursors = || {
+        let mut sent = 0;
+        while let Ok(out) = rx.try_recv() {
+            if let crate::lan::Out::Packet(body) = out {
+                let mut r = horizon_protocol::buf::Reader::new(&body);
+                let id = r.varint().unwrap();
+                sent += usize::from(matches!(
+                    C::decode(id, r.rest()),
+                    Ok(C::SetCursorItem(play::SetCursorItem { item: None }))
+                ));
+            }
+        }
+        sent
+    };
+    hub.sync_player_state(0);
+    assert_eq!(cursors(), 0);
+    hub.guests.update(0, |g| g.cursor_written = true);
+    hub.sync_player_state(0);
+    assert_eq!(cursors(), 1);
+    hub.sync_player_state(0);
+    assert_eq!(cursors(), 0);
+}
+
 #[test]
 fn self_pose_wire_lifecycle_preserves_existing_publishers() {
     use crate::pose::Pose;

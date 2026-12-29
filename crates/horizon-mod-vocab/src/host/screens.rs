@@ -151,6 +151,12 @@ pub trait ScreensClientHost {
     #[access(WorldOnly)]
     fn open_pause_screen(&mut self) -> bool;
     /// Side: client.
+    /// Forgets the last click on a container screen's slot (`AbstractContainerScreen`'s
+    /// `lastClickTime` and `doubleclick`): the next one starts afresh, so it is never the second of
+    /// a double click, which would gather the like items.
+    #[access(WorldOnly)]
+    fn forget_slot_click(&mut self);
+    /// Side: client.
     /// `LocalPlayer.respawn`, as the death screen's Respawn button: asks the
     /// server to respawn the local player (`ServerboundClientCommandPacket`
     /// `PERFORM_RESPAWN`) and resets the toggled keys. The death screen, if

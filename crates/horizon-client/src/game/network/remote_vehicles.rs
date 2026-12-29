@@ -959,6 +959,11 @@ impl Game<'_> {
         lent.give_back(&mut self.world);
         self.mobs.insert(i, mob);
         // LocalPlayer.aiStep, after the vehicle's tick.
+        let camel = crate::mobs::camel::is_camel(self.mobs[i].species());
+        let mut jump = jump;
+        if camel && !crate::mobs::camel::takes_jump(&self.mobs[i]) {
+            jump = 0.0;
+        }
         if jump > 0.0
             && let Some(id) = self.remote.as_ref().map(|r| r.entity_id)
         {
@@ -970,6 +975,10 @@ impl Game<'_> {
         // after the key is let go (`shouldStopRunSprinting` decides the end).
         let sprinting = self.player.as_ref().is_some_and(|p| p.sprinting);
         let m = &mut self.mobs[i];
+        // Camel.onPlayerJump: not off the ground, though the server heard of it.
+        if camel && !m.on_ground {
+            jump = 0.0;
+        }
         if jump > 0.0 && equine::is_equine(m.species()) {
             // `onPlayerJump`: the mount slides on the rider's keys and rears
             // while the server does the same.
@@ -1417,6 +1426,27 @@ mod tests {
             "the release waits a tick"
         );
         assert_eq!(zza(&mut game, Keys::default()), 0.0);
+
+        // A camel's dash runs a tick after the key; the server's DASH, which starts the cooldown,
+        // may come between and does not take it back (`Camel.executeRidersJump`).
+        let t = std::sync::Arc::new(types.types["minecraft:camel"].clone());
+        let mut camel = Mob::new(8, t, Vec3::new(0.5, 300.0, 0.5), 0.0);
+        camel.set_saddle(Some(ItemStack::new("minecraft:saddle", 1)));
+        game.mobs[0] = camel;
+        let mut drive = |game: &mut Game, jump| {
+            game.mobs[0].on_ground = true;
+            let from = game.mobs[0].position;
+            game.drive_mount(0, Keys::default(), jump);
+            (game.mobs[0].position.z - from.z).abs()
+        };
+        // In the air after the tick the key is let go in, it takes no jump.
+        assert!(drive(&mut game, 1.0) < 0.01);
+        assert_eq!(game.mobs[0].rider.unwrap().jump, 0.0);
+        game.mobs[0].rider.as_mut().unwrap().jump = 1.0;
+        horizon_client::mobs::camel::set_dashing(&mut game.mobs[0], true);
+        assert!(game.mobs[0].extra.anim_ticks > 0, "the cooldown runs");
+        assert!(drive(&mut game, 0.0) > 1.0, "it dashes all the same");
+        assert!(!horizon_client::mobs::camel::takes_jump(&game.mobs[0]));
     }
 
     /// The rider's client walks its horse (`Entity.move` runs there too, as

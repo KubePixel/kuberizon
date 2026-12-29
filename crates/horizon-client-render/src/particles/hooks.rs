@@ -67,7 +67,39 @@ pub fn particle_id(options: &ParticleOptions) -> std::borrow::Cow<'static, str> 
     }
 }
 
-/// The mods' `particle_created` for `particle`, just made of `options`.
+/// Hook point for native mods (`particle_material`): a particle that carries the block or item
+/// `material` was made.
+#[inline(never)]
+pub fn native_particle_material(call: mod_api::__private::ParticleMaterialCall<'_>) {
+    mod_api::dispatch_particle_material(call);
+}
+
+/// The mods' `particle_material` for a particle just made of `options`; Keep for one that
+/// carries no block or item.
+fn particle_material(options: &ParticleOptions, position: [f64; 3], velocity: [f64; 3]) -> Created {
+    let Some(material) = &options.source else {
+        return Created::Keep;
+    };
+    if !mod_api::__private::listened(HookId::ParticleMaterial) {
+        return Created::Keep;
+    }
+    let (mut cancel, mut replacement) = (false, None);
+    native_particle_material(mod_api::__private::ParticleMaterialCall {
+        particle: &particle_id(options),
+        material,
+        position,
+        velocity,
+        replacement: &mut replacement,
+        cancel: &mut cancel,
+    });
+    match (cancel, replacement) {
+        (true, _) => Created::Cancel,
+        (false, None) => Created::Keep,
+        (false, Some(id)) => Created::Replace(named_options(&id)),
+    }
+}
+
+/// The mods' `particle_material`, then `particle_created`, for `particle`, just made of `options`.
 pub(super) fn particle_created(
     options: &ParticleOptions,
     position: [f64; 3],
@@ -75,6 +107,10 @@ pub(super) fn particle_created(
     (source, source_entity, source_data): (&str, Option<i32>, Option<i32>),
     particle: &mut Particle,
 ) -> Created {
+    let made_of = particle_material(options, position, velocity);
+    if !matches!(made_of, Created::Keep) {
+        return made_of;
+    }
     if !mod_api::__private::listened(HookId::ParticleCreated) {
         return Created::Keep;
     }

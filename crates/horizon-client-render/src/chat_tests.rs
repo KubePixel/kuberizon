@@ -1045,6 +1045,7 @@ fn a_suggestion_is_narrated_by_its_place_once() {
     };
     let mut l = SuggestionList {
         rect: [0; 4],
+        left: 0,
         original: "/".into(),
         list: vec![
             suggestion("give", None),

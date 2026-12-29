@@ -303,6 +303,16 @@ impl Game<'_> {
         self.pack.assets.registry.state(state)?;
         Some(self.res.facts().get(state).map_color)
     }
+    /// `BlockStateModelSet.getParticleMaterial`'s sprite.
+    pub(super) fn block_state_particle_sprite(&self, state: BlockStateId) -> Option<String> {
+        self.pack.assets.registry.state(state)?;
+        let sprite = Self::block_particle_sprite(&self.pack, state)?;
+        Some(if sprite.contains(':') {
+            sprite
+        } else {
+            format!("minecraft:{sprite}")
+        })
+    }
     /// The immutable local ordinals of `block`, independent of current world ID order.
     pub(super) fn block_states_of(&self, block: BlockKey) -> Option<BlockStateRange> {
         mod_api::__private::block_state_range(block).ok()

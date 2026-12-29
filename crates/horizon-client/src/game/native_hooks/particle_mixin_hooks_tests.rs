@@ -214,6 +214,66 @@ fn live(game: &mut crate::game::Game<'_>) -> Vec<(ParticleType, [f32; 4], f32, u
     live
 }
 
+/// `particle_material`: a mod sees which block a crumb is of and makes another particle of it, or
+/// none; what carries no block is not asked about.
+#[test]
+#[ignore = "daily"]
+fn a_mod_replaces_a_particle_by_the_block_it_is_made_of() {
+    #[derive(Clone, Default)]
+    struct Materials(Arc<Mutex<Vec<String>>>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Materials {
+        fn particle_material(&self, event: &mut mod_api::ParticleMaterialEvent<'_>) -> Flow {
+            let line = format!("{} {}", event.particle, event.material);
+            self.0.lock().unwrap().push(line);
+            match event.material {
+                "minecraft:sand" => *event.replacement = Some("minecraft:flame".to_owned()),
+                "minecraft:dirt" => return Flow::Cancel,
+                _ => {}
+            }
+            Flow::Continue
+        }
+    }
+    let heard = Materials::default();
+    let mods = vec![ModEntry::new("materials", Box::new(heard.clone()))];
+    mod_platform::testing::with_mods(mods.into(), || {
+        // A client's game: a server's knows no block sprites.
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            game.particles.created_requests = None;
+            game.particles.requested = None;
+            game.particles.clear();
+            game.particles.camera = [0.5, 70.0, 0.5];
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let smoke = ParticleOptions::simple(ParticleType::Smoke);
+            game.particles.add(&smoke, [0.5, 70.0, 0.5], [0.0; 3]);
+            assert_eq!(live(game).len(), 1);
+            assert!(heard.0.lock().unwrap().is_empty());
+            // A mace's smash throws up dust pillars of the ground.
+            let mut smash = |block: &str| {
+                let state = game.pack.assets.registry.default_state(block).unwrap();
+                game.world.set(8, 69, 8, state).unwrap();
+                game.particles.clear();
+                game.smash_dust(horizon_core::position::BlockPos::new(8, 69, 8), 100);
+                let lines = std::mem::take(&mut *heard.0.lock().unwrap());
+                assert!(!lines.is_empty());
+                let wanted = format!("minecraft:dust_pillar {block}");
+                assert!(lines.iter().all(|line| *line == wanted), "{lines:?}");
+                let made = live(game);
+                assert!(made.iter().all(|p| p.0 == made[0].0));
+                (lines.len() == made.len(), made.first().map(|p| p.0))
+            };
+            assert_eq!(smash("minecraft:sand"), (true, Some(ParticleType::Flame)));
+            assert_eq!(smash("minecraft:dirt"), (false, None));
+            assert_eq!(
+                smash("minecraft:stone"),
+                (true, Some(ParticleType::DustPillar))
+            );
+        });
+    });
+}
+
 /// `ParticleEngine.createParticle`: every particle made asks the mods, which can cancel it or
 /// recolour and rescale it.
 #[test]

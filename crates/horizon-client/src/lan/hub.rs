@@ -4063,6 +4063,15 @@ impl Hub {
                 g.menu_sent[slot] = now;
             });
         }
+        // `AbstractContainerMenu.synchronizeCarriedToRemote`.
+        if self.guests[i].cursor_written {
+            let carried = self.guests[i].carried.clone();
+            let item = self.stack(&carried);
+            self.guests.update(i, |g| {
+                g.cursor_written = false;
+                g.send(&C::SetCursorItem(play::SetCursorItem { item }));
+            });
+        }
     }
     /// `ServerRecipeBook.sendInitialRecipeBook`: each book's open and
     /// filtering flags, then every known recipe.

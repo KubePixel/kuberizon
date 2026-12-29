@@ -100,6 +100,9 @@ impl Game<'_> {
             } => Slot::Offhand,
             ItemPlace::PlayerCursor { .. } => {
                 self.carried = stack;
+                if let (Some(conn), Some(host)) = (self.lan_acting, self.lan.as_mut()) {
+                    let _ = host.hub.update_guest(conn, |g| g.cursor_written = true);
+                }
                 return;
             }
             _ => return,
@@ -1526,6 +1529,11 @@ pub(super) mod tests {
             assert_eq!(moved(host, true), Ok((9, [3, 3, 3])));
             let three = Some(ItemStack::new("minecraft:emerald", 3));
             assert_eq!(held(game), (three.clone(), three.clone(), three, None));
+            let guest = &game.lan.as_ref().unwrap().hub.guests[0];
+            assert!(
+                guest.cursor_written,
+                "the client is told of the empty cursor"
+            );
             // A slot holds what its item stacks to and no more, and nothing spills elsewhere.
             assert_eq!(write(game, &chest, "minecraft:emerald", 70, true), 61);
             assert_eq!(write(game, &chest, "minecraft:stick", 1, true), 0);

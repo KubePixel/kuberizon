@@ -56,7 +56,8 @@ impl Game<'_> {
             // `ClientLevel.addParticle` with no speed: each crumb's own
             // generator draws its lifetime, its little push and the quarter of
             // the block's sprite it shows, never the level's random.
-            let options = ParticleOptions::block(ParticleType::Block, sprite, tint);
+            let options = ParticleOptions::block(ParticleType::Block, sprite, tint)
+                .with_source(&self.res.facts().get(state).name);
             for _ in 0..amount {
                 self.particles.add(&options, at, [0.0; 3]);
             }

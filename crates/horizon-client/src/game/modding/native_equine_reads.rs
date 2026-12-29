@@ -61,6 +61,12 @@ impl Game<'_> {
             .filter(|m| m.species() == Species::Panda)
             .map(|m| panda::is_sneezing(m))
     }
+    /// `Panda.canPerformAction`.
+    pub(in crate::game) fn panda_can_act(&self, entity: EntityRef) -> Option<bool> {
+        self.shown_mob(entity)
+            .filter(|m| m.species() == Species::Panda)
+            .map(|m| panda::can_perform_action(m, panda::scared(m)))
+    }
     /// `Camel.isDashing`.
     pub(in crate::game) fn camel_dashing(&self, entity: EntityRef) -> Option<bool> {
         self.shown_mob(entity)
@@ -182,6 +188,14 @@ mod tests {
             assert_eq!(game.mob_variant(panda).as_deref(), Some("weak"));
             assert_eq!(does(game), (Some(true), Some(true)));
             assert_eq!(game.panda_sneezing(camel), None);
+            assert_eq!(game.panda_can_act(camel), None);
+            assert_eq!(game.panda_can_act(panda), Some(true));
+            // `Panda.sit`'s flag.
+            let id = 530;
+            let values = vec![byte(23, 8)];
+            game.handle_packet(Clientbound::SetEntityData(SetEntityData { id, values }))
+                .unwrap();
+            assert_eq!(game.panda_can_act(panda), Some(false));
             assert_eq!(game.camel_dashing(panda), None);
 
             // A trader uses its potion as an item; a witch's drinking is a flag of its own.

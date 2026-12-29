@@ -31,12 +31,10 @@ impl Game<'_> {
             at[2].floor() as i32,
         ];
         if let Some((sprite, tint)) = self.particle_sprite(honey, block) {
+            let options = ParticleOptions::block(ParticleType::Block, sprite, tint)
+                .with_source(&self.res.facts().get(honey).name);
             for _ in 0..count {
-                self.particles.add(
-                    &ParticleOptions::block(ParticleType::Block, sprite.clone(), tint),
-                    at,
-                    [0.0; 3],
-                );
+                self.particles.add(&options, at, [0.0; 3]);
             }
         }
     }
@@ -44,7 +42,7 @@ impl Game<'_> {
     /// `BlockStateModelSet.getParticleMaterial`: the sprite of the model's
     /// `particle` texture, else its first face (entity-rendered blocks may
     /// have a particle texture without faces, and faces without one).
-    pub(super) fn block_particle_sprite(
+    pub(in crate::game) fn block_particle_sprite(
         pack: &PackResources,
         state: BlockStateId,
     ) -> Option<String> {

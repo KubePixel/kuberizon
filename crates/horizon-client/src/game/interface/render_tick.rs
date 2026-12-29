@@ -724,11 +724,10 @@ impl Game<'_> {
         let marker_options = |state| {
             // BlockMarker: the particle sprite, untinted.
             let sprite = Self::block_particle_sprite(&self.pack, state)?;
-            Some(ParticleOptions::block(
-                ParticleType::BlockMarker,
-                sprite,
-                0xFFFFFF,
-            ))
+            Some(
+                ParticleOptions::block(ParticleType::BlockMarker, sprite, 0xFFFFFF)
+                    .with_source(&self.res.facts().get(state).name),
+            )
         };
         let world = &self.world;
         let facts = self.res.facts();

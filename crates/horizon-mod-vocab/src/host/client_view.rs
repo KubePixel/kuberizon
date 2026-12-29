@@ -551,6 +551,18 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn panda_sneezing(&self, entity: EntityRef) -> Option<bool>;
     /// Side: client.
+    /// Whether a panda is free to do something (`Panda.canPerformAction`): not on its back,
+    /// scared, eating, rolling or sitting. None for anything else.
+    #[access(WorldOnly)]
+    fn panda_can_act(&self, entity: EntityRef) -> Option<bool>;
+    /// Side: client.
+    /// The sprite of a state's model that its crumbs are cut from
+    /// (`BlockStateModelSet.getParticleMaterial`), `minecraft:block/stone`: its texture is the file
+    /// `textures/<path>.png` of that namespace. A block part's `block_particle_sprite` is not
+    /// asked. None for an unknown state or a model with no texture.
+    #[access(WorldOnly)]
+    fn block_state_particle_sprite(&self, state: BlockState) -> Option<String>;
+    /// Side: client.
     /// Whether a camel or camel husk dashes (`Camel.isDashing`); None for anything else.
     #[access(WorldOnly)]
     fn camel_dashing(&self, entity: EntityRef) -> Option<bool>;
