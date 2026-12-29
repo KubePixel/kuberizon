@@ -659,6 +659,34 @@ impl Text {
         argument_component(self.component())
     }
 
+    /// `MutableComponent.withStyle(UnaryOperator)`: the colour, click and hover `style` sets
+    /// replace the component's own, which [`Self::with_style`] keeps.
+    pub fn restyled(mut self, style: &Style) -> Self {
+        if self.source.is_none() {
+            let mut origins = BTreeMap::new();
+            self.copy_origins("", &mut origins);
+            self.origins = origins.into();
+        }
+        let mut c = self.component();
+        if let Value::Object(o) = &mut c {
+            let replaced = [
+                (style.color.is_some(), ["color", "color"]),
+                (style.click.is_some(), ["click_event", "clickEvent"]),
+                (style.hover.is_some(), ["hover_event", "hoverEvent"]),
+            ];
+            for key in replaced
+                .iter()
+                .filter(|(set, _)| *set)
+                .flat_map(|(_, keys)| keys)
+            {
+                o.remove(*key);
+            }
+        }
+        self.replace_component(c);
+        self.refresh();
+        self.with_style(style)
+    }
+
     /// Add raw component fields and regenerate the rendered cache.
     /// Nested components supplied as JSON are always remote.
     pub fn with_component_fields(mut self, fields: Vec<(String, Value)>) -> Self {
@@ -1586,6 +1614,41 @@ mod tests {
             origins(legacy.spans[0].style.hover.as_ref().unwrap()),
             [Origin::Remote]
         );
+    }
+
+    /// A team member's name in `/waypoint list`: the waypoint's colour, click and hover, not the
+    /// name's own; its parts and its other fields stay.
+    #[test]
+    fn restyling_replaces_what_the_component_sets() {
+        let name = Text::from(json!({"text":"", "color":"red", "bold":true,
+            "extra":[{"text":"[A] ", "color":"blue"}, "Bot"],
+            "click_event":{"action":"suggest_command", "command":"/tell Bot "},
+            "hoverEvent":{"action":"show_text", "value":"old"}}));
+        let style = Style {
+            color: Some(0x12_3456),
+            click: Some(ClickEvent::SuggestCommand("/tp".into())),
+            hover: Some(std::sync::Arc::new(Text::literal("new"))),
+            ..Style::default()
+        };
+        let shown = name.clone().restyled(&style);
+        let bold = Style {
+            bold: Some(true),
+            ..style
+        };
+        let expected = vec![
+            Span::new(
+                "[A] ",
+                Style {
+                    color: Some(0x55_55FF),
+                    ..bold.clone()
+                },
+            ),
+            Span::new("Bot", bold),
+        ];
+        assert_eq!(shown.spans, expected);
+        assert_eq!(Text::from(shown.component()).spans, expected);
+        // What the style leaves unset is kept.
+        assert_eq!(name.clone().restyled(&Style::default()).spans, name.spans);
     }
 
     #[test]

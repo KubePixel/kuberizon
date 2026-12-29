@@ -83,6 +83,9 @@ The id is a GUI sprite like any other:
   event.draw.textured_quads("mymod:trail", &[quad], LightCoords::FULL_BRIGHT);
   ```
 
+- `event.draw.pipeline_quads_textured(pipeline, id, &quads, &params)` gives it to a
+  [render pipeline](render-pipelines.md) of the mod's own, where it repeats and blends as the pipeline says.
+
 Sampling is the atlas's: nearest, as GUI sprites. Each image keeps a transparent texel to its right and below it,
 so its neighbours never bleed into its edges.
 
@@ -116,8 +119,8 @@ smallest free space it fits, so images of one size fill the half row by row, and
 starts rows of its own next to it.
 
 An image longer than 1024 on a side, and one its half has no space left for, gets a GPU texture of its own. It draws
-with `DrawContext::sprite` and `texture`, `textured_quads` and as a `screen_texture`. What needs a place in the atlas
-does not find it: `gui_sprite`, inline objects in text and capes; make those images first. The GPU holds such a texture
+with `DrawContext::sprite` and `texture`, `textured_quads`, `pipeline_quads_textured` and as a
+`screen_texture`. What needs a place in the atlas does not find it: `gui_sprite`, inline objects in text and capes; make those images first. The GPU holds such a texture
 only while frames draw it, so one no longer drawn, or of a level that was left, costs the game's copy of its pixels
 until the mod frees it.
 

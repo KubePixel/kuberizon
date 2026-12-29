@@ -484,6 +484,11 @@ impl Pipelines {
             None => Err(RenderPipelineError::Unknown),
         }
     }
+
+    /// Whether the pipeline in `slot` samples a texture (`pipeline_texture`).
+    pub fn textured(&self, slot: u32) -> bool {
+        matches!(self.built.get(slot as usize), Some(Some(built)) if built.texture.is_some())
+    }
 }
 
 /// `mymod:beam/glow` is `assets/mymod/shaders/pipeline/beam/glow.wgsl`.

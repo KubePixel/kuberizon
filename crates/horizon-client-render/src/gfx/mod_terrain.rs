@@ -28,6 +28,19 @@ pub struct SectionLook {
 }
 
 impl SectionLook {
+    /// What `answer` changes of a section given with vanilla's visibility; none when nothing.
+    fn of(given: f32, answer: &mod_api::TerrainSection) -> Option<Self> {
+        let finite =
+            answer.visibility.is_finite() && answer.transform.iter().all(|v| v.is_finite());
+        let same = answer.visibility == given
+            && answer.mix.is_none()
+            && answer.transform == mod_api::TerrainSection::IN_PLACE;
+        (finite && !same).then(|| Self {
+            visibility: (answer.visibility != given).then(|| answer.visibility.clamp(0.0, 1.0)),
+            mix: answer.mix,
+            transform: answer.transform,
+        })
+    }
     /// The instance the stock terrain pipelines draw it with, `vanilla` its own visibility.
     pub(super) fn instance(&self, origin: [f32; 3], fade: u32, vanilla: f32) -> [f32; 4] {
         let moved = std::array::from_fn(|axis| origin[axis] + self.transform[axis * 4 + 3]);
@@ -35,42 +48,58 @@ impl SectionLook {
     }
 }
 
-/// A section still coming in, for the mods to answer.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct YoungSection {
-    pub key: SectionKey,
-    /// Its lowest corner, in blocks.
-    pub origin: [i32; 3],
-    /// Seconds since its first upload.
-    pub age: f32,
-    /// Vanilla's visibility now.
-    pub visibility: f32,
+/// A section still coming in.
+struct YoungSection {
+    uploaded: Instant,
+    /// When it was first in view.
+    seen: Option<Instant>,
+    /// Vanilla's visibility, as the mods were told it.
+    given: f32,
+    /// The mods' last answer; none leaves vanilla's.
+    look: Option<SectionLook>,
 }
 
-/// The sections still coming in, with the mods' last answers. `looks` is none until a mod asks.
+/// The sections still coming in: thousands wait to be seen, in caves and behind the player, so
+/// a frame walks them once to ask and once to take the answers. `looks` is none until a mod asks.
 #[derive(Default)]
 pub(super) struct Young {
-    looks: Option<FxHashMap<SectionKey, Option<SectionLook>>>,
-    /// When each of them was first in view.
-    seen: FxHashMap<SectionKey, Instant>,
+    looks: Option<FxHashMap<SectionKey, YoungSection>>,
+    /// The list the mods get, kept for its memory.
+    list: Vec<mod_api::TerrainSection>,
     changed: bool,
 }
 
 impl Young {
     /// A section was uploaded for the first time.
-    pub(super) fn uploaded(&mut self, key: SectionKey) {
+    pub(super) fn uploaded(&mut self, key: SectionKey, now: Instant) {
         if let Some(looks) = &mut self.looks {
-            looks.insert(key, None);
-            self.seen.remove(&key);
+            let section = YoungSection {
+                uploaded: now,
+                seen: None,
+                given: 0.0,
+                look: None,
+            };
+            looks.insert(key, section);
+        }
+    }
+    /// The sections `kept` turns down are gone.
+    pub(super) fn keep(&mut self, kept: impl Fn(&SectionKey) -> bool) {
+        if let Some(looks) = &mut self.looks {
+            looks.retain(|key, _| kept(key));
+        }
+    }
+    pub(super) fn gone(&mut self, key: SectionKey) {
+        if let Some(looks) = &mut self.looks {
+            looks.remove(&key);
         }
     }
     /// A frame sees the sections `sees` takes: whether one of them is still coming in. All of
     /// those are seen from now on, so that each can be done.
     pub(super) fn look_at(&mut self, sees: impl Fn(SectionKey) -> bool, now: Instant) -> bool {
         let mut coming = false;
-        for &key in self.looks.iter().flat_map(|looks| looks.keys()) {
+        for (&key, section) in self.looks.iter_mut().flatten() {
             if sees(key) {
-                self.seen.entry(key).or_insert(now);
+                section.seen.get_or_insert(now);
                 coming = true;
             }
         }
@@ -84,44 +113,45 @@ impl Young {
     pub(super) fn changed(&self) -> bool {
         self.changed
     }
+    fn section(&self, key: SectionKey) -> Option<&YoungSection> {
+        self.looks.as_ref()?.get(&key)
+    }
     pub(super) fn look(&self, key: SectionKey) -> Option<&SectionLook> {
-        self.looks.as_ref()?.get(&key)?.as_ref()
+        self.section(key)?.look.as_ref()
     }
-    /// The sections to ask about, those gone since (not in `uploaded`) left out.
-    fn ask(
-        &mut self,
-        uploaded: &FxHashMap<SectionKey, Instant>,
-        fade_ms: u64,
-        min_y: i32,
-        now: Instant,
-    ) -> Vec<YoungSection> {
+    /// The sections to ask about.
+    fn ask(&mut self, fade_ms: u64, min_y: i32, now: Instant) -> Vec<mod_api::TerrainSection> {
         let looks = self.looks.get_or_insert_default();
-        looks.retain(|key, _| uploaded.contains_key(key));
-        self.seen.retain(|key, _| looks.contains_key(key));
         // With none left nobody answers, so what the gone ones changed ends here.
-        self.changed = looks.values().any(Option::is_some);
-        looks
-            .keys()
-            .map(|&key| YoungSection {
-                key,
-                origin: [key.0 * 16, min_y + key.1 * 16, key.2 * 16],
-                age: now.saturating_duration_since(uploaded[&key]).as_secs_f32(),
-                visibility: section_visibility(uploaded.get(&key), fade_ms, now),
-            })
-            .collect()
-    }
-    /// The answers: a section's look, and whether it is done.
-    fn answer(&mut self, answers: impl Iterator<Item = (SectionKey, Option<SectionLook>, bool)>) {
-        let looks = self.looks.get_or_insert_default();
         self.changed = false;
-        for (key, look, done) in answers {
-            if done {
-                looks.remove(&key);
-            } else {
-                looks.insert(key, look);
-                self.changed |= look.is_some();
-            }
+        let mut list = std::mem::take(&mut self.list);
+        list.clear();
+        list.extend(looks.iter_mut().map(|(key, section)| {
+            self.changed |= section.look.is_some();
+            section.given = section_visibility(Some(&section.uploaded), fade_ms, now);
+            mod_api::TerrainSection::new(
+                [key.0 * 16, min_y + key.1 * 16, key.2 * 16],
+                age(Some(&section.uploaded), now),
+                section.given,
+                section.given >= 1.0,
+            )
+        }));
+        list
+    }
+    /// The answers, in the order [`Self::ask`] gave the sections: those done are not kept.
+    fn answer(&mut self, answers: Vec<mod_api::TerrainSection>) {
+        self.changed = false;
+        let mut given = answers.iter();
+        if let Some(looks) = &mut self.looks {
+            looks.retain(|_, section| {
+                // A list cut short answers nothing for the sections it lost.
+                let answer = given.next();
+                section.look = answer.and_then(|answer| SectionLook::of(section.given, answer));
+                self.changed |= section.look.is_some();
+                !answer.map_or(section.given >= 1.0, |answer| answer.done)
+            });
         }
+        self.list = answers;
     }
 }
 
@@ -692,7 +722,7 @@ impl Renderer {
     }
     /// The sections still coming in, for the mods to change with [`Self::set_section_looks`]
     /// before the frame is drawn. The first call begins to keep them: without one no section is.
-    pub fn young_sections(&mut self, fade_seconds: f32) -> Vec<YoungSection> {
+    pub fn young_sections(&mut self, fade_seconds: f32) -> Vec<mod_api::TerrainSection> {
         // A frame export has every new section whole at once.
         if self.frame_export.is_some() {
             self.mod_terrain.young = Young::default();
@@ -702,25 +732,18 @@ impl Renderer {
             self.build_mod_terrain(None);
         }
         let fade_ms = self.chunk_fade_millis(fade_seconds);
-        self.mod_terrain.young.ask(
-            &self.section_uploaded,
-            fade_ms,
-            self.layout.min_y(),
-            Instant::now(),
-        )
+        let min_y = self.layout.min_y();
+        self.mod_terrain.young.ask(fade_ms, min_y, Instant::now())
     }
     /// Seconds since the section at `origin`, still coming in, was first in view.
     pub fn section_seen(&self, origin: [i32; 3]) -> Option<f32> {
         let [x, y, z] = origin;
         let key = (x >> 4, (y - self.layout.min_y()) >> 4, z >> 4);
-        let seen = self.mod_terrain.young.seen.get(&key);
+        let seen = self.mod_terrain.young.section(key)?.seen;
         seen.map(|at| at.elapsed().as_secs_f32())
     }
-    /// The mods' answers: a section's look (none for vanilla's), and whether it is done.
-    pub fn set_section_looks(
-        &mut self,
-        answers: impl Iterator<Item = (SectionKey, Option<SectionLook>, bool)>,
-    ) {
+    /// The mods' answers: what [`Self::young_sections`] gave, in its order, as they left it.
+    pub fn set_section_looks(&mut self, answers: Vec<mod_api::TerrainSection>) {
         self.mod_terrain.young.answer(answers);
     }
 }
@@ -866,39 +889,63 @@ mod tests {
     fn sections_are_asked_about_until_done() {
         let start = Instant::now();
         let (a, b) = ((1, 4, -2), (0, 0, 0));
-        let mut uploaded = FxHashMap::default();
         let mut young = Young::default();
-        young.uploaded(a);
+        young.uploaded(a, start);
         assert!(young.looks.is_none());
-        assert!(young.ask(&uploaded, 750, -64, start).is_empty());
+        assert!(young.ask(750, -64, start).is_empty());
         for key in [a, b] {
-            uploaded.insert(key, start);
-            young.uploaded(key);
+            young.uploaded(key, start);
         }
         let now = start + Duration::from_millis(375);
-        let asked = young.ask(&uploaded, 750, -64, now);
+        let mut asked = young.ask(750, -64, now);
         assert_eq!(asked.len(), 2);
-        let first = asked.iter().find(|s| s.key == a).unwrap();
+        let first = asked.iter_mut().find(|s| s.origin == [16, 0, -32]).unwrap();
         assert_eq!(
-            (first.origin, first.age, first.visibility),
-            ([16, 0, -32], 0.375, 0.5)
+            (first.age, first.visibility, first.done),
+            (0.375, 0.5, false)
         );
-        young.answer([(a, Some(LOOK), false), (b, None, true)].into_iter());
-        assert!(young.changed() && young.look(a) == Some(&LOOK) && young.look(b).is_none());
+        first.visibility = 0.25;
+        asked
+            .iter_mut()
+            .find(|s| s.origin == [0, -64, 0])
+            .unwrap()
+            .done = true;
+        young.answer(asked);
+        let look = young.look(a).unwrap();
+        assert_eq!((look.visibility, look.mix), (Some(0.25), None));
+        assert!(young.changed() && young.look(b).is_none());
         // Only its first frame in view counts, and one that is done is not kept.
-        assert!(!young.look_at(|key| key == b, now) && young.seen.is_empty());
+        assert!(!young.look_at(|key| key == b, now) && young.section(a).unwrap().seen.is_none());
         for at in [now, now + Duration::from_secs(1)] {
             assert!(young.look_at(|_| true, at) && young.any());
         }
-        assert_eq!(young.seen.iter().collect::<Vec<_>>(), [(&a, &now)]);
-        assert_eq!(young.ask(&uploaded, 750, -64, now).len(), 1);
+        assert_eq!(young.section(a).unwrap().seen, Some(now));
+        assert!(young.section(b).is_none());
+        assert_eq!(young.ask(750, -64, now).len(), 1);
         assert!(young.changed(), "it keeps its look until answered again");
-        // Its column gone, it is forgotten with its look; and an answer of vanilla's own
-        // changes nothing.
-        uploaded.remove(&a);
-        assert!(young.ask(&uploaded, 750, -64, now).is_empty());
-        assert!(!young.changed() && young.seen.is_empty() && !young.look_at(|_| true, now));
-        young.answer([(b, None, false)].into_iter());
-        assert!(!young.changed());
+        // A list cut short answers nothing.
+        young.answer(vec![]);
+        assert!(!young.changed() && young.any());
+        // Its column gone, it is forgotten.
+        young.keep(|key| *key != a);
+        assert!(young.ask(750, -64, now).is_empty());
+        assert!(!young.any() && !young.look_at(|_| true, now));
+    }
+
+    /// A section left alone keeps vanilla's fade-in; a change is drawn, held to 0 to 1, and a
+    /// value that is no number changes nothing.
+    #[test]
+    fn an_answer_is_what_changed() {
+        let mut answer = mod_api::TerrainSection::new([16, 64, -16], 0.375, 0.5, true);
+        assert_eq!(SectionLook::of(0.5, &answer), None);
+        answer.transform[7] = -8.0;
+        let look = SectionLook::of(0.5, &answer).unwrap();
+        assert_eq!((look.visibility, look.mix), (None, None));
+        assert_eq!(look.transform[7], -8.0);
+        answer.visibility = 1.5;
+        let look = SectionLook::of(0.5, &answer).unwrap();
+        assert_eq!(look.visibility, Some(1.0));
+        answer.transform[0] = f32::NAN;
+        assert_eq!(SectionLook::of(0.5, &answer), None);
     }
 }

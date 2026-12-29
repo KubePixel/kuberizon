@@ -55,7 +55,10 @@ impl Renderer {
         if fading.is_none() && !self.section_uploaded.contains_key(&key) {
             let now = std::time::Instant::now();
             self.section_uploaded.insert(key, now);
-            self.mod_terrain.young.uploaded(key);
+            // Air and solid rock, most of a level's, have no quads to look otherwise.
+            if !mesh.empty {
+                self.mod_terrain.young.uploaded(key, now);
+            }
             self.newest_upload = Some(now);
         }
         self.release_section(key);

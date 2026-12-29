@@ -767,6 +767,21 @@ impl WorldDrawContext for GameWorldDrawContext<'_, '_> {
         self.game
             .native_world_draw_pipeline_quads(&mut *self.surface, pipeline, quads, params)
     }
+    fn pipeline_quads_textured(
+        &mut self,
+        pipeline: RenderPipelineRef,
+        texture: &str,
+        quads: &[PipelineQuad],
+        params: &[[f32; 4]],
+    ) -> bool {
+        self.game.native_world_draw_pipeline_quads_textured(
+            &mut *self.surface,
+            pipeline,
+            texture,
+            quads,
+            params,
+        )
+    }
     fn usage(&self) -> WorldDrawUsage {
         self.game.native_world_draw_usage(&*self.surface)
     }

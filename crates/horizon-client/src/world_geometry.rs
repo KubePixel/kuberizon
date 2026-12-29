@@ -1,5 +1,5 @@
 //! Fixed-capacity output for a view's custom geometry; the GPU consumer owns drawing.
-use crate::gfx::mod_pipelines::{self, PipelineRun, PipelineVertex};
+use crate::gfx::mod_pipelines::{self, DrawTexture, PipelineRun, PipelineVertex};
 use crate::gfx::world_primitives::{self, Batch, DEFAULT_CAPACITY as CAPACITY, ImageRun, STAGES};
 use crate::hud::pictures::Picture;
 use crate::{gizmos, mesher::Vertex};
@@ -48,6 +48,8 @@ pub struct WorldGeometry {
     pipeline_runs: Vec<PipelineRun>,
     /// The values their draws came with (`PipelineRun::params`).
     pipeline_params: Vec<mod_pipelines::Params>,
+    /// The textures they named (`PipelineRun::texture`).
+    pipeline_textures: Vec<DrawTexture>,
     /// Quads of images with a texture of their own, their runs and those images. They count
     /// against the quad capacity too.
     image_quads: Vec<Vertex>,
@@ -80,6 +82,7 @@ impl Default for WorldGeometry {
             pipeline_quads: Vec::with_capacity(CAPACITY as usize * 4),
             pipeline_runs: Vec::with_capacity(CAPACITY as usize),
             pipeline_params: Vec::new(),
+            pipeline_textures: Vec::new(),
             image_quads: Vec::new(),
             image_runs: Vec::new(),
             images: Vec::new(),
@@ -107,6 +110,7 @@ impl WorldGeometry {
         self.pipeline_quads.clear();
         self.pipeline_runs.clear();
         self.pipeline_params.clear();
+        self.pipeline_textures.clear();
         self.image_quads.clear();
         self.image_runs.clear();
         self.images.clear();
@@ -406,22 +410,30 @@ impl WorldGeometry {
         vertices: &[Vertex],
     ) -> Result<(), DrawError> {
         let quads = vertices.len() as u32 / 4;
-        if self.block_entities.is_none() || quads > CAPACITY - self.usage().quads {
+        if quads > CAPACITY - self.usage().quads {
             return Err(DrawError::CapacityExceeded);
         }
+        let id = self.hold_image(image).ok_or(DrawError::CapacityExceeded)?;
         if quads == 0 {
             return Ok(());
         }
         self.image_quads.extend_from_slice(vertices);
-        let (id, stage) = (image.id(), self.stage as u32);
+        let stage = self.stage as u32;
         match self.image_runs.last_mut() {
             Some(run) if run.id == id && run.stage == stage => run.quads += quads,
             _ => self.image_runs.push(ImageRun { id, stage, quads }),
         }
+        Ok(())
+    }
+    /// Has the frame upload `image`, and its id; None in a view whose images are not uploaded (a
+    /// picture-in-picture).
+    pub fn hold_image(&mut self, image: std::sync::Arc<Picture>) -> Option<u64> {
+        self.block_entities.as_ref()?;
+        let id = image.id();
         if !self.images.iter().any(|held| held.id() == id) {
             self.images.push(image);
         }
-        Ok(())
+        Some(id)
     }
     /// The images this view draws from textures of their own, for the frame to upload.
     pub fn images(&self) -> &[std::sync::Arc<Picture>] {
@@ -433,6 +445,16 @@ impl WorldGeometry {
     pub fn pipeline_quads(
         &mut self,
         slot: u32,
+        quads: &[PipelineQuad],
+        params: &[[f32; 4]],
+    ) -> Result<(), PipelineDrawError> {
+        self.pipeline_quads_of(slot, None, quads, params)
+    }
+    /// [`Self::pipeline_quads`] that sample `texture` in place of the pipeline's own.
+    pub fn pipeline_quads_of(
+        &mut self,
+        slot: u32,
+        texture: Option<DrawTexture>,
         quads: &[PipelineQuad],
         params: &[[f32; 4]],
     ) -> Result<(), PipelineDrawError> {
@@ -477,9 +499,19 @@ impl WorldGeometry {
         } else {
             self.pipeline_params.len() as u32
         };
+        let held = &mut self.pipeline_textures;
+        let texture = texture.map_or(0, |texture| {
+            1 + held.iter().position(|t| *t == texture).unwrap_or_else(|| {
+                held.push(texture);
+                held.len() - 1
+            }) as u32
+        });
         let (stage, count) = (self.stage as u32, quads.len() as u32);
         match self.pipeline_runs.last_mut() {
-            Some(run) if (run.slot, run.stage, run.params) == (slot, stage, params) => {
+            Some(run)
+                if (run.slot, run.stage, run.params, run.texture)
+                    == (slot, stage, params, texture) =>
+            {
                 run.quads += count;
             }
             _ => self.pipeline_runs.push(PipelineRun {
@@ -487,6 +519,7 @@ impl WorldGeometry {
                 stage,
                 quads: count,
                 params,
+                texture,
             }),
         }
         Ok(())
@@ -507,6 +540,7 @@ impl WorldGeometry {
                 vertices: &self.pipeline_quads,
                 runs: &self.pipeline_runs,
                 params: &self.pipeline_params,
+                textures: &self.pipeline_textures,
                 time: self.time,
             },
         }
@@ -784,6 +818,7 @@ mod tests {
             stage,
             quads,
             params: 0,
+            texture: 0,
         };
         assert_eq!(
             pipelines.runs,
@@ -844,6 +879,20 @@ mod tests {
         let mut one = [[0.0; 4]; 16];
         one[0] = [1.0; 4];
         assert_eq!(pipelines.params, [one, [[2.0; 4]; 16]]);
+
+        // A draw's own textures: each held once, and one run for each in a row.
+        let own = [DrawTexture::Atlas([0.0; 4]), DrawTexture::Picture(3)];
+        for i in [0, 0, 1, 0] {
+            draw.pipeline_quads_of(4, Some(own[i]), &[quad], &[])
+                .unwrap();
+        }
+        let pipelines = draw.batch().pipelines;
+        assert_eq!(pipelines.textures, own);
+        let last: Vec<_> = pipelines.runs[3..]
+            .iter()
+            .map(|run| (run.quads, run.texture))
+            .collect();
+        assert_eq!(last, [(2, 1), (1, 2), (1, 1)]);
 
         let capacity = (
             draw.pipeline_quads.capacity(),

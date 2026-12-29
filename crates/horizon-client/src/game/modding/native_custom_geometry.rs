@@ -4,6 +4,7 @@ use super::mods;
 use super::native_scene::lit;
 use glam::{DVec3, Mat4, Vec3};
 use horizon_client::block_entity_render;
+use horizon_client::gfx::mod_pipelines::DrawTexture;
 use horizon_client::hud_layout::multiply;
 use horizon_client::mesher::Vertex;
 use horizon_client::mobs::render::abgr;
@@ -314,6 +315,34 @@ impl Game<'_> {
             .slot(pipeline)
             .map_err(PipelineDrawError::Pipeline)?;
         draw.pipeline_quads(slot, quads, params)
+    }
+    /// [`Self::native_world_draw_pipeline_quads`] of a textured pipeline that samples `texture`, a
+    /// sprite of the atlas or an image with a texture of its own; whether they were queued.
+    pub(super) fn native_world_draw_pipeline_quads_textured(
+        &self,
+        draw: &mut WorldGeometry,
+        pipeline: RenderPipelineRef,
+        texture: &str,
+        quads: &[PipelineQuad],
+        params: &[[f32; 4]],
+    ) -> bool {
+        let pipelines = &self.pack.render.mod_pipelines;
+        let Some(slot) = pipelines
+            .slot(pipeline)
+            .ok()
+            .filter(|&slot| pipelines.textured(slot))
+        else {
+            return false;
+        };
+        let atlas = &self.gui.atlas;
+        let texture = match atlas.sprites.get(texture) {
+            Some(r) => Some(DrawTexture::Atlas([r.u0, r.v0, r.u1, r.v1])),
+            None => atlas
+                .own_image(texture)
+                .and_then(|image| draw.hold_image(image))
+                .map(DrawTexture::Picture),
+        };
+        texture.is_some() && draw.pipeline_quads_of(slot, texture, quads, params).is_ok()
     }
     /// Queued counts and fixed capacities, shared by both depth modes and all listeners.
     /// Capacity is allocated during setup, never grown during submission.

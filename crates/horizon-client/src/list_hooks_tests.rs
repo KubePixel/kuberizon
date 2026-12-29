@@ -4,8 +4,9 @@ use crate::title::{Action, Mode, Title};
 use horizon_core::nbt::Tag;
 use horizon_protocol::servers::{self, ServerEntry};
 use mod_api::{
-    Flow, Hooks, ModEntry, ServerEditedEvent, ServerListOrderEvent, ServerListSwapEvent,
-    ServerSelectedEvent, WorldListOrderEvent, WorldOpeningEvent, WorldSelectedEvent,
+    Flow, Hooks, ModEntry, NewWorldDataPacksEvent, ServerEditedEvent, ServerListOrderEvent,
+    ServerListSwapEvent, ServerSelectedEvent, WorldListOrderEvent, WorldOpeningEvent,
+    WorldSelectedEvent,
 };
 use std::sync::{Arc, Mutex};
 
@@ -30,6 +31,11 @@ impl Hooks for Lists {
             .worlds
             .retain(|id| state.worlds.contains(&id.as_str()));
         event.worlds.insert(0, "no such world".into());
+    }
+    fn new_world_data_packs(&self, event: &mut NewWorldDataPacksEvent<'_>) {
+        let mut state = self.0.lock().unwrap();
+        state.asked.push(std::mem::take(event.packs));
+        event.packs.extend(state.worlds.iter().map(|&id| id.into()));
     }
     fn server_list_order(&self, event: &mut ServerListOrderEvent<'_>) {
         let state = self.0.lock().unwrap();
@@ -129,6 +135,55 @@ fn a_mod_puts_its_favorite_worlds_first() {
         title.order_lists();
         assert_eq!(state.lock().unwrap().asked[1], ["a", "b", "c", "d"]);
         assert_eq!(shown(&title), ("dabc".into(), Some(1)));
+    });
+}
+
+#[test]
+fn a_mod_chooses_the_data_packs_a_new_world_starts_with() {
+    use crate::pack_screen::{Compat, PackInfo, Source};
+    let dir = tempfile::tempdir().unwrap();
+    let pack = |id: &str, required| {
+        let source = crate::resource_source::ResourceSource::directory(dir.path().join(id));
+        let mut pack = crate::datapack::DataPack::from_source(id.into(), source);
+        pack.selection = Some(PackInfo {
+            id: id.into(),
+            title: crate::text::Text::literal(id),
+            description: crate::text::Text::empty(),
+            description_style: Default::default(),
+            source: Source::Default,
+            compat: Compat::Compatible,
+            icon: None,
+            required,
+            position: crate::packs::Position::Top,
+            fixed: false,
+            hidden: false,
+            default_enabled: id == "on",
+        });
+        Arc::new(pack)
+    };
+    let packs = [("on", false), ("off", false), ("must", true)];
+    let mut title = Title::new(dir.path().join("saves"), dir.path(), "");
+    title.set_additional_data_packs(packs.map(|(id, required)| pack(id, required)).into());
+    let opened = |title: &mut Title| {
+        title.enter_singleplayer();
+        let mut ids = title.data_packs();
+        assert_eq!(ids.remove(0), "vanilla");
+        ids.sort();
+        ids
+    };
+    assert_eq!(opened(&mut title), ["must", "on"]);
+    with_lists(|state| {
+        state.lock().unwrap().worlds = vec!["vanilla", "off", "no such pack"];
+        assert_eq!(opened(&mut title), ["must", "off"]);
+        // The list of worlds, empty, asks for its order first.
+        let mut given = std::mem::take(&mut state.lock().unwrap().asked);
+        given[1].sort();
+        assert_eq!(given, [vec![], vec!["must", "on", "vanilla"]]);
+        // The player's own choice on the page is not asked about.
+        title.set_data_packs(vec!["vanilla".into()]);
+        title.finish_preparing();
+        assert_eq!(title.data_packs(), ["vanilla"]);
+        assert!(state.lock().unwrap().asked.is_empty());
     });
 }
 

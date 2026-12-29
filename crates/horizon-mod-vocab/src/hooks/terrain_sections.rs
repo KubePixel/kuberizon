@@ -11,7 +11,8 @@ pub trait Hooks {
     /// the ones before it wrote; the list's length and order must stay. A value that is not finite
     /// leaves vanilla's for that section.
     ///
-    /// Sections that replace far terrain appear whole and are not asked for. Under a shader pack or
+    /// Sections that replace far terrain appear whole and are not asked for, nor are those whose
+    /// first mesh has nothing to draw (air, solid rock). Under a shader pack or
     /// Improved Transparency only `visibility` and the transform's translation apply, `visibility`
     /// from 32 blocks out as vanilla's does. Frames with a changed section in view draw the
     /// terrain without GPU culling. With no listener nothing is kept or asked. Client-side.

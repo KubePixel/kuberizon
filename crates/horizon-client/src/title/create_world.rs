@@ -273,7 +273,7 @@ impl WorldOptions {
             }
         }
     }
-    pub(super) fn available_packs(
+    pub(crate) fn available_packs(
         &self,
         resources: &std::path::Path,
     ) -> Vec<crate::datapack::DataPack> {

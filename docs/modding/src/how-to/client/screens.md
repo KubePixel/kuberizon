@@ -439,6 +439,9 @@ fn world_list_order(&self, event: &mut WorldListOrderEvent<'_>) {
 }
 ```
 
+`new_world_data_packs` gives the ids of the data packs Create New World starts with, the lowest first, each
+time the screen opens. Put there the ones a new world should have; the player can still change them.
+
 ## Your own title panorama
 
 `host.set_title_panorama(&faces, 1.0)` fades the six PNG files of your own cube in behind the title in a second:

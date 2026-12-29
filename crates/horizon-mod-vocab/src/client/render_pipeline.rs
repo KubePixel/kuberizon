@@ -270,8 +270,9 @@ pub enum StencilOp {
     DecrementWrap,
 }
 
-/// A texture a pipeline's shader samples ([`RenderPipeline::textured`]): always a rectangle of
-/// the atlas the host binds, never a texture of its own. `pipeline_texture(uv)` maps `fract(uv)`
+/// A texture a pipeline's shader samples ([`RenderPipeline::textured`]): a rectangle of the atlas
+/// the host binds, unless a draw names another
+/// ([`crate::WorldDrawContext::pipeline_quads_textured`]). `pipeline_texture(uv)` maps `fract(uv)`
 /// into that rectangle and loads one texel by integer coordinates at mip level 0 (nearest, no
 /// filtering, so no neighbouring sprite's texel enters): `uv` 0 to 1 spans it once and beyond
 /// that it repeats. It returns linear light (the mod render colour rule) with the texel's alpha.

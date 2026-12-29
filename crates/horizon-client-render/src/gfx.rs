@@ -705,7 +705,7 @@ pub use looks::PartLooks;
 mod mod_celestial;
 pub mod mod_pipelines;
 mod mod_terrain;
-pub use mod_terrain::{SectionLook, YoungSection, set_terrain_shader};
+pub use mod_terrain::set_terrain_shader;
 pub mod native_entity;
 mod native_executor;
 mod native_material;
@@ -6946,6 +6946,7 @@ impl Renderer {
         self.block_entity_membership_revisions.clear();
         self.block_entity_marks.borrow_mut().sections.clear();
         self.section_uploaded.clear();
+        self.mod_terrain.young.keep(|_| false);
         self.newest_upload = None;
         self.newest_lod_fade = None;
         self.block_entity_revision = next_block_entity_revision();
@@ -7205,6 +7206,7 @@ impl Renderer {
                     self.light_revision += 1;
                 }
                 self.section_uploaded.remove(&key);
+                self.mod_terrain.young.gone(key);
                 if retiring {
                     // Distant tiles still leave its column out: drawn until they don't.
                     self.lod_retiring.insert(key);
@@ -7245,6 +7247,7 @@ impl Renderer {
         self.light_blocks.retain(|key, _| kept(key));
         self.light_revision += (before - self.light_blocks.len()) as u64;
         self.section_uploaded.retain(|key, _| kept(key));
+        self.mod_terrain.young.keep(kept);
         let released = self.sections.remove_columns(&gone);
         self.release_meshes(released);
     }
@@ -9638,10 +9641,9 @@ impl Renderer {
             let others = shadow_view.is_some() || self.world_views.sections.viewed();
             let frusta = Frusta(view, mirror);
             let sees = |key| {
-                (!culling || self.occlusion.contains(key)) && {
-                    let origin = resident::origin(key, min_y, camera).as_vec3();
-                    frustum::Cull::intersects(&frusta, origin, origin + Vec3::splat(16.0))
-                }
+                let origin = resident::origin(key, min_y, camera).as_vec3();
+                frustum::Cull::intersects(&frusta, origin, origin + Vec3::splat(16.0))
+                    && (!culling || self.occlusion.contains(key))
             };
             self.mod_terrain.young.look_at(sees, Instant::now())
                 || others && self.mod_terrain.young.any()

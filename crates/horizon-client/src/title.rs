@@ -1064,15 +1064,18 @@ impl Title {
         })
     }
     pub(crate) fn new_world(&self) -> Mode {
+        let mut options = WorldOptions {
+            rules: crate::gamerules::GameRules::with_registry(self.rule_registry.clone(), &[]),
+            ..WorldOptions::for_new_world()
+        };
+        options.set_additional_data_packs(self.additional_data_packs.clone());
+        crate::list_hooks::choose_new_world_packs(&mut options, &self.resources);
         Mode::Create {
             name: lang::get_or("selectWorld.newWorld", "New World"),
             seed: String::new(),
             creative: false,
             focus: 0,
-            options: WorldOptions {
-                rules: crate::gamerules::GameRules::with_registry(self.rule_registry.clone(), &[]),
-                ..WorldOptions::for_new_world()
-            },
+            options,
         }
     }
     /// WorldSelectionList.handleNewLevels: a singleplayer list that comes

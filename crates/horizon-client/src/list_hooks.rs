@@ -1,6 +1,6 @@
 //! The hooks of the title's world and server lists that change what the lists do. The title runs
 //! without the game at hand, so each calls its dispatch directly, with no host.
-use crate::title::WorldEntry;
+use crate::title::{WorldEntry, WorldOptions};
 use horizon_protocol::servers::ServerEntry;
 use mod_api::HookId;
 
@@ -23,6 +23,29 @@ pub(crate) fn order_worlds(worlds: &mut [WorldEntry]) {
         let at = order.iter().position(|id| *id == w.folder);
         at.unwrap_or(usize::MAX)
     });
+}
+
+/// Hook point for native mods (`new_world_data_packs`, vanilla's
+/// `CreateWorldScreen.createDefaultLoadConfig`).
+#[inline(never)]
+pub fn native_new_world_data_packs(call: mod_api::__private::NewWorldDataPacksCall<'_>) {
+    mod_api::dispatch_new_world_data_packs(call);
+}
+
+/// The data packs `options`, a fresh Create New World's, start with, as the mods choose them.
+/// shortcut: their world generation is read with the world, not before the screen opens; read
+/// them again (`Title::preparing`) once a mod's presets must be listed from the start.
+pub(crate) fn choose_new_world_packs(options: &mut WorldOptions, resources: &std::path::Path) {
+    if !mod_api::__private::listened(HookId::NewWorldDataPacks) {
+        return;
+    }
+    let mut packs = options.data_packs.clone();
+    native_new_world_data_packs(mod_api::__private::NewWorldDataPacksCall { packs: &mut packs });
+    let known = options.available_packs(resources);
+    packs.retain(|id| id == "vanilla" || known.iter().any(|pack| pack.id == *id));
+    options.data_packs = packs;
+    // Again, for the required ones to stay in and each pack in its place.
+    options.set_additional_data_packs(options.additional_data_packs.clone());
 }
 
 /// Hook point for native mods (`server_list_order`, vanilla's

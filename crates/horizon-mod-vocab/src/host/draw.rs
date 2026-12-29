@@ -1079,4 +1079,19 @@ pub trait WorldDrawContext {
     ) -> Result<(), PipelineDrawError> {
         unimplemented!("WorldDrawContext::pipeline_quads_with")
     }
+    /// [`Self::pipeline_quads_with`] of a pipeline declared with a texture
+    /// ([`crate::RenderPipeline::textured`]) that samples `texture` in its place, named as in
+    /// [`Self::textured_quads`]: `pipeline_texture(uv)` spans it once and repeats it past 1. For an
+    /// image known only once the game runs, such as one the player adds. False, with nothing
+    /// drawn, where the other call refuses, for a pipeline declared without a texture, for a name
+    /// the atlas lacks, and in a picture-in-picture for an image with a texture of its own.
+    fn pipeline_quads_textured(
+        &mut self,
+        pipeline: RenderPipelineRef,
+        texture: &str,
+        quads: &[PipelineQuad],
+        params: &[[f32; 4]],
+    ) -> bool {
+        unimplemented!("WorldDrawContext::pipeline_quads_textured")
+    }
 }

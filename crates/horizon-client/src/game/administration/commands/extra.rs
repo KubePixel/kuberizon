@@ -462,24 +462,9 @@ impl Game<'_> {
                     ))),
                     ..Style::default()
                 };
-                // getFeedbackDisplayName().copy().withStyle(color): the
-                // waypoint colour replaces the team colour of the name.
-                let name = match (
-                    *t,
-                    self.score
-                        .board
-                        .players_team(super::super::chat::PLAYER_NAME),
-                ) {
-                    (Target::Player, Some(team)) => {
-                        let mut n = Text::empty();
-                        n.push(horizon_client::scoreboard::comp_text(&team.prefix));
-                        n.push(super::super::chat::PLAYER_NAME);
-                        n.push(horizon_client::scoreboard::comp_text(&team.suffix));
-                        n
-                    }
-                    _ => self.target_name(*t),
-                };
-                names.push(name.with_style(&style));
+                // getFeedbackDisplayName().copy().withStyle: over the name's team colour and
+                // a player's own click and hover.
+                names.push(self.target_name(*t).restyled(&style));
             }
             let n = waypoints.len() as i32;
             self.feedback(Text::translate(

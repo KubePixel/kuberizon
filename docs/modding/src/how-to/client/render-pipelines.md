@@ -190,6 +190,19 @@ reads as `pipeline_params[i]`; those you leave out are 0. Each call has its own:
 event.draw.pipeline_quads_with(glow, &[quad], &[[wind_x, wind_z, cover, 0.0]])?;
 ```
 
+## Texture of a draw
+
+`pipeline_quads_textured` draws the quads of a pipeline declared with `textured`, and samples the image it
+names in place of the pipeline's own: a dynamic texture (`create_dynamic_texture`) or a sprite. Use it for
+images known only once the game runs, such as those a player puts in a folder:
+
+```rust,ignore
+let drawn = event.draw.pipeline_quads_textured(glow, "mymod:glow/custom", &[quad], &[]);
+```
+
+It answers false, and draws nothing, for an image that is not there and for a pipeline declared without a
+texture.
+
 A pipeline cannot replace the vertex stage.
 
 ## Celestial sky geometry

@@ -386,12 +386,15 @@ impl WorldPrimitives {
         true
     }
 
-    /// Binds the textures of the prepared batch's images, by picture id: none draws nothing.
+    /// Binds the textures of the prepared batch's images and of the mods' pipeline draws, by
+    /// picture id: none draws nothing.
     pub fn bind_images<'v>(
         &mut self,
         device: &wgpu::Device,
         view: impl Fn(u64) -> Option<&'v wgpu::TextureView>,
     ) {
+        let atlas = self.group.as_ref().map(|group| &group.view);
+        self.pipelines.bind_textures(device, atlas, |id| view(id));
         let mut kept = std::mem::take(&mut self.image_groups);
         for run in &self.image_runs {
             if let (false, Some(view)) = (self.image_groups.contains_key(&run.id), view(run.id)) {
