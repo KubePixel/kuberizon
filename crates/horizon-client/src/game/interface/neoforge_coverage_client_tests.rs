@@ -708,6 +708,19 @@ fn a_mod_draws_the_arm_and_cancels_vanillas() {
             }
             if mode == 2 { Flow::Cancel } else { Flow::Continue }
         }
+        fn first_person_arm_rotation(
+            &self,
+            _: &dyn ClientHost,
+            event: &mut mod_api::FirstPersonArmRotationEvent<'_>,
+        ) {
+            assert!(!event.left);
+            assert_eq!(*event.rotation, [0.0, 0.0, 0.1]);
+            match self.0.load(Ordering::SeqCst) {
+                3 => event.rotation[0] = -1.0,
+                4 => event.rotation[0] = f32::NAN,
+                _ => {}
+            }
+        }
     }
     let mode = Arc::new(AtomicU8::new(0));
     let mods: mod_api::Mods = vec![ModEntry::new("arm", Box::new(Arm(mode.clone())))].into();
@@ -726,6 +739,15 @@ fn a_mod_draws_the_arm_and_cancels_vanillas() {
             mode.store(2, Ordering::SeqCst);
             game.first_person_arm(false, glam::Mat4::IDENTITY, 0xF000F0, 0.0, &mut out);
             assert!(!out.is_empty() && out.len() < vanilla, "the mod's quad stays, vanilla's arm is left out");
+            let drawn = |mode_now: u8| {
+                mode.store(mode_now, Ordering::SeqCst);
+                let mut out = Vec::new();
+                game.first_person_arm(false, glam::Mat4::IDENTITY, 0xF000F0, 0.0, &mut out);
+                out[out.len() - vanilla..].iter().map(|v| v.pos).collect::<Vec<_>>()
+            };
+            let rest = drawn(0);
+            assert_ne!(drawn(3), rest, "the mod turns the arm");
+            assert_eq!(drawn(4), rest, "a rotation that is no number keeps vanilla's");
         });
     });
 }

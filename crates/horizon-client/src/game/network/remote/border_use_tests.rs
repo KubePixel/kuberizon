@@ -187,3 +187,43 @@ fn an_entity_beyond_the_border_is_not_used() {
         }
     });
 }
+
+/// `Player.interactOn` on this client: a mod hears the click on another player and ends it there,
+/// after Interact has gone out.
+#[test]
+#[ignore = "daily"]
+fn a_mod_ends_a_click_on_another_player() {
+    use mod_api::{EntityInteractEvent, Hooks, HostSide, InteractionResult};
+    #[derive(Default)]
+    struct Greet;
+    #[mod_api::horizon_mod]
+    impl Hooks for Greet {
+        fn entity_interact(
+            &self,
+            _: HostSide<'_>,
+            event: &mut EntityInteractEvent<'_>,
+        ) -> Option<InteractionResult> {
+            (event.kind == "minecraft:player" && event.entity == 66)
+                .then_some(InteractionResult::Success)
+        }
+    }
+    let greet = mod_api::ModEntry::new("greet", Box::new(Greet));
+    mod_platform::testing::with_mods(vec![greet].into(), || {
+        with_client_game(|game| {
+            let (mut reader, _server) = scene(game);
+            let remote = game.remote.as_mut().unwrap();
+            remote.level_players.insert(66, 789);
+            let kind = remote.player_type.as_ref().unwrap().clone();
+            let at = Vec3::new(0.5, 64.0, 2.5);
+            game.mobs
+                .push(horizon_client::mobs::Mob::new(66, kind, at, 0.0));
+            hold(game);
+            game.tick_mob = None;
+            game.tick_hit.set(None);
+            let swings = game.swings_started;
+            game.remote_use(mod_api::InteractionAttempt::Press);
+            assert_eq!(uses(&sent(&mut reader)), [0, 0, 1]);
+            assert_eq!(game.swings_started - swings, 1);
+        });
+    });
+}

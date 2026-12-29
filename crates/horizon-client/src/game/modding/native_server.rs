@@ -6101,6 +6101,21 @@ pub(super) mod fake_action_tests {
                 let click = (id, "minecraft:player".to_owned());
                 assert_eq!(*heard.lock().unwrap(), [click.clone(), click]);
             });
+            // A real player's packet, whose click also turns them to what it names.
+            heard.lock().unwrap().clear();
+            super::super::native_guest_turn_tests::with_guests(|game| {
+                let hub = &mut game.lan.as_mut().unwrap().hub;
+                let (conn, [x, y, z]) = (hub.guests[0].conn, hub.guests[0].position);
+                let (other, id) = (hub.guests[1].conn, hub.guests[1].entity_id);
+                hub.update_guest(other, |g| g.position = [x, y, z + 2.0])
+                    .unwrap();
+                for used in [false, true] {
+                    let click = game.guest_interact(conn, 0, id, Hand::Main, [0.0, 1.0, 0.0]);
+                    assert_eq!(click, Ok(used));
+                }
+                let click = (id, "minecraft:player".to_owned());
+                assert_eq!(*heard.lock().unwrap(), [click.clone(), click]);
+            });
         });
     }
 

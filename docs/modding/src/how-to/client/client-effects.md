@@ -349,6 +349,11 @@ ticks), or shows a barrel open. Nothing is sent and no sound plays.
 `entity_hitbox` is asked for every F3 + B box, with its `entity`: write `color` (`0xAARRGGBB`) to recolour or fade it,
 set `box_only` to leave out the eye line, the view arrow and a dragon's parts, or set `hidden`.
 
+## Switching an F3 entry
+
+`host.toggle_debug_entry("mymod:cost")` turns a debug screen entry on or off as F3 + B does for the hitboxes, saves the
+choice, and answers whether the entry is on now.
+
 ## Pausing and stopping sounds by source
 
 `ClientHost::sound_source_pause(source, paused)` pauses every sound of one `SoundSource` (`true`) or resumes them (`false`), for example to pause the game's music while a mod's own player runs:

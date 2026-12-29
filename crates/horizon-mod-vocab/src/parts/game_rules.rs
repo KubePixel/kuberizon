@@ -33,7 +33,8 @@ pub trait GameRulesRegistrar {
     /// receive them in this version.
     fn game_rule_category(&mut self, id: &str) -> Result<(), crate::GameRuleError>;
 
-    /// Declare a boolean game rule in a namespace owned by this mod's manifest. Category references are
+    /// Declare a boolean game rule in a namespace owned by this mod's manifest, or by a bare name
+    /// written `minecraft:<name>` (`/gamerule <name>`) that vanilla does not have. Category references are
     /// resolved after all mods register; an unknown category refuses installation then.
     fn game_rule_bool(
         &mut self,

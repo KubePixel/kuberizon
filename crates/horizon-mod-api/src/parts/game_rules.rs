@@ -16,6 +16,14 @@ impl PartRegistrar {
         }
         Ok(id)
     }
+    /// A rule's id: one of the mod's, or `minecraft:<name>` for a rule the Java registers by its
+    /// bare name. A name vanilla has is refused with the other duplicates at installation.
+    fn declared_rule_id(&self, id: &str) -> Result<String, crate::GameRuleError> {
+        if id.starts_with("minecraft:") && crate::Identifier::parse_namespaced(id).is_some() {
+            return Ok(id.to_owned());
+        }
+        self.game_rule_id(id)
+    }
 }
 
 /// Fixtures that tests of other crates use to install Parts.
@@ -99,6 +107,16 @@ pub mod tests {
             errors.contains("ForeignNamespace")
                 && errors.contains("example:active")
                 && errors.contains("missing:machines")
+        );
+        let mut bare = super::PartRegistrar::new("example");
+        bare.game_rule_category("machines").unwrap();
+        bare.game_rule_bool("minecraft:example_active", "example:machines", true)
+            .unwrap();
+        super::install_registrar(bare, &crate::parts::tests::rule_schema()).unwrap();
+        assert!(
+            super::game_rules()
+                .iter()
+                .any(|rule| rule.name == "minecraft:example_active")
         );
         let mut good = super::PartRegistrar::new("example");
         let _key = good
@@ -229,7 +247,7 @@ impl GameRulesRegistrar for PartRegistrar {
         default: bool,
     ) -> Result<crate::BoolGameRuleKey, crate::GameRuleError> {
         let result = (|| {
-            let id = self.game_rule_id(id)?;
+            let id = self.declared_rule_id(id)?;
             if self.game_rules.iter().any(|r| r.name == id) {
                 return Err(crate::GameRuleError::Duplicate);
             }
@@ -264,7 +282,7 @@ impl GameRulesRegistrar for PartRegistrar {
         max: i32,
     ) -> Result<crate::IntGameRuleKey, crate::GameRuleError> {
         let result = (|| {
-            let id = self.game_rule_id(id)?;
+            let id = self.declared_rule_id(id)?;
             if self.game_rules.iter().any(|r| r.name == id) {
                 return Err(crate::GameRuleError::Duplicate);
             }

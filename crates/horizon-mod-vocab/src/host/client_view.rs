@@ -117,6 +117,12 @@ pub trait ClientViewClientHost {
     #[access(ClientSetup)]
     fn hide_toast(&mut self, id: &str) -> bool;
     /// Side: client.
+    /// `DebugScreenEntryList.toggleStatus(id)`, as F3+B does for the hitboxes: the F3 entry `id`
+    /// (vanilla's or a mod's) goes on, or off when it showed, and the choice is saved. Whether it
+    /// is on afterwards; false, changing nothing, for an id no entry has.
+    #[access(ClientSetup)]
+    fn toggle_debug_entry(&mut self, id: &str) -> bool;
+    /// Side: client.
     /// The window's camera type (`Options.getCameraType`), including its latest pending request.
     #[access(ClientSetup)]
     fn camera_type(&self) -> CameraType;

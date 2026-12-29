@@ -1316,6 +1316,12 @@ fn a_mod_debug_entry_lines_show_on_the_overlay_only_while_the_entry_is_enabled()
             !shown(game).iter().any(|l| l == "tick 3ms"),
             "a disabled entry is not asked and shows nothing"
         );
+        let host: &mut dyn mod_api::ClientHost = game;
+        assert!(host.toggle_debug_entry("coverage:tick_cost"));
+        assert!(!host.toggle_debug_entry("coverage:unknown"));
+        assert!(shown(game).iter().any(|l| l == "tick 3ms"), "the mod switched its entry on");
+        let host: &mut dyn mod_api::ClientHost = game;
+        assert!(!host.toggle_debug_entry("coverage:tick_cost"));
     });
 }
 

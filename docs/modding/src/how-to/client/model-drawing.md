@@ -353,7 +353,8 @@ An animation seen from first person (Player Animation Library's `THIRD_PERSON_MO
 in with `render_first_person_body` (`body.show`, `body.hidden` for the head, body and legs a configuration hides), and
 `player_model_pose` poses its arms as in third person. `render_worn_equipment` hides one hand's item or the armour
 (`showRightItem`, `showLeftItem`, `showArmor`), and canceling `render_hand` and `render_arm` leaves vanilla's
-first-person hands out.
+first-person hands out. `first_person_arm_rotation(left, rotation)` turns the empty first-person arm instead: the arm
+part's `[xRot, yRot, zRot]` in radians.
 
 Any other mob is moved whole by `mob_model_transform(mob, transform)`, the same matrix in the same place: its body, saddle,
 armour and held items go together (`event.transform[7] += 0.25` lowers it a quarter of a block, for its feet on a step below).

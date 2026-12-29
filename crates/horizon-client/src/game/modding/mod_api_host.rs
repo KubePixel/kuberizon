@@ -139,6 +139,11 @@ impl Game<'_> {
         found
     }
 
+    pub(in crate::game) fn toggle_debug_entry(&mut self, id: &str) -> bool {
+        horizon_client::debug_entries::entry(id).is_some()
+            && self.debug_entries.toggle_status(id, self.debug)
+    }
+
     pub(super) fn native_authoritative(&self) -> bool {
         self.is_logical_server()
     }

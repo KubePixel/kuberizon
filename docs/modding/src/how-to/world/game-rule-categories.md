@@ -6,6 +6,8 @@ Declare a boolean rule with `registrar.game_rule_bool("enabled", "mymod:machines
 
 Declare an integer rule, like vanilla's `random_tick_speed`, with `registrar.game_rule_int("cap", "mymod:machines", 8, 0, 64)`: the default, then the smallest and largest value. It returns `Result<IntGameRuleKey, GameRuleError>`. Read the value with `level.game_rule_int(host, key)`, which returns `Option<i32>` and is always within the range. `/gamerule mymod:cap 12` sets it and `/gamerule mymod:cap 70` is refused, as vanilla refuses an out-of-range integer. The game rules screen shows it as a number box, and remote clients get its value like any other rule.
 
+A rule the Java registers by a bare name (`/gamerule leash_animals`) is declared as `minecraft:leash_animals`; a name vanilla has refuses the mod.
+
 | Rule | Behavior |
 | --- | --- |
 | Invalid IDs, unowned namespaces or duplicate declarations | Registration returns `GameRuleError::InvalidId`, `ForeignNamespace` or `Duplicate`; loading is refused even if you ignore the error. |

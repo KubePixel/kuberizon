@@ -203,12 +203,10 @@ impl Game<'_> {
         if let Some(own) = meshes.as_ref().and_then(|m| m.find(&arm.name)) {
             arm = own;
         }
-        let z_rot = if left { -0.1 } else { 0.1 };
+        let turn = self.first_person_arm_turn(left);
         let pose = |p: &horizon_client::mobs::Part| {
             let mut pose = p.pose;
-            pose[3] = 0.0;
-            pose[4] = 0.0;
-            pose[5] = if p.name == arm.name { z_rot } else { 0.0 };
+            pose[3..6].copy_from_slice(&if p.name == arm.name { turn } else { [0.0; 3] });
             pose
         };
         horizon_client::mobs::render_model(arm, m, &pose, [r.u0, r.v0, r.u1, r.v1], light, 0, out);

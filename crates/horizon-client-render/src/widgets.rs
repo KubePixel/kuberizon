@@ -444,7 +444,7 @@ pub fn record_with_id(
         return;
     }
     WIDGETS.with_borrow_mut(|(current, _, _)| {
-        if current.len() < 512 {
+        if current.len() < 4096 {
             current.push(Widget {
                 id,
                 label: label.to_owned(),
@@ -1034,7 +1034,7 @@ pub fn screen_mut(f: impl FnOnce(&mut ScreenInfo)) {
 pub fn narratable(narratable: impl FnOnce() -> Narratable) {
     if NARRATING.get() {
         NARRATION.with_borrow_mut(|(current, _)| {
-            if current.screen.is_some() && current.items.len() < 512 {
+            if current.screen.is_some() && current.items.len() < 4096 {
                 current.items.push(narratable());
             }
         });

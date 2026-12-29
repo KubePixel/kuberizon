@@ -127,9 +127,9 @@ impl Game<'_> {
         let centre = match mob_box {
             Some((lo, hi)) => visible_aim_point(eye, lo, hi, |p| self.block_between(eye, p)),
             None if self.object_target(id).is_some() => object()?,
-            // A dragon part or an end crystal (game/mobs/dragon.rs).
+            // Another player, a dragon part, an end crystal or a projectile.
             None => {
-                let b = self.tracked_special_box(id)?;
+                let b = self.guest_target_box(gi, id)?;
                 let (lo, hi) = (b.min_position(), b.max_position());
                 [
                     (lo.x + hi.x) / 2.0,
