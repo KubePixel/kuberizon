@@ -2,7 +2,7 @@
 use super::native_unspawned_mob::{FOX_VARIANTS, RABBIT_VARIANTS};
 use super::{Game, commands::Target};
 use horizon_client::entity_nbt::AXOLOTL_VARIANTS;
-use horizon_client::mobs::{Mob, Species, equine, finalize, llama, render};
+use horizon_client::mobs::{Mob, Species, copper_golem, equine, finalize, llama, panda, render};
 use mod_api::EntityRef;
 
 impl Game<'_> {
@@ -32,6 +32,8 @@ impl Game<'_> {
             Species::Axolotl => named(&AXOLOTL_VARIANTS),
             Species::Parrot => named(&PARROTS),
             Species::Fox => named(&FOX_VARIANTS),
+            Species::Panda => Some(panda::GENES[usize::from(panda::variant(mob))].to_owned()),
+            Species::CopperGolem => named(&copper_golem::WEATHER),
             Species::Rabbit => RABBIT_VARIANTS
                 .iter()
                 .find(|(id, _)| *id == variant)
@@ -52,6 +54,18 @@ impl Game<'_> {
         self.shown_mob(entity)
             .filter(|m| m.species() == Species::Witch)
             .map(|m| m.extra.flag)
+    }
+    /// `Panda.isSneezing`.
+    pub(in crate::game) fn panda_sneezing(&self, entity: EntityRef) -> Option<bool> {
+        self.shown_mob(entity)
+            .filter(|m| m.species() == Species::Panda)
+            .map(|m| panda::is_sneezing(m))
+    }
+    /// `Camel.isDashing`.
+    pub(in crate::game) fn camel_dashing(&self, entity: EntityRef) -> Option<bool> {
+        self.shown_mob(entity)
+            .filter(|m| matches!(m.species(), Species::Camel | Species::CamelHusk))
+            .map(|m| m.extra.flag2)
     }
     /// The species and the synced looks (coat, markings or strength) of the mob `entity`.
     fn mob_look(&self, entity: EntityRef) -> Option<(Species, [u8; 2])> {
@@ -138,6 +152,7 @@ mod tests {
                 ("minecraft:rabbit", 99, "evil"),
                 ("minecraft:fox", 1, "snow"),
                 ("minecraft:mooshroom", 1, "brown"),
+                ("minecraft:copper_golem", 2, "weathered"),
             ];
             for (id, (species, variant, name)) in (510..).zip(kinds) {
                 let mob = spawn(game, id, species, [variant, 0]);
@@ -149,6 +164,25 @@ mod tests {
             (mob.extra.color, mob.extra.sheared) = (3, true);
             assert_eq!(game.sheep_wool(sheep), Some(("light_blue".into(), true)));
             assert_eq!(game.sheep_wool(pig), None);
+
+            // What a panda shows needs both genes; its sneeze and a camel's dash are flags.
+            let panda = spawn(game, 530, "minecraft:panda", [5, 0]);
+            let camel = spawn(game, 531, "minecraft:camel", [0; 2]);
+            assert_eq!(game.mob_variant(panda).as_deref(), Some("normal"));
+            let does = |game: &Game<'_>| (game.panda_sneezing(panda), game.camel_dashing(camel));
+            assert_eq!(does(game), (Some(false), Some(false)));
+            let byte = |index, value| (index, serializer::BYTE, Value::Byte(value));
+            for (id, values) in [
+                (530, vec![byte(22, 5), byte(23, 2)]),
+                (531, vec![(19, serializer::BOOLEAN, Value::Bool(true))]),
+            ] {
+                game.handle_packet(Clientbound::SetEntityData(SetEntityData { id, values }))
+                    .unwrap();
+            }
+            assert_eq!(game.mob_variant(panda).as_deref(), Some("weak"));
+            assert_eq!(does(game), (Some(true), Some(true)));
+            assert_eq!(game.panda_sneezing(camel), None);
+            assert_eq!(game.camel_dashing(panda), None);
 
             // A trader uses its potion as an item; a witch's drinking is a flag of its own.
             let trader = spawn(game, 521, "minecraft:wandering_trader", [0; 2]);

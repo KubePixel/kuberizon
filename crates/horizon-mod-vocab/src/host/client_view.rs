@@ -111,6 +111,12 @@ pub trait ClientViewClientHost {
         message: Option<Text>,
     ) -> Result<(), TextFormError>;
     /// Side: client.
+    /// `SystemToast.forceHide`: the toast shown with `id` slides out now, whatever time it has
+    /// left; one still waiting for a slot never enters. Whether there was one. The hook
+    /// `mod_toast_draw` draws over a toast.
+    #[access(ClientSetup)]
+    fn hide_toast(&mut self, id: &str) -> bool;
+    /// Side: client.
     /// The window's camera type (`Options.getCameraType`), including its latest pending request.
     #[access(ClientSetup)]
     fn camera_type(&self) -> CameraType;
@@ -519,7 +525,9 @@ pub trait ClientViewClientHost {
     /// The kind of a mob its server tells every client. Of a chicken, a cow, a pig, a frog, a cat, a
     /// wolf and a zombie nautilus (`getVariant`) the id in its registry, `minecraft:warm`; of an
     /// axolotl, a parrot, a rabbit, a fox and a mooshroom the serialized name: `lucy`,
-    /// `yellow_blue`, `white_splotched`, `snow`, `brown`. None for anything else.
+    /// `yellow_blue`, `white_splotched`, `snow`, `brown`; of a panda the gene it shows (`weak`);
+    /// of a copper golem its weathering (`unaffected`, `exposed`, `weathered`, `oxidized`). None
+    /// for anything else.
     #[access(WorldOnly)]
     fn mob_variant(&self, entity: EntityRef) -> Option<String>;
     /// Side: client.
@@ -532,6 +540,14 @@ pub trait ClientViewClientHost {
     /// `living_used_item_hand` has none for it. None for anything else.
     #[access(WorldOnly)]
     fn witch_drinking(&self, entity: EntityRef) -> Option<bool>;
+    /// Side: client.
+    /// Whether a panda is about to sneeze (`Panda.isSneezing`); None for anything else.
+    #[access(WorldOnly)]
+    fn panda_sneezing(&self, entity: EntityRef) -> Option<bool>;
+    /// Side: client.
+    /// Whether a camel or camel husk dashes (`Camel.isDashing`); None for anything else.
+    #[access(WorldOnly)]
+    fn camel_dashing(&self, entity: EntityRef) -> Option<bool>;
     /// Side: client.
     /// A horse's markings (`Horse.getMarkings`): `none`, `white`, `white_field`, `white_dots` or
     /// `black_dots`. None for anything else.

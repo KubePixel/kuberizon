@@ -107,12 +107,12 @@ impl Game<'_> {
                 None => (None, None),
             },
         };
-        // The mod hooks hear no natural fence knot (#13036): its click
-        // keeps the knot's own path below.
+        // A natural fence knot's click has a path of its own (`guest_interact`).
         if let Some(id) = named
             && let Some(entity) = self
                 .level_entity(id)
                 .filter(|t| !matches!(t, commands::Target::Knot(_)))
+                .or_else(|| self.level_player(id))
         {
             // The point clicked, measured from the entity's position: a
             // guest's packet carries it, and the local player's is where the
@@ -127,38 +127,8 @@ impl Game<'_> {
                     }),
             };
             let kind = self.target_type(entity);
-            let stack = self.held().cloned();
-            let mut claimed = false;
-            if let Some(location) = location {
-                self.native_entity_interact_specific(
-                    id,
-                    &kind,
-                    stack.as_ref(),
-                    location,
-                    &mut claimed,
-                );
-            }
-            if claimed {
-                self.swing_arm();
-                return Ok(true);
-            }
-            let mut result = None;
-            let dimension = self.dim.id();
-            self.native_entity_interact(
-                dimension,
-                self.hand,
-                id,
-                &kind,
-                stack.as_ref(),
-                &mut result,
-            );
-            if let Some(answer) = result
-                && !matches!(
-                    answer,
-                    mod_api::InteractionResult::Pass | mod_api::InteractionResult::TryWithEmptyHand
-                )
-            {
-                return Ok(self.interaction_consumed(answer));
+            if let Some(used) = self.mods_interact_entity(id, &kind, location) {
+                return Ok(used);
             }
         }
         // `AbstractNautilus.interact` keeps a clicked nautilus
@@ -172,6 +142,37 @@ impl Game<'_> {
             || self.interact_cart(target)
             || self.interact_mob(target)?
             || self.item_interact_mob(target))
+    }
+    /// The player of the level in place with network id `id`, which `level_entity` leaves out.
+    fn level_player(&self, id: i32) -> Option<commands::Target> {
+        let player = self.entity(u32::try_from(id).ok()?)?;
+        self.native_entity_target(player)
+            .filter(|t| matches!(t, commands::Target::Player | commands::Target::Guest(_)))
+    }
+    /// The mods' part of `Player.interactOn` for the entity `id`: whether their answer used the
+    /// click, None when it goes on to the entity's own.
+    pub(super) fn mods_interact_entity(
+        &mut self,
+        id: i32,
+        kind: &str,
+        location: Option<[f64; 3]>,
+    ) -> Option<bool> {
+        let stack = self.held().cloned();
+        let mut claimed = false;
+        if let Some(location) = location {
+            self.native_entity_interact_specific(id, kind, stack.as_ref(), location, &mut claimed);
+        }
+        if claimed {
+            self.swing_arm();
+            return Some(true);
+        }
+        let mut result = None;
+        let dimension = self.dim.id();
+        self.native_entity_interact(dimension, self.hand, id, kind, stack.as_ref(), &mut result);
+        match result? {
+            mod_api::InteractionResult::Pass | mod_api::InteractionResult::TryWithEmptyHand => None,
+            answer => Some(self.interaction_consumed(answer)),
+        }
     }
 
     /// `Interaction.interact`: a click on a server `minecraft:interaction`

@@ -294,12 +294,7 @@ impl Game<'_> {
         let partial = self.clock.fraction() as f32;
         match self.potions.effects.get("night_vision") {
             Some(e) if self.potions.effects.get("darkness").is_none() => {
-                // MobEffectInstance.endsWithin(200); -1 is infinite.
-                if e.duration < 0 || e.duration > 200 {
-                    1.0
-                } else {
-                    0.7 + ((e.duration as f32 - partial) * std::f32::consts::PI * 0.2).sin() * 0.3
-                }
+                self.night_vision_scale(e.duration, partial)
             }
             _ => 0.0,
         }

@@ -818,6 +818,45 @@ mod tests {
         assert_eq!(textures.budget(&atlas, Some("a")).unwrap().bytes, 4 << 20);
     }
 
+    /// `GuiDraw::Sprite` draws a dynamic texture by its name, in the page or with its own texture.
+    #[test]
+    fn a_gui_sprite_draws_a_dynamic_texture_by_its_name() {
+        use crate::hud_layout::{Blend, GuiDraw, PoseOp, paint};
+        let mut atlas = atlas(ORIGIN);
+        let mut textures = DynamicTextures::default();
+        for (name, side) in [("a:small", 16), ("a:sheet", 2048)] {
+            let made = textures.create(&mut atlas, Some("a"), &id(name), [side; 2], &[]);
+            made.unwrap();
+        }
+        let corners = |name: &'static str| {
+            let sprite = GuiDraw::Sprite {
+                sprite: name.into(),
+                x: 3,
+                y: 4,
+                w: 8,
+                h: 8,
+                region: Some([16, 16, 8, 0]),
+                color: u32::MAX,
+                blend: Blend::Textured,
+            };
+            let mut batch = crate::hud::HudBatch::scratch([640, 480]);
+            let moved = GuiDraw::Push(vec![PoseOp::Translate(10.0, 0.0)]);
+            paint(&mut batch, &atlas, &[moved, sprite]);
+            let of = |axis: usize| {
+                let along = batch.vertices.iter().map(move |v| v.pos[axis]);
+                (
+                    along.clone().fold(f32::MAX, f32::min),
+                    along.fold(f32::MIN, f32::max),
+                )
+            };
+            (!batch.vertices.is_empty()).then(|| (of(0), of(1)))
+        };
+        let there = Some(((13.0, 21.0), (4.0, 12.0)));
+        assert_eq!(corners("a:small"), there);
+        assert_eq!(corners("a:sheet"), there);
+        assert_eq!(corners("a:none"), None);
+    }
+
     /// One 2048 x 2048 image leaves 4 MiB for small ones: it is 256 squares of 128 x 128, each repainted alone.
     #[test]
     fn a_large_image_has_its_own_texture_and_uploads_only_what_changed() {

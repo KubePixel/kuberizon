@@ -16,6 +16,24 @@ fn a_mod_shows_a_toast_and_updates_it() {
             self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Flow::Continue
         }
+        fn mod_toast_draw(&self, _: &dyn ClientHost, event: &mut mod_api::ModToastDrawEvent<'_>) {
+            assert!(
+                event.size[0] >= 190.0 && event.size[1] >= 32.0,
+                "{:?}",
+                event.size
+            );
+            if event.id == "b:note" {
+                event
+                    .draws
+                    .push(mod_api::client::hud_layout::GuiDraw::Fill {
+                        x0: 4,
+                        y0: 10,
+                        x1: 16,
+                        y1: 21,
+                        color: 0xFF01_0203,
+                    });
+            }
+        }
     }
     let added = std::sync::Arc::default();
     let mods = vec![ModEntry::new(
@@ -65,6 +83,26 @@ fn a_mod_shows_a_toast_and_updates_it() {
             assert_eq!(left, batch.width - 190.0);
             let yellow = horizon_client::hud::rgba(255, 255, 0, 255);
             assert!(batch.vertices.iter().any(|v| v.color == yellow));
+            // `mod_toast_draw`: over the second toast alone, from its own corner.
+            let mark = horizon_client::hud::rgba(1, 2, 3, 255);
+            let marked = batch.vertices.iter().filter(|v| v.color == mark);
+            let corner = marked.fold([f32::MAX; 2], |at, v| {
+                [at[0].min(v.pos[0]), at[1].min(v.pos[1])]
+            });
+            assert_eq!(corner, [left + 4.0, 32.0 + 10.0]);
+            // `SystemToast.forceHide`: it slides out; one that waits never enters.
+            let host: &mut dyn ClientViewClientHost = game;
+            assert!(host.hide_toast("b:note"));
+            assert!(host.hide_toast("c:4"));
+            assert!(!host.hide_toast("d:none"));
+            game.draw_pack_toasts(&mut HudBatch::scratch([640, 480]), false);
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            game.draw_pack_toasts(&mut HudBatch::scratch([640, 480]), false);
+            assert!(
+                up(game)
+                    .iter()
+                    .all(|(id, ..)| id != "b:note" && id != "c:4")
+            );
         });
     });
 }

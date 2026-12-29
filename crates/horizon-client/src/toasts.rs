@@ -142,8 +142,8 @@ impl SystemToast {
     }
     /// `extractRenderState` at `y`, in from the right edge by the visible
     /// portion (`Toast.xPos`): the title and message wrap at 200 GUI px
-    /// (`splitToLength`), and the background is as tall as their rows.
-    pub fn draw(&self, atlas: &HudAtlas, batch: &mut HudBatch, y: f32) {
+    /// (`splitToLength`), and the background is as tall as their rows. Answers where it is drawn.
+    pub fn draw(&self, atlas: &HudAtlas, batch: &mut HudBatch, y: f32) -> [f32; 4] {
         // `Font.split` uses the formatted splitter, which keeps no row for empty text.
         let title = atlas.font.split_formatted(&self.title, Self::MAX_LINE_SIZE);
         let message = self.message.as_ref().map_or_else(Vec::new, |message| {
@@ -208,6 +208,7 @@ impl SystemToast {
                 );
             }
         }
+        [x, y, width, height]
     }
 }
 /// `NowPlayingToast`'s `musicNoteColorTick`, `lastMusicNoteColorChange` and

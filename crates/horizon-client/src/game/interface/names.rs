@@ -383,6 +383,11 @@ impl Game<'_> {
                         &mut text,
                     );
                 }
+                let kind = if player {
+                    "minecraft:player"
+                } else {
+                    &*m.kind.id
+                };
                 if !visible {
                     if let Some(text) = description {
                         let l = self.world.light(
@@ -391,7 +396,7 @@ impl Game<'_> {
                             m.position.z.floor() as i32,
                         );
                         tags.push(NameTag {
-                            at: p,
+                            at: self.moved_name_tag(m.id, kind, p),
                             lines: vec![(text, 0.0)],
                             light: l,
                             discrete,
@@ -447,7 +452,7 @@ impl Game<'_> {
                     m.position.z.floor() as i32,
                 );
                 tags.push(NameTag {
-                    at,
+                    at: self.moved_name_tag(m.id, kind, at),
                     lines,
                     light: l,
                     discrete,
@@ -534,8 +539,9 @@ impl Game<'_> {
                     (at.y + height).floor() as i32,
                     at.z.floor() as i32,
                 );
+                let top = glam::DVec3::new(at.x, at.y + height + 0.5, at.z);
                 tags.push(NameTag {
-                    at: glam::DVec3::new(at.x, at.y + height + 0.5, at.z),
+                    at: self.moved_name_tag(a.id, "minecraft:armor_stand", top),
                     lines,
                     light: l,
                     discrete: false,
@@ -589,13 +595,14 @@ impl Game<'_> {
                     // submitter lifts it 0.5. ItemFrameRenderer offsets rendering
                     // 0.3 toward its facing and -0.25 vertically.
                     let step = frame.step();
+                    let at = center
+                        + glam::DVec3::new(
+                            f64::from(step[0] as f32 * 0.3),
+                            0.75,
+                            f64::from(step[2] as f32 * 0.3),
+                        );
                     tags.push(NameTag {
-                        at: center
-                            + glam::DVec3::new(
-                                f64::from(step[0] as f32 * 0.3),
-                                0.75,
-                                f64::from(step[2] as f32 * 0.3),
-                            ),
+                        at: self.moved_name_tag(frame.id, frame.kind(), at),
                         lines: vec![(
                             Text::untrusted(text.or(name).unwrap_or_default()).resolve_legacy(),
                             0.0,

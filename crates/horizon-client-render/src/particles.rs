@@ -1187,8 +1187,10 @@ pub struct ParticleEngine {
     /// Lazily-allocated 512-entry generation-stamped block-light cache reused across dense frames.
     dense_light_cache: Mutex<Option<DenseLightCache>>,
     emitters: Vec<TrackingEmitter>,
-    /// Camera position for the 32-block spawn limiter.
+    /// Camera position for the spawn limiter.
     pub camera: [f64; 3],
+    /// How far from the camera `add` still makes a particle: 32 blocks unless a mod widens it.
+    pub distance: f64,
     /// The Particles option (`ParticleStatus`): 0 all, 1 decreased, 2 minimal.
     pub particle_level: u8,
     /// The most live particles (`len`) this engine keeps: a new one past it is not
@@ -1415,6 +1417,7 @@ impl ParticleEngine {
             elder_guardians: Vec::new(),
             tracked_explosions: Vec::new(),
             camera: [0.0; 3],
+            distance: 32.0,
             particle_level: 0,
             sounds: Vec::new(),
             made: Default::default(),
@@ -1773,7 +1776,7 @@ impl ParticleEngine {
             return;
         }
         let minimal = self.calculate_particle_level(always_show) == 2;
-        if override_limiter || options.ty.override_limiter() || (d2 <= 1024.0 && !minimal) {
+        if override_limiter || options.ty.override_limiter() || (d2 <= self.distance.powi(2) && !minimal) {
             self.create(options, p, v);
         }
     }

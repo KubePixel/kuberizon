@@ -32,6 +32,26 @@ impl Game<'_> {
         let _ = self.key_pressed(KeyCode::Escape, KeyCode::Escape);
         self.screen != before
     }
+    /// `Minecraft.setScreen(new PauseScreen(true))` for a mod: whatever screen is open closes as
+    /// its Escape does. False with no world, or when that screen does not close.
+    pub(in crate::game) fn open_pause_screen(&mut self) -> bool {
+        if !self.native_window() || self.player.is_none() {
+            return false;
+        }
+        if self.screen != Screen::Paused {
+            if self.screen != Screen::Playing || self.sign_edit.is_some() {
+                self.close_screen();
+            }
+            if self.screen != Screen::Playing {
+                return false;
+            }
+            self.pause_focus = None;
+            self.set_screen(Screen::Paused);
+        }
+        self.pause_menu = true;
+        self.capture(false);
+        true
+    }
     /// `LocalPlayer.respawn` for a mod: false while the player is alive.
     pub(in crate::game) fn request_respawn(&mut self) -> bool {
         if !self
@@ -317,6 +337,26 @@ mod client_screen_tests {
                 panic!("the player container close goes out");
             };
             assert_eq!(close.container, 0);
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_opens_the_pause_menu_over_the_game_or_a_screen() {
+        with_client_game(|game| {
+            let mut reader = logged_in(game);
+            for screen in [Screen::Playing, Screen::Inventory, Screen::Paused] {
+                game.set_screen(screen);
+                game.pause_menu = false;
+                assert!(game.open_pause_screen());
+                assert_eq!(game.screen, Screen::Paused);
+                assert!(game.pause_menu, "the menu, not the bare pause");
+            }
+            let closes = sent(&mut reader)
+                .into_iter()
+                .filter(|p| matches!(p, S::ContainerClose(_)))
+                .count();
+            assert_eq!(closes, 1, "the inventory closed on the way");
         });
     }
 

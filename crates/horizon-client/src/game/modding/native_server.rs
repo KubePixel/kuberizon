@@ -6061,6 +6061,49 @@ pub(super) mod fake_action_tests {
         });
     }
 
+    /// `Player.interactOn` names a player as any entity: the mods hear the click on one, and an
+    /// answer uses it.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_hears_a_click_on_a_player() {
+        use mod_api::{EntityInteractEvent, Hooks, HostSide, InteractionResult};
+        use std::sync::{Arc, Mutex};
+        #[derive(Default)]
+        struct Greet(Arc<Mutex<Vec<(i32, String)>>>);
+        #[mod_api::horizon_mod]
+        impl Hooks for Greet {
+            fn entity_interact(
+                &self,
+                _: HostSide<'_>,
+                event: &mut EntityInteractEvent<'_>,
+            ) -> Option<InteractionResult> {
+                let mut heard = self.0.lock().unwrap();
+                heard.push((event.entity, event.kind.to_owned()));
+                (heard.len() > 1).then_some(InteractionResult::SuccessServer)
+            }
+        }
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let greet = mod_api::ModEntry::new("greet", Box::new(Greet(heard.clone())));
+        let mods = vec![greet].into();
+        mod_platform::testing::with_mods(mods, || {
+            super::super::native_entity_refs::tests::with_game(|game| {
+                let (player, _, conn) = fake(game, None, 0);
+                let hub = &game.lan.as_ref().unwrap().hub;
+                let id = hub.guest(conn).unwrap().entity_id;
+                let interact = PlayerAction::InteractOn {
+                    hand: Hand::Main,
+                    target: game.entity(id as u32).unwrap(),
+                    location: [0.0, 1.0, 0.0],
+                };
+                for outcome in [ActionOutcome::Passed, ActionOutcome::Consumed] {
+                    assert_eq!(game.player_perform_action(player, interact), Ok(outcome));
+                }
+                let click = (id, "minecraft:player".to_owned());
+                assert_eq!(*heard.lock().unwrap(), [click.clone(), click]);
+            });
+        });
+    }
+
     /// A hook that panics inside a scoped action leaves the fake on its own body: its
     /// inventory, menus and play state are back once the panic has passed.
     #[test]

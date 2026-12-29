@@ -1581,7 +1581,7 @@ impl Game<'_> {
             dispatcher: chat_tree(&self.remote),
             registries: &self.ui.registries,
         };
-        if self.ui.in_bed_chat && self.sleeping.is_some() {
+        if self.ui.in_bed_chat && self.sleeping.is_some() && self.leave_bed_shown() {
             let width = self.renderer.as_ref().map_or(1280.0, |r| {
                 HudBatch::new(
                     [r.config.width, r.config.height],
@@ -1944,7 +1944,7 @@ impl Game<'_> {
         let draws = screen.draw(&m, mouse, blink, background);
         self.ui.chat_screen = Some(screen);
         let tooltip = horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
-        if in_bed {
+        if in_bed && self.leave_bed_shown() {
             let (w, h) = (batch.width, batch.height);
             let rect = self
                 .built_chat(w, h)

@@ -66,6 +66,15 @@ impl Game<'_> {
             .add_with(options, at, velocity, override_limiter, always_show);
         true
     }
+    /// How far from the camera a particle is still made; None takes back the game's 32 blocks.
+    pub(super) fn set_particle_distance(&mut self, blocks: Option<f64>) -> bool {
+        let blocks = blocks.unwrap_or(32.0);
+        let taken = self.native_window() && blocks.is_finite() && blocks >= 0.0;
+        if taken {
+            self.particles.distance = blocks;
+        }
+        taken
+    }
     /// `ClientLevel.createFireworks`: queue a firework's explosions in this client's loaded
     /// world through the starter a bursting rocket uses, its blast and twinkle sounds gated by
     /// `audible` as a rocket's by its silence. No entity, no damage, nothing on the server.

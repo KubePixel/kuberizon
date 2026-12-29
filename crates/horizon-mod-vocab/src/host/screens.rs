@@ -144,6 +144,13 @@ pub trait ScreensClientHost {
     #[access(WorldOnly)]
     fn close_screen(&mut self) -> bool;
     /// Side: client.
+    /// `Minecraft.setScreen(new PauseScreen(true))`: the pause menu, as Escape opens it over the
+    /// game; the open screen closes first, as `close_screen` does. A world nobody else is in
+    /// stops. True also when it was open already; false on a server, with no world, or when the
+    /// open screen does not close (the death screen).
+    #[access(WorldOnly)]
+    fn open_pause_screen(&mut self) -> bool;
+    /// Side: client.
     /// `LocalPlayer.respawn`, as the death screen's Respawn button: asks the
     /// server to respawn the local player (`ServerboundClientCommandPacket`
     /// `PERFORM_RESPAWN`) and resets the toggled keys. The death screen, if

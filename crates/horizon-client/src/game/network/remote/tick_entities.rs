@@ -807,6 +807,7 @@ impl Game<'_> {
                     }));
                 }
             }
+            self.splash_loose_entities();
             self.tick_remote_general_entities(&mut lerps);
             // The yaw of a boat eases toward the server's over the same steps
             // as its position, read before `step` counts one off.
@@ -859,6 +860,60 @@ impl Game<'_> {
             self.tell_client_entity_ticks(running);
         }
     }
+    /// `Entity.updateFluidInteraction`'s splash on a client for what no tick of its own splashes:
+    /// projectiles but arrows, orbs, minecarts and TNT entering water after their first tick.
+    /// `ClientLevel` drops the sound, the server's.
+    fn splash_loose_entities(&mut self) {
+        use horizon_client::entities::{ItemSplash, update_entity_fluids, water_splash_effect};
+        let Some(r) = self.remote.as_mut() else {
+            return;
+        };
+        let was = std::mem::take(&mut r.touching_water);
+        let mut watched: Vec<(u32, String)> = r
+            .entities
+            .iter()
+            .filter(|(_, t)| splashes_loose(&t.kind))
+            .map(|(&id, t)| (id as u32, t.kind.clone()))
+            .collect();
+        watched.sort_unstable_by_key(|&(id, _)| id);
+        let mut touching = HashMap::with_capacity(watched.len());
+        for (id, kind) in watched {
+            let Some((lo, hi, v)) = self.entity(id).and_then(|entity| {
+                let [lo, hi] = self.entity_bounding_box(entity)?;
+                Some((lo, hi, self.entity_velocity(entity)?))
+            }) else {
+                continue;
+            };
+            let [min, max, velocity] = [lo, hi, v].map(|[x, y, z]| Vec3::new(x, y, z));
+            let at = Vec3::new((lo[0] + hi[0]) / 2.0, lo[1], (lo[2] + hi[2]) / 2.0);
+            let water = update_entity_fluids(
+                horizon_core::geometry::Aabb::new(min, max),
+                at,
+                hi[1],
+                &mut { velocity },
+                &self.world,
+                &self.res.motion().fluids,
+                &self.loop_context,
+            )
+            .0 > 0.0;
+            touching.insert(id, water);
+            if water && was.get(&id) == Some(&false) {
+                let mut splashes = Vec::new();
+                let width = (hi[0] - lo[0]) as f32;
+                let seed = i64::from(id).wrapping_mul(0x5DEECE66D) ^ self.world.game_time;
+                let mut random = horizon_core::random::LegacyRandom::new(seed);
+                water_splash_effect(at, velocity, width, &mut random, &mut |splash| {
+                    if matches!(splash, ItemSplash::Particle { .. }) {
+                        splashes.push(splash);
+                    }
+                });
+                self.water_splash_of(id, &kind, at, velocity, splashes);
+            }
+        }
+        if let Some(r) = self.remote.as_mut() {
+            r.touching_water = touching;
+        }
+    }
     /// `client_entity_tick` for each entity this client's level holds, in ID order, once all of
     /// them ticked (`ClientLevel.tickNonPassenger`); a frozen level ticks only its players.
     fn tell_client_entity_ticks(&mut self, running: bool) {
@@ -876,4 +931,31 @@ impl Game<'_> {
             self.native_client_entity_tick(id, &kind);
         }
     }
+}
+
+/// Whether [`Game::splash_loose_entities`] draws the splash of a `kind`.
+fn splashes_loose(kind: &str) -> bool {
+    let name = kind.strip_prefix("minecraft:").unwrap_or(kind);
+    name.ends_with("minecart")
+        || matches!(
+            name,
+            "firework_rocket"
+                | "trident"
+                | "egg"
+                | "snowball"
+                | "ender_pearl"
+                | "experience_bottle"
+                | "splash_potion"
+                | "lingering_potion"
+                | "eye_of_ender"
+                | "experience_orb"
+                | "fireball"
+                | "small_fireball"
+                | "dragon_fireball"
+                | "wither_skull"
+                | "wind_charge"
+                | "breeze_wind_charge"
+                | "llama_spit"
+                | "tnt"
+        )
 }

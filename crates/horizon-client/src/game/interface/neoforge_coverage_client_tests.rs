@@ -786,6 +786,28 @@ fn a_mod_renames_or_hides_a_name_tag() {
                 _ => {}
             }
         }
+        fn name_tag_offset(&self, _: &dyn ClientHost, event: &mut mod_api::NameTagOffsetEvent<'_>) {
+            assert_eq!((event.entity, event.kind), (42, "minecraft:armor_stand"));
+            match self.0.load(Ordering::SeqCst) {
+                1 => *event.offset = [0.5, -1.25, 2.0],
+                3 => event.offset[1] = f64::NAN,
+                _ => {}
+            }
+        }
+        fn leave_bed_button(&self, _: &dyn ClientHost, event: &mut mod_api::LeaveBedButtonEvent) {
+            event.visible = self.0.load(Ordering::SeqCst) != 1;
+        }
+        fn night_vision_scale(
+            &self,
+            _: &dyn ClientHost,
+            event: &mut mod_api::NightVisionScaleEvent,
+        ) {
+            match self.0.load(Ordering::SeqCst) {
+                1 => event.scale = event.duration as f32 / 100.0,
+                3 => event.scale = f32::NAN,
+                _ => {}
+            }
+        }
     }
     let mode = Arc::new(AtomicU8::new(0));
     let mods: mod_api::Mods = vec![ModEntry::new("tag", Box::new(Tag(mode.clone())))].into();
@@ -800,8 +822,24 @@ fn a_mod_renames_or_hides_a_name_tag() {
             stand.name_visible = true;
             game.armor_stands.push(stand);
             let camera = glam::DVec3::new(0.5, 65.0, 0.5);
+            let place = |game: &Game<'_>| {
+                game.moved_name_tag(42, "minecraft:armor_stand", glam::DVec3::ONE)
+            };
             assert_eq!(game.shown_name_tags(camera), vec!["Holo".to_owned()]);
+            assert_eq!(place(game), glam::DVec3::ONE);
+            assert!(game.leave_bed_shown());
+            assert_eq!(game.night_vision_scale(-1, 0.0), 1.0);
+            assert_eq!(game.night_vision_scale(201, 0.0), 1.0);
+            let blink = game.night_vision_scale(50, 0.5);
+            assert!((blink - (0.7 + (49.5 * std::f32::consts::PI * 0.2).sin() * 0.3)).abs() < 1e-6);
+            mode.store(3, Ordering::SeqCst);
+            assert_eq!(place(game), glam::DVec3::ONE);
+            assert_eq!(game.night_vision_scale(50, 0.5), blink);
             mode.store(1, Ordering::SeqCst);
+            assert_eq!(place(game), glam::DVec3::new(1.5, -0.25, 3.0));
+            assert!(!game.leave_bed_shown());
+            assert_eq!(game.night_vision_scale(50, 0.5), 0.5);
+            assert_eq!(game.night_vision_scale(500, 0.5), 1.0);
             assert_eq!(game.shown_name_tags(camera), vec!["Renamed".to_owned()]);
             mode.store(2, Ordering::SeqCst);
             assert!(game.shown_name_tags(camera).is_empty(), "a hidden tag is not shown");

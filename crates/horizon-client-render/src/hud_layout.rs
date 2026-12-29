@@ -1048,9 +1048,25 @@ fn paint_translated_with_scratch(
                 };
                 let found = match effect {
                     true => atlas.sprite_or_missing(key),
-                    false => atlas.sprites.get(key).copied(),
+                    // Else a mod's dynamic texture, by the name it was made with.
+                    false => atlas
+                        .sprites
+                        .get(key)
+                        .or(atlas.sprites.get(sprite))
+                        .copied(),
                 };
+                let at = [*x as f32, *y as f32, *w as f32, *h as f32];
                 let Some(mut r) = found else {
+                    // One too big for the atlas' page, drawn from a texture of its own.
+                    if let Some(image) = atlas.own_image(sprite) {
+                        let [iw, ih] = image.size().map(|side| side as f32);
+                        let src = region.map(|[sw, sh, u, v]| {
+                            let (sx, sy) = (iw / sw as f32, ih / sh as f32);
+                            [u as f32 * sx, v as f32 * sy, at[2] * sx, at[3] * sy]
+                        });
+                        batch.picture_part(atlas, sprite, src, at, abgr(*color));
+                        apply_pose(batch, start, pose);
+                    }
                     continue;
                 };
                 if let Some([sw, sh, u, v]) = *region {
@@ -1062,7 +1078,6 @@ fn paint_translated_with_scratch(
                     r.u0 = u0;
                     r.v0 = v0;
                 }
-                let at = [*x as f32, *y as f32, *w as f32, *h as f32];
                 match crate::hud::sprite_modifiers::draws(atlas, key, r, at, abgr(*color)) {
                     // A Polytone screen sprite modifier: the sprite changed, then its overlays.
                     Some(draws) => {
@@ -1191,14 +1206,18 @@ fn paint_translated_with_scratch(
                 }
             }
         }
-        if pose != IDENTITY {
-            for v in &mut batch.vertices[start..] {
-                let [x, y] = v.pos;
-                v.pos = [
-                    pose[0] * x + pose[2] * y + pose[4],
-                    pose[1] * x + pose[3] * y + pose[5],
-                ];
-            }
+        apply_pose(batch, start, pose);
+    }
+}
+
+fn apply_pose(batch: &mut crate::hud::HudBatch, start: usize, pose: Pose) {
+    if pose != IDENTITY {
+        for v in &mut batch.vertices[start..] {
+            let [x, y] = v.pos;
+            v.pos = [
+                pose[0] * x + pose[2] * y + pose[4],
+                pose[1] * x + pose[3] * y + pose[5],
+            ];
         }
     }
 }

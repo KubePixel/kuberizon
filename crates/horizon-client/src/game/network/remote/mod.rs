@@ -660,6 +660,8 @@ pub(super) struct Remote {
     pub(super) cart_lerps: HashMap<i32, CartLerp>,
     /// Living entities' `SteppedInterpolationHandler`s.
     pub(super) stepped: HashMap<i32, SteppedInterpolation>,
+    /// `Entity.wasTouchingWater` of what [`Game::splash_loose_entities`] watches.
+    pub(super) touching_water: HashMap<u32, bool>,
     /// `LivingEntity.lerpHeadTo`: the head yaw and the ticks left to reach it.
     pub(super) head_lerps: HashMap<i32, (f32, u32)>,
     /// The happy ghast the player just got off, until the server's teleport

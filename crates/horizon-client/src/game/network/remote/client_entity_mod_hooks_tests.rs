@@ -272,7 +272,8 @@ fn a_client_tells_entity_ticks_splashes_and_takes_a_mods_pose() {
 }
 
 /// What falls into a pool tells its splash with the speed it had: a mob that moves in by the
-/// server's steps, a boat, a dropped item and an arrow; a cancelled one draws nothing.
+/// server's steps, a boat, a minecart, a dropped item, an arrow and what is thrown or lit; a
+/// cancelled one draws nothing.
 #[test]
 #[ignore = "daily"]
 fn a_client_tells_the_splash_of_whatever_falls_into_water() {
@@ -297,6 +298,11 @@ fn a_client_tells_the_splash_of_whatever_falls_into_water() {
                 (6, "minecraft:oak_boat", 6.5),
                 (8, "minecraft:item", 9.5),
                 (9, "minecraft:arrow", 12.5),
+                (10, "minecraft:egg", 1.5),
+                (11, "minecraft:trident", 2.5),
+                (12, "minecraft:tnt", 4.5),
+                (13, "minecraft:splash_potion", 5.5),
+                (14, "minecraft:minecart", 14.5),
             ];
             let mut fall = |cancel: bool| {
                 CANCEL.store(cancel, Ordering::Relaxed);
@@ -310,9 +316,9 @@ fn a_client_tells_the_splash_of_whatever_falls_into_water() {
                 game.particles.camera = [8.5, 72.0, 8.5];
                 take_calls();
                 let mut y = 71.0;
-                for _ in 0..8 {
+                for _ in 0..12 {
                     y -= 0.5;
-                    for (id, kind, x) in falls.into_iter().take(2) {
+                    for (id, kind, x) in falls.into_iter().filter(|f| [5, 6, 14].contains(&f.0)) {
                         let velocity = [0.0, -0.5, 0.0];
                         game.handle_packet(C::SetEntityMotion(play::SetEntityMotion {
                             id,
@@ -350,7 +356,7 @@ fn a_client_tells_the_splash_of_whatever_falls_into_water() {
                 assert!(speed < -0.1, "{kind} fell in: {told:?}");
             }
             let (again, cancelled) = fall(true);
-            assert_eq!(again.len(), 4, "{again:?}");
+            assert_eq!(again.len(), falls.len(), "{again:?}");
             assert!(
                 drawn > cancelled + 100,
                 "{drawn} drawn, {cancelled} cancelled"

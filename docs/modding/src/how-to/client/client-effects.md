@@ -275,6 +275,12 @@ fn sky_body(&self, _: &dyn ClientHost, event: &mut SkyBodyEvent<'_>) {
 thunder stay. `sky_flash` is asked each frame a flash lights the sky; answer `Flow::Cancel` to leave that frame dark, for a
 storm without flashes. While `ClientHost::hide_lightning_flashes` is on, light neither the sky nor the clouds with it.
 
+## Fading night vision
+
+`night_vision_scale` is asked for the light and the fog of each frame while the player has Night Vision, with the ticks the
+effect has left (`duration`, -1 for one that never ends). `scale` holds the game's value, which blinks in the last 200 ticks;
+set `duration / 100` in the last 100 to fade it out instead.
+
 ## Colouring the rain
 
 `weather_column` is asked for each column of rain or snow about to be drawn, with the block `pos` of its lower end:

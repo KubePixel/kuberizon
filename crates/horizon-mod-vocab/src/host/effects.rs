@@ -162,6 +162,14 @@ pub trait EffectsClientHost {
         always_show: bool,
     ) -> bool;
     /// Side: client.
+    /// How far from the camera the game still makes a particle, the 32 blocks of
+    /// `LevelRenderer.addParticleInternal`, for the game's own and the mods'; None takes the 32
+    /// back. It lasts until the game closes, and the last mod to set it wins. A server tells
+    /// players within 32 blocks alone about most of its particles, so those stay as near. False,
+    /// with nothing changed, on a server and for a negative or not finite distance.
+    #[access(ClientSetup)]
+    fn set_particle_distance(&mut self, blocks: Option<f64>) -> bool;
+    /// Side: client.
     /// `ClientLevel.createFireworks`: draws a firework's explosions in this client's world as a
     /// bursting rocket draws them (`FireworkParticles.Starter`): each explosion's shape, colours,
     /// fade colours, trail and twinkle, one every other tick. The blast, and the crackle after a

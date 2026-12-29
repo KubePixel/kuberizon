@@ -117,6 +117,28 @@ impl Game<'_> {
         }
     }
 
+    /// `SystemToast.forceHide` for the toast `id`: whether one was up or about to be.
+    pub(in crate::game) fn hide_toast(&mut self, id: &str) -> bool {
+        let asked = &mut self.server_packs.mod_toasts_asked;
+        let before = asked.len();
+        asked.retain(|(other, _)| **other != *id);
+        let mut found = asked.len() < before;
+        for (other, toast) in &mut self.server_packs.mod_toasts {
+            if **other != *id {
+                continue;
+            }
+            let Some(up) = toast else { continue };
+            found = true;
+            // One without a slot yet never enters.
+            if up.slot.is_some() {
+                up.force_hide();
+            } else {
+                *toast = None;
+            }
+        }
+        found
+    }
+
     pub(super) fn native_authoritative(&self) -> bool {
         self.is_logical_server()
     }

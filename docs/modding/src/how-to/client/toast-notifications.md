@@ -3,7 +3,9 @@
 ## Showing a toast
 
 `host.show_toast(id, title, message)` shows a system toast of yours on this client, or changes the one with that `id` while
-it is still on screen (`SystemToast.addOrUpdate`), so a progress line keeps its place.
+it is still on screen (`SystemToast.addOrUpdate`), so a progress line keeps its place. `host.hide_toast(id)` slides it out
+before its time (`SystemToast.forceHide`). `Hooks::mod_toast_draw` is asked each frame for each such toast with its `id` and
+`size`: what you push to `draws` is drawn over it from its top left corner, and slides with it.
 
 ## Filtering toasts
 

@@ -1208,6 +1208,28 @@ fn egg_teleport_options_roll_before_distance_rejection() {
     }
 }
 
+/// `LevelRenderer.addParticleInternal`'s 32 blocks, or as far as `distance` says.
+#[test]
+fn particles_are_made_as_far_as_the_distance_says() {
+    let mut engine = ParticleEngine::new(
+        &ResourceSource::indexed(Default::default()),
+        &HashMap::new(),
+        &HashSet::new(),
+    );
+    for (distance, made) in [(32.0, 1), (80.0, 2), (0.0, 0)] {
+        engine.distance = distance;
+        engine.pending.clear();
+        for x in [32.0, 80.0, 80.5] {
+            engine.add(
+                &ParticleOptions::simple(ParticleType::Smoke),
+                [x, 0.0, 0.0],
+                [0.0; 3],
+            );
+        }
+        assert_eq!(engine.pending.len(), made, "{distance}");
+    }
+}
+
 #[test]
 fn mining_particles_follow_slab_and_trapdoor_height() {
     for height in [0.5, 3.0 / 16.0] {

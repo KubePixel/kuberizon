@@ -43,6 +43,7 @@ it lives, to read or change.
 `ClientHost::add_particle_with(options, at, velocity, override_limiter, always_show)` is
 `ClientLevel.addParticle` with vanilla's two flags: `override_limiter` draws past 32 blocks and under
 Minimal particles, `always_show` keeps an explosion-style "important" particle (one in ten under Minimal).
+`ClientHost::set_particle_distance(Some(80.0))` moves those 32 blocks for every particle, the game's own too.
 
 A mod particle's own numbers (the fields of its Java `ParticleOptions` subclass, such as a blast
 wave's radius) travel in `ParticleOptions::with_params(vec![...])`: its `ParticleProvider` reads them as

@@ -32,6 +32,9 @@ frame, before the tag is drawn. It is NeoForge's `RenderNameTagEvent`.
 | `visible` | Set it to show or hide the tag |
 | `text` | Set it to `Some(text)` to replace the tag's text |
 
+`name_tag_offset` follows it for a tag that shows: add to `offset`, in blocks along the world's axes, to move it with the
+lines under the name, for example down over a sleeper.
+
 Distance and the entity's availability still apply. The local player's own tag is considered only when its camera
 and settings would show it.
 

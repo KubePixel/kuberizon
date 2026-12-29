@@ -627,8 +627,12 @@ impl Game<'_> {
         };
         let toasts_hidden =
             hidden || (any && self.toast_render_canceled(mod_api::ToastKind::System));
+        // The mods' toasts drawn this frame, by their place in `mod_toasts`.
+        let mut drawn = Vec::new();
         let packs = &mut self.server_packs;
-        for slot_toast in packs
+        let first_mod = packs.notifiers.len() + 1 + packs.chunk_io.len();
+        let mod_places = first_mod..first_mod + packs.mod_toasts.len();
+        for (place, slot_toast) in packs
             .notifiers
             .iter_mut()
             .map(|n| &mut n.toast)
@@ -636,6 +640,7 @@ impl Game<'_> {
             .chain(packs.chunk_io.iter_mut())
             .chain(packs.mod_toasts.iter_mut().map(|(_, t)| t))
             .chain(std::iter::once(&mut self.insecure_chat.toast))
+            .enumerate()
         {
             let Some(toast) = slot_toast else {
                 continue;
@@ -658,8 +663,15 @@ impl Game<'_> {
                 continue;
             }
             if let (false, Some(slot)) = (toasts_hidden, toast.slot) {
-                toast.draw(&self.gui.atlas, batch, 32.0 * slot as f32);
+                let rect = toast.draw(&self.gui.atlas, batch, 32.0 * slot as f32);
+                if mod_places.contains(&place) {
+                    drawn.push((place - first_mod, rect));
+                }
             }
+        }
+        for (place, rect) in drawn {
+            let id = &self.server_packs.mod_toasts[place].0;
+            self.draw_over_mod_toast(batch, &self.gui.atlas, id, rect);
         }
         self.draw_split_hud(batch, hidden);
     }

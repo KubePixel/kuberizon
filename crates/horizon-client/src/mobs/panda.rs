@@ -203,6 +203,9 @@ fn sit(m: &mut Mob, on: bool) {
 fn eat(m: &mut Mob, on: bool) {
     st(m).eat = i32::from(on);
 }
+pub fn is_sneezing(m: &Mob) -> bool {
+    flag(m, FLAG_SNEEZE)
+}
 /// `Panda.sneeze`: ending it resets the counter.
 fn sneeze(m: &mut Mob, on: bool) {
     set_flag(m, FLAG_SNEEZE, on);
