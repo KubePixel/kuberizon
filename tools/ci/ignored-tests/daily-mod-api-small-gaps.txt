@@ -7,5 +7,7 @@ horizon-client game::remote::entity_reads_tests::a_client_reads_which_entities_a
 horizon-client game::remote::fall_sound::tests::a_mod_hears_its_own_player_land_once lib daily resources
 horizon-client game::remote::relative_teleport_tests::a_mod_hears_where_the_server_put_its_player lib daily resources
 horizon-client game::remote::entity_reads_tests::a_mod_turns_the_needle_of_a_held_compass lib daily resources
+horizon-client game::native_living_writes::tests::a_mob_and_a_stand_that_transmit_are_on_the_locator_bar lib daily resources
 horizon-client game::native_living_writes::tests::a_mod_keeps_a_player_off_anothers_locator_bar lib daily resources
 horizon-client game::level_sounds::tests::a_mob_sound_names_its_mob lib daily resources
+horizon-client game::native_hooks::first_person_hud_tests::a_mod_shows_the_crosshair_and_the_scope_behind_the_player lib daily resources

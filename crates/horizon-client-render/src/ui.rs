@@ -141,12 +141,12 @@ fn scaling_metadata(sprite: &str) -> Option<Scaling> {
 }
 /// The sprite's scaling. A `nine_slice` caller keeps the existing widget
 /// border fallbacks when metadata is absent; `blit_sprite` passes `false` so
-/// an unannotated sprite stretches as vanilla does.
+/// an unannotated sprite stretches as vanilla does, and a mod's own always does.
 fn scaling(sprite: &str, r: &Rect, widget_fallback: bool) -> Scaling {
     if let Some(metadata) = scaling_metadata(sprite) {
         return metadata;
     }
-    if !widget_fallback {
+    if !widget_fallback || sprite.contains(':') {
         return Scaling::Stretch;
     }
     let border = match sprite {
@@ -2677,6 +2677,15 @@ mod tests {
         // The corners keep their 10 pixels instead of stretching with the box.
         assert_quad(q[0], ([10.0, 10.0, 20.0, 20.0], [0.0, 0.0, 0.1, 0.1]));
         assert_quad(q[5], ([160.0, 26.0, 170.0, 36.0], [0.9, 0.9, 1.0, 1.0]));
+    }
+    #[test]
+    fn a_mods_widget_sprite_without_metadata_stretches() {
+        let scaling = |name| scaling(name, &sprite(93, 93), true);
+        assert!(matches!(scaling("a_mod:gui/sprites/icon"), Scaling::Stretch));
+        assert!(matches!(
+            scaling("gui/sprites/widget/button"),
+            Scaling::NineSlice(_)
+        ));
     }
     #[test]
     fn blit_sprite_stretches_a_sprite_without_metadata() {

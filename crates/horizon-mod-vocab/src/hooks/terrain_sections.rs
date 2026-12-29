@@ -39,7 +39,8 @@ fn terrain_sections(&self, _: &dyn ClientHost, event: &mut TerrainSectionsEvent<
 
 For an effect inside a section, give the terrain's shader functions of your own once, with
 `host.set_terrain_shader(Some(WGSL))`: `terrain_position` moves each corner and `terrain_color`
-colours each pixel, both told the section's age and visibility. Sections that build up from the
+colours each pixel, both told the section's age and visibility (`terrain_fog` changes the fog over
+it, `terrain_sky` tells the sky behind it). Sections that build up from the
 ground, and a world that curves away:
 
 ```wgsl

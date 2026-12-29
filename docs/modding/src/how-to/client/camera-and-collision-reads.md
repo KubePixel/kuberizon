@@ -288,6 +288,9 @@ Mixin on `Minecraft.startUseItem` does) calls `ClientHost::set_use_target_block(
 Pick Block keep the game's target. `use_delay()` and `set_use_delay(ticks)` read and write
 `Minecraft.rightClickDelay` (4 after each use); a value set after the use stands.
 
+A camera that aims from beside the player keeps the crosshair and the spyglass's scope, which vanilla
+shows in first person only: set `crosshair` and `scope` true in the `first_person_hud` hook.
+
 Reach remains attribute-backed: use the server player's living handle and
 `set_attribute_base(host, "minecraft:block_interaction_range", value)` or
 `"minecraft:entity_interaction_range"`. The client's cached reach follows the server's

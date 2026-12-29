@@ -132,6 +132,9 @@ pub(in crate::game) struct CommandExtras {
     pub vanilla_disabled: bool,
     /// The waypoint manager's tracked transmitters (None until first used).
     pub waypoints: Option<Vec<Target>>,
+    /// Each level's living entities that transmit a waypoint and are no players, as of its last
+    /// tick, by dimension id (game/network/lan_waypoints.rs).
+    pub mob_waypoints: HashMap<String, Vec<horizon_client::lan::waypoints::Player>>,
     /// Entities whose waypoint transmit range changed since they last ticked.
     pub waypoint_dirty: Vec<Target>,
     /// Attribute maps of living entities whose attributes Horizon does not
@@ -357,6 +360,20 @@ impl Game<'_> {
                 if on {
                     tracked.push(t);
                 }
+            }
+        }
+    }
+    /// Adds `targets` to the tracked set `/waypoint list` reads.
+    pub(in crate::game) fn track_waypoints(&mut self, targets: impl Iterator<Item = Target>) {
+        let mut targets = targets.peekable();
+        if targets.peek().is_none() {
+            return;
+        }
+        self.waypoint_transmitters();
+        let tracked = self.cmds.waypoints.get_or_insert_default();
+        for t in targets {
+            if !tracked.contains(&t) {
+                tracked.push(t);
             }
         }
     }

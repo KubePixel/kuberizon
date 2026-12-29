@@ -8,8 +8,12 @@
 use super::{
     Game, native_block_entity_draw::BlockEntityDraw, native_mob_draw::entity_render_state,
 };
-use horizon_client::{fast_hash::FxHashMap, mobs::Mob};
-use mod_api::{HookId, RenderData, RenderValue};
+use crate::game::boats::Boat;
+use horizon_client::{
+    fast_hash::FxHashMap,
+    mobs::{Mob, living::wrap},
+};
+use mod_api::{EntityRenderState, HookId, RenderData, RenderValue};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -51,17 +55,17 @@ impl Game<'_> {
     /// Runs the entity modifiers once a frame for `mob`, told as entity `id`, before a mod's hook,
     /// renderer or layer draws it.
     pub(in crate::game) fn extract_entity_render_data(&self, mob: &Mob, id: u32, partial: f32) {
+        self.extract_render_data(id, || entity_render_state(mob, id, partial));
+    }
+
+    fn extract_render_data(&self, id: u32, state: impl FnOnce() -> EntityRenderState) {
         let pending = STORE.with_borrow(|s| s.entity_listened && !s.entities.contains_key(&id));
         if !pending {
             return;
         }
         let mut data = RenderData::default();
         let mut hide_leash = false;
-        self.native_extract_entity_render_state(
-            &entity_render_state(mob, id, partial),
-            &mut data,
-            &mut hide_leash,
-        );
+        self.native_extract_entity_render_state(&state(), &mut data, &mut hide_leash);
         STORE.with_borrow_mut(|s| {
             s.entities.insert(id, data);
             if hide_leash {
@@ -73,6 +77,21 @@ impl Game<'_> {
     pub(in crate::game) fn leash_hidden(&self, mob: &Mob, partial: f32) -> bool {
         self.extract_entity_render_data(mob, mob.id, partial);
         STORE.with_borrow(|s| s.hidden_leashes.contains(&mob.id))
+    }
+    /// [`Self::leash_hidden`] for a boat (an `AbstractBoat` is `Leashable` too).
+    pub(in crate::game) fn boat_leash_hidden(&self, boat: &Boat, partial: f32) -> bool {
+        self.extract_render_data(boat.id, || {
+            mod_api::__private::built::EntityRenderState {
+                id: boat.id,
+                partial,
+                age: boat.tick_count as f32 + partial,
+                yaw: boat.previous_yaw + wrap(boat.yaw - boat.previous_yaw) * partial,
+                pitch: boat.pitch,
+                living: None,
+            }
+            .into()
+        });
+        STORE.with_borrow(|s| s.hidden_leashes.contains(&boat.id))
     }
 
     /// The render data of the mod block entity at `pos` for the draw about to submit it

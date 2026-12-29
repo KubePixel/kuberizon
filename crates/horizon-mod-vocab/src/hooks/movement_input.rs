@@ -5,9 +5,9 @@ pub trait Hooks {
     /// All seven keys are independent; opposing direction keys cancel. If any
     /// direction key changes, its keyboard direction replaces axis edits and
     /// controller input. Otherwise axis edits stand and update packet flags.
-    /// With enabled listeners, false sprint holds sprint off this tick (even a
-    /// passive listener's unchanged false); true requests vanilla eligibility.
-    /// Without enabled listeners, vanilla latch, double tap and input are unchanged.
+    /// `sprint` is the sprint key: setting a pressed one false holds sprint off this
+    /// tick, true requests vanilla eligibility, and left as it is the vanilla latch and
+    /// double tap go on.
     #[hook(
         side = "client",
         contract = "listen",

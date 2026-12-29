@@ -357,7 +357,7 @@ impl Game<'_> {
     /// not scoping in first person.
     pub(super) fn draw_spyglass(&mut self, batch: &mut HudBatch) {
         self.scope_scale += 0.5 * self.frame_ticks * (1.125 - self.scope_scale);
-        if !self.camera_type.is_first_person() {
+        if !self.first_person_hud().1 {
             return;
         }
         if !self.scoping() {

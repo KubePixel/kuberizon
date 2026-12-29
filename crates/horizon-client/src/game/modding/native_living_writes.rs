@@ -942,6 +942,80 @@ mod tests {
         });
     }
 
+    /// Any living entity with a `waypoint_transmit_range` over 0 is on the bar of the players in
+    /// range (`LivingEntity` is a `WaypointTransmitter`), with its team's colour, until it is gone.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mob_and_a_stand_that_transmit_are_on_the_locator_bar() {
+        use horizon_client::lan::playerdata::ints_uuid;
+        use horizon_protocol::packets::play::{
+            Clientbound as C, WaypointId, WaypointTarget, waypoint_operation as op,
+        };
+        with_game(|game| {
+            game.build_registries();
+            game.set_allow_commands(true);
+            let chunk = horizon_client::chunk::Chunk::empty(0, 0);
+            game.world.chunks.insert((0, 0), std::sync::Arc::new(chunk));
+            guest_server(game, false, true);
+            let (_, seen) = guest(game, 12);
+            let hub = &mut game.lan.as_mut().unwrap().hub;
+            hub.update_guest(12, |g| g.ticks = 5).unwrap();
+            let [x, y, z] = hub.guest(12).unwrap().position.map(|v| v.floor() as i32);
+            let step = |game: &mut super::super::Game<'_>| {
+                game.collect_mob_waypoints();
+                game.lan_update_waypoints();
+                let sent = packets(&seen);
+                let of = |p: &C| match p {
+                    C::TrackedWaypoint(w) => match w.id {
+                        WaypointId::Uuid(id) => Some((w.operation, id, w.target, w.color)),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                sent.iter().filter_map(of).collect::<Vec<_>>()
+            };
+            let range = "attributes:[{id:\"minecraft:waypoint_transmit_range\",base:200.0}]";
+            let still = "NoAI:1b,NoGravity:1b,PersistenceRequired:1b";
+            let summon = |game: &mut super::super::Game<'_>, kind: &str, n: i32, nbt: &str| {
+                let at = format!("{} {y} {z}", x + n);
+                let nbt = format!("{{UUID:[I;7,0,0,{n}],{still}{nbt}}}");
+                let command = format!("summon minecraft:{kind} {at} {nbt}");
+                assert!(game.run_command(&command), "{command}");
+                ints_uuid([7, 0, 0, n])
+            };
+            summon(game, "cow", 1, "");
+            assert_eq!(step(game), [], "a mob transmits nothing by default");
+            let pig = summon(game, "pig", 2, &format!(",{range}"));
+            let stand = summon(game, "armor_stand", 3, &format!(",{range}"));
+            let block = |n: i32| WaypointTarget::Block([x + n, y, z]);
+            assert_eq!(
+                step(game),
+                [
+                    (op::TRACK, pig, block(2), None),
+                    (op::TRACK, stand, block(3), None)
+                ]
+            );
+            assert_eq!(step(game), [], "nothing moved");
+
+            assert!(game.run_command("team add red"));
+            assert!(game.run_command("team modify red color red"));
+            assert!(game.run_command("team join red @e[type=pig]"));
+            let told = step(game);
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert_eq!((told[0].0, told[0].1), (op::TRACK, pig));
+            assert!(told[0].3.is_some());
+
+            let write =
+                "attribute @e[type=pig,limit=1] minecraft:waypoint_transmit_range base set 0";
+            assert!(game.run_command(write));
+            let told = step(game);
+            assert_eq!((told.len(), told[0].0, told[0].1), (1, op::UNTRACK, pig));
+            assert!(game.run_command("kill @e[type=armor_stand]"));
+            let told = step(game);
+            assert_eq!((told.len(), told[0].0, told[0].1), (1, op::UNTRACK, stand));
+        });
+    }
+
     struct HiddenPlayers(std::sync::Arc<std::sync::atomic::AtomicBool>);
     #[mod_api::__subscriptions]
     impl mod_api::Hooks for HiddenPlayers {

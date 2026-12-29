@@ -25,6 +25,7 @@ impl Game<'_> {
         let original_keys = [keys.forward, keys.backward, keys.left, keys.right];
         let [mut strafe, mut forward] = keys.direction();
         let original_axes = [strafe, forward];
+        let sprint = keys.sprint;
         self.native_movement_input(mod_api::__private::MovementInputCall {
             forward: &mut forward,
             strafe: &mut strafe,
@@ -51,9 +52,9 @@ impl Game<'_> {
             }
             keys.analog = Some([strafe, forward]);
         }
-        // A subscribed listener owns sprint for this tick. Without one, the
-        // vanilla latch and double-tap behavior above are left untouched.
-        keys.sprint_suppressed = !keys.sprint;
+        // A listener that lets go of the pressed key holds sprint off. One that only listens, or
+        // edits the movement alone, leaves vanilla's latch and double tap as they are.
+        keys.sprint_suppressed = sprint && !keys.sprint;
         keys
     }
 

@@ -887,6 +887,14 @@ impl Game<'_> {
         }
         for b in &self.boats {
             if let Some(holder) = b.leash {
+                if self.boat_leash_hidden(b, alpha as f32) {
+                    if let Holder::Knot(p) = holder
+                        && !knots.contains(&p)
+                    {
+                        knots.push(p);
+                    }
+                    continue;
+                }
                 ropes.push(Rope {
                     holder,
                     here: lerp3(b.previous, b.position),

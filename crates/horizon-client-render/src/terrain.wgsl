@@ -5,6 +5,7 @@ struct Globals {
     fog_color: vec4<f32>,
     // environmental start/end, render-distance start/end
     fog: vec4<f32>,
+    // a: 1 where the sky disc draws, else 0
     sky_color: vec4<f32>,
     // x: sky darkening, y: game time, z: aspect, w: tan(fov/2)
     misc: vec4<f32>,
@@ -940,8 +941,8 @@ struct NativeModelOut {
             + max(0.0, dot(light1, in.normal))) * 0.6 + 0.4);
         color = vec4(color.rgb * shade, color.a);
     }
-    let finished = apply_fog(color, in.spherical, in.cylindrical);
-    return frame_stored(vec4(finished.rgb, select(finished.a, 1.0, HDR_WRITE_LIGHT)));
+    let fogged = apply_fog(color, in.spherical, in.cylindrical);
+    return frame_stored(vec4(fogged.rgb, select(fogged.a, 1.0, HDR_WRITE_LIGHT)));
 }
 
 // Sky (SkyRenderer): the 10-vertex sky disc fan at y = 16 (radius 512) in

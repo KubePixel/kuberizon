@@ -350,13 +350,21 @@ pub trait ClientRenderClientHost {
     fn set_skin_meshes(&mut self, skin: &str, meshes: Option<SkinMeshes>) -> bool;
     /// Side: client.
     /// Give the terrain's shader functions of this mod's own, in WGSL, from the next frame on;
-    /// `None` takes them back. One or both of:
+    /// `None` takes them back. One or more of:
     ///
     /// - `fn terrain_position(point: TerrainPoint) -> vec3<f32>`, for each corner: where it is
     ///   drawn, in blocks from the camera. Vanilla's is `point.position`.
     /// - `fn terrain_color(point: TerrainPoint, color: vec4<f32>) -> vec4<f32>`, for each pixel:
     ///   its lit texel before the fog, in place of vanilla's fade-in,
     ///   `vec4(mix(point.fade, color.rgb, point.visibility), color.a)`.
+    /// - `fn terrain_fog(point: TerrainPoint, color: vec3<f32>, fog: vec4<f32>) -> vec3<f32>`, for
+    ///   each pixel: that colour in the fog, whose own is `fog.rgb` and whose part here `fog.a`.
+    ///   Vanilla's is `mix(color, fog.rgb, fog.a)`.
+    ///
+    /// They can call `terrain_sky(point: TerrainPoint) -> vec3<f32>`, the sky's colour behind the
+    /// point with its sunrise, for land that comes out of the sky or ends in it; without the sun,
+    /// moon, stars and custom skies, and the fog's colour where the sky has no disc (the Nether,
+    /// the End, under water).
     ///
     /// `TerrainPoint` has `position` (from the camera) and `block` (from the section's lowest
     /// corner), in blocks, `visibility` (0 to 1) and `fade`, the colour it comes out of, as the

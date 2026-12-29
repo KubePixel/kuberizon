@@ -244,7 +244,7 @@ fn block_entity_data_set_at_extraction_is_read_by_its_renderer_that_frame_only()
     assert_eq!(*SUBMITTED.lock().unwrap(), [Some(15), None]);
 }
 
-/// Clears `leashStates` of mob 91 while `hide` is set (Lead Physics' `EntityRendererMixin`).
+/// Clears `leashStates` of mob 91 and boat 93 while `hide` is set.
 struct HideLeash(Arc<std::sync::atomic::AtomicBool>);
 
 #[mod_api::__subscriptions]
@@ -255,7 +255,7 @@ impl Hooks for HideLeash {
         event: &mut mod_api::ExtractEntityRenderStateEvent<'_>,
     ) {
         event.hide_leash =
-            event.entity.id == 91 && self.0.load(std::sync::atomic::Ordering::Relaxed);
+            matches!(event.entity.id, 91 | 93) && self.0.load(std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -296,6 +296,14 @@ fn a_modifier_hides_one_mobs_vanilla_lead() {
             hide.store(true, std::sync::atomic::Ordering::Relaxed);
             let one = lead(game);
             assert_eq!(both - one, 384);
+            // A boat's lead goes the same way.
+            let at = horizon_core::geometry::Vec3::new(-2.5, 64.0, 0.5);
+            let mut boat = crate::game::boats::Boat::new(93, "oak".into(), at, 0.0);
+            boat.leash = Some(horizon_client::mobs::leash::Holder::Knot([2, 65, 2]));
+            game.boats.push(boat);
+            assert_eq!(lead(game), one, "hidden");
+            hide.store(false, std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(lead(game), both + 384);
         });
     });
 }

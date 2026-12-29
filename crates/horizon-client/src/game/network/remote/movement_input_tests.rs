@@ -175,11 +175,12 @@ fn matrix(mods: mod_api::Mods) {
             tick(game);
             assert!(!game.player.as_ref().unwrap().sprinting);
 
-            // Subscribed false clears an existing latch and cannot start from
-            // a pending double tap. KeyD selects this fixture listener's veto.
+            // Letting go of the pressed key clears an existing latch and cannot start
+            // from a pending double tap. KeyD selects this fixture listener's veto.
             for already_sprinting in [false, true] {
                 reset_player(game, 20);
                 game.keys.insert(KeyCode::KeyD);
+                game.keys.insert(KeyCode::ControlLeft);
                 let player = game.player.as_mut().unwrap();
                 player.sprint_input.trigger_time = 5;
                 player.set_sprinting(already_sprinting).unwrap();
@@ -191,6 +192,13 @@ fn matrix(mods: mod_api::Mods) {
                 assert!(!game.remote.as_ref().unwrap().was_sprinting);
                 assert_eq!(game.remote.as_ref().unwrap().last_input, 1 | 8);
             }
+
+            // With the key up, `sprint` stays as it was: the double tap still sprints.
+            reset_player(game, 20);
+            game.keys.insert(KeyCode::KeyD);
+            game.player.as_mut().unwrap().sprint_input.trigger_time = 5;
+            tick(game);
+            assert!(game.player.as_ref().unwrap().sprinting);
             server.shutdown();
         });
     });
@@ -298,6 +306,7 @@ fn movement_input_disabled_listener_keeps_vanilla_keys() {
                 assert!(keys.forward && keys.sprint && !keys.sprint_suppressed);
                 let keys = game.mod_movement_keys(Keys {
                     right: true,
+                    sprint: true,
                     ..Keys::default()
                 });
                 assert!(keys.forward && keys.right && keys.sprint_suppressed);

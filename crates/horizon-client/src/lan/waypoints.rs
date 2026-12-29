@@ -1,6 +1,6 @@
 //! The locator bar for remote players: ServerWaypointManager and
 //! WaypointTransmitter's connections, for players (the transmitters vanilla has
-//! by default: `waypoint_transmit_range` is 0 for every other entity).
+//! by default) and any living entity given a `waypoint_transmit_range` over 0.
 //!
 //! Vanilla updates a player's connections each time the player's position
 //! changes (`Entity.setPosRaw`, then `ServerChunkCache.move`). The hub sees the
@@ -128,12 +128,13 @@ impl Default for Icon {
     }
 }
 
-/// A player as the waypoint manager sees them this tick.
+/// A player, or another living entity that transmits (no `conn`, receives nothing), as the
+/// waypoint manager sees them this tick.
 #[derive(Clone, Debug)]
 pub struct Player {
     pub uuid: u128,
     /// The connection that receives the player's locator bar (None: the host,
-    /// whose own game draws it).
+    /// whose own game draws it, or no player).
     pub conn: Option<u32>,
     pub position: [f64; 3],
     pub spectator: bool,

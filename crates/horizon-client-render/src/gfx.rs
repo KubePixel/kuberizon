@@ -9361,7 +9361,11 @@ impl Renderer {
                 frame.sky.sky_color[0],
                 frame.sky.sky_color[1],
                 frame.sky.sky_color[2],
-                1.0,
+                if sky_visible && frame.skybox {
+                    1.0
+                } else {
+                    0.0
+                },
             ],
             misc: [
                 1.0 - frame.sky.sky_light_factor,

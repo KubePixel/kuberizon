@@ -210,11 +210,22 @@ fn horizon_visibility(vanilla: f32) -> f32 {
 fn horizon_fade(in: TerrainOut, color: vec4<f32>) -> vec4<f32> {
     return terrain_color(horizon_point(in.local, in.visibility, horizon_look), color);
 }
+fn horizon_fog(in: TerrainOut, color: vec4<f32>) -> vec4<f32> {
+    let f = max(linear_fog(in.spherical, globals.fog.x, globals.fog.y),
+        linear_fog(in.cylindrical, globals.fog.z, globals.fog.w));
+    return vec4(terrain_fog(horizon_point(in.local, in.visibility, horizon_look), color.rgb,
+        vec4(globals.fog_color.rgb, f * globals.fog_color.a)), color.a);
+}
+// The sky's colour behind the point: its disc and sunrise, or the fog's where neither draws.
+fn terrain_sky(point: TerrainPoint) -> vec3<f32> {
+    if globals.sky_color.a == 0.0 { return globals.fog_color.rgb; }
+    return sky_along_ray(normalize(point.position));
+}
 ";
 
 /// The functions a mod can give in [`ADDED`]'s place for them, as vanilla has them: each its
 /// name, then the whole of it.
-const FUNCTIONS: [(&str, &str); 2] = [
+const FUNCTIONS: [(&str, &str); 3] = [
     (
         "terrain_position",
         "
@@ -229,11 +240,19 @@ fn terrain_color(point: TerrainPoint, color: vec4<f32>) -> vec4<f32> {
 }
 ",
     ),
+    (
+        "terrain_fog",
+        "
+fn terrain_fog(point: TerrainPoint, color: vec3<f32>, fog: vec4<f32>) -> vec3<f32> {
+    return mix(color, fog.rgb, fog.a);
+}
+",
+    ),
 ];
 
 /// terrain.wgsl's lines that [`shader`] replaces: how often each is there, and what takes its
 /// place.
-const REPLACED: [(&str, usize, &str); 6] = [
+const REPLACED: [(&str, usize, &str); 9] = [
     (
         "@location(5) origin: vec4<f32>) -> TerrainWire {",
         6,
@@ -273,6 +292,21 @@ const REPLACED: [(&str, usize, &str); 6] = [
         3,
         "color = horizon_fade(in, color);",
     ),
+    (
+        "return apply_fog(vec4(lit, emissive), in.spherical, in.cylindrical);",
+        1,
+        "return horizon_fog(in, vec4(lit, emissive));",
+    ),
+    (
+        "return apply_fog(vec4(mix(lit, mask.rgb, mask.a), mix(emissive, hdr_mark(3u, 1.0), mask.a)), in.spherical, in.cylindrical);",
+        1,
+        "return horizon_fog(in, vec4(mix(lit, mask.rgb, mask.a), mix(emissive, hdr_mark(3u, 1.0), mask.a)));",
+    ),
+    (
+        "let finished = apply_fog(color, in.spherical, in.cylindrical);",
+        1,
+        "let finished = horizon_fog(in, color);",
+    ),
 ];
 
 /// The terrain shader whose sections carry an [`Instance`], with a mod's `functions`.
@@ -299,7 +333,10 @@ fn check(functions: &str) -> Result<(), String> {
         .iter()
         .any(|(name, _)| functions.contains(&format!("fn {name}(")))
     {
-        return Err("neither `fn terrain_position(` nor `fn terrain_color(` in it".into());
+        return Err(
+            "none of `fn terrain_position(`, `fn terrain_color(` and `fn terrain_fog(` in it"
+                .into(),
+        );
     }
     let source = shader(Some(functions));
     let before = source.len() - functions.len();
@@ -650,6 +687,12 @@ mod tests {
 ";
         assert_eq!(check(lined), Ok(()));
         assert_eq!(check(&(CURVED.to_owned() + lined)), Ok(()));
+        let sky =
+            "fn terrain_fog(point: TerrainPoint, color: vec3<f32>, fog: vec4<f32>) -> vec3<f32> {
+    return mix(color, terrain_sky(point), fog.a);
+}
+";
+        assert_eq!(check(sky), Ok(()));
         let wrong = check(&CURVED.replace("512.0", "nothing")).unwrap_err();
         assert!(wrong.starts_with("line 3: "), "{wrong}");
         // The right name with another type is no vanilla function's.

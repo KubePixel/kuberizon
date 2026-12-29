@@ -5374,7 +5374,7 @@ impl Game<'_> {
             let strength = self.hand_strength.scale(0.0, self.main_hand_attack_speed());
             // The 3D crosshair (F3) takes the 2D one's place.
             // Hud.extractCrosshair: a spectator only sees it over something to open.
-            if self.camera_type.is_first_person()
+            if self.first_person_hud().0
                 && (!spectator || self.spectator_crosshair())
                 && !self.debug_crosshair()
                 && !self.overlay_holds_view()
@@ -6893,6 +6893,7 @@ impl Game<'_> {
         }
         self.native_mobs_equipment();
         self.tick_equipment_attributes();
+        self.collect_mob_waypoints();
         self.position_rider();
         self.tick_player_stat_counters();
         self.tick_scoreboard();
@@ -9215,7 +9216,7 @@ impl Game<'_> {
         let mut crosshair = horizon_client::gizmos::Gizmos::default();
         if debug_crosshair_drawn(
             self.debug_crosshair(),
-            self.camera_type.is_first_person(),
+            self.first_person_hud().0,
             self.ui.hide_gui,
             self.shows_panorama(),
             self.overlay_holds_view(),
