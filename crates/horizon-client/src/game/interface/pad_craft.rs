@@ -371,7 +371,7 @@ impl Game<'_> {
             return false;
         }
         let menu = self.remote_menu().0;
-        let cells = self.craft_size * self.craft_size;
+        let cells = self.book_side() * self.book_side();
         let mut craft = DirectCraft::new(recipe, menu, cells, repeat_at, now);
         if self.direct_craft_elsewhere() {
             craft.request_gap = REQUEST_GAP;
@@ -401,7 +401,7 @@ impl Game<'_> {
         let Some(mut craft) = self.pad.menu.craft.take() else {
             return;
         };
-        let cells = self.craft_size * self.craft_size;
+        let cells = self.book_side() * self.book_side();
         // The screen went, or isn't the one the craft's grid was on.
         if !self.mod_recipe_screen() || self.remote_menu().0 != craft.menu || cells != craft.cells {
             return;
@@ -422,14 +422,16 @@ impl Game<'_> {
             craft.stop();
         }
         let craftable = entry.is_some_and(|entry| self.recipe_craftable(entry));
-        let result = self.slot_view(200);
+        let (first, result_slot) = (self.book_cell(0), self.book_result());
+        let result = self.slot_view(result_slot);
+        let grid: Vec<_> = (first..first + cells).map(|i| self.slot_view(i)).collect();
         let now = Instant::now();
         let step = {
             // Room counted too high would drop part of a result.
             let max_stack = |s: &ItemStack| self.stack_max_size(s);
             craft.step(
                 &Seen {
-                    grid: &self.craft_grid[..cells],
+                    grid: &grid,
                     result: result.as_ref(),
                     recipe_results: entry.map_or(&[], |entry| self.recipe_results(entry)),
                     inventory: &self.inventory[..36],
@@ -446,10 +448,10 @@ impl Game<'_> {
             // Only ever started with a server (`direct_craft_allowed`): its quick moves are the
             // server's, unpredicted.
             (Step::MoveResult, _) => {
-                self.remote_quick_move_unpredicted(200);
+                self.remote_quick_move_unpredicted(result_slot);
             }
             (Step::Return(cell), _) => {
-                self.remote_quick_move_unpredicted(100 + cell);
+                self.remote_quick_move_unpredicted(first + cell);
             }
         }
         self.pad.menu.craft = Some(craft);

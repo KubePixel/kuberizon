@@ -13,11 +13,14 @@ use serde_json::Value;
 
 impl Game<'_> {
     /// `ItemParticleOption(ITEM, stack)`: the layer particle sprites of the
-    /// stack's model resolved for the ground, with seed 0.
+    /// stack's model resolved for the ground, with seed 0, and the stack itself: a server has
+    /// no models, and the players it sends the particle to resolve their own.
     pub(super) fn item_particle(&self, stack: &ItemStack) -> ParticleOptions {
         let state = self.resolve_item(stack, DisplayContext::Ground, None, 0);
-        ParticleOptions::item(state.layers.iter().map(|l| l.particle.clone()).collect())
-            .with_source(&stack.item)
+        let layers = state.layers.iter().map(|l| l.particle.clone()).collect();
+        let mut options = ParticleOptions::item(layers).with_source(&stack.item);
+        options.item_stack = Some(stack.clone());
+        options
     }
     /// `LivingEntity.spawnItemParticles(stack, count)` for the local player,
     /// drawing from the world random as its eating sounds do.

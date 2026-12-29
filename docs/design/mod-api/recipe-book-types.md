@@ -294,6 +294,10 @@ an `[x, y]` offset from the menu origin. Like vanilla's screen-specific button
 positions, this is space the screen author must keep clear of slots and labels.
 Both native and wasm declarations carry the same optional value over Wire.
 
+An anchor without `Screen.recipe_book`, on a menu type that declares a crafting
+grid, asks for the stock crafting book instead: the button stands there, and the
+book opens beside the menu, fills the grid and keeps the crafting table's settings.
+
 Without an anchor, the client tries an external right, left, then above-menu
 gutter, rejecting positions covered by the overlay panel. Menus wider than 176
 GUI pixels, windows narrower than 379 GUI pixels, or windows narrower than the

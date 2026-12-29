@@ -1463,6 +1463,7 @@ impl Game<'_> {
         self.take_loot_table(key, tag, &mut new);
         self.load_block_name(key, &new, tag);
         self.world.block_entities.insert(key, new);
+        self.world.block_entities.size_mod_container(&key, state.0);
         self.world.set_block_entity_metadata(key, tag);
         self.update_spawner_display(key);
         true

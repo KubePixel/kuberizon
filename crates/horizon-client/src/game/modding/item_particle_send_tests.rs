@@ -28,6 +28,9 @@ fn stack_particle_crosses_server_packet_and_resolves_apple() {
             Some(sync.clone()),
         );
         let particle = hub.particle(&queued.options, None).unwrap();
+        // The game's own (`/particle item{...}`, a wolf's scutes) carry the stack too.
+        let own = hub.particle(&game.item_particle(&stack), None).unwrap();
+        assert_eq!(format!("{own:?}"), format!("{particle:?}"));
         use horizon_protocol::packets::play::{self, Clientbound};
         let packet = Clientbound::LevelParticles(play::LevelParticles {
             particle,

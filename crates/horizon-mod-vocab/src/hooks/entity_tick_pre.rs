@@ -11,7 +11,8 @@ pub trait Hooks {
     /// first of them ticks; minecarts and boats hear theirs one by one. Told for the mobs, item
     /// entities, minecarts and boats that tick: those in an entity-ticking chunk, not a player's
     /// boat or cart (it ticks with the player). Check `kind`; this runs for every ticking entity
-    /// each tick, so keep it cheap. Server-side.
+    /// each tick, so keep it cheap. Not told unless the mod sets `listened` in `entity_tick_listened` too.
+    /// Server-side.
     #[hook(
         side = "server",
         contract = "cancel",

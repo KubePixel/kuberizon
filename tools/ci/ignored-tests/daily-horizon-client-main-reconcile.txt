@@ -10,6 +10,7 @@ horizon-client game::commands::summon::tests::execute_summon_checks_and_finalize
 horizon-client game::commands::teleport_pitch_tests::teleport_to_the_current_position_marks_the_player_for_sync lib daily resources
 horizon-client game::commands::terrain_cmds::loot_slot_tests::loot_mine_reads_a_hand_only_when_named_and_only_a_living_ones lib daily resources
 horizon-client game::commands::world_cmds::attribute_equipment_tests::a_lowered_maximum_lowers_health_and_gear_counts_for_attributes lib daily resources
+horizon-client game::commands::world_cmds::particle_command_tests::an_item_particle_keeps_its_stack lib daily resources
 horizon-client game::commands::world_cmds::particle_command_tests::particle_options_are_decoded_before_a_particle_is_made lib daily resources
 horizon-client game::commands::world_cmds::particle_command_tests::the_success_line_names_the_registry_key lib daily resources
 horizon-client game::creatures::loaded_arrow_shot_tests::a_landing_orb_runs_the_blocks_fall_on lib daily resources

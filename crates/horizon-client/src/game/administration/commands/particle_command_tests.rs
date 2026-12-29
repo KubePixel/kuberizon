@@ -185,6 +185,30 @@ fn run(
     (ok, told, game.particles.created_requests.take().unwrap())
 }
 
+/// `ItemParticleOption`: an id or a whole stack, and it goes on to the players with it.
+#[test]
+#[ignore = "daily"]
+fn an_item_particle_keeps_its_stack() {
+    with_owner_game(|game| {
+        for (item, plain) in [
+            ("\"minecraft:apple\"", true),
+            ("{id:\"apple\"}", true),
+            (
+                "{id:\"minecraft:apple\",components:{\"minecraft:item_model\":\"minecraft:stick\"}}",
+                false,
+            ),
+        ] {
+            let command = format!("particle minecraft:item{{item:{item}}} 0.5 65.0 0.5");
+            let (ok, told, made) = run(game, &command);
+            assert!(ok, "{command}: {told:?}");
+            let stack = made[0].0.item_stack.as_ref().expect(item);
+            assert_eq!(&*stack.item, "minecraft:apple");
+            let apple = horizon_client::items::ItemStack::new("minecraft:apple", 1);
+            assert_eq!(*stack == apple, plain, "{item}");
+        }
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn particle_options_are_decoded_before_a_particle_is_made() {

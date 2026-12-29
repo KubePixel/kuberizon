@@ -382,6 +382,7 @@ impl Game<'_> {
         self.load_block_name(key, &entity, &placed);
         self.world.set_block_entity_metadata(key, &placed);
         self.world.block_entities.insert(key, entity);
+        self.world.block_entities.size_mod_container(&key, block.0);
         self.update_spawner_display(key);
     }
 }

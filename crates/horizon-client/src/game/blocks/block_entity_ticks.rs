@@ -331,6 +331,7 @@ impl Game<'_> {
             this.world.block_entities.set_states(states);
             let containers = this.native_containers();
             this.world.block_entities.set_mod_containers(containers);
+            this.world.size_mod_containers();
             let fluids = this.native_fluid_tables();
             this.world.block_entities.set_mod_fluids(fluids);
             let energy = this.native_energy_tables();

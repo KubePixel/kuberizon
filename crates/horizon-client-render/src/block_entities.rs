@@ -513,6 +513,19 @@ impl BlockEntities {
     pub fn mod_container(&self, state: u32) -> Option<&Arc<ModContainer>> {
         self.mod_containers.get(&state)
     }
+    /// Gives a mod's entity just loaded at `pos`, in block state `state`, every slot of its
+    /// container (`loadAdditional`'s `NonNullList.withSize(getContainerSize())`): saved items
+    /// end at the last filled slot.
+    pub fn size_mod_container(&mut self, pos: &Pos, state: u32) {
+        let Some(slots) = self.mod_container(state).map(|c| c.slots) else {
+            return;
+        };
+        if let Some(BlockEntity::Mod(m)) = self.map.get_mut(pos)
+            && m.items.len() < slots
+        {
+            m.items.resize(slots, None);
+        }
+    }
     pub fn set_mod_fluids(&mut self, fluids: FxHashMap<u32, Arc<ModFluidTanks>>) {
         self.mod_fluids = fluids;
     }

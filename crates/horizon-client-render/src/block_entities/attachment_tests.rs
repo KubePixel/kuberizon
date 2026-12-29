@@ -234,3 +234,43 @@ fn all_retirement_paths_drop_payloads_after_the_index_guard() {
     drop(entities);
     assert_eq!(*drops.lock().unwrap(), [true; 8]);
 }
+
+/// `loadAdditional`: a mod container loaded with its last slots empty still has them all.
+#[test]
+fn a_loaded_mod_container_has_every_slot() {
+    use crate::chunk::block_entity::{ModBlockEntity, ModBlockEntityFields, ModContainer};
+    use crate::{chunk::Chunk, world::World};
+    let mut world = World::new(horizon_world::registry::BlockStateId(0), 0);
+    let pos = (1, 64, 1);
+    let loaded = || {
+        let mut chunk = Chunk::empty(0, 0);
+        chunk.set(1, 64, 1, 7);
+        let fields = ModBlockEntityFields {
+            items: vec![None; 2],
+            ..Default::default()
+        };
+        let entity = ModBlockEntity::new("test:station".into(), fields);
+        chunk.block_entities = vec![(pos, BlockEntity::Mod(Box::new(entity)))];
+        chunk
+    };
+    let slots = |world: &World| world.block_entities.get(&pos).unwrap().slots().len();
+    // Loaded before the containers are known, then after.
+    let mut chunk = loaded();
+    world.install_chunk_block_entities(&mut chunk);
+    world.chunks.insert((0, 0), Arc::new(chunk));
+    assert_eq!(slots(&world), 2);
+    let container = ModContainer {
+        slots: 10,
+        inputs: vec![],
+        outputs: vec![],
+        faces: Default::default(),
+        menu: None,
+    };
+    world
+        .block_entities
+        .set_mod_containers([(7, Arc::new(container))].into_iter().collect());
+    world.size_mod_containers();
+    assert_eq!(slots(&world), 10);
+    world.install_chunk_block_entities(&mut loaded());
+    assert_eq!(slots(&world), 10);
+}

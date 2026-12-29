@@ -676,21 +676,18 @@ impl Game<'_> {
         // The block state of a block particle, for its packet.
         let mut block_state = None;
         let options = match ty {
-            // ItemParticleOption: an item id, or a stack {id, ...}.
+            // ItemParticleOption: an item id, or a stack {id, components}.
             ParticleType::Item => {
-                let id = match field("item") {
-                    Some(Tag::String(s)) => s.to_string_lossy(),
-                    Some(Tag::Compound(c)) => {
-                        c.get(&"id".into()).and_then(string).unwrap_or_default()
+                let stack = field("item").and_then(|item| match item {
+                    Tag::String(_) => {
+                        horizon_client::save::item_from_nbt(&Tag::compound(vec![("id", item)]))
                     }
-                    _ => String::new(),
-                };
-                let id = if id.contains(':') {
-                    id
-                } else {
-                    format!("minecraft:{id}")
-                };
-                self.item_particle(&horizon_client::items::ItemStack::new(&id, 1))
+                    stack => horizon_client::save::item_from_nbt(&stack),
+                });
+                match stack {
+                    Some(stack) => self.item_particle(&stack),
+                    None => ParticleOptions::item(Vec::new()),
+                }
             }
             ParticleType::ItemSlime | ParticleType::ItemSnowball | ParticleType::ItemCobweb => {
                 self.ensure_item_particle_sprites();

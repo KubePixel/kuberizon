@@ -38,9 +38,9 @@ pub(in crate::game) struct GuestPlay {
     /// The guest's `Player.getCooldowns()` (`Game::cooldowns` for its turn).
     pub(super) cooldowns: horizon_client::cooldowns::Cooldowns,
     attack_ticks: u32,
-    /// Game time and block of the main-hand UseItemOn packet that consumed the click: the
+    /// Sequence and block of the main-hand UseItemOn packet that consumed the click: the
     /// vanilla client sends the off hand's packet only after a main-hand result that passed.
-    pub(super) consumed_main_use: Option<(i64, [i32; 3])>,
+    pub(super) consumed_main_use: Option<(i32, [i32; 3])>,
     /// The main hand's item at the guest's last tick (`Game::attack_item`).
     attack_item: Option<std::sync::Arc<str>>,
     swing: horizon_client::first_person::SwingState,
@@ -2065,16 +2065,21 @@ mod tests {
                         }),
                     );
                 };
-                // Consumed by the main hand: the off hand's packet does nothing.
-                click(game, 0, 1);
-                click(game, 1, 2);
-                assert_eq!(calls.load(SeqCst), 1);
+                // Consumed by the main hand: the off hand's packet does nothing, whenever it
+                // comes and with the main hand's UseItem between them.
+                for off in [2, 3] {
+                    calls.store(0, SeqCst);
+                    click(game, 0, 1);
+                    game.world.game_time += 5;
+                    click(game, 1, off);
+                    assert_eq!(calls.load(SeqCst), 1);
+                }
                 // Passed: the off hand is tried.
                 calls.store(0, SeqCst);
                 game.world.game_time += 10;
                 *answer.lock().unwrap() = Some(Answer::Pass);
-                click(game, 0, 3);
-                click(game, 1, 4);
+                click(game, 0, 4);
+                click(game, 1, 5);
                 assert_eq!(calls.load(SeqCst), 2);
             });
         });

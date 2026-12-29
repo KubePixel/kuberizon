@@ -1268,6 +1268,8 @@ pub struct Screen {
     /// The screen author reserves this area, as vanilla screen templates do.
     /// Without an anchor the engine uses an external gutter; if none fits,
     /// the book is refused with a diagnostic while the menu remains usable.
+    /// Set without `recipe_book`, on a menu type with a crafting grid, it is the place of the
+    /// button of the stock crafting book, which opens beside the menu as a crafting table's does.
     pub recipe_book_toggle: Option<[f32; 2]>,
 }
 

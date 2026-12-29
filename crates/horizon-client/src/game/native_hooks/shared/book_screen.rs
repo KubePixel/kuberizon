@@ -8,6 +8,27 @@ mod placement;
 #[path = "book_screen/lifecycle_tests.rs"]
 mod lifecycle_tests;
 
+#[cfg(test)]
+impl OpenNativeScreen {
+    /// A mod's screen over window `window` for a test.
+    pub(in crate::game) fn for_test(
+        key: (i32, i32, i32),
+        window: i32,
+        screen: mod_api::Screen,
+    ) -> Self {
+        Self {
+            layout_revision: 0,
+            key,
+            window,
+            block: Some("minecraft:stone".into()),
+            data: Vec::new(),
+            extra: None,
+            opening: false,
+            screen,
+        }
+    }
+}
+
 impl Game<'_> {
     /// The mod screen showing now, if any.
     pub(in crate::game) fn shown_native_screen(&self) -> Option<&OpenNativeScreen> {

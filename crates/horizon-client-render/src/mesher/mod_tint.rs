@@ -282,12 +282,6 @@ pub(super) fn ask(
     let values = tables.mod_tints.values();
     let state = &values.states[id as usize];
     let mut list = std::mem::take(&mut tints.dynamic);
-    let positional = (!particle && tints.model_data.has_tint_values())
-        .then(|| {
-            let i = usize::try_from(index).ok()?;
-            tints.model_data.tint_values(world[0], world[1], world[2])?.get(i).copied()
-        })
-        .flatten();
     let color = {
         let region = Region {
             tables,
@@ -298,26 +292,22 @@ pub(super) fn ask(
             source.color_as_terrain_particle(state, values.metadata, &region, world)
         } else {
             // `collectDynamicTintValues`: a value for this index replaces the source's colour.
-            // The client thread's answer (`block_dynamic_tint_values`) comes first, so a wasm
-            // part's values reach the mesh as the worker callback's do.
-            let dynamic = positional.or_else(|| {
-                source
-                    .uses_dynamic_tint_values()
-                    .then(|| {
-                        list.clear();
-                        source.collect_dynamic_tint_values(
-                            state,
-                            values.metadata,
-                            &region,
-                            world,
-                            &mut list,
-                        );
-                        usize::try_from(index)
-                            .ok()
-                            .and_then(|i| list.get(i).copied())
-                    })
-                    .flatten()
-            });
+            let dynamic = source
+                .uses_dynamic_tint_values()
+                .then(|| {
+                    list.clear();
+                    source.collect_dynamic_tint_values(
+                        state,
+                        values.metadata,
+                        &region,
+                        world,
+                        &mut list,
+                    );
+                    usize::try_from(index)
+                        .ok()
+                        .and_then(|i| list.get(i).copied())
+                })
+                .flatten();
             match dynamic {
                 Some(color) => color,
                 None => source.color_in_world(state, values.metadata, &region, world),

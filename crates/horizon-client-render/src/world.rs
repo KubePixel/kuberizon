@@ -375,12 +375,26 @@ impl World {
                 self.model_data.request((pos.x, pos.y, pos.z));
             }
         }
-        self.load_chunk_block_entities(key, std::mem::take(&mut chunk.block_entities));
+        let entities = std::mem::take(&mut chunk.block_entities);
+        let positions: Vec<_> = entities.iter().map(|(pos, _)| *pos).collect();
+        self.load_chunk_block_entities(key, entities);
+        for pos in positions {
+            let state = chunk.block(pos.0 & 15, pos.1, pos.2 & 15).0;
+            self.block_entities.size_mod_container(&pos, state);
+        }
         if let Some(extras) = &chunk.saved {
             for (pos, attachments) in &extras.block_entity_attachments {
                 self.block_entities
                     .restore_attachments(*pos, attachments.clone());
             }
+        }
+    }
+    /// `BlockEntities::size_mod_container` for every entity in place, once the containers are known.
+    pub fn size_mod_containers(&mut self) {
+        let positions: Vec<_> = self.block_entities.iter().map(|(pos, _)| *pos).collect();
+        for pos in positions {
+            let state = self.block(pos.0, pos.1, pos.2).0;
+            self.block_entities.size_mod_container(&pos, state);
         }
     }
     /// Queue ordinary NBT; transient transfer state is never decoded from it.

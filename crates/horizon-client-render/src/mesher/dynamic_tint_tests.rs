@@ -192,13 +192,10 @@ fn client_thread_tint_values_colour_the_face_like_the_worker_callback() {
     }
     let mut region = [[None; 3]; 3];
     region[1][1] = Some(&chunk);
-    let colours = |source: Arc<dyn BlockTintSource>, data: ModelDataRegion| {
+    let colours = |layer: TintLayer, data: ModelDataRegion| {
         let mut tables =
             MeshTables::new(&assets, &render, &facts, visibility.clone(), None).unwrap();
-        let layers = BTreeMap::from([(
-            "minecraft:oak_leaves".to_string(),
-            Arc::from([TintLayer::Source(source)]),
-        )]);
+        let layers = BTreeMap::from([("minecraft:oak_leaves".to_string(), Arc::from([layer]))]);
         tables
             .apply_tint_layers(assets.registry, &layers, Some(tint_values(assets.registry)))
             .unwrap();
@@ -241,7 +238,7 @@ fn client_thread_tint_values_colour_the_face_like_the_worker_callback() {
     });
     let mut store = ModelDataStore::default();
     assert!(store.set_tint_values((2, MIN_Y + 5, 2), MIN_Y, &[0x20_1234]));
-    let seen = colours(source.clone(), store.capture((0, 0, 0), MIN_Y));
+    let seen = colours(source.clone().into(), store.capture((0, 0, 0), MIN_Y));
     assert!(
         has(&seen, 0x20_1234),
         "the leaf with a client-thread list takes its value"
@@ -261,11 +258,15 @@ fn client_thread_tint_values_colour_the_face_like_the_worker_callback() {
         uses: true,
         asked: AtomicUsize::new(0),
     });
-    let after = colours(native.clone(), store.capture((0, 0, 0), MIN_Y));
+    let after = colours(native.clone().into(), store.capture((0, 0, 0), MIN_Y));
     assert!(has(&after, 0x20_4321) && !has(&after, 0x20_1234));
+    // A vanilla source gives way to the list as a mod's own does.
+    let vanilla = mod_api::VanillaTint::Constant(0xFF30_3030);
+    let after = colours(vanilla.into(), store.capture((0, 0, 0), MIN_Y));
+    assert!(has(&after, 0x20_4321) && has(&after, 0x30_3030));
     // Cleared, the leaf is the source's again.
     assert!(store.set_tint_values((2, MIN_Y + 5, 2), MIN_Y, &[]));
-    let cleared = colours(source, store.capture((0, 0, 0), MIN_Y));
+    let cleared = colours(source.into(), store.capture((0, 0, 0), MIN_Y));
     assert!(!has(&cleared, 0x20_4321) && has(&cleared, 0x01_0101));
 }
 

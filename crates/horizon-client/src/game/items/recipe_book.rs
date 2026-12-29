@@ -224,8 +224,8 @@ impl Game<'_> {
             return None;
         }
         // Explicitly assigned mod panels use their own identity and flags.
-        if self.mount_active() || self.native_screen_height().is_some() {
-            return None;
+        if self.mount_active() || self.native_screen_shown() {
+            return self.stock_book_grid().map(|_| BookType::Crafting);
         }
         match self.container_kind() {
             // The inventory's grid, or a crafting table's (`CraftingScreen`);
@@ -246,6 +246,30 @@ impl Game<'_> {
             }),
             _ => None,
         }
+    }
+    /// The crafting grid of an open mod screen that keeps room for the stock crafting book's
+    /// button (`Screen.recipe_book_toggle`) and names no book of its own.
+    fn stock_book_grid(&self) -> Option<horizon_client::containers::ModCrafting> {
+        if self.native_screen_book().is_some() || self.native_screen_toggle().is_none() {
+            return None;
+        }
+        horizon_client::containers::mod_menu_type(self.native_screen_menu()?)?.crafting
+    }
+    /// Whether a mod's screen shows that has a book of its own, or none.
+    fn mod_book_screen(&self) -> bool {
+        self.native_screen_shown() && self.stock_book_grid().is_none()
+    }
+    /// The slot of the crafting book's grid cell `k`, row by row.
+    pub(super) fn book_cell(&self, k: usize) -> usize {
+        self.stock_book_grid().map_or(100, |c| 300 + c.grid) + k
+    }
+    /// The slot of the crafting book's result.
+    pub(super) fn book_result(&self) -> usize {
+        self.stock_book_grid().map_or(200, |c| 300 + c.result)
+    }
+    /// The side of the crafting book's grid.
+    pub(super) fn book_side(&self) -> usize {
+        self.stock_book_grid().map_or(self.craft_size, |c| c.size)
     }
     fn book_open(&self, book: BookType) -> bool {
         self.level.recipe_book.open[book.index()]
@@ -386,7 +410,7 @@ impl Game<'_> {
 
     /// The grid size of the open crafting menu.
     fn book_grid(&self) -> (usize, usize) {
-        (self.craft_size, self.craft_size)
+        (self.book_side(), self.book_side())
     }
     /// The items the book counts (`RecipeBookComponent.updateStackedContents`):
     /// the inventory and the menu's crafting slots, as the menu engine counts them.
@@ -394,9 +418,10 @@ impl Game<'_> {
         if self.remote.is_some() {
             // A server's menu: the slots it last sent, counted the same way.
             use horizon_client::menu::{Env, Kind, Menu};
-            let table = self.craft_size == 3;
-            let grid: Vec<_> = (0..self.craft_size * self.craft_size)
-                .map(|k| self.slot_mut(100 + k).clone())
+            let side = self.book_side();
+            let table = side == 3;
+            let grid: Vec<_> = (0..side * side)
+                .map(|k| self.slot_mut(self.book_cell(k)).clone())
                 .collect();
             let mut menu = Menu::new(if table {
                 Kind::Crafting
@@ -564,18 +589,17 @@ impl Game<'_> {
         for s in self.inventory.iter().flatten() {
             (&s.item, s.count, s.damage).hash(&mut h);
         }
-        for slot in [
-            100usize, 101, 102, 103, 104, 105, 106, 107, 108, 300, 301, 302,
-        ] {
-            let stack =
-                if slot < 109 && self.active_book() == Some(BookType::Crafting) || slot >= 300 {
-                    self.slot_mut(slot).clone()
-                } else {
-                    None
-                };
+        let side = self.book_side();
+        let slots: Vec<usize> = if self.active_book() == Some(BookType::Crafting) {
+            (0..side * side).map(|k| self.book_cell(k)).collect()
+        } else {
+            vec![300, 301, 302]
+        };
+        for slot in slots {
+            let stack = self.slot_mut(slot).clone();
             stack.map(|s| (s.item, s.count)).hash(&mut h);
         }
-        self.craft_size.hash(&mut h);
+        side.hash(&mut h);
         self.recipe_ui.client_version.hash(&mut h);
         self.book_filtering(book_type).hash(&mut h);
         self.recipe_ui.tab.map(|t| format!("{t:?}")).hash(&mut h);
@@ -776,6 +800,11 @@ impl Game<'_> {
     }
     /// The green book button's top-left corner.
     fn book_button_pos(&self, book: BookType, ox: f32, batch: &HudBatch) -> (f32, f32) {
+        if self.stock_book_grid().is_some()
+            && let Some([x, y]) = self.native_screen_toggle()
+        {
+            return (ox + x, self.inventory_origin(batch).1 + y);
+        }
         let mid = (batch.height / 2.0).floor();
         match book {
             BookType::Crafting if self.craft_size == 2 => (ox + 104.0, mid - 22.0),
@@ -813,7 +842,7 @@ impl Game<'_> {
     /// A click while a screen with a recipe book is open; true when the book
     /// used it.
     pub(super) fn recipe_book_click(&mut self, right: bool) -> bool {
-        if self.native_screen_shown() {
+        if self.mod_book_screen() {
             return self.mod_book_click(right);
         }
         let Some(book_type) = self.active_book() else {
@@ -1035,7 +1064,7 @@ impl Game<'_> {
         );
     }
     pub(super) fn recipe_book_flags(&self) -> Option<(bool, bool)> {
-        if self.native_screen_shown() {
+        if self.mod_book_screen() {
             return self.mod_book_flags();
         }
         let book = self.active_book()?;
@@ -1051,7 +1080,7 @@ impl Game<'_> {
         if self.pad.menu.held != [false; 2] {
             return;
         }
-        if self.native_screen_shown() {
+        if self.mod_book_screen() {
             if self.mod_book_open() && !self.spectator() {
                 self.recipe_ui.custom.turn_page(next);
             }
@@ -1176,7 +1205,7 @@ impl Game<'_> {
     /// recipes, page arrows, the craftable filter and the tabs (GUI pixels;
     /// the search box registers itself as a field).
     pub(super) fn recipe_book_targets(&self) -> Vec<horizon_client::widgets::Target> {
-        if self.native_screen_shown() {
+        if self.mod_book_screen() {
             return self.mod_book_targets();
         }
         use horizon_client::widgets::{Kind, Target};
@@ -1248,7 +1277,7 @@ impl Game<'_> {
     /// The open screen's book for `hasClickedOutside`: (visible, selected tab
     /// hovered); None when the screen has no book.
     pub(super) fn recipe_book_area(&self, batch: &HudBatch) -> Option<(bool, bool)> {
-        if self.native_screen_shown() {
+        if self.mod_book_screen() {
             return self.mod_book_area(batch);
         }
         let book = self.active_book()?;
@@ -1267,7 +1296,11 @@ impl Game<'_> {
     /// The grid, result and furnace slots clicks on which end a ghost recipe.
     fn is_book_slot(&self, book: BookType, slot: usize) -> bool {
         match book {
-            BookType::Crafting => (100..109).contains(&slot) || slot == 200,
+            BookType::Crafting => {
+                let first = self.book_cell(0);
+                let cells = self.stock_book_grid().map_or(9, |c| c.size * c.size);
+                (first..first + cells).contains(&slot) || slot == self.book_result()
+            }
             _ => (300..303).contains(&slot),
         }
     }
@@ -1873,8 +1906,9 @@ impl Game<'_> {
 
     /// `fillGhostRecipe`: the recipe's ingredients faded into the slots.
     fn fill_ghost(&mut self, book_type: BookType, entry: &Entry) {
-        let grid = self.craft_size;
-        let fuel_empty = self.slot_mut(301).is_none();
+        let grid = self.book_side();
+        let (first, result) = (self.book_cell(0), self.book_result());
+        let fuel_empty = book_type != BookType::Crafting && self.slot_mut(301).is_none();
         let Some(book) = self.recipe_ui.book.as_ref() else {
             return;
         };
@@ -1883,9 +1917,9 @@ impl Game<'_> {
             .into_iter()
             .map(|g| Ghost {
                 slot: match (g.target, book_type) {
-                    (GhostTarget::Result, BookType::Crafting) => 200,
+                    (GhostTarget::Result, BookType::Crafting) => result,
                     (GhostTarget::Result, _) => 302,
-                    (GhostTarget::Grid(i), _) => 100 + i,
+                    (GhostTarget::Grid(i), _) => first + i,
                     (GhostTarget::Input, _) => 300,
                     (GhostTarget::Fuel, _) => 301,
                 },
@@ -1900,7 +1934,7 @@ impl Game<'_> {
 
     /// The book button, ghost recipe and open book, returning its deferred tooltip.
     pub(super) fn draw_recipe_book(&mut self, batch: &mut HudBatch) -> Option<Vec<(Text, u32)>> {
-        if self.native_screen_shown() {
+        if self.mod_book_screen() {
             return self.draw_mod_book(batch);
         }
         let book_type = self.active_book()?;
@@ -2026,7 +2060,7 @@ impl Game<'_> {
             return;
         }
         let (ox, oy) = self.inventory_origin(batch);
-        let big_result = book_type != BookType::Crafting || self.craft_size == 3;
+        let big_result = book_type != BookType::Crafting || self.book_side() == 3;
         let ghosts: Vec<GhostView> = self
             .recipe_ui
             .ghost
@@ -2048,7 +2082,7 @@ impl Game<'_> {
     /// `slot` now, cycling like its draw; only while the open book is visible
     /// (`RecipeBookComponent.extractTooltip`).
     pub(super) fn ghost_stack(&self, slot: usize) -> Option<ItemStack> {
-        if self.native_screen_shown() {
+        if self.mod_book_screen() {
             if !self.mod_book_open() {
                 return None;
             }

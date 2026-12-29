@@ -571,15 +571,18 @@ impl Game<'_> {
                 let hand = if p.hand == 1 { Hand::Off } else { Hand::Main };
                 // `Minecraft.startUseItem` stops at the first hand whose result consumes the
                 // click, but a mod Part's answer exists only here: the client sent the off
-                // hand's packet behind a main-hand one this server already consumed.
-                let now = self.world.game_time;
+                // hand's packet behind a main-hand one this server already consumed. The two
+                // belong to one click by their sequences, at most the main hand's UseItem
+                // between them; the ticks they arrive in say nothing.
                 if hand == Hand::Off
                     && self
                         .lan
                         .as_ref()
                         .and_then(|h| h.play.get(&conn))
                         .and_then(|p| p.consumed_main_use)
-                        .is_some_and(|(t, pos)| pos == hit.pos && now.saturating_sub(t) <= 1)
+                        .is_some_and(|(main, pos)| {
+                            pos == hit.pos && (1..=2).contains(&p.sequence.wrapping_sub(main))
+                        })
                 {
                     return;
                 }
@@ -589,7 +592,7 @@ impl Game<'_> {
                 if hand == Hand::Main
                     && let Some(play) = self.lan.as_mut().and_then(|h| h.play.get_mut(&conn))
                 {
-                    play.consumed_main_use = consumed.then_some((now, hit.pos));
+                    play.consumed_main_use = consumed.then_some((p.sequence, hit.pos));
                 }
             }
             S::UseItem(p) => {

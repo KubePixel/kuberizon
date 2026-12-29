@@ -1433,7 +1433,7 @@ mod tests {
         let mut camel = Mob::new(8, t, Vec3::new(0.5, 300.0, 0.5), 0.0);
         camel.set_saddle(Some(ItemStack::new("minecraft:saddle", 1)));
         game.mobs[0] = camel;
-        let mut drive = |game: &mut Game, jump| {
+        let drive = |game: &mut Game, jump| {
             game.mobs[0].on_ground = true;
             let from = game.mobs[0].position;
             game.drive_mount(0, Keys::default(), jump);

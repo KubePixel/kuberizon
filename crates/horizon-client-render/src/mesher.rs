@@ -1643,6 +1643,17 @@ impl MeshTables {
         {
             return Some(colour);
         }
+        // The client thread's answer (`block_dynamic_tint_values`) replaces any source's colour,
+        // so a wasm part's values reach the mesh as the worker callback's do.
+        if !particle && tints.model_data.has_tint_values() {
+            let [cx, cz, base_y] = tints.origin;
+            let values = tints
+                .model_data
+                .tint_values(cx * 16 + x, base_y + y, cz * 16 + z);
+            if let Some(&colour) = values.and_then(|v| v.get(index as usize)) {
+                return Some(colour & 0xFF_FFFF);
+            }
+        }
         let Tint::Mod(slot) = info.tints[0] else {
             let tint = info.tints[(index as usize).min(1)];
             if particle && tint == Tint::GrassBlock {

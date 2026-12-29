@@ -1233,6 +1233,8 @@ impl LevelAccess for GameLevel<'_> {
         {
             entity.clean_stacks(&self.items.component_defaults);
             self.world.block_entities.insert(key, entity);
+            let state = self.world.block(key.0, key.1, key.2).0;
+            self.world.block_entities.size_mod_container(&key, state);
         }
         self.emit(LevelEvent::BlockEntityLoaded { pos, tag });
     }
