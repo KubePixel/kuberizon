@@ -12,7 +12,7 @@ impl Game<'_> {
         let Target::Cart(id) = self.native_entity_target(cart.entity())? else {
             return None;
         };
-        self.carts.iter().position(|c| c.id == id)
+        self.carts.seek_index(|c| c.id == id)
     }
 
     fn native_minecart(&self, cart: MinecartRef) -> Option<&Minecart> {

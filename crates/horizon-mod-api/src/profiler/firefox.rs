@@ -116,7 +116,6 @@ fn encode_limited(report: &Report, limit: usize) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::__private::profiler::Record;
     use serde_json::{Value, json};
     fn fixed_report() -> Report {
         let mut report = Report {
@@ -124,20 +123,12 @@ mod tests {
             ..Report::default()
         };
         for nanoseconds in [2, 8, 8] {
-            report.record(Record {
-                mod_id: "a\"\\\n\t\u{1}é",
-                hook: "tick",
-                part: Some("Energy"),
-                nanoseconds,
-            });
+            let key = ("a\"\\\n\t\u{1}é", "tick", Some("Energy"));
+            report.calls.entry(key).or_default().record(nanoseconds);
         }
         for _ in 0..2 {
-            report.record(Record {
-                mod_id: "z",
-                hook: "part",
-                part: None,
-                nanoseconds: u64::MAX,
-            });
+            let key = ("z", "part", None);
+            report.calls.entry(key).or_default().record(u64::MAX);
         }
         report
     }
@@ -214,12 +205,9 @@ mod tests {
         assert!(encode_limited(&report, bytes.len() - 1).is_err());
         assert_eq!(encode_limited(&report, bytes.len()).unwrap(), bytes);
         let mut oversized = Report::default();
-        oversized.record(Record {
-            mod_id: Box::leak("m".repeat(8_388_608).into_boxed_str()),
-            hook: "h",
-            part: None,
-            nanoseconds: 1,
-        });
+        let long: &str = Box::leak("m".repeat(8_388_608).into_boxed_str());
+        let calls = oversized.calls.entry((long, "h", None)).or_default();
+        calls.record(1);
         assert!(encode(&oversized).unwrap_err().contains("8388608 bytes"));
         let profile: Value = serde_json::from_slice(&encode(&Report::default()).unwrap()).unwrap();
         assert_eq!(profile["threads"][0]["markers"]["data"], json!([]));

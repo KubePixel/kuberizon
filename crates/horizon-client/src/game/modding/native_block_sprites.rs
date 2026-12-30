@@ -237,7 +237,7 @@ impl Game<'_> {
         use super::commands::Target;
         match self.native_client_entity_target(entity)? {
             Target::Player => self.player_model.as_ref(),
-            Target::Mob(id) => self.mobs.iter().find(|m| m.id == id && !m.removed),
+            Target::Mob(id) => self.mobs.seek(|m| m.id == id).filter(|m| !m.removed),
             _ => None,
         }
     }

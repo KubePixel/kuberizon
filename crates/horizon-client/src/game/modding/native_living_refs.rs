@@ -136,14 +136,11 @@ impl Game<'_> {
     /// copy its server's packets keep (synced data, attributes, equipment, effects sent to it,
     /// swings). Only the reads that answer from that copy take it.
     pub(super) fn native_living_view_target(&self, living: LivingRef) -> Option<Target> {
-        if let Some(target) = self.native_living_read_target(living) {
-            return Some(target);
-        }
         if self.is_logical_server() {
-            return None;
+            return self.native_living_target(living);
         }
         match self.native_client_entity_target(living.entity())? {
-            t @ (Target::Mob(_) | Target::Stand(_) | Target::Dragon(_)) => Some(t),
+            t @ (Target::Player | Target::Mob(_) | Target::Stand(_) | Target::Dragon(_)) => Some(t),
             _ => None,
         }
     }
@@ -345,8 +342,8 @@ impl Game<'_> {
             Target::Player | Target::Guest(_) => Some("minecraft:player"),
             Target::Mob(id) => self
                 .mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)
                 .map(|m| m.kind.id.as_str()),
             Target::Stand(_) => Some("minecraft:armor_stand"),
             Target::Dragon(_) => Some("minecraft:ender_dragon"),
@@ -366,7 +363,7 @@ impl Game<'_> {
             Target::Player => self.player.as_ref()?,
             Target::Guest(conn) => self.command_guest(conn)?.motion.as_deref()?,
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 if let Some((map, key)) = self.mob_unmapped_attribute(m, name) {
                     let handle = map.lookup(Some(&key))?;
                     return Some(attribute_modifiers(
@@ -385,7 +382,7 @@ impl Game<'_> {
                     .map(attribute_modifiers);
             }
             Target::Stand(id) => {
-                let a = self.armor_stands.iter().find(|a| a.id == id)?;
+                let a = self.armor_stands.seek(|a| a.id == id)?;
                 return a
                     .live
                     .modifiers(catalog, "minecraft:armor_stand", name, Vec::new)
@@ -433,7 +430,7 @@ impl Game<'_> {
             Target::Player => self.player.as_ref()?,
             Target::Guest(conn) => self.command_guest(conn)?.motion.as_deref()?,
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 if let Some((map, key)) = self.mob_unmapped_attribute(m, name) {
                     return map.value(Some(key), kind).ok();
                 }
@@ -445,7 +442,7 @@ impl Game<'_> {
                 });
             }
             Target::Stand(id) => {
-                let a = self.armor_stands.iter().find(|a| a.id == id)?;
+                let a = self.armor_stands.seek(|a| a.id == id)?;
                 return a
                     .live
                     .read(catalog, "minecraft:armor_stand", name, kind, Vec::new);
@@ -482,7 +479,7 @@ impl Game<'_> {
                 Some(self.can_use_portal_of(p, g.vehicle.is_some(), g.sleeping))
             }
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 Some(self.mob_portal_eligible(m))
             }
             _ => None,
@@ -503,7 +500,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_living_read_target(living)? else {
             return None;
         };
-        let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+        let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
         let [min, max] = self.entity_bounding_box(target)?;
         let bounds = horizon_core::geometry::Aabb::new(
             horizon_core::geometry::Vec3::new(min[0], min[1], min[2]),
@@ -521,7 +518,7 @@ impl Game<'_> {
     pub(super) fn living_can_freeze(&self, living: LivingRef) -> Option<bool> {
         match self.native_living_view_target(living)? {
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 let w = self.mob_world_base(&[]);
                 Some(horizon_client::mobs::ai::can_freeze(m, &w))
             }
@@ -540,7 +537,7 @@ impl Game<'_> {
     pub(super) fn living_can_breathe_underwater(&self, living: LivingRef) -> Option<bool> {
         match self.native_living_read_target(living)? {
             Target::Mob(id) => Some(horizon_client::mobs::ai::type_breathes_under_water(
-                &self.mobs.iter().find(|m| m.id == id && !m.removed)?.kind,
+                &self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?.kind,
                 self.entity_type_tags(),
             )),
             Target::Player | Target::Guest(_) => Some(self.player_breathes_under_water()),
@@ -579,16 +576,12 @@ impl Game<'_> {
             Target::Guest(conn) => Some(self.command_guest(conn)?.health),
             Target::Mob(id) => self
                 .mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)
                 .map(|m| m.health),
             // An armor stand carries the fixed 20 the game gives it: lava
             // does not hurt it and splash water reads the very field.
-            Target::Stand(id) => self
-                .armor_stands
-                .iter()
-                .find(|a| a.id == id)
-                .map(|a| a.health),
+            Target::Stand(id) => self.armor_stands.seek(|a| a.id == id).map(|a| a.health),
             Target::Dragon(id) => self
                 .dragon
                 .as_ref()
@@ -613,8 +606,8 @@ impl Game<'_> {
                 .map(|max| max as f32),
             Target::Mob(id) => self
                 .mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)
                 .map(|m| m.attrs.max_health),
             Target::Stand(_) => Some(20.0),
             Target::Dragon(_) => self.dragon.as_ref().map(|d| d.max_health),
@@ -751,7 +744,7 @@ impl Game<'_> {
                 Some(self.guest_death_message(conn, me))
             }
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id)?.clone();
+                let m = self.mobs.seek(|m| m.id == id)?.clone();
                 // As `mob_died` credits the player behind the kill.
                 let killer = (self.last_hurt_by_player.get(&id).copied())
                     .filter(|_| m.ai.last_hurt_by_player > 0)
@@ -779,7 +772,7 @@ impl Game<'_> {
                 .kill_credit(self.world.game_time)
                 .and_then(|id| self.entity(id)),
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 let who =
                     m.ai.last_hurt_by
                         .filter(|_| m.age as i32 - m.ai.last_hurt_by_time <= 100)?;
@@ -861,12 +854,11 @@ impl Game<'_> {
                 )
             }
             Target::Mob(id) => {
-                self.mobs.iter().find(|m| m.id == id)?.equipment_stacks()[slot as usize].clone()
+                self.mobs.seek(|m| m.id == id)?.equipment_stacks()[slot as usize].clone()
             }
             Target::Stand(id) => self
                 .armor_stands
-                .iter()
-                .find(|a| a.id == id)?
+                .seek(|a| a.id == id)?
                 .equipment
                 .get(slot as usize)
                 .cloned(),
@@ -1223,7 +1215,7 @@ impl Game<'_> {
         // `LivingEntity.onEquipItem` for the entities that keep no equip state
         // of their own: the stand and the dragon (not silent, never spectators).
         let (old, at, first_tick) = match t {
-            Target::Stand(id) => self.armor_stands.iter().find(|a| a.id == id).map(|a| {
+            Target::Stand(id) => self.armor_stands.seek(|a| a.id == id).map(|a| {
                 (
                     a.equipment.get(slot as usize).cloned(),
                     a.position,
@@ -1399,8 +1391,8 @@ impl Game<'_> {
         };
         let Some(horse) = self
             .mobs
-            .iter()
-            .find(|m| m.id == id && m.is_tamable())
+            .seek(|m| m.id == id)
+            .filter(|m| m.is_tamable())
             .map(|m| horizon_client::mobs::equine::is_equine(m.species()))
         else {
             return false;
@@ -1452,7 +1444,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_living_view_target(living)? else {
             return None;
         };
-        let mob = self.mobs.iter().find(|m| m.id == id && m.is_tamable())?;
+        let mob = self.mobs.seek(|m| m.id == id).filter(|m| m.is_tamable())?;
         Some(horizon_client::lan::playerdata::ints_uuid(mob.extra.owner?))
     }
     /// The mob a handle names, when it is a `TamableAnimal` or an `AbstractHorse`.
@@ -1460,7 +1452,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_living_target(living)? else {
             return None;
         };
-        self.mobs.iter().find(|m| m.id == id && m.is_tamable())
+        self.mobs.seek(|m| m.id == id).filter(|m| m.is_tamable())
     }
     /// Runs `f` as the player `target` names: the one acting now, or a guest
     /// in the level in place through `as_guest` (`native_as_player`). False

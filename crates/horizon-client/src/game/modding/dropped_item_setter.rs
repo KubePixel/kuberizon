@@ -23,7 +23,7 @@ impl Game<'_> {
                 .stage_tick_item(id, (stack.count != 0).then_some(stack))
                 .unwrap_or(false);
         }
-        let Some(i) = self.dropped.iter().position(|e| e.id == id) else {
+        let Some(i) = self.dropped.seek_index(|e| e.id == id) else {
             return false;
         };
         if stack.count == 0 {

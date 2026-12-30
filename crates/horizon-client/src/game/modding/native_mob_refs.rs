@@ -46,8 +46,7 @@ impl Game<'_> {
                 return false;
             };
             self.mobs
-                .iter()
-                .find(|state| state.id == id)
+                .seek(|state| state.id == id)
                 .is_some_and(|state| self.native_mob_valid_target(state, kind))
         });
         // Cancellation leaves the newly loaded mob's target unchanged.
@@ -114,7 +113,7 @@ impl Game<'_> {
         }
         match target {
             Target::Mob(id) => {
-                let Some(other) = self.mobs.iter().find(|m| m.id == id && !m.removed) else {
+                let Some(other) = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed) else {
                     return false;
                 };
                 let seen = [super::creatures::seen(
@@ -164,7 +163,7 @@ impl Game<'_> {
         use horizon_core::geometry::Axis;
         let (bounds, team) = match target {
             Target::Mob(id) => {
-                let Some(other) = self.mobs.iter().find(|m| m.id == id && !m.removed) else {
+                let Some(other) = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed) else {
                     return false;
                 };
                 if !other.alive() || other.invulnerable_flag || other.species() == Species::Warden {
@@ -225,7 +224,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        let mob = self.mobs.iter().find(|m| m.id == id)?;
+        let mob = self.mobs.seek(|m| m.id == id)?;
         Some(self.mob_portal_eligible(mob))
     }
 
@@ -238,7 +237,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return self.native_dragon_target(mob.entity());
         };
-        let mob = self.mobs.iter().find(|m| m.id == id)?;
+        let mob = self.mobs.seek(|m| m.id == id)?;
         let target = brain_target(mob).unwrap_or(mob.ai.target)?;
         let target_id = match target {
             Who::Mob(id) => id,
@@ -267,7 +266,7 @@ impl Game<'_> {
         let Some(Target::Mob(id)) = self.native_entity_target(mob.entity()) else {
             return self.native_dragon_set_target(mob.entity(), target);
         };
-        let Some(mob_state) = self.mobs.iter().find(|m| m.id == id) else {
+        let Some(mob_state) = self.mobs.seek(|m| m.id == id) else {
             return false;
         };
         if mob_state.refuses_set_target() {
@@ -288,7 +287,7 @@ impl Game<'_> {
             let Some(kind) = self.native_entity_target(target.entity()) else {
                 return false;
             };
-            let Some(state) = self.mobs.iter().find(|m| m.id == id) else {
+            let Some(state) = self.mobs.seek(|m| m.id == id) else {
                 return false;
             };
             if !self.native_mob_valid_target(state, kind) {
@@ -386,7 +385,7 @@ impl Game<'_> {
         let Some(Target::Mob(id)) = self.native_entity_target(mob.entity()) else {
             return false;
         };
-        let Some(m) = self.mobs.iter().find(|m| m.id == id && !m.removed) else {
+        let Some(m) = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed) else {
             return false;
         };
         if !horizon_client::mobs::ai::writes_brain_target(m) {
@@ -408,7 +407,7 @@ impl Game<'_> {
     fn native_mob_flag(&self, mob: MobRef, flag: MobFlag) -> Option<bool> {
         match self.native_entity_target(mob.entity())? {
             Target::Mob(id) => {
-                let mob = self.mobs.iter().find(|m| m.id == id)?;
+                let mob = self.mobs.seek(|m| m.id == id)?;
                 Some(match flag {
                     MobFlag::Aggressive => mob.ai.aggressive,
                     MobFlag::Persistent => mob.persistent,
@@ -477,8 +476,7 @@ impl Game<'_> {
             return None;
         };
         self.mobs
-            .iter()
-            .find(|m| m.id == id)
+            .seek(|m| m.id == id)
             .map(mobs::ai::requires_custom_persistence)
     }
 
@@ -490,14 +488,17 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        Some(self.mobs.iter().find(|m| m.id == id && !m.removed)?.no_ai)
+        Some(self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?.no_ai)
     }
     /// Fabric's `EntityLoadData.spawnReason`.
     pub(super) fn mob_spawn_reason(&self, mob: MobRef) -> Option<mod_api::SpawnReason> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        self.mobs.iter().find(|m| m.id == id && !m.removed)?.spawn_reason
+        self.mobs
+            .seek(|m| m.id == id)
+            .filter(|m| !m.removed)?
+            .spawn_reason
     }
 
     /// `Mob.setNoAi`: whether the mob's own AI runs. With no AI the mob
@@ -524,8 +525,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .ai
                 .no_action_time,
         )
@@ -634,8 +635,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .ai
                 .home_position(),
         )
@@ -649,8 +650,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .ai
                 .home
                 .map_or(-1, |(_, radius)| radius),
@@ -665,8 +666,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .ai
                 .home
                 .is_some(),
@@ -697,8 +698,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .ai
                 .is_within_home(at),
         )
@@ -712,8 +713,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .extra
                 .left_handed,
         )
@@ -740,7 +741,7 @@ impl Game<'_> {
             return false;
         };
         let shears = ItemStack::new("minecraft:shears", 1);
-        match self.mobs.iter().position(|m| m.id == id && !m.removed) {
+        match self.mobs.seek_index(|m| m.id == id && !m.removed) {
             Some(i) => self.shear_mob(i, &shears),
             None => false,
         }
@@ -765,7 +766,12 @@ impl Game<'_> {
             mobs::piglin::finish_conversion_drops(piglin, &mut events);
         }
         let _ = self.handle_mob_events(events);
-        let Some(from) = self.mobs.iter().find(|m| m.id == id && !m.removed).cloned() else {
+        let Some(from) = self
+            .mobs
+            .seek(|m| m.id == id)
+            .filter(|m| !m.removed)
+            .cloned()
+        else {
             return false;
         };
         self.convert_to(
@@ -787,8 +793,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .can_pick_up_loot(),
         )
     }

@@ -20,12 +20,16 @@ mod dragon_query;
 mod roll_loot_tests;
 #[path = "native_entity_refs/save_lending.rs"]
 mod save_lending;
+#[cfg(test)]
+#[path = "native_entity_refs/seek_tests.rs"]
+mod seek_tests;
 use super::{
     Game,
     commands::Target,
     entity::{Entity as _, entity_lists_of, for_each_entity},
     transactions::After,
 };
+use horizon_client::join_seq::residency::{Kind, table::EntityLookup};
 use horizon_core::geometry::{Aabb, Vec3};
 use horizon_items::items::ItemStack;
 use horizon_world::registry::BlockStateId;
@@ -236,14 +240,16 @@ impl Game<'_> {
         if id == remote.entity_id {
             return self.player.as_ref().map(|_| Target::Player);
         }
-        // The server tracks the dragon alone; its parts are the client's own copies of it.
-        if let Some(part) = self.level_dragon_part(entity.id()) {
-            return Some(part);
-        }
-        remote.tracked(id)?;
-        match self.level_entity(id)? {
-            Target::Mob(mob) if !self.mobs.iter().any(|m| m.id == mob && !m.removed) => None,
-            target => Some(target),
+        let EntityLookup::Found { location, value } = self.server_resident_entity(entity.id())
+        else {
+            return None;
+        };
+        (location.owner.dimension == self.dim.key()).then_some(())?;
+        match location.owner.kind {
+            // The server tracks the dragon alone; its parts are the client's own copies of it.
+            Kind::DragonPart => Some(value),
+            Kind::Player | Kind::Hook => None,
+            _ => remote.tracked(id).map(|_| value),
         }
     }
     /// What a handle names for a read that works on both sides: the server's
@@ -299,8 +305,8 @@ impl Game<'_> {
             // A mod entity whose `EntityPart::hit_parts` declared a hittable part this tick.
             Target::Mob(id) => self
                 .mobs
-                .iter()
-                .any(|m| m.id == id && !m.extra.hit_parts.is_empty()),
+                .seek(|m| m.id == id)
+                .is_some_and(|m| !m.extra.hit_parts.is_empty()),
             _ => false,
         })
     }

@@ -38,7 +38,7 @@ impl Game<'_> {
                 true
             }
             Some(Target::Stand(id)) => {
-                let Some(index) = self.armor_stands.iter().position(|stand| stand.id == id) else {
+                let Some(index) = self.armor_stands.seek_index(|stand| stand.id == id) else {
                     return false;
                 };
                 let stand = &self.armor_stands[index];
@@ -58,7 +58,7 @@ impl Game<'_> {
                 true
             }
             Some(Target::Item(id)) => {
-                let Some(index) = self.dropped.iter().position(|item| item.id == id) else {
+                let Some(index) = self.dropped.seek_index(|item| item.id == id) else {
                     return false;
                 };
                 let immune = self

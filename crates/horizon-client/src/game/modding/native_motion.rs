@@ -55,18 +55,20 @@ impl Game<'_> {
         let Some([x, y, z]) = finite_velocity(velocity) else {
             return false;
         };
-        let (Some(id), false) = (self.riding, self.player.as_ref().is_none_or(|p| p.spectator))
-        else {
+        let (Some(id), false) = (
+            self.riding,
+            self.player.as_ref().is_none_or(|p| p.spectator),
+        ) else {
             return false;
         };
         let v = horizon_core::geometry::Vec3::new(x, y, z);
         if self.controls_boat(id)
-            && let Some(i) = self.boats.iter().position(|b| b.id == id)
+            && let Some(i) = self.boats.seek_index(|b| b.id == id)
         {
             self.boats.update(i, |b| b.velocity = v);
             return true;
         }
-        if let Some(i) = self.mobs.iter().position(|m| m.id == id && self.drives(m)) {
+        if let Some(i) = self.mobs.seek_index(|m| m.id == id && self.drives(m)) {
             self.mobs[i].velocity = v;
             return true;
         }

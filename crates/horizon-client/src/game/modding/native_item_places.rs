@@ -36,7 +36,7 @@ impl Game<'_> {
         let container = |c: &super::minecarts::Minecart| c.id == id && c.kind.slots() > 0;
         let position = if let Some(c) = self.carts.iter().find(|c| container(c)) {
             at(&c.position)
-        } else if let Some(b) = self.boats.iter().find(|b| b.id == id && b.chest) {
+        } else if let Some(b) = self.boats.seek(|b| b.id == id).filter(|b| b.chest) {
             at(&b.position)
         } else {
             let m = self
@@ -58,7 +58,7 @@ impl Game<'_> {
         if let Some(super::BlockEntity::Chest(open)) = self.world.block_entities.get_mut(&key) {
             return Some(edit(open, position));
         }
-        let i = self.boats.iter().position(|b| b.id == id)?;
+        let i = self.boats.seek_index(|b| b.id == id)?;
         Some(self.boats.update(i, |b| edit(&mut b.items, position)))
     }
     /// Whether this game simulates a world: a client's copy has no places to write.
@@ -115,8 +115,8 @@ impl Game<'_> {
         self.entity_automation_size(entity).or_else(|| {
             let m = self
                 .mobs
-                .iter()
-                .find(|m| m.id == entity && m.extra.chested)?;
+                .seek(|m| m.id == entity)
+                .filter(|m| m.extra.chested)?;
             Some(super::mount_menu::mount_columns(m) * 3)
         })
     }
@@ -127,11 +127,11 @@ impl Game<'_> {
         if self.remote.is_some() {
             return None;
         }
-        if let Some(c) = self.carts.iter().find(|c| c.id == entity) {
+        if let Some(c) = self.carts.seek(|c| c.id == entity) {
             let container = c.kind.slots() > 0;
             return container.then_some(c.items.len());
         }
-        let b = self.boats.iter().find(|b| b.id == entity)?;
+        let b = self.boats.seek(|b| b.id == entity)?;
         b.chest.then_some(b.items.len())
     }
     /// How many equipment slots living entity `entity`'s [`ENTITY_ITEMS`](mod_api::ENTITY_ITEMS)
@@ -145,8 +145,11 @@ impl Game<'_> {
         if !self.places_simulated() {
             return None;
         }
-        (self.mobs.iter().any(|m| m.id == entity && !m.removed)
-            || self.armor_stands.iter().any(|a| a.id == entity))
+        (self
+            .mobs
+            .seek(|m| m.id == entity)
+            .is_some_and(|m| !m.removed)
+            || self.armor_stands.seek(|a| a.id == entity).is_some())
         .then_some(7)
     }
     /// `EntityType.is(TagKey)`: whether `entity_type` (`minecraft:player`) is in the entity
@@ -169,7 +172,10 @@ impl Game<'_> {
     /// `SpawnEggItem.byId(type)`: the spawn egg item of entity type `entity`. The item named
     /// `<type>_spawn_egg` when it exists and spawns that type, else the first item (by id) whose
     /// `minecraft:entity_data` names it.
-    pub(super) fn spawn_egg_for(&self, entity: &mod_api::Identifier) -> Option<mod_api::Identifier> {
+    pub(super) fn spawn_egg_for(
+        &self,
+        entity: &mod_api::Identifier,
+    ) -> Option<mod_api::Identifier> {
         let entity = entity.to_string();
         let entries = self.res.item_defaults().entries();
         fn spawns(data: &serde_json::Value) -> Option<&str> {
@@ -285,7 +291,7 @@ impl Game<'_> {
             return stack.count - rest.count;
         }
         if let ItemPlace::ItemEntity { id } = place {
-            let Some(e) = self.dropped.iter().find(|e| e.id == *id) else {
+            let Some(e) = self.dropped.seek(|e| e.id == *id) else {
                 return 0;
             };
             let at = [e.position.x, e.position.y, e.position.z];
@@ -415,7 +421,7 @@ impl Game<'_> {
             return took;
         }
         if let ItemPlace::ItemEntity { id } = place {
-            let Some(e) = self.dropped.iter().find(|e| e.id == *id) else {
+            let Some(e) = self.dropped.seek(|e| e.id == *id) else {
                 return 0;
             };
             let took = taken(Some(&e.stack));
@@ -494,10 +500,10 @@ impl Game<'_> {
         if !self.places_simulated() {
             return None;
         }
-        if let Some(mob) = self.mobs.iter().find(|m| m.id == entity && !m.removed) {
+        if let Some(mob) = self.mobs.seek(|m| m.id == entity).filter(|m| !m.removed) {
             return Some(mob.equipment_stacks().get(slot as usize).cloned());
         }
-        let stand = self.armor_stands.iter().find(|a| a.id == entity)?;
+        let stand = self.armor_stands.seek(|a| a.id == entity)?;
         Some(stand.equipment.get(slot as usize).cloned())
     }
     /// The equipment write `set_equipment` makes (arismoko/horizon#932), deferred: whether it

@@ -23,4 +23,6 @@ it.
   never holds arguments, player data or world data.
 - Timings are inclusive (an outer call includes the calls inside it) and add up over the whole process: they are
   totals, not a trace of each call or a sampling profile.
+- Every call is counted, however long the measurement runs. Only calls beyond 4,096 open at once on one thread, or on
+  a thread beyond the first 64, are left out, and the file and the summary say how many were dropped.
 - Only native mods' calls are measured.

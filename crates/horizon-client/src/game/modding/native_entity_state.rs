@@ -87,7 +87,7 @@ impl Game<'_> {
         Some(match target {
             Target::Player => Body::Player(self.player.as_ref()?),
             Target::Guest(conn) => Body::Player(self.command_guest(conn)?.motion.as_deref()?),
-            Target::Mob(id) => Body::Mob(self.mobs.iter().find(|m| m.id == id)?),
+            Target::Mob(id) => Body::Mob(self.mobs.seek(|m| m.id == id)?),
             t => Body::Other(t),
         })
     }
@@ -101,8 +101,7 @@ impl Game<'_> {
                 // Another player's FLAG_SHIFT_KEY_DOWN, as the server synced it.
                 Target::Mob(id) => self
                     .mobs
-                    .iter()
-                    .find(|m| m.id == id)
+                    .seek(|m| m.id == id)
                     .is_some_and(|m| &*m.kind.id == "minecraft:player" && m.extra.crouching),
                 _ => false,
             });
@@ -126,7 +125,7 @@ impl Game<'_> {
             && let Some(Target::Mob(id)) =
                 self.native_living_view_target(mod_api::LivingRef::new(entity))
         {
-            return Some(self.mobs.iter().find(|m| m.id == id)?.extra.sprinting);
+            return Some(self.mobs.seek(|m| m.id == id)?.extra.sprinting);
         }
         Some(match self.native_own_state_body(entity)? {
             Body::Player(p) => p.sprinting,
@@ -182,7 +181,7 @@ impl Game<'_> {
         {
             self.native_client_tracked(entity)?;
             let immune = matches!(target, Some(Target::Mob(id))
-                if self.mobs.iter().any(|m| m.id == id && m.kind.flags.fire_immune));
+                if self.mobs.seek(|m| m.id == id).is_some_and(|m| m.kind.flags.fire_immune));
             return Some(!immune && remote.tracked_on_fire(entity.id() as i32)?);
         }
         let target = target?;
@@ -195,10 +194,10 @@ impl Game<'_> {
             ),
             Body::Mob(m) => Some(m.is_on_fire()),
             Body::Other(Target::Stand(id)) => {
-                Some(self.armor_stands.iter().find(|s| s.id == id)?.fire_ticks > 0)
+                Some(self.armor_stands.seek(|s| s.id == id)?.fire_ticks > 0)
             }
             Body::Other(Target::Item(id)) => {
-                Some(self.dropped.iter().find(|i| i.id == id)?.fire_ticks > 0)
+                Some(self.dropped.seek(|i| i.id == id)?.fire_ticks > 0)
             }
             Body::Other(_) => None,
         }
@@ -213,7 +212,7 @@ impl Game<'_> {
         let Target::Boat(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        let boat = self.boats.iter().find(|b| b.id == id)?;
+        let boat = self.boats.seek(|b| b.id == id)?;
         (side < 2).then(|| boat.rowing_time(side as usize, partial))
     }
     /// `AbstractHorse.getStandAnim`. Camels and llamas never rear.
@@ -222,7 +221,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        let mob = self.mobs.iter().find(|m| m.id == id)?;
+        let mob = self.mobs.seek(|m| m.id == id)?;
         if !equine::is_equine(mob.species()) {
             return None;
         }
@@ -237,21 +236,21 @@ impl Game<'_> {
         let Target::Crystal(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        self.crystals.iter().find(|c| c.id == id).map(|c| c.time)
+        self.crystals.seek(|c| c.id == id).map(|c| c.time)
     }
     /// `ExperienceOrb.getValue`.
     pub(super) fn entity_experience_orb_value(&self, entity: EntityRef) -> Option<i32> {
         let Target::Orb(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        self.orbs.iter().find(|o| o.id == id).map(|o| o.value)
+        self.orbs.seek(|o| o.id == id).map(|o| o.value)
     }
     /// `Arrow.getColor` without its alpha; None for its -1, no potion effects.
     pub(super) fn entity_arrow_color(&self, entity: EntityRef) -> Option<u32> {
         let Target::Projectile(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        let arrow = self.creatures.projectiles.iter().find(|p| p.id == id)?;
+        let arrow = self.creatures.projectiles.seek(|p| p.id == id)?;
         let color = if self.is_logical_server() {
             arrow.arrow_effect_color()
         } else {
@@ -281,11 +280,13 @@ impl Game<'_> {
     pub(super) fn entity_is_valid(&self, entity: EntityRef) -> bool {
         match self.native_entity_target(entity) {
             Some(super::commands::Target::Mob(id)) => {
-                self.mobs.iter().any(|m| m.id == id && !m.removed)
+                self.mobs.seek(|m| m.id == id).is_some_and(|m| !m.removed)
             }
-            Some(super::commands::Target::Frame(id)) => self.item_frames.iter().any(|f| f.id == id),
+            Some(super::commands::Target::Frame(id)) => {
+                self.item_frames.seek(|f| f.id == id).is_some()
+            }
             Some(super::commands::Target::Painting(id)) => {
-                self.paintings.iter().any(|p| p.id == id)
+                self.paintings.seek(|p| p.id == id).is_some()
             }
             Some(_) => true,
             None => false,
@@ -417,11 +418,9 @@ impl Game<'_> {
             Body::Player(p) => Some(p.fire_ticks),
             Body::Mob(m) => Some(m.fire_ticks),
             Body::Other(Target::Stand(id)) => {
-                Some(self.armor_stands.iter().find(|s| s.id == id)?.fire_ticks)
+                Some(self.armor_stands.seek(|s| s.id == id)?.fire_ticks)
             }
-            Body::Other(Target::Item(id)) => {
-                Some(self.dropped.iter().find(|i| i.id == id)?.fire_ticks)
-            }
+            Body::Other(Target::Item(id)) => Some(self.dropped.seek(|i| i.id == id)?.fire_ticks),
             Body::Other(_) => None,
         }
     }
@@ -437,10 +436,10 @@ impl Game<'_> {
                 return Some(play.map_or(0, |p| p.portal.cooldown));
             }
             Target::Falling(id) => {
-                return Some(self.falling.iter().find(|f| f.id == id)?.portal.cooldown);
+                return Some(self.falling.seek(|f| f.id == id)?.portal.cooldown);
             }
             Target::Projectile(id) => {
-                let p = self.creatures.projectiles.iter().find(|p| p.id == id)?;
+                let p = self.creatures.projectiles.seek(|p| p.id == id)?;
                 if matches!(
                     p.kind,
                     horizon_client::projectiles::ProjectileKind::EnderPearl
@@ -485,8 +484,7 @@ impl Game<'_> {
         }
         match self.native_entity_target(entity) {
             Some(Target::Projectile(id)) => {
-                let Some(projectile) = self.creatures.projectiles.iter().find(|p| p.id == id)
-                else {
+                let Some(projectile) = self.creatures.projectiles.seek(|p| p.id == id) else {
                     return false;
                 };
                 if matches!(
@@ -660,11 +658,11 @@ impl Game<'_> {
                     .is_some(),
             ),
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id)?;
+                let m = self.mobs.seek(|m| m.id == id)?;
                 Some(m.is_invisible())
             }
-            Target::Stand(id) => Some(self.armor_stands.iter().find(|s| s.id == id)?.invisible),
-            Target::Frame(id) => Some(self.item_frames.iter().find(|f| f.id == id)?.invisible),
+            Target::Stand(id) => Some(self.armor_stands.seek(|s| s.id == id)?.invisible),
+            Target::Frame(id) => Some(self.item_frames.seek(|f| f.id == id)?.invisible),
             _ => None,
         }
     }
@@ -698,13 +696,13 @@ impl Game<'_> {
             };
         }
         match self.native_entity_read_target(entity)? {
-            Target::Item(id) => Some(item(Some(&self.dropped.iter().find(|i| i.id == id)?.stack))),
+            Target::Item(id) => Some(item(Some(&self.dropped.seek(|i| i.id == id)?.stack))),
             Target::Frame(id) => {
-                let frame = self.item_frames.iter().find(|f| f.id == id)?;
+                let frame = self.item_frames.seek(|f| f.id == id)?;
                 Some(item(frame.item.as_ref()))
             }
             Target::Projectile(id) => {
-                let thrown = self.creatures.projectiles.iter().find(|p| p.id == id)?;
+                let thrown = self.creatures.projectiles.seek(|p| p.id == id)?;
                 match &thrown.arrow {
                     // A client keeps a plain arrow for any kind: its server sends no stack.
                     Some(arrow) if arrow.spectral => {
@@ -715,18 +713,16 @@ impl Game<'_> {
                 }
             }
             Target::Cart(id) => {
-                let cart = self.carts.iter().find(|c| c.id == id)?;
+                let cart = self.carts.seek(|c| c.id == id)?;
                 Some(block(self.display_state(cart)))
             }
-            Target::Falling(id) => {
-                Some(block(Some(self.falling.iter().find(|f| f.id == id)?.state)))
-            }
+            Target::Falling(id) => Some(block(Some(self.falling.seek(|f| f.id == id)?.state))),
             Target::Tnt(id) => {
-                let tnt = self.tnts.iter().find(|t| t.id == id)?;
+                let tnt = self.tnts.seek(|t| t.id == id)?;
                 Some(EntityShown::Fuse(tnt.fuse as i32))
             }
             Target::Mob(id) => {
-                let mob = self.mobs.iter().find(|m| m.id == id)?;
+                let mob = self.mobs.seek(|m| m.id == id)?;
                 Some(match mob.species() {
                     Species::Creeper => EntityShown::Swelling(
                         horizon_client::mobs::render::creeper_swelling(mob, partial),
@@ -768,7 +764,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        let mob = self.mobs.iter().find(|m| m.id == id)?;
+        let mob = self.mobs.seek(|m| m.id == id)?;
         match (act, mob.species()) {
             (A::Resting, Species::Bat) => Some(bat::resting(mob)),
             (A::Sleeping, Species::Fox) => Some(fox::flag(mob, fox::SLEEPING)),
@@ -808,7 +804,7 @@ impl Game<'_> {
             return Some(match self.native_client_entity_target(entity) {
                 Some(Target::Player) => self.own_glowing(),
                 Some(Target::Mob(id)) => {
-                    let mob = self.mobs.iter().find(|m| m.id == id)?;
+                    let mob = self.mobs.seek(|m| m.id == id)?;
                     mob.is_currently_glowing()
                 }
                 _ => {
@@ -833,13 +829,7 @@ impl Game<'_> {
     pub(super) fn entity_boarding_cooldown(&self, entity: EntityRef) -> Option<i32> {
         match self.native_entity_target(entity)? {
             Target::Player | Target::Guest(_) => Some(0),
-            Target::Mob(id) => Some(
-                self.mobs
-                    .iter()
-                    .find(|m| m.id == id)?
-                    .extra
-                    .boarding_cooldown,
-            ),
+            Target::Mob(id) => Some(self.mobs.seek(|m| m.id == id)?.extra.boarding_cooldown),
             _ => None,
         }
     }
@@ -862,7 +852,7 @@ impl Game<'_> {
             Some(Body::Other(_)) => None,
             None => {
                 self.native_client_tracked(entity)?;
-                let copy = self.mobs.iter().find(|m| m.id == entity.id())?;
+                let copy = self.mobs.seek(|m| m.id == entity.id())?;
                 Some(copy.ticks_frozen)
             }
         }
@@ -874,12 +864,12 @@ impl Game<'_> {
         // families here count it as they tick.
         let counted = i32::from(self.creatures.in_tick_pre == Some(entity.id()));
         let ticks: i32 = match self.native_entity_read_target(entity)? {
-            Target::Mob(id) => self.mobs.iter().find(|m| m.id == id)?.age as i32,
+            Target::Mob(id) => self.mobs.seek(|m| m.id == id)?.age as i32,
             // A client keeps no count for the others.
             _ if !self.is_logical_server() => return None,
-            Target::Item(id) => self.dropped.iter().find(|i| i.id == id)?.ticks as i32,
-            Target::Orb(id) => self.orbs.iter().find(|o| o.id == id)?.ticks as i32,
-            Target::Cart(id) => self.carts.iter().find(|c| c.id == id)?.tick_count,
+            Target::Item(id) => self.dropped.seek(|i| i.id == id)?.ticks as i32,
+            Target::Orb(id) => self.orbs.seek(|o| o.id == id)?.ticks as i32,
+            Target::Cart(id) => self.carts.seek(|c| c.id == id)?.tick_count,
             _ => return None,
         };
         Some(ticks.wrapping_add(counted))
@@ -902,7 +892,7 @@ impl Game<'_> {
     pub(super) fn entity_detonate(&mut self, entity: EntityRef) -> bool {
         match self.native_entity_target(entity) {
             Some(Target::Tnt(id)) => {
-                let Some(i) = self.tnts.iter().position(|t| t.id == id) else {
+                let Some(i) = self.tnts.seek_index(|t| t.id == id) else {
                     return false;
                 };
                 self.explode_primed_tnt(i).is_ok()

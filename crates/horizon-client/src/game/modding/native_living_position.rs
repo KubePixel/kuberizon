@@ -71,15 +71,15 @@ impl Game<'_> {
             Target::Mob(id) => {
                 let (w, h, e) = self
                     .mobs
-                    .iter()
-                    .find(|m| m.id == id && !m.removed)?
+                    .seek(|m| m.id == id)
+                    .filter(|m| !m.removed)?
                     .dims_in_pose(pose);
                 Some([w, h, e])
             }
             // ArmorStand.getDefaultDimensions ignores the pose: a marker's
             // box is empty, a small stand's BABY_DIMENSIONS, else the type's.
             Target::Stand(id) => {
-                let a = self.armor_stands.iter().find(|a| a.id == id)?;
+                let a = self.armor_stands.seek(|a| a.id == id)?;
                 let dims = if a.marker {
                     (0.0, 0.0, 0.0)
                 } else {
@@ -141,7 +141,7 @@ impl Game<'_> {
                 })
             }
             Some(Target::Mob(id)) => {
-                if !self.mobs.iter().any(|m| m.id == id && !m.removed) {
+                if !self.mobs.seek(|m| m.id == id).is_some_and(|m| !m.removed) {
                     return false;
                 }
                 let mut mobs = self.mobs.lift();

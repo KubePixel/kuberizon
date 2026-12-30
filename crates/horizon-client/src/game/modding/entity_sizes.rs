@@ -62,7 +62,7 @@ impl Game<'_> {
         };
         match self.native_entity_target(entity) {
             Some(Target::Mob(id)) => {
-                let Some(i) = self.mobs.iter().position(|m| m.id == id) else {
+                let Some(i) = self.mobs.seek_index(|m| m.id == id) else {
                     return false;
                 };
                 let m = &self.mobs[i];

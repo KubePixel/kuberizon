@@ -73,7 +73,7 @@ impl Game<'_> {
         let Target::Other(id) = self.native_entity_target(display.entity())? else {
             return None;
         };
-        let kind = self.others.iter().find(|o| o.id == id)?.kind.as_str();
+        let kind = self.others.seek(|o| o.id == id)?.kind.as_str();
         Some((DisplayKind::from_entity_type(kind)?, id))
     }
 
@@ -217,8 +217,7 @@ impl Game<'_> {
         }
         let index = self
             .others
-            .iter()
-            .position(|o| o.id == display.entity().id())
+            .seek_index(|o| o.id == display.entity().id())
             .unwrap();
         self.others.update(index, |o| {
             if o.kind == "minecraft:item_display" {

@@ -122,7 +122,7 @@ None.
 | `ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE` | behaviour | `crates/horizon-client/src/game/world/neoforge_coverage_world_tests.rs::a_client_tells_its_levels_made_replaced_and_left` |
 | `ClientLifecycleEvents.CLIENT_STARTED` | behaviour | `crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs::a_mod_acts_at_client_start_and_the_engine_keeps_what_it_set` |
 | `ClientLifecycleEvents.CLIENT_STOPPING` | behaviour | `crates/horizon-client/src/game/interface/client_reload/client_reload_tests.rs::the_lifecycle_moments_fire_once_each_in_order` |
-| `ClientTickEvents.START_CLIENT_TICK` | behaviour | `crates/horizon-client/src/game/interface/client_reload/client_reload_tests.rs::client_completion_reads_published_resources_without_world_access` |
+| `ClientTickEvents.START_CLIENT_TICK` | behaviour | `crates/horizon-client/src/game/interface/client_reload/client_reload_tests.rs::client_completion_runs_in_the_phase_the_reload_was_asked_in` |
 | `ClientTickEvents.END_CLIENT_TICK` | behaviour | `crates/horizon-client/src/game/native_hooks/block_entity_client_tick_tests.rs::a_clients_frames_tick_its_declared_copies_until_they_go` |
 | `ClientTickEvents.START_LEVEL_TICK` | behaviour | `crates/horizon-client-render/src/api_context/recipe_properties_tests.rs::typed_item_membership_reaches_the_owning_loop_generation` |
 | `ClientTickEvents.END_LEVEL_TICK` | behaviour | `crates/horizon-client/src/game/native_hooks/block_entity_client_tick_tests.rs::a_clients_frames_tick_its_declared_copies_until_they_go` |

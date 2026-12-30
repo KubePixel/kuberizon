@@ -10,7 +10,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        self.mobs.iter().find(|m| m.id == id)
+        self.mobs.seek(|m| m.id == id)
     }
     /// The variant of `entity`, a registry's by its id and any other by its serialized name.
     pub(in crate::game) fn mob_variant(&self, entity: EntityRef) -> Option<String> {

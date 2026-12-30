@@ -144,9 +144,9 @@ impl Game<'_> {
         // there.
         root.or_else(|| {
             root_id(target, first, |id| {
-                self.orbs.iter().any(|o| o.id == id)
-                    || self.crystals.iter().any(|c| c.id == id)
-                    || self.cushions.iter().any(|c| c.id == id)
+                self.orbs.seek(|o| o.id == id).is_some()
+                    || self.crystals.seek(|c| c.id == id).is_some()
+                    || self.cushions.seek(|c| c.id == id).is_some()
             })
         })
     }

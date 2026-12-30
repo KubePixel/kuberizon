@@ -198,7 +198,7 @@ impl Game<'_> {
             Target::Player => self.used_hand(),
             Target::Guest(conn) => self.lan.as_ref()?.play.get(&conn)?.used_hand(),
             Target::Mob(id) => {
-                let mob = self.mobs.iter().find(|m| m.id == id)?;
+                let mob = self.mobs.seek(|m| m.id == id)?;
                 spear_use::is_using_item(mob).then_some(if mob.extra.using_off_hand {
                     Hand::Off
                 } else {
@@ -225,7 +225,7 @@ impl Game<'_> {
             Target::Player => Some(state(&self.swing)),
             Target::Guest(conn) => Some(state(self.lan.as_ref()?.play.get(&conn)?.swing())),
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 // A mob's `swing_time` counts one behind vanilla's `ticks` (`Mob::start_swing`).
                 let ticks = if m.ai.swinging {
                     m.ai.swing_time + 1

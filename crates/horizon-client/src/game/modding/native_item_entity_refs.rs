@@ -11,7 +11,7 @@ impl Game<'_> {
         let Target::Item(id) = self.native_entity_target(item.entity())? else {
             return None;
         };
-        self.dropped.iter().position(|entity| entity.id == id)
+        self.dropped.seek_index(|entity| entity.id == id)
     }
 
     /// Narrows an entity to a dropped item, or None for another kind, a

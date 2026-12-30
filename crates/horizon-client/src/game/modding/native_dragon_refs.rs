@@ -76,8 +76,8 @@ impl Game<'_> {
         match target {
             Target::Mob(id) => self
                 .mobs
-                .iter()
-                .any(|m| m.id == id && !m.removed && m.alive() && !m.invulnerable_flag),
+                .seek(|m| m.id == id)
+                .is_some_and(|m| !m.removed && m.alive() && !m.invulnerable_flag),
             Target::Player | Target::Guest(_) => self
                 .native_player_facts(target)
                 .is_some_and(|p| p.alive && !p.invulnerable && !matches!(p.mode, 1 | 3)),

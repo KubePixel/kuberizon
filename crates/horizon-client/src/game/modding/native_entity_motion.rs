@@ -6,6 +6,7 @@
 //! entities the server shows the window, and nothing moves one.
 use super::entity::{Entity as _, EntityHandle, with_entity, with_entity_mut};
 use super::{Game, commands::Target};
+use horizon_client::join_seq::residency::table::EntityLookup;
 use horizon_core::geometry::{Aabb, Axis, Vec3};
 use horizon_core::position::BlockPos;
 use mod_api::{ClipBlock, ClipFluid, ClipHit, EntityRef};
@@ -44,6 +45,24 @@ fn corners(b: Aabb) -> [[f64; 3]; 2] {
 impl Game<'_> {
     /// The simulated entity (one of the shared entity walk's lists) with `id`.
     pub(super) fn native_walk_entity(&self, id: u32) -> Option<EntityHandle> {
+        use horizon_client::join_seq::residency::Kind;
+        if let Some(handle) = self.last_found_handle(id) {
+            return Some(handle);
+        }
+        // Resolving the id asks its list, which then knows the place.
+        if let EntityLookup::Found { location, .. } = self.server_resident_entity(id)
+            && location.owner.dimension == self.dim.key()
+        {
+            if let Some(handle) = self.last_found_handle(id) {
+                return Some(handle);
+            }
+            if matches!(
+                location.owner.kind,
+                Kind::Frame | Kind::Painting | Kind::Crystal | Kind::Dragon | Kind::DragonPart
+            ) {
+                return None; // In none of the walk's lists.
+            }
+        }
         self.entity_handles()
             .find(|h| with_entity!(self, *h, e => e.id() == id))
     }
@@ -133,8 +152,8 @@ impl Game<'_> {
             Target::Boat(_) => true,
             Target::Mob(id) => self
                 .mobs
-                .iter()
-                .any(|m| m.id == id && horizon_client::mobs::equine::controlled(m)),
+                .seek(|m| m.id == id)
+                .is_some_and(|m| horizon_client::mobs::equine::controlled(m)),
             _ => false,
         }
     }
@@ -290,15 +309,15 @@ impl Game<'_> {
         }
         let (lo, hi) = match t {
             Target::Other(id) => {
-                let entity = self.others.iter().find(|entity| entity.id == id)?;
+                let entity = self.others.seek(|entity| entity.id == id)?;
                 return entity.display_bounds().map(corners);
             }
             Target::DragonPart(id) => {
                 let (dragon, part) = self.resident_dragon_part(id)?;
                 return Some(corners(dragon.part_geometry(part).1));
             }
-            Target::Frame(id) => self.item_frames.iter().find(|f| f.id == id)?.bounds(),
-            Target::Painting(id) => self.paintings.iter().find(|p| p.id == id)?.bounds(),
+            Target::Frame(id) => self.item_frames.seek(|f| f.id == id)?.bounds(),
+            Target::Painting(id) => self.paintings.seek(|p| p.id == id)?.bounds(),
             _ => return None,
         };
         Some([lo, hi])

@@ -66,7 +66,7 @@ impl Game<'_> {
         let Some(Target::Mob(id)) = self.native_entity_target(mob.entity()) else {
             return false;
         };
-        let Some(index) = self.mobs.iter().position(|m| m.id == id) else {
+        let Some(index) = self.mobs.seek_index(|m| m.id == id) else {
             return false;
         };
         // The pathfinder reads terrain only. Take the mob list so its selected
@@ -103,7 +103,7 @@ impl Game<'_> {
         let Some(Target::Mob(id)) = self.native_entity_target(mob.entity()) else {
             return Err(MoveToPathError::Unavailable);
         };
-        let Some(index) = self.mobs.iter().position(|m| m.id == id) else {
+        let Some(index) = self.mobs.seek_index(|m| m.id == id) else {
             return Err(MoveToPathError::Unavailable);
         };
         let nodes: Vec<[f64; 3]> = nodes.iter().map(|n| [n.x, n.y, n.z]).collect();
@@ -138,7 +138,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        Some(self.mobs.iter().find(|m| m.id == id)?.ai.nav.is_done())
+        Some(self.mobs.seek(|m| m.id == id)?.ai.nav.is_done())
     }
 
     /// `PathNavigation.getSpeedModifier`: the multiplier the current path
@@ -149,7 +149,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        Some(self.mobs.iter().find(|m| m.id == id)?.ai.nav.speed_modifier)
+        Some(self.mobs.seek(|m| m.id == id)?.ai.nav.speed_modifier)
     }
 
     /// The live supported navigation's `can_open_doors` flag; unavailable mobs refuse.
@@ -157,7 +157,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        let mob = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+        let mob = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
         navigation_flags_supported(mob).then_some(mob.ai.nav.can_open_doors)
     }
 
@@ -181,7 +181,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        let mob = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+        let mob = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
         navigation_flags_supported(mob).then_some(mob.ai.nav.can_pass_doors)
     }
 
@@ -205,7 +205,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        let mob = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+        let mob = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
         navigation_flags_supported(mob).then_some(mob.ai.nav.can_float)
     }
 
@@ -234,8 +234,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .malus(kind),
         )
     }

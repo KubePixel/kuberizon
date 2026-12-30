@@ -139,8 +139,7 @@ impl Game<'_> {
             if let Target::Stand(id) = t
                 && let Some(name) = self
                     .armor_stands
-                    .iter()
-                    .find(|a| a.id == id)
+                    .seek(|a| a.id == id)
                     .and_then(|a| a.custom_name.as_ref())
             {
                 return Some(name.plain());
@@ -178,11 +177,14 @@ impl Game<'_> {
             return Some(false);
         };
         Some(match t {
-            Target::Mob(_) => self.mobs.iter().any(|m| m.id == id && m.name_visible),
+            Target::Mob(_) => self
+                .mobs
+                .seek(|m| m.id == id)
+                .is_some_and(|m| m.name_visible),
             Target::Stand(_) => self
                 .armor_stands
-                .iter()
-                .any(|a| a.id == id && a.name_visible),
+                .seek(|a| a.id == id)
+                .is_some_and(|a| a.name_visible),
             _ => self
                 .persist_raw(id)
                 .is_some_and(|r| flag(r, "CustomNameVisible")),
@@ -219,7 +221,7 @@ impl Game<'_> {
     }
     fn type_classification(&self, entity: EntityRef) -> Option<MobCategory> {
         Some(match self.native_entity_target(entity)? {
-            Target::Mob(id) => match self.mobs.iter().find(|m| m.id == id)?.category() {
+            Target::Mob(id) => match self.mobs.seek(|m| m.id == id)?.category() {
                 "monster" => MobCategory::Monster,
                 "creature" => MobCategory::Creature,
                 "ambient" => MobCategory::Ambient,

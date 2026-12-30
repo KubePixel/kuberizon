@@ -16,7 +16,7 @@ impl Game<'_> {
             Target::Player => self.using.map(|(_, ticks)| ticks),
             Target::Guest(conn) => self.lan.as_ref()?.play.get(&conn)?.using().map(|(_, t)| t),
             Target::Mob(id) => {
-                let mob = self.mobs.iter().find(|m| m.id == id)?;
+                let mob = self.mobs.seek(|m| m.id == id)?;
                 spear_use::is_using_item(mob).then(|| mob.extra.using_item.unsigned_abs() - 1)
             }
             _ => return None,

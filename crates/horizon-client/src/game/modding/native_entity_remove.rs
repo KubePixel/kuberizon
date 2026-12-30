@@ -52,8 +52,8 @@ impl Game<'_> {
     pub(in crate::game) fn remove_target_now(&mut self, entity: EntityRef, t: Target) {
         // Read before the entity counts as removed: its handle stops resolving.
         let vehicle_y = match t {
-            Target::Boat(id) => self.boats.iter().find(|b| b.id == id).map(|b| b.position.y),
-            Target::Cart(id) => self.carts.iter().find(|c| c.id == id).map(|c| c.position.y),
+            Target::Boat(id) => self.boats.seek(|b| b.id == id).map(|b| b.position.y),
+            Target::Cart(id) => self.carts.seek(|c| c.id == id).map(|c| c.position.y),
             _ => None,
         };
         let passengers: Vec<_> = self
@@ -111,11 +111,11 @@ impl Game<'_> {
         let at = self.target_position(target)?;
         let [x, y, z] = match target {
             Target::Frame(id) => {
-                let frame = self.item_frames.iter().find(|frame| frame.id == id)?;
+                let frame = self.item_frames.seek(|frame| frame.id == id)?;
                 super::frames::hanging_drop_position(at, frame.step())
             }
             Target::Painting(id) => {
-                let painting = self.paintings.iter().find(|painting| painting.id == id)?;
+                let painting = self.paintings.seek(|painting| painting.id == id)?;
                 super::frames::hanging_drop_position(at, painting.step())
             }
             _ => at,
@@ -150,7 +150,7 @@ impl Game<'_> {
     }
     /// A mob leaves the level: its effects act first when it was killed.
     fn remove_mob_now(&mut self, id: u32, killed: bool) {
-        if !self.mobs.iter().any(|m| m.id == id && !m.removed) {
+        if !self.mobs.seek(|m| m.id == id).is_some_and(|m| !m.removed) {
             return;
         }
         if killed {
@@ -164,7 +164,7 @@ impl Game<'_> {
     /// What a killed mob's effects do on removal (Oozing's slimes, Weaving's cobwebs, Wind
     /// Charged's burst).
     pub(in crate::game) fn mob_removal_effects(&mut self, id: u32) {
-        let Some(i) = self.mobs.iter().position(|m| m.id == id) else {
+        let Some(i) = self.mobs.seek_index(|m| m.id == id) else {
             return;
         };
         if !self.mobs[i].extra.effects.is_empty() {
@@ -202,13 +202,11 @@ impl Game<'_> {
         let held = match t {
             Target::Cart(_) => self
                 .carts
-                .iter()
-                .position(|c| c.id == id)
+                .seek_index(|c| c.id == id)
                 .and_then(|i| self.carts.update(i, |c| take(c.position, &mut c.items))),
             _ => self
                 .boats
-                .iter()
-                .position(|b| b.id == id)
+                .seek_index(|b| b.id == id)
                 .and_then(|i| self.boats.update(i, |b| take(b.position, &mut b.items))),
         };
         let Some((at, items)) = held else {

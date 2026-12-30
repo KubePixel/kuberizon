@@ -9,7 +9,7 @@
 //! LOGS: none. READS-BY: `game/entities/entity.rs` (the join-order walk, the save order).
 //! ENDS-WHEN: kinds share one stored entity list, which is its own order.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::{
     ops::{Deref, Index, IndexMut, RangeBounds},
     slice::SliceIndex,
@@ -183,10 +183,37 @@ pub struct JoinList<T, const DIRECT: bool = true>(
     ListStamp,
     Option<visibility::Binding>,
     Option<visibility::PassLease>,
+    Hint,
 );
+/// Where a list last found an entity. Only a guess, tested on every use, so no
+/// operation on the list has to keep it right. Clones and lifted lists start anew.
+#[derive(Debug, Default)]
+struct Hint(AtomicUsize);
+impl Hint {
+    /// The place in `list` of the entity `is` accepts, when it is the last one
+    /// found or the one after it: reads of one entity follow each other, and
+    /// walks go in list order.
+    fn test<T>(&self, list: &[T], is: impl Fn(&T) -> bool) -> Option<usize> {
+        let last = self.0.load(Ordering::Relaxed);
+        [last, last + 1]
+            .into_iter()
+            .find(|&i| list.get(i).is_some_and(&is))
+            .inspect(|&i| self.0.store(i, Ordering::Relaxed))
+    }
+    fn or_search(&self, search: impl FnOnce() -> Option<usize>) -> Option<usize> {
+        search().inspect(|&i| self.0.store(i, Ordering::Relaxed))
+    }
+}
 impl<T: Clone, const DIRECT: bool> Clone for JoinList<T, DIRECT> {
     fn clone(&self) -> Self {
-        Self(self.0.clone(), None, ListStamp::new(), None, None)
+        Self(
+            self.0.clone(),
+            None,
+            ListStamp::new(),
+            None,
+            None,
+            Hint::default(),
+        )
     }
 }
 impl<T, const DIRECT: bool> Drop for JoinList<T, DIRECT> {
@@ -442,6 +469,14 @@ impl<T: Joined> ResidentList<T> {
     pub fn locate(&self, join: JoinSeq) -> Option<usize> {
         self.0.locate(join)
     }
+    /// `iter().position(is)` for a test one owner can pass at most.
+    pub fn seek_index(&self, is: impl Fn(&T) -> bool) -> Option<usize> {
+        self.0.seek_index(is)
+    }
+    /// `iter().find(is)` for a test one owner can pass at most.
+    pub fn seek(&self, is: impl Fn(&T) -> bool) -> Option<&T> {
+        self.0.seek(is)
+    }
     /// Install an owner, assigning its stable join number only on first entry.
     pub fn push(&mut self, entity: T) {
         self.0.push(entity);
@@ -510,7 +545,14 @@ impl<'a, T> IntoIterator for &'a ResidentList<T> {
 
 impl<T, const DIRECT: bool> Default for JoinList<T, DIRECT> {
     fn default() -> Self {
-        Self(Vec::new(), None, ListStamp::new(), None, None)
+        Self(
+            Vec::new(),
+            None,
+            ListStamp::new(),
+            None,
+            None,
+            Hint::default(),
+        )
     }
 }
 
@@ -660,7 +702,26 @@ impl<T, const DIRECT: bool> JoinList<T, DIRECT> {
             ListStamp::new(),
             None,
             None,
+            Hint::default(),
         )
+    }
+    /// `iter().position(is)` for a test that one entity of the list can pass at
+    /// most, as an `id ==` is: the place of the last one found is tried first.
+    /// A handle's resolution ends in [`Self::locate`], so the reads that follow
+    /// it do not walk.
+    pub fn seek_index(&self, is: impl Fn(&T) -> bool) -> Option<usize> {
+        self.5
+            .test(&self.0, &is)
+            .or_else(|| self.5.or_search(|| self.0.iter().position(&is)))
+    }
+    /// `iter().find(is)`, as [`Self::seek_index`].
+    pub fn seek(&self, is: impl Fn(&T) -> bool) -> Option<&T> {
+        self.seek_index(is).map(|i| &self.0[i])
+    }
+    /// The place of the last entity found, if `is` accepts it. Never walks.
+    pub fn last_found(&self, is: impl Fn(&T) -> bool) -> Option<usize> {
+        let last = self.5.0.load(Ordering::Relaxed);
+        self.0.get(last).is_some_and(is).then_some(last)
     }
     /// Move a batch back without changing its join numbers or order.
     pub fn append(&mut self, other: &mut Self) {
@@ -993,13 +1054,19 @@ impl<T: Joined> IndexMut<usize> for JoinList<T> {
 
 impl<T: Joined, const DIRECT: bool> JoinList<T, DIRECT> {
     /// Find a resident by its stable join number, or return `None` while absent.
+    /// The last one found and the next are tried first ([`Hint`]).
     /// Usually lists are in join order: search them in logarithmic time. Lists
     /// restored out of order, and missing joins, fall back to a linear walk.
     pub fn locate(&self, join: JoinSeq) -> Option<usize> {
-        match self.0.binary_search_by_key(&join, Joined::join_seq) {
-            Ok(i) => Some(i),
-            Err(_) => self.0.iter().position(|entity| entity.join_seq() == join),
-        }
+        let joined = |entity: &T| entity.join_seq() == join;
+        self.5.test(&self.0, joined).or_else(|| {
+            self.5.or_search(
+                || match self.0.binary_search_by_key(&join, Joined::join_seq) {
+                    Ok(i) => Some(i),
+                    Err(_) => self.0.iter().position(joined),
+                },
+            )
+        })
     }
 
     /// Temporarily lift one numbered owner without treating it as a retirement.
@@ -1189,6 +1256,38 @@ mod tests {
         let seqs: Vec<_> = list.iter().map(|e| e.join).collect();
         assert!(seqs.windows(2).all(|w| w[0] < w[1]), "{seqs:?}");
         assert_eq!(seqs.len(), 4);
+    }
+
+    /// Whatever the list went through since the last search, `seek` and `locate` answer as a
+    /// walk does: over some hundred changes in an order no hint fits.
+    #[test]
+    fn a_search_finds_what_a_walk_finds_after_any_change() {
+        let mut list: JoinList<Entity> = JoinList::default();
+        let mut roll = 7_u32;
+        let mut out: Option<JoinList<Entity>> = None;
+        for value in 0..600 {
+            roll = roll.wrapping_mul(1_103_515_245).wrapping_add(12_345) >> 1;
+            let at = |len: usize| roll as usize / 16 % len.max(1);
+            match roll % 8 {
+                0..=2 => list.push(entity(value)),
+                3 => list.insert(at(list.len()), entity(value)),
+                4 if !list.is_empty() => drop(list.remove(at(list.len()))),
+                5 if !list.is_empty() => drop(list.swap_remove(at(list.len()))),
+                6 => match out.take() {
+                    Some(taken) => list.restore(taken, RestoreOrder::SpawnsFirst),
+                    None => out = Some(list.lift()),
+                },
+                _ if !list.is_empty() => list.swap(0, at(list.len())),
+                _ => {}
+            }
+            for wanted in [roll % (value + 1), value, value / 2] {
+                let walked = list.iter().position(|e| e.value == wanted);
+                assert_eq!(list.seek_index(|e| e.value == wanted), walked);
+                let join = walked.map(|i| list[i].join);
+                assert_eq!(join.and_then(|join| list.locate(join)), walked);
+                assert_eq!(list.last_found(|e| e.value == wanted), walked);
+            }
+        }
     }
 
     fn entity(value: u32) -> Entity {

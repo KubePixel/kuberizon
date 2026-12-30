@@ -874,13 +874,13 @@ fn refused_client_context_keeps_pack_and_listeners() {
 
 #[test]
 #[ignore = "daily"]
-fn client_completion_reads_published_resources_without_world_access() {
+fn client_completion_runs_in_the_phase_the_reload_was_asked_in() {
     use crate::game::native_entity_refs::tests::with_client_game;
     use mod_api::__private::{ModPhase, PhaseOwner, contain_phase_refusals};
     use mod_api::{ClientHost, ClientResourcesReloadedEvent, Hooks, ModEntry};
     use std::sync::Mutex;
 
-    struct Probe(Arc<Mutex<Vec<u64>>>);
+    struct Probe(Arc<Mutex<Vec<(u64, Option<ModPhase>)>>>);
     #[mod_api::__subscriptions]
     impl Hooks for Probe {
         fn client_resources_reloaded(
@@ -894,9 +894,9 @@ fn client_completion_reads_published_resources_without_world_access() {
             assert!(host.texture_sprites(&["minecraft:block/stone"])[0].is_some());
             let version = host.block_sprites_version();
             // A refusal inside a listener is contained (`PhaseRefusal`), not a panic message.
-            let refused = contain_phase_refusals(|| host.level("minecraft:overworld")).unwrap_err();
-            assert_eq!(refused.phase, ModPhase::Reloading);
-            self.0.lock().unwrap().push(version);
+            let refused = contain_phase_refusals(|| host.config_files()).err();
+            let refused = refused.map(|refused| refused.phase);
+            self.0.lock().unwrap().push((version, refused));
         }
     }
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -913,7 +913,10 @@ fn client_completion_reads_published_resources_without_world_access() {
                 game.native_client_resources_reloaded();
                 assert_eq!(mod_api::__private::current_phase(), entering);
             }
-            assert_eq!(*seen.lock().unwrap(), [version, version]);
+            assert_eq!(
+                *seen.lock().unwrap(),
+                [(version, Some(ModPhase::Setup)), (version, None)]
+            );
         })
     });
 }

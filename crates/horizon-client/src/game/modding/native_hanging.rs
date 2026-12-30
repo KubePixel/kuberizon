@@ -11,11 +11,11 @@ impl Game<'_> {
     pub(in crate::game) fn entity_hanging_direction(&self, entity: EntityRef) -> Option<Direction> {
         match self.native_entity_target(entity)? {
             Target::Frame(id) => {
-                let frame = self.item_frames.iter().find(|f| f.id == id)?;
+                let frame = self.item_frames.seek(|f| f.id == id)?;
                 direction_from_3d(frame.facing)
             }
             Target::Painting(id) => {
-                let painting = self.paintings.iter().find(|p| p.id == id)?;
+                let painting = self.paintings.seek(|p| p.id == id)?;
                 direction_from_2d(painting.facing)
             }
             _ => None,
@@ -27,7 +27,7 @@ impl Game<'_> {
         let Target::Painting(id) = self.native_entity_read_target(entity)? else {
             return None;
         };
-        let painting = self.paintings.iter().find(|p| p.id == id)?;
+        let painting = self.paintings.seek(|p| p.id == id)?;
         Some(painting.variant.to_string())
     }
 

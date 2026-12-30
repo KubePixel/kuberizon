@@ -7,12 +7,12 @@ impl Game<'_> {
     pub(super) fn retire_vehicle_registration(&self, target: Target) {
         match target {
             Target::Boat(id) => {
-                if let Some(boat) = self.boats.iter().find(|boat| boat.id == id) {
+                if let Some(boat) = self.boats.seek(|boat| boat.id == id) {
                     boat.attachment_lifetime.retire();
                 }
             }
             Target::Cart(id) => {
-                if let Some(cart) = self.carts.iter().find(|cart| cart.id == id) {
+                if let Some(cart) = self.carts.seek(|cart| cart.id == id) {
                     cart.attachment_lifetime.retire();
                 }
             }
@@ -65,13 +65,13 @@ impl Game<'_> {
             c.kind.id().into()
         } else if let Some(vehicle) = self.persist.removed_vehicles.get(&id) {
             vehicle.kind()
-        } else if self.cushions.iter().any(|c| c.id == id) {
+        } else if self.cushions.seek(|c| c.id == id).is_some() {
             "minecraft:cushion".into()
         } else if let Some(m) = self.mob_object(id) {
             mob_kind(m)
-        } else if self.armor_stands.iter().any(|a| a.id == id) {
+        } else if self.armor_stands.seek(|a| a.id == id).is_some() {
             self.target_type(Target::Stand(id))
-        } else if self.others.iter().any(|o| o.id == id) {
+        } else if self.others.seek(|o| o.id == id).is_some() {
             self.target_type(Target::Other(id))
         } else {
             String::new()

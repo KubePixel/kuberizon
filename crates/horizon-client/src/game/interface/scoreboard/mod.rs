@@ -367,6 +367,8 @@ impl Game<'_> {
                 // TamableAnimal.getTeam: a tamed pet with no team of its own
                 // answers with its root owner's.
                 let team = match t {
+                    // Finding a mob's team looks for its owner: only `team=` asks for it.
+                    _ if s.teams.is_empty() => None,
                     Target::Mob(id) => self.mob_team(id).map(|t| t.name.clone()),
                     _ => holder
                         .as_deref()

@@ -238,10 +238,10 @@ impl Game<'_> {
             };
             return (entity, kind.into());
         }
-        if let Some(mob) = self.mobs.iter().find(|m| m.id == id) {
+        if let Some(mob) = self.mobs.seek(|m| m.id == id) {
             return (id, mob_kind(mob));
         }
-        if let Some(cart) = self.carts.iter().find(|c| c.id == id) {
+        if let Some(cart) = self.carts.seek(|c| c.id == id) {
             return (id, cart.kind.id().into());
         }
         if self.lan_guest_entities().iter().any(|&(_, e)| e == id) {

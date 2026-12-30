@@ -4,11 +4,7 @@ impl Game<'_> {
             return None;
         }
         if let ItemPlace::ItemEntity { id } = place {
-            return self
-                .dropped
-                .iter()
-                .find(|e| e.id == *id)
-                .map(|e| e.stack.clone());
+            return self.dropped.seek(|e| e.id == *id).map(|e| e.stack.clone());
         }
         if let ItemPlace::EntitySlot { entity, slot } = place {
             return self

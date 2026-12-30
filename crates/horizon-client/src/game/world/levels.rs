@@ -214,6 +214,15 @@ pub(super) struct Parked {
     sleep_seen: (i64, i64),
 }
 
+macro_rules! define_holds_entities {
+    (($this:ident, $($projectiles:ident).+) $($kind:ident => $target:ident: $($field:ident).+,)*) => {
+        fn holds_entities(&$this) -> bool {
+            $(!$this$(.$field)+.is_empty() ||)*
+            !$this$(.$projectiles)+.is_empty() || $this.dragon.is_some()
+        }
+    };
+}
+
 impl Parked {
     resident_owners!(
         define_resident_access,
@@ -222,6 +231,7 @@ impl Parked {
         knots,
         general.rows
     );
+    resident_owners!(define_holds_entities, self, projectiles, knots, general.rows);
 
     pub(super) fn resident_chunk_ticket_sources(
         &self,
@@ -774,6 +784,10 @@ impl Levels {
 
     pub(super) fn parked_dims(&self) -> Vec<Dim> {
         self.parked.keys().copied().collect()
+    }
+    /// Whether `dim` is loaded, not in place, and holds any entity (players are the hub's).
+    pub(super) fn parked_holds_entities(&self, dim: Dim) -> bool {
+        self.parked.get(&dim).is_some_and(Parked::holds_entities)
     }
 }
 

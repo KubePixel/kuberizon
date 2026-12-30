@@ -718,15 +718,21 @@ impl Game<'_> {
             source_candidates.extend(self.player_candidates(s));
         }
         let source_dim = self.dim;
+        let loaded = self.loaded_dims();
         // A selector with a spatial constraint reaches the level the command
         // runs in only; an unbounded one reaches every loaded level
-        // (EntitySelector.findEntities).
-        let dims = if s.world_limited() {
+        // (EntitySelector.findEntities). `@s` and a selector without entities
+        // (`findPlayers`) read no level's entities, and a level that holds none
+        // has nothing to give: putting a level in place costs more than the search.
+        let dims = if s.kind == 's' || !s.include_entities || s.world_limited() {
             vec![source_dim]
         } else {
-            self.loaded_dims()
+            let mut dims = loaded.clone();
+            dims.retain(|dim| *dim == source_dim || self.levels.parked_holds_entities(*dim));
+            dims
         };
         let mut out: Vec<(Target, f64)> = Vec::new();
+        let mut levels: Vec<Dim> = Vec::new();
         for dim in dims {
             let back = self.enter_command_level(dim);
             let mut candidates = Vec::new();
@@ -745,9 +751,20 @@ impl Game<'_> {
                 self.add_dragon_parts(s, origin, &mut candidates);
             }
             out.extend(self.native_selector_kept(s, candidates, origin));
+            for (t, _) in &out[levels.len()..] {
+                levels.push(if t.is_player() { self.target_level(*t) } else { dim });
+            }
             if let Some(back) = back {
                 self.enter_command_level(back);
             }
+        }
+        // `findEntities` goes level by level, so a player comes with the entities of their own
+        // level; `findPlayers` keeps the join order.
+        if s.include_entities {
+            let rank = |dim| loaded.iter().position(|l| *l == dim);
+            let mut keyed: Vec<_> = levels.into_iter().zip(out).collect();
+            keyed.sort_by_key(|(dim, (t, _))| (rank(*dim), !t.is_player()));
+            out = keyed.into_iter().map(|(_, kept)| kept).collect();
         }
         match s.sort {
             Sort::Nearest => out.sort_by(|a, b| a.1.total_cmp(&b.1)),
@@ -4537,6 +4554,10 @@ mod teleport_mob_tests;
 #[cfg(test)]
 #[path = "teleport_item_tests.rs"]
 mod teleport_item_tests;
+
+#[cfg(test)]
+#[path = "selector_levels_tests.rs"]
+mod selector_levels_tests;
 
 #[cfg(test)]
 #[path = "teleport_level_tests.rs"]

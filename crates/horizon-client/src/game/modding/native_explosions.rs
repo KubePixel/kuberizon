@@ -135,11 +135,11 @@ impl Game<'_> {
                 ..BlastEventSource::of(EventSource::Player)
             },
             Target::Mob(id) => BlastEventSource::of(EventSource::Mob(id)),
-            Target::Projectile(_) => match self.creatures.projectiles.iter().find(|p| p.id == id) {
+            Target::Projectile(_) => match self.creatures.projectiles.seek(|p| p.id == id) {
                 Some(p) => self.projectile_blast_event(id, p.owner, p.guest),
                 None => BlastEventSource::of(EventSource::Entity(id)),
             },
-            Target::Rocket(_) => match self.rockets.iter().find(|r| r.id == id) {
+            Target::Rocket(_) => match self.rockets.seek(|r| r.id == id) {
                 Some(r) => self.projectile_blast_event(id, r.owner, r.guest),
                 None => BlastEventSource::of(EventSource::Entity(id)),
             },
@@ -290,16 +290,14 @@ impl Game<'_> {
             Target::Projectile(_) => self
                 .creatures
                 .projectiles
-                .iter()
-                .find(|p| p.id == id)
+                .seek(|p| p.id == id)
                 .and_then(|p| Some((p.owner?, p.guest))),
             Target::Rocket(_) => self
                 .rockets
-                .iter()
-                .find(|r| r.id == id)
+                .seek(|r| r.id == id)
                 .and_then(|r| Some((r.owner?, r.guest))),
             // A thrown trident's owner is a player: a guest, or the player in place.
-            Target::Trident(_) => self.tridents.iter().find(|t| t.id == id).and_then(|t| {
+            Target::Trident(_) => self.tridents.seek(|t| t.id == id).and_then(|t| {
                 let in_place = self.player.as_ref().map(|p| p.entity_id as u32);
                 (t.guest.is_some() || in_place == Some(t.owner)).then_some((Who::Player, t.guest))
             }),
@@ -337,8 +335,8 @@ impl Game<'_> {
             Target::Cart(_)
                 if self
                     .carts
-                    .iter()
-                    .any(|c| c.id == id && c.kind == CartKind::Tnt && c.fuse >= 0) =>
+                    .seek(|c| c.id == id)
+                    .is_some_and(|c| c.kind == CartKind::Tnt && c.fuse >= 0) =>
             {
                 self.combat.rail_proof_blast = true;
                 self.combat.explosion_direct = Some(id);
@@ -346,7 +344,12 @@ impl Game<'_> {
             _ => {}
         }
         let calculator = match target {
-            Target::Tnt(_) if self.tnts.iter().any(|t| t.id == id && t.used_portal) => {
+            Target::Tnt(_)
+                if self
+                    .tnts
+                    .seek(|t| t.id == id)
+                    .is_some_and(|t| t.used_portal) =>
+            {
                 SourceCalculator::PortalProof
             }
             Target::Projectile(_)

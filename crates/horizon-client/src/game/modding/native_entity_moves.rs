@@ -151,7 +151,7 @@ impl Game<'_> {
                 true
             }
             Target::Other(id) => {
-                let Some(i) = self.others.iter().position(|o| o.id == id) else {
+                let Some(i) = self.others.seek_index(|o| o.id == id) else {
                     return false;
                 };
                 self.others.update(i, |o| {
@@ -161,7 +161,7 @@ impl Game<'_> {
                 true
             }
             Target::Boat(id) => {
-                let Some(i) = self.boats.iter().position(|b| b.id == id) else {
+                let Some(i) = self.boats.seek_index(|b| b.id == id) else {
                     return false;
                 };
                 self.boats.update(i, |b| {
@@ -171,7 +171,7 @@ impl Game<'_> {
                 true
             }
             Target::Cart(id) => {
-                let Some(i) = self.carts.iter().position(|c| c.id == id) else {
+                let Some(i) = self.carts.seek_index(|c| c.id == id) else {
                     return false;
                 };
                 self.carts.update(i, |c| {
@@ -191,7 +191,7 @@ impl Game<'_> {
             return Some(g.head_yaw);
         }
         if let Target::Mob(id) = t {
-            return Some(self.mobs.iter().find(|m| m.id == id)?.head_yaw);
+            return Some(self.mobs.seek(|m| m.id == id)?.head_yaw);
         }
         Some(0.0)
     }
@@ -205,12 +205,12 @@ impl Game<'_> {
             if entity.id() as i32 == self.own_entity_id() {
                 return Some(self.player_model.as_ref()?.body_yaw);
             }
-            return Some(self.mobs.iter().find(|m| m.id == entity.id())?.body_yaw);
+            return Some(self.mobs.seek(|m| m.id == entity.id())?.body_yaw);
         }
         let Target::Mob(id) = self.native_entity_target(entity)? else {
             return None;
         };
-        Some(self.mobs.iter().find(|m| m.id == id)?.body_yaw)
+        Some(self.mobs.seek(|m| m.id == id)?.body_yaw)
     }
     /// Turns a mob's head to `yaw` (`Entity.setYHeadRot`); its body follows
     /// as its AI turns it. Players' heads can turn too; false for other kinds

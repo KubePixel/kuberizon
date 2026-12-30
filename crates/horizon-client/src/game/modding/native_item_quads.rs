@@ -55,7 +55,7 @@ impl Game<'_> {
                     (owner, self.own_entity_id() as u32)
                 }
                 Target::Mob(id) => {
-                    let mob = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                    let mob = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                     (self.mob_item_owner(mob, off_hand, false), id)
                 }
                 _ => return None,

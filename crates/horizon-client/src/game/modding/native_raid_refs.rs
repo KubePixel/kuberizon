@@ -77,7 +77,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        let raider = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+        let raider = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
         let id = horizon_client::mobs::raider::state(raider)?.raid_id?;
         let level = self.entity_level(mob.entity())?;
         self.level_raid(level, id)

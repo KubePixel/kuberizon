@@ -195,7 +195,7 @@ horizon-client game::client_ambient::effect_particle_tests::an_oozing_player_swi
 horizon-client game::client_ambient::sprint_handle_tests::client_entity_sprint_particles_use_the_local_block_and_reject_stale_handles lib daily resources
 horizon-client game::client_cracks::tests::client_cracks_clear_expire_and_do_not_cross_worlds lib daily resources
 horizon-client game::client_reload::tests::an_arm_pose_answer_replaces_the_pose_the_item_gives lib daily resources
-horizon-client game::client_reload::tests::client_completion_reads_published_resources_without_world_access lib daily resources
+horizon-client game::client_reload::tests::client_completion_runs_in_the_phase_the_reload_was_asked_in lib daily resources
 horizon-client game::client_reload::tests::client_reload_reads_real_assets_with_pack_overrides lib daily resources
 horizon-client game::client_reload::tests::client_setup_reaches_each_listener_once_per_firing lib daily resources
 horizon-client game::client_reload::tests::client_startup_finishes_configs_before_the_first_runtime_callback lib daily resources
@@ -302,6 +302,8 @@ horizon-client game::commands::place::live_dungeon_spawner_tests::creation_bound
 horizon-client game::commands::query_feedback_tests::a_silent_source_drops_query_results_but_still_stores_them lib daily resources
 horizon-client game::commands::query_feedback_tests::gamerule_feedback_uses_short_ids_without_changing_registry_identity lib daily resources
 horizon-client game::commands::raid::tests::raid_check_finds_a_raid_counting_down_and_the_horn_is_local_only lib daily resources
+horizon-client game::commands::selector_levels_tests::entities_are_found_in_every_level_that_has_any lib daily resources
+horizon-client game::commands::selector_levels_tests::players_are_found_in_the_levels_vanilla_looks_in lib daily resources
 horizon-client game::commands::summon_item_orb_tests::a_summoned_orb_keeps_the_position_it_was_asked_for lib daily resources
 horizon-client game::commands::summon_item_orb_tests::summon_item_succeeds_with_and_without_nbt_without_leaving_an_entity lib daily resources
 horizon-client game::commands::teleport_item_tests::an_item_teleported_into_another_level_arrives_there_still lib daily resources

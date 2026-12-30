@@ -5,22 +5,21 @@ impl Game<'_> {
     pub(super) fn native_entity_kind_key(&self, target: Target) -> Option<EntityTypeKey> {
         let name = match target {
             Target::Player | Target::Guest(_) => "minecraft:player",
-            Target::Mob(id) => &self.mobs.iter().find(|mob| mob.id == id)?.kind.id,
+            Target::Mob(id) => &self.mobs.seek(|mob| mob.id == id)?.kind.id,
             Target::Item(_) => "minecraft:item",
             Target::Orb(_) => "minecraft:experience_orb",
             Target::Projectile(id) => self
                 .creatures
                 .projectiles
-                .iter()
-                .find(|p| p.id == id)?
+                .seek(|p| p.id == id)?
                 .entity_type(),
             Target::Stand(_) => "minecraft:armor_stand",
             Target::General(_) => return None,
             Target::Frame(id) => {
                 if self
                     .item_frames
-                    .iter()
-                    .any(|frame| frame.id == id && frame.glow)
+                    .seek(|frame| frame.id == id)
+                    .is_some_and(|frame| frame.glow)
                 {
                     "minecraft:glow_item_frame"
                 } else {
@@ -29,7 +28,7 @@ impl Game<'_> {
             }
             Target::Painting(_) => "minecraft:painting",
             Target::Boat(id) => {
-                let boat = self.boats.iter().find(|boat| boat.id == id)?;
+                let boat = self.boats.seek(|boat| boat.id == id)?;
                 let chest = if boat.chest { "chest_" } else { "" };
                 let suffix = if &*boat.wood == "bamboo" {
                     "raft"
@@ -44,8 +43,8 @@ impl Game<'_> {
                     suffix,
                 ]);
             }
-            Target::Cart(id) => self.carts.iter().find(|cart| cart.id == id)?.kind.id(),
-            Target::Other(id) => &self.others.iter().find(|other| other.id == id)?.kind,
+            Target::Cart(id) => self.carts.seek(|cart| cart.id == id)?.kind.id(),
+            Target::Other(id) => &self.others.seek(|other| other.id == id)?.kind,
             Target::Crystal(_) => "minecraft:end_crystal",
             Target::Dragon(_) | Target::DragonPart(_) => "minecraft:ender_dragon",
             Target::Tnt(_) => "minecraft:tnt",

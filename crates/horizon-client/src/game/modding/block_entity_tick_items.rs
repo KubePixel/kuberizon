@@ -134,12 +134,7 @@ impl Game<'_> {
         let EntityLookup::Found { location, .. } = self.server_resident_entity(id) else {
             return Some(false);
         };
-        let Some(original) = self
-            .dropped
-            .iter()
-            .find(|e| e.id == id)
-            .map(|e| e.stack.clone())
-        else {
+        let Some(original) = self.dropped.seek(|e| e.id == id).map(|e| e.stack.clone()) else {
             return Some(false);
         };
         let generation = self
@@ -199,7 +194,7 @@ impl Game<'_> {
             && scope.failure_generation == self.wasm_dispatch_failures.get()
             && scope.items.as_ref().is_none_or(|items| items.iter().all(|proposal| {
                 matches!(self.server_resident_entity(proposal.id), EntityLookup::Found { location, .. } if location == proposal.location)
-                    && self.dropped.iter().any(|e| e.id == proposal.id && e.stack == proposal.original)
+                    && self.dropped.seek(|e| e.id == proposal.id).is_some_and(|e| e.stack == proposal.original)
             }));
         let accepted = if scope.unchanged {
             valid
@@ -224,7 +219,7 @@ impl Game<'_> {
         let mut removed = Vec::new();
         if accepted && let Some(items) = scope.items.take() {
             for proposal in items {
-                if let Some(index) = self.dropped.iter().position(|e| e.id == proposal.id) {
+                if let Some(index) = self.dropped.seek_index(|e| e.id == proposal.id) {
                     if let Some(stack) = proposal.replacement {
                         self.dropped[index].stack = stack;
                     } else {

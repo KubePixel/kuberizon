@@ -20,7 +20,7 @@ impl Game<'_> {
         passenger: EntityRef,
     ) -> Option<[f64; 3]> {
         let at = if let Some(rider) = rider {
-            if let Some(boat) = self.boats.iter().find(|boat| boat.id == vehicle_id) {
+            if let Some(boat) = self.boats.seek(|boat| boat.id == vehicle_id) {
                 Some(self.boat_mob_dismount(boat, rider))
             } else if let Some(mount) = vehicle {
                 Some(
@@ -218,7 +218,7 @@ impl Game<'_> {
             }
             // Another player on a client is a mob of its own.
             Target::Mob(id) => {
-                let Some(avatar) = self.mobs.iter().find(|m| m.id == id) else {
+                let Some(avatar) = self.mobs.seek(|m| m.id == id) else {
                     return false;
                 };
                 (
@@ -270,13 +270,13 @@ impl Game<'_> {
         match vehicle {
             Target::Boat(_) if is_player => Some(LivingRef::new(first)),
             Target::Mob(id) => {
-                let mob = self.mobs.iter().find(|m| m.id == id)?;
+                let mob = self.mobs.seek(|m| m.id == id)?;
                 if is_player {
                     return self
                         .native_player_controls(mob, rider)
                         .then(|| LivingRef::new(first));
                 }
-                let rider = self.mobs.iter().find(|m| m.id == first.id())?;
+                let rider = self.mobs.seek(|m| m.id == first.id())?;
                 let tagged = self
                     .res
                     .mob_data()
@@ -301,7 +301,7 @@ impl Game<'_> {
         )
     }
     fn is_other_player(&self, id: u32) -> bool {
-        let mob = self.mobs.iter().find(|m| m.id == id);
+        let mob = self.mobs.seek(|m| m.id == id);
         mob.is_some_and(|m| &*m.kind.id == "minecraft:player")
     }
     /// Where getting off this vehicle puts `passenger` as it stands now, riding it or not. This
@@ -325,7 +325,7 @@ impl Game<'_> {
         let at = match self.native_entity_read_target(passenger.entity())? {
             // Another player on a client is a mob of its own.
             Target::Mob(rider) if !self.is_logical_server() && self.is_other_player(rider) => {
-                let avatar = self.mobs.iter().find(|m| m.id == rider)?;
+                let avatar = self.mobs.seek(|m| m.id == rider)?;
                 let mut motion =
                     horizon_client::motion::PlayerMotion::new(self.motion, avatar.position).ok()?;
                 motion.dimensions =
@@ -386,14 +386,14 @@ impl Game<'_> {
     pub(super) fn entity_leash_holder(&self, entity: EntityRef) -> Option<LeashHolder> {
         match self.native_entity_read_target(entity)? {
             Target::Mob(id) => {
-                let mob = self.mobs.iter().find(|m| m.id == id)?;
+                let mob = self.mobs.seek(|m| m.id == id)?;
                 if mob.extra.leash_pending.is_some() {
                     return None;
                 }
                 self.native_leash_holder(mob.extra.leash, mob.extra.leash_player)
             }
             Target::Boat(id) => {
-                let boat = self.boats.iter().find(|b| b.id == id)?;
+                let boat = self.boats.seek(|b| b.id == id)?;
                 if boat.leash_pending.is_some() {
                     return None;
                 }
@@ -643,7 +643,7 @@ impl Game<'_> {
                     return None;
                 }
                 Target::Mob(id)
-                    if self.mobs.iter().find(|m| m.id == id).is_none_or(|m| {
+                    if self.mobs.seek(|m| m.id == id).is_none_or(|m| {
                         m.extra.boarding_cooldown > 0
                             || matches!(
                                 m.species(),
@@ -659,7 +659,7 @@ impl Game<'_> {
         }
         match vehicle {
             Target::Boat(id) => {
-                let index = self.boats.iter().position(|b| b.id == id)?;
+                let index = self.boats.seek_index(|b| b.id == id)?;
                 if self.boat_passengers(id) >= self.boats[index].max_passengers()
                     || (!force && !self.boat_has_room(index))
                 {
@@ -667,7 +667,7 @@ impl Game<'_> {
                 }
             }
             Target::Cart(id) => {
-                if !self.carts.iter().any(|cart| cart.id == id)
+                if !self.carts.seek(|cart| cart.id == id).is_some()
                     || self.riding == Some(id)
                     || self.ridden_by_guest(id)
                     || !self.seated_passengers(id).is_empty()
@@ -676,7 +676,7 @@ impl Game<'_> {
                 }
             }
             Target::Mob(id) => {
-                let mob = self.mobs.iter().find(|m| m.id == id && m.alive())?;
+                let mob = self.mobs.seek(|m| m.id == id).filter(|m| m.alive())?;
                 let seats = self.seated_passengers(id);
                 let players = seats
                     .iter()

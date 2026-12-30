@@ -188,8 +188,7 @@ impl Game<'_> {
         let entity = match context.entity {
             Some((id, kind)) => Some(
                 self.mobs
-                    .iter()
-                    .find(|m| m.id == id)
+                    .seek(|m| m.id == id)
                     .map(|m| self.mob_loot_entity(m))
                     .unwrap_or_else(|| horizon_world::loot::LootEntity::new(kind)),
             ),

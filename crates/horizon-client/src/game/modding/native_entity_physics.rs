@@ -27,21 +27,21 @@ impl Game<'_> {
         match self.native_entity_target(entity)? {
             Target::Player => Some(self.player.as_ref()?.spectator),
             Target::Guest(conn) => Some(self.command_guest(conn)?.motion.as_deref()?.spectator),
-            Target::Mob(id) => Some(self.mobs.iter().find(|m| m.id == id)?.no_physics),
+            Target::Mob(id) => Some(self.mobs.seek(|m| m.id == id)?.no_physics),
             Target::Dragon(id) | Target::Cloud(id) | Target::Spawner(id) => {
                 Some(self.stored_no_physics(id))
             }
             Target::Projectile(id) => {
-                let p = self.creatures.projectiles.iter().find(|p| p.id == id)?;
+                let p = self.creatures.projectiles.seek(|p| p.id == id)?;
                 match (&p.kind, &p.arrow) {
                     (ProjectileKind::ShulkerBullet { .. }, _) => Some(self.stored_no_physics(id)),
                     (_, Some(arrow)) => Some(arrow.no_physics),
                     _ => None,
                 }
             }
-            Target::Trident(id) => Some(self.tridents.iter().find(|t| t.id == id)?.no_physics),
+            Target::Trident(id) => Some(self.tridents.seek(|t| t.id == id)?.no_physics),
             Target::Stand(id) => {
-                let stand = self.armor_stands.iter().find(|s| s.id == id)?;
+                let stand = self.armor_stands.seek(|s| s.id == id)?;
                 Some(stand.no_physics.unwrap_or(stand.marker || stand.no_gravity))
             }
             Target::Other(id) => Some(
@@ -90,7 +90,7 @@ impl Game<'_> {
                 true
             }
             Some(Target::Projectile(id)) => {
-                let Some(index) = self.creatures.projectiles.iter().position(|p| p.id == id) else {
+                let Some(index) = self.creatures.projectiles.seek_index(|p| p.id == id) else {
                     return false;
                 };
                 if matches!(
@@ -122,7 +122,7 @@ impl Game<'_> {
                     true
                 }),
             Some(Target::Other(id)) => {
-                if !self.others.iter().any(|o| o.id == id) {
+                if !self.others.seek(|o| o.id == id).is_some() {
                     return false;
                 }
                 use horizon_core::nbt::Tag;

@@ -60,8 +60,8 @@ impl Game<'_> {
             ),
             Target::Mob(id) => Some(
                 self.mobs
-                    .iter()
-                    .find(|m| m.id == id && !m.removed)?
+                    .seek(|m| m.id == id)
+                    .filter(|m| !m.removed)?
                     .extra
                     .fall_fly_ticks,
             ),
@@ -78,8 +78,8 @@ impl Game<'_> {
             Target::Guest(conn) => Some(self.command_guest(conn)?.fall_flying),
             Target::Mob(id) => Some(
                 self.mobs
-                    .iter()
-                    .find(|m| m.id == id && !m.removed)?
+                    .seek(|m| m.id == id)
+                    .filter(|m| !m.removed)?
                     .extra
                     .fall_flying,
             ),
@@ -126,8 +126,8 @@ impl Game<'_> {
             Target::Guest(conn) => Some(self.command_guest(conn)?.sleeping),
             Target::Mob(id) => Some(
                 self.mobs
-                    .iter()
-                    .find(|m| m.id == id && !m.removed)
+                    .seek(|m| m.id == id)
+                    .filter(|m| !m.removed)
                     .is_some_and(|m| {
                         // Another player on a client, by the pose its server synced.
                         villager::sleeping(m)
@@ -149,7 +149,7 @@ impl Game<'_> {
                 g.bed.filter(|_| g.sleeping)
             }
             Target::Mob(id) => {
-                villager::sleeping_pos(self.mobs.iter().find(|m| m.id == id && !m.removed)?)
+                villager::sleeping_pos(self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?)
             }
             _ => None,
         }
@@ -168,7 +168,7 @@ impl Game<'_> {
                 self.native_player_sleep_write(target, |game| game.lie_in_bed(pos))
             }
             Some(Target::Mob(id)) => {
-                let Some(m) = self.mobs.iter().find(|m| m.id == id && !m.removed) else {
+                let Some(m) = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed) else {
                     return false;
                 };
                 if !matches!(
@@ -221,7 +221,7 @@ impl Game<'_> {
                 })
             }
             Some(Target::Mob(id)) => {
-                let Some(m) = self.mobs.iter().find(|m| m.id == id && !m.removed) else {
+                let Some(m) = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed) else {
                     return false;
                 };
                 if !villager::sleeping(m) {
@@ -332,7 +332,7 @@ impl Game<'_> {
                 )
             }
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 (m.position, false, m.extra.fall_flying)
             }
             _ => return None,
@@ -388,8 +388,8 @@ impl Game<'_> {
         match self.native_living_view_target(living)? {
             Target::Mob(id) => Some(
                 self.mobs
-                    .iter()
-                    .find(|m| m.id == id && !m.removed)?
+                    .seek(|m| m.id == id)
+                    .filter(|m| !m.removed)?
                     .extra
                     .age
                     < 0,
@@ -1548,8 +1548,11 @@ pub(in crate::game) mod tests {
     #[ignore = "daily"]
     fn a_block_part_decides_what_a_climbing_player_slides_down_as_scaffolding() {
         use horizon_world::living_air::LivingAirWorld;
-        let mods: mod_api::Mods =
-            vec![mod_api::ModEntry::new("scaffolding", Box::new(ScaffoldingMod))].into();
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+            "scaffolding",
+            Box::new(ScaffoldingMod),
+        )]
+        .into();
         crate::game::api_values::install_parts(&mods).unwrap();
         // The client library asks the mods through the executable's callbacks.
         crate::entry::install_client_hooks();

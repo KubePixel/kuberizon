@@ -73,7 +73,7 @@ impl Game<'_> {
     /// The mount this client moves, by its place in the list.
     fn driven_mount_index(&self) -> Option<usize> {
         let id = self.driven_mount()?.id;
-        self.mobs.iter().position(|m| m.id == id)
+        self.mobs.seek_index(|m| m.id == id)
     }
     /// For a client mod: the collision exclusions of the mount this client moves.
     pub(super) fn set_vehicle_collision_exclusions(

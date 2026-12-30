@@ -28,8 +28,8 @@ impl Game<'_> {
             }
             Target::Mob(id) => self
                 .mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)
                 .filter(|m| self.is_logical_server() || &*m.kind.id == "minecraft:player")
                 .map(|m| m.absorption),
             _ => None,

@@ -31,8 +31,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .ai
                 .mov
                 .wanted,
@@ -45,8 +45,8 @@ impl Game<'_> {
         };
         Some(
             self.mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)?
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)?
                 .ai
                 .mov
                 .speed_modifier,

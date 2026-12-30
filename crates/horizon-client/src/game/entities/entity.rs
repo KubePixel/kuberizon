@@ -1189,6 +1189,15 @@ macro_rules! define_entity_handles {
                     $(.chain((0..self$(.$list)+.len()).map(EntityHandle::$kind)))*
             }
 
+            /// The entity `id`, if it is the last one its list found: so it is
+            /// once a handle was resolved. Never walks.
+            pub(super) fn last_found_handle(&self, id: u32) -> Option<EntityHandle> {
+                $(if let Some(i) = self$(.$list)+.last_found(|e| e.id() == id) {
+                    return Some(EntityHandle::$kind(i));
+                })*
+                None
+            }
+
             pub(super) fn entity_id_cursor(&self) -> EntityIdCursor {
                 EntityIdCursor {
                     before: JoinSeq::upcoming(),

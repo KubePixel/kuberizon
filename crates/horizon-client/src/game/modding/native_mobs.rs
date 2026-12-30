@@ -232,7 +232,7 @@ impl Game<'_> {
         if !self.native_mob_level(dimension) {
             return None;
         }
-        let mob = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+        let mob = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
         mob.alive().then(|| self.native_mob_of(mob))
     }
     /// The living mobs in the level in place, `dimension`; none on a client's

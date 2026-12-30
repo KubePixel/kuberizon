@@ -20,7 +20,7 @@ impl Game<'_> {
         let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
             return None;
         };
-        let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+        let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
         Some(m.ai.ai_paused)
     }
 

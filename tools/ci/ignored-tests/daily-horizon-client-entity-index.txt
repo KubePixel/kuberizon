@@ -1,0 +1,2 @@
+# A client's entity reads over a mixed list, against a walk of it: removals, ids used again, a pass that adds.
+horizon-client game::native_entity_refs::seek_tests::a_client_reads_each_entity_as_a_walk_would_find_it lib daily resources

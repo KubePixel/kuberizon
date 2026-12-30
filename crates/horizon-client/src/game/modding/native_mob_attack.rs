@@ -23,7 +23,7 @@ impl Game<'_> {
             Target::Mob(other) if other != id => Who::Mob(other),
             _ => return false,
         };
-        let Some(index) = self.mobs.iter().position(|m| m.id == id && !m.removed) else {
+        let Some(index) = self.mobs.seek_index(|m| m.id == id && !m.removed) else {
             return false;
         };
         if !self.native_mob_valid_target(&self.mobs[index], kind) {

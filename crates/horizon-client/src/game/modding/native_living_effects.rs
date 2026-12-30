@@ -114,7 +114,7 @@ impl Game<'_> {
                 .for_player(t, |g| g.add_player_effect_by(instance, "plugin"))
                 .unwrap_or(false),
             Some(Target::Mob(id)) => {
-                let Some(m) = self.mobs.iter().find(|m| m.id == id && !m.removed) else {
+                let Some(m) = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed) else {
                     return false;
                 };
                 let kind = m.kind.id.clone();
@@ -165,7 +165,7 @@ impl Game<'_> {
                 .get_registered(def.index)
                 .map(active_effect),
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 let e = m
                     .extra
                     .effects
@@ -194,7 +194,7 @@ impl Game<'_> {
                 .as_deref()
                 .map(active_effect),
             Target::Mob(id) => {
-                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                let m = self.mobs.seek(|m| m.id == id).filter(|m| !m.removed)?;
                 m.extra
                     .effect_chains
                     .iter()
@@ -255,8 +255,8 @@ impl Game<'_> {
                 .map(|effects| effects.list.iter().map(active_effect).collect()),
             Target::Mob(id) => self
                 .mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)
                 .map(|m| m.extra.effects.iter().map(|e| mob_effect(m, e)).collect()),
             _ => None,
         }
@@ -278,8 +278,8 @@ impl Game<'_> {
                 .is_some_and(|effects| effects.get_registered(def.index).is_some()),
             Some(Target::Mob(id)) => self
                 .mobs
-                .iter()
-                .find(|m| m.id == id && !m.removed)
+                .seek(|m| m.id == id)
+                .filter(|m| !m.removed)
                 .is_some_and(|m| {
                     m.extra
                         .effects
@@ -349,8 +349,8 @@ impl Game<'_> {
             Some(Target::Mob(id)) => {
                 let Some(amplifier) = self
                     .mobs
-                    .iter()
-                    .find(|m| m.id == id && !m.removed)
+                    .seek(|m| m.id == id)
+                    .filter(|m| !m.removed)
                     .and_then(|m| {
                         m.extra
                             .effects
@@ -393,8 +393,8 @@ impl Game<'_> {
             Some(Target::Mob(id)) => {
                 let held: Vec<(usize, i32)> = self
                     .mobs
-                    .iter()
-                    .find(|m| m.id == id && !m.removed)
+                    .seek(|m| m.id == id)
+                    .filter(|m| !m.removed)
                     .map(|m| {
                         m.extra
                             .effects
@@ -426,7 +426,8 @@ impl Game<'_> {
                             e.registry_index.is_some_and(|index| keep.contains(&index))
                         })
                     });
-                for (index, amplifier) in held.iter().filter(|(i, _)| removed && !keep.contains(i)) {
+                for (index, amplifier) in held.iter().filter(|(i, _)| removed && !keep.contains(i))
+                {
                     if let Some(key) = mod_api::__private::effect_key_by_index(*index) {
                         self.mob_effect_removed(living, key, *amplifier);
                     }

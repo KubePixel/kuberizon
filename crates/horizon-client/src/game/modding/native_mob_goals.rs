@@ -80,8 +80,7 @@ impl Game<'_> {
         };
         let Some((species, navigation)) = self
             .mobs
-            .iter()
-            .find(|m| m.id == id)
+            .seek(|m| m.id == id)
             .map(|m| (m.species(), m.ai.nav.kind))
         else {
             return false;
@@ -109,8 +108,7 @@ impl Game<'_> {
         };
         let Some((species, navigation)) = self
             .mobs
-            .iter()
-            .find(|m| m.id == id)
+            .seek(|m| m.id == id)
             .map(|m| (m.species(), m.ai.nav.kind))
         else {
             return false;
@@ -135,7 +133,7 @@ impl Game<'_> {
         let Some(Target::Mob(entity)) = self.native_entity_target(mob.entity()) else {
             return None;
         };
-        let index = self.mobs.iter().position(|m| m.id == entity)?;
+        let index = self.mobs.seek_index(|m| m.id == entity)?;
         Some(self.remove_from_selector(index, id, false))
     }
 
@@ -145,7 +143,7 @@ impl Game<'_> {
         let Some(Target::Mob(entity)) = self.native_entity_target(mob.entity()) else {
             return None;
         };
-        let index = self.mobs.iter().position(|m| m.id == entity)?;
+        let index = self.mobs.seek_index(|m| m.id == entity)?;
         Some(self.remove_from_selector(index, id, true))
     }
 
@@ -157,7 +155,7 @@ impl Game<'_> {
         let Some(Target::Mob(entity)) = self.native_entity_target(mob.entity()) else {
             return false;
         };
-        let Some(index) = self.mobs.iter().position(|m| m.id == entity) else {
+        let Some(index) = self.mobs.seek_index(|m| m.id == entity) else {
             return false;
         };
         let snapshot: Vec<_> = self
@@ -219,7 +217,7 @@ impl Game<'_> {
         let Some(Target::Mob(id)) = self.native_entity_target(mob.entity()) else {
             return None;
         };
-        let m = self.mobs.iter().find(|m| m.id == id)?;
+        let m = self.mobs.seek(|m| m.id == id)?;
         Some(
             m.ai.goals
                 .entries()
@@ -238,7 +236,7 @@ impl Game<'_> {
         let Some(Target::Mob(id)) = self.native_entity_target(mob.entity()) else {
             return None;
         };
-        let m = self.mobs.iter().find(|m| m.id == id)?;
+        let m = self.mobs.seek(|m| m.id == id)?;
         Some(
             m.ai.targets
                 .entries()
