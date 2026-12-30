@@ -5336,6 +5336,11 @@ impl Game<'_> {
             self.draw_music_toast(batch, false);
             return;
         }
+        // The world's skins, whether or not the HUD shows: a new frame of the slots that player
+        // heads and the player list draw from too, with what the last one drew.
+        self.flush_skin_slots();
+        self.update_remote_skins();
+        self.publish_tab_object_skins();
         // Hud.extractRenderState: F1 (keyToggleGui) hides camera overlays, the
         // crosshair, hotbar, effects, bars, sidebar, action bar, titles and chat;
         // the sleep overlay, debug screen and open screens still draw.

@@ -119,6 +119,26 @@ pub(super) fn shuffle<T>(list: &mut [T], random: &mut impl RandomSource) {
         list.swap(i - 1, swap);
     }
 }
+/// Each selection priority's jigsaws shuffled by themselves, the priorities in the order they first
+/// appear; the highest priority comes first in the result.
+fn shuffled_by_priority<'a>(
+    jigsaws: Vec<Jigsaw<'a>>,
+    random: &mut impl RandomSource,
+) -> Vec<Jigsaw<'a>> {
+    let mut groups: Vec<(i32, Vec<Jigsaw<'a>>)> = Vec::new();
+    for jigsaw in jigsaws {
+        let priority = jigsaw.selection_priority;
+        match groups.iter_mut().find(|(p, _)| *p == priority) {
+            Some((_, group)) => group.push(jigsaw),
+            None => groups.push((priority, vec![jigsaw])),
+        }
+    }
+    for (_, group) in &mut groups {
+        shuffle(group, random);
+    }
+    groups.sort_by_key(|(priority, _)| std::cmp::Reverse(*priority));
+    groups.into_iter().flat_map(|(_, group)| group).collect()
+}
 fn projection(value: &Value) -> Result<Projection, DecodeError> {
     match value["projection"].as_str() {
         Some("rigid") => Ok(Projection::Rigid),
@@ -326,6 +346,9 @@ impl PoolElement {
                 .unwrap_or_default(),
             Self::Single { template, .. } => {
                 let mut jigsaws = template_jigsaws(resources, template, position, rotation);
+                if BY_PRIORITY.load(Ordering::Relaxed) {
+                    return shuffled_by_priority(jigsaws, random);
+                }
                 shuffle(&mut jigsaws, random);
                 jigsaws.sort_by_key(|j| std::cmp::Reverse(j.selection_priority));
                 jigsaws
@@ -408,6 +431,20 @@ static DISTINCT: AtomicBool = AtomicBool::new(false);
 /// Sets [`DISTINCT`] for the structures laid out from now on.
 pub fn set_pools_distinct(distinct: bool) {
     DISTINCT.store(distinct, Ordering::Relaxed);
+}
+/// Whether a piece's jigsaws are shuffled one selection priority at a time: a mod's setting
+/// (`set_jigsaws_shuffled_by_priority`).
+static BY_PRIORITY: AtomicBool = AtomicBool::new(false);
+/// Sets [`BY_PRIORITY`] for the structures laid out from now on.
+pub fn set_shuffled_by_priority(by_priority: bool) {
+    BY_PRIORITY.store(by_priority, Ordering::Relaxed);
+}
+/// Whether a rigid piece is not tried at a jigsaw whose front cell is taken: a mod's setting
+/// (`set_blocked_jigsaws_skipped`).
+static SKIP_BLOCKED: AtomicBool = AtomicBool::new(false);
+/// Sets [`SKIP_BLOCKED`] for the structures laid out from now on.
+pub fn set_blocked_skipped(skipped: bool) {
+    SKIP_BLOCKED.store(skipped, Ordering::Relaxed);
 }
 
 #[derive(Debug)]
@@ -1096,6 +1133,10 @@ impl Free {
         (0..3).all(|i| b.min[i] >= self.container.min[i] && b.max[i] <= self.container.max[i])
             && !self.removed.iter().any(|r| r.intersects(b))
     }
+    /// Whether this block is in free space.
+    fn has(&self, block: [i32; 3]) -> bool {
+        self.container.is_inside(block) && !self.removed.iter().any(|r| r.is_inside(block))
+    }
 }
 struct PieceState {
     piece: usize,
@@ -1448,6 +1489,14 @@ impl Placer<'_, '_> {
                 for rotation in rotations {
                     let target_jigsaws =
                         target.shuffled_jigsaws(self.resources, [0; 3], rotation, random);
+                    // After its draws, which the next pieces depend on.
+                    if SKIP_BLOCKED.load(Ordering::Relaxed)
+                        && self.draws == Draws::Vanilla
+                        && target.projection() == Projection::Rigid
+                        && !children_free.borrow().has(target_pos)
+                    {
+                        continue;
+                    }
                     let hack_box = target.bounding_box([0; 3], rotation);
                     let expand_to = if self.config.use_expansion_hack && hack_box.span()[1] <= 16 {
                         target_jigsaws
@@ -1799,6 +1848,43 @@ mod tests {
         assert_eq!((once, all.len()), (firsts, 10));
         let last = tried_with(&target, &fallback, &counts, 0, false, true);
         assert_eq!(last, [100, 100]);
+    }
+
+    /// The positions are the jigsaws' places in the template; the numbers are java.util.Random's.
+    #[test]
+    fn jigsaws_shuffle_one_priority_at_a_time() {
+        let shuffled = |priorities: &[i32]| {
+            let jigsaws = priorities
+                .iter()
+                .zip(0..)
+                .map(|(&selection_priority, i)| Jigsaw {
+                    pos: [i, 0, 0],
+                    front: Direction::Down,
+                    top: Direction::South,
+                    rollable: true,
+                    name: None,
+                    pool: "minecraft:empty".into(),
+                    target: "minecraft:empty".into(),
+                    placement_priority: 0,
+                    selection_priority,
+                });
+            let mut random = LegacyRandom::new(7);
+            let out = shuffled_by_priority(jigsaws.collect(), &mut random);
+            let order: Vec<i32> = out.iter().map(|j| j.pos[0]).collect();
+            (order, random.next_int_bound(1000).unwrap())
+        };
+        assert_eq!(
+            shuffled(&[0, 5, 0, 5, 0, -1, 5]),
+            (vec![3, 6, 1, 0, 4, 2, 5], 380)
+        );
+        // One priority: vanilla's shuffle.
+        let mut plain: Vec<i32> = (0..7).collect();
+        let mut random = LegacyRandom::new(7);
+        shuffle(&mut plain, &mut random);
+        assert_eq!(
+            shuffled(&[3; 7]),
+            (plain, random.next_int_bound(1000).unwrap())
+        );
     }
 
     /// A fallback pool's guaranteed entries come first once it is reached,

@@ -35,6 +35,14 @@ impl super::Game<'_> {
     pub(in crate::game) fn set_jigsaw_pools_distinct(&self, distinct: bool) {
         horizon_world::worldgen::structure::jigsaw::set_pools_distinct(distinct);
     }
+    /// `Host::set_jigsaws_shuffled_by_priority`: as above.
+    pub(in crate::game) fn set_jigsaws_shuffled_by_priority(&self, by_priority: bool) {
+        horizon_world::worldgen::structure::jigsaw::set_shuffled_by_priority(by_priority);
+    }
+    /// `Host::set_blocked_jigsaws_skipped`: as above.
+    pub(in crate::game) fn set_blocked_jigsaws_skipped(&self, skipped: bool) {
+        horizon_world::worldgen::structure::jigsaw::set_blocked_skipped(skipped);
+    }
 }
 
 fn api_rotation(rotation: Rotation) -> mod_api::StructureRotation {

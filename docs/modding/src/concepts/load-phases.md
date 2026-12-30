@@ -26,7 +26,8 @@ Each owning thread progresses through `Packages → Registration → Setup → C
 registration begins, as an `InstanceDirectory`: `Unix(Vec<u8>)` preserves raw Unix
 path bytes, and `Windows(Vec<u16>)` preserves Windows UTF-16 code units, including
 unpaired surrogates. Never convert Unix bytes with a lossy UTF-8 conversion when
-constructing a native filesystem path. Wasm receives the identical host-encoded
+constructing a native filesystem path: `to_path()` makes the `PathBuf` of a native mod's
+own system. Wasm receives the identical host-encoded
 value through Wire as data only; this does not grant filesystem access. A context
 with no engine snapshot returns `RegistrationReadError::Unavailable`.
 

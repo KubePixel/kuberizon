@@ -1029,9 +1029,6 @@ impl Game<'_> {
     /// objective.
     pub(super) fn draw_tab_list(&mut self, batch: &mut HudBatch) {
         use horizon_client::tab_list::{self, TabInputs};
-        // Player heads and the player list both draw from the same skin
-        // slots: a new frame, with what the last one drew.
-        self.flush_skin_slots();
         let key = self.screen == super::Screen::Playing && self.keys.held(Action::Playerlist);
         let count = self.remote.as_ref().map_or_else(
             || {
@@ -1053,9 +1050,6 @@ impl Game<'_> {
         );
         let changed = self.tab_list.set_visible(shown);
         if !tab_players_needed(shown, changed) {
-            // World skins still need download polling and atlas residency checks.
-            self.update_remote_skins();
-            self.publish_tab_object_skins();
             return;
         }
         let (mut players, online_mode, upside_down) = match self.remote_tab_players() {

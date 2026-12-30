@@ -109,5 +109,23 @@ fn a_mannequin_wears_its_profiles_own_textures() {
         assert_eq!(look(game), (body, cape, true));
         game.mobs.last_mut().unwrap().profile = Some(Default::default());
         assert_eq!(look(game), (None, None, false));
+        // F1, and the chat in place of the player list: the skins are resolved all the same.
+        game.title = None;
+        game.player =
+            Some(horizon_client::motion::PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+        game.remote.as_mut().unwrap().level_load.finish();
+        for (hidden, screen) in [
+            (true, crate::game::Screen::Playing),
+            (false, crate::game::Screen::Chat),
+        ] {
+            let mob = game.mobs.last_mut().unwrap();
+            mob.profile.as_mut().unwrap().cape = Some("entity/statue/cape".into());
+            mob.cape = None;
+            game.ui.hide_gui = hidden;
+            game.screen = screen;
+            game.hud_layers([1280, 720]);
+            let cape = game.mobs.last().unwrap().cape.as_deref();
+            assert_eq!(cape, Some("entity/statue/cape"), "hidden: {hidden}");
+        }
     });
 }

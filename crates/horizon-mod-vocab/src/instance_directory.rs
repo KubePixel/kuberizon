@@ -14,6 +14,26 @@ pub enum InstanceDirectory {
     Windows(Vec<u16>),
 }
 
+impl InstanceDirectory {
+    /// The directory as a path of this mod's own system, unchanged; None for the other system's,
+    /// and in a wasm guest.
+    pub fn to_path(&self) -> Option<std::path::PathBuf> {
+        match self {
+            #[cfg(unix)]
+            Self::Unix(bytes) => {
+                use std::os::unix::ffi::OsStrExt;
+                Some(std::ffi::OsStr::from_bytes(bytes).into())
+            }
+            #[cfg(windows)]
+            Self::Windows(units) => {
+                use std::os::windows::ffi::OsStringExt;
+                Some(std::ffi::OsString::from_wide(units).into())
+            }
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -31,5 +51,14 @@ mod tests {
             let decoded: InstanceDirectory = input.take().unwrap();
             assert_eq!(decoded, directory);
         }
+    }
+
+    #[test]
+    fn a_directory_is_a_path_of_its_own_system_only() {
+        let unix = InstanceDirectory::Unix(b"games/horizon".to_vec()).to_path();
+        let windows = InstanceDirectory::Windows("games/horizon".encode_utf16().collect());
+        let path = Some(std::path::PathBuf::from("games/horizon"));
+        assert_eq!(unix, path.clone().filter(|_| cfg!(unix)));
+        assert_eq!(windows.to_path(), path.filter(|_| cfg!(windows)));
     }
 }

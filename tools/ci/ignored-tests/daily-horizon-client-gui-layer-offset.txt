@@ -1,0 +1,3 @@
+# A mod moves a layer of the HUD (gui_layer_offset), read in a real game: needs prepared resources.
+# PACKAGE TEST TARGET daily REASON
+horizon-client game::native_hooks::gui_layer_offset::tests::a_mod_moves_one_layer_of_the_hud lib daily resources

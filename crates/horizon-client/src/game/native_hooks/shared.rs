@@ -2390,6 +2390,7 @@ impl Game<'_> {
         self.native_gui_layer_pre(layer, batch, &mut canceled);
         let start = batch.vertices.len();
         let drawn = (!canceled).then(|| draw(self, batch));
+        self.offset_gui_layer(layer, batch, start);
         let vertices = batch.vertices.get(start..).unwrap_or_default();
         self.hud_layers_drawn.record(layer, vertices);
         self.native_gui_layer_post(layer, batch);
@@ -2423,6 +2424,7 @@ impl Game<'_> {
             if !canceled {
                 let start = batch.vertices.len();
                 self.native_gui_layer_draw(layer, batch);
+                self.offset_gui_layer(layer, batch, start);
                 let vertices = batch.vertices.get(start..).unwrap_or_default();
                 self.hud_layers_drawn.record(layer, vertices);
             }

@@ -280,7 +280,8 @@ set it from 0 to 1. The background goes with it unless `background_alpha` gets a
 bar at its left. `chat_input_offset` draws the chat screen's input box and the band behind it `y_offset` GUI pixels
 further down.
 
-To hide the chat, cancel `gui_layer_pre` for `minecraft:chat`; to draw the sleep fade with another opacity, cancel
+To move a layer, set `offset` in `gui_layer_offset`: the hearts higher for a bar of your own
+under them, say. To hide the chat, cancel `gui_layer_pre` for `minecraft:chat`; to draw the sleep fade with another opacity, cancel
 `minecraft:sleep_overlay` and fill the screen yourself. `overlay_message` changes or stops the text above the hotbar
 (the action bar, "Press Shift to dismount", the sleep count).
 

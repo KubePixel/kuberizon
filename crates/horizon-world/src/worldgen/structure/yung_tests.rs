@@ -1,7 +1,8 @@
-//! YUNG's API jigsaws on synthetic data: a `size` above vanilla's 20 and `yungsapi:mod_loaded` pool conditions.
+//! YUNG's API jigsaws on synthetic data: a `size` above vanilla's 20 and `yungsapi:mod_loaded` pool conditions;
+//! and vanilla's with blocked jigsaws skipped, on the same data.
 use super::{
     StateTransforms, StructureResources,
-    jigsaw::{Draws, JigsawConfig, JigsawContext, Pools, assemble_drawing},
+    jigsaw::{Draws, JigsawConfig, JigsawContext, Pools, assemble_drawing, set_blocked_skipped},
     start::{StructureKind, StructureRegistry},
 };
 use crate::{
@@ -191,6 +192,16 @@ impl JigsawContext for Flat {
 }
 
 fn layout(size: i32, pools: &Pools, mods: &[&str]) -> Option<Vec<String>> {
+    layout_within(Draws::Yung, 4064, size, pools, mods)
+}
+
+fn layout_within(
+    draws: Draws,
+    vertical: i32,
+    size: i32,
+    pools: &Pools,
+    mods: &[&str],
+) -> Option<Vec<String>> {
     let resources = resources(mods);
     let bindings = FeatureBlockBindings::new(blocks(), BTreeSet::new()).unwrap();
     let aliases = BTreeMap::new();
@@ -200,13 +211,13 @@ fn layout(size: i32, pools: &Pools, mods: &[&str]) -> Option<Vec<String>> {
         max_depth: size,
         use_expansion_hack: false,
         project_to: None,
-        max_distance: [116, 4064],
+        max_distance: [116, vertical],
         aliases: &aliases,
         padding: [0, 0],
         waterlogging: false,
     };
     let (_, pieces) = assemble_drawing(
-        Draws::Yung,
+        draws,
         &config,
         &mut Flat,
         pools,
@@ -261,4 +272,51 @@ fn an_element_of_an_absent_mod_is_never_chosen_and_one_of_a_loaded_mod_is() {
     assert_eq!(layout(5, &chain(), &["create"]).unwrap().len(), 6);
     let not = json!({"type": "yungsapi:not", "condition": create});
     assert_eq!(layout(5, &pools(vec![gated(not)]), &[]).unwrap().len(), 6);
+}
+
+/// The start lies at y 79 under terrain at 80. With no vertical distance the bounds are y 80 alone:
+/// the block before its jigsaw is outside them, but a house moved to the terrain's height fits.
+/// In its own process: the setting is the whole process's.
+#[test]
+fn a_blocked_jigsaw_takes_no_rigid_piece_once_skipped() {
+    const NAME: &str =
+        "worldgen::structure::yung_tests::a_blocked_jigsaw_takes_no_rigid_piece_once_skipped";
+    if std::env::var_os("HORIZON_BLOCKED_JIGSAW_TEST").is_none() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME])
+            .env("HORIZON_BLOCKED_JIGSAW_TEST", "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && text.contains("1 passed"), "{text}");
+        return;
+    }
+    let pieces = |start: &str, house: &str, vertical: i32| {
+        let pool = |projection: &str| {
+            json!({"fallback": "minecraft:empty", "elements": [{"weight": 1, "element": {
+                "element_type": "minecraft:single_pool_element", "location": "test:plain",
+                "processors": {"processors": []}, "projection": projection}}]})
+            .to_string()
+        };
+        let pools = Pools::new(
+            [
+                ("test:start".into(), pool(start)),
+                ("test:chain".into(), pool(house)),
+                (
+                    "minecraft:empty".into(),
+                    json!({"fallback": "minecraft:empty", "elements": []}).to_string(),
+                ),
+            ]
+            .into(),
+        );
+        layout_within(Draws::Vanilla, vertical, 1, &pools, &[])
+            .unwrap()
+            .len()
+    };
+    assert_eq!(pieces("terrain_matching", "rigid", 0), 2);
+    assert_eq!(pieces("rigid", "rigid", 0), 1);
+    set_blocked_skipped(true);
+    assert_eq!(pieces("terrain_matching", "rigid", 0), 1);
+    assert_eq!(pieces("terrain_matching", "terrain_matching", 0), 2);
+    assert_eq!(pieces("terrain_matching", "rigid", 4064), 2);
 }

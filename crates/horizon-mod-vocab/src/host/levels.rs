@@ -22,6 +22,25 @@ pub trait LevelsHost {
     #[access(ClientSetup)]
     fn set_jigsaw_pools_distinct(&self, distinct: bool);
     /// Side: both.
+    /// Whether the jigsaws of a structure's piece are shuffled one `selection_priority` at a time
+    /// (the priorities in the order they first appear in the template), then joined from the highest
+    /// priority to the lowest, instead of shuffled together and sorted
+    /// (`SinglePoolElement.getShuffledJigsawBlocks`). A piece with one priority comes out as in
+    /// vanilla; one with several draws fewer random numbers, so all that is laid out after it can
+    /// differ from vanilla's. False to begin with; the last call holds for the whole game, for the
+    /// structures laid out from then on.
+    #[access(ClientSetup)]
+    fn set_jigsaws_shuffled_by_priority(&self, by_priority: bool);
+    /// Side: both.
+    /// Whether a `rigid` piece is not tried at a jigsaw whose front block is outside the structure's
+    /// bounds or in a piece already placed. Vanilla refuses it too below a `rigid` piece; below a
+    /// `terrain_matching` one it first moves the piece to the terrain's height, where it can fit, so
+    /// on a slope a street can get fewer houses than in vanilla. The random numbers drawn stay the
+    /// same, and only vanilla's own placement asks. False to begin with; the last call holds for the
+    /// whole game, for the structures laid out from then on.
+    #[access(ClientSetup)]
+    fn set_blocked_jigsaws_skipped(&self, skipped: bool);
+    /// Side: both.
     /// Find a loaded chunk in an open server level.
     #[access(WorldOnly)]
     fn chunk(&self, level: LevelRef, pos: [i32; 2]) -> Option<ChunkRef>;

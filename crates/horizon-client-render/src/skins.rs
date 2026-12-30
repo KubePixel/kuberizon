@@ -2183,7 +2183,7 @@ mod tests {
         let mut slots = super::SkinSlots::new(4);
         let mut last: Option<Vec<String>> = None;
         for frame in 0..8 {
-            // draw_tab_list: the downloads that finished go to the atlas.
+            // flush_skin_slots: the downloads that finished go to the atlas.
             slots.next_frame(d.take_drawn());
             let mut uploads = 0;
             for (location, _) in d.take_ready() {
