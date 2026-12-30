@@ -290,6 +290,17 @@ pub struct BlockState {
     pub properties: BlockProperties,
 }
 impl BlockState {
+    /// `BlockStateParser.serialize`: the block, then `[key=value,...]` in the
+    /// state definition's (name) order.
+    pub fn serialized(&self) -> String {
+        if self.properties.is_empty() {
+            return self.name.clone();
+        }
+        let properties: Vec<String> = (self.properties.iter())
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect();
+        format!("{}[{}]", self.name, properties.join(","))
+    }
     pub fn to_nbt(&self) -> Tag {
         let mut map = Compound::new();
         map.insert(key("id"), Tag::String(key(&self.name)));

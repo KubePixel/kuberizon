@@ -589,6 +589,24 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn sheep_wool(&self, entity: EntityRef) -> Option<(String, bool)>;
     /// Side: client.
+    /// The type and the profession of a villager or a zombie villager, by their ids
+    /// (`minecraft:plains`, `minecraft:shepherd`; `minecraft:none` for no work), and its level, from
+    /// 1 to 5 (`VillagerData`). None for anything else.
+    #[access(WorldOnly)]
+    fn villager_data(&self, entity: EntityRef) -> Option<(String, String, i32)>;
+    /// Side: client.
+    /// Whether a wolf, a cat, a parrot or another animal of a `TamableAnimal`'s kind sits
+    /// (`isInSittingPose`): the pose it is seen in, not the order it was given. None for anything
+    /// else.
+    #[access(WorldOnly)]
+    fn in_sitting_pose(&self, entity: EntityRef) -> Option<bool>;
+    /// Side: client.
+    /// The radius of an area effect cloud now, in blocks, and whether it still waits to work
+    /// (`AreaEffectCloud.getRadius`, `isWaiting`): a thrown potion's waits half a second.
+    /// None for anything else.
+    #[access(WorldOnly)]
+    fn effect_cloud(&self, entity: EntityRef) -> Option<(f32, bool)>;
+    /// Side: client.
     /// Whether the main arm of a player or a mob is the left one (`LivingEntity.getMainArm`), the
     /// window's own player's by its setting. None for anything else.
     #[access(WorldOnly)]

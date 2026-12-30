@@ -732,14 +732,18 @@ fn mod_orientation_and_emissive_are_declared() {
         .apply(&mut flat, [0.0; 3], &mut LegacyRandom::new(1));
     assert_eq!(flat.orientation, polytone_gpu::Orientation::Flat);
     assert_eq!(flat.light, Light::FullBright);
-    assert!(flat.additive);
+    assert!(flat.additive && !flat.no_depth);
+    ModBehaviour::parse(&json!({"depth_write": false}))
+        .unwrap()
+        .apply(&mut flat, [0.0; 3], &mut LegacyRandom::new(1));
+    assert!(flat.no_depth && !flat.additive);
     let mut plain = Particle::blank(ParticleType::Smoke, [0.0; 3]);
     ModBehaviour::parse(&json!({}))
         .unwrap()
         .apply(&mut plain, [0.0; 3], &mut LegacyRandom::new(1));
     assert_eq!(plain.orientation, polytone_gpu::Orientation::Camera);
     assert_eq!(plain.light, Light::World);
-    assert!(!plain.additive);
+    assert!(!plain.additive && !plain.no_depth);
     assert_eq!(plain.uv, [0.0, 0.0, 1.0, 1.0]);
     ModBehaviour::parse(&json!({"crumb": true})).unwrap().apply(
         &mut plain,

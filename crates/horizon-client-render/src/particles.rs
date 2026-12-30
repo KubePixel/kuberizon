@@ -307,6 +307,9 @@ pub struct Particle {
     orientation: polytone_gpu::Orientation,
     /// Blended additively (a Polytone `additive_translucent` particle).
     additive: bool,
+    /// Blended over what is behind it without writing depth, so it cuts no hole in what is drawn
+    /// after it (`depth_write` false).
+    no_depth: bool,
     /// The registered render group this particle belongs to, none for the built-in group.
     group: Option<u32>,
     /// This particle's own number in its engine (`particle_created`'s `serial`), 0 for one made
@@ -670,6 +673,7 @@ impl Particle {
             model: None,
             orientation: polytone_gpu::Orientation::Camera,
             additive: false,
+            no_depth: false,
             group: None,
             serial: 0,
         }
@@ -1009,9 +1013,15 @@ pub struct ParticleLevel<'a> {
     /// Local player feet position and vertical velocity (`PlayerCloudParticle`).
     pub player: Option<([f64; 3], f64)>,
     pub cached_chunk: std::cell::Cell<Option<((i32, i32), Option<&'a crate::chunk::Chunk>)>>,
-    /// Where each entity is by its network id (`ClientLevel.getEntity`), for the mods' providers;
-    /// none while no mod has one.
-    pub entities: Option<&'a HashMap<u32, [f64; 3]>>,
+    /// The entities and what else only the mods' providers read; none while no mod has one.
+    pub entities: Option<&'a ProvidersLevel<'a>>,
+}
+/// What the mods' particle providers read of the level that the engine's own particles do not.
+pub struct ProvidersLevel<'a> {
+    /// Where each entity is by its network id (`ClientLevel.getEntity`).
+    pub positions: HashMap<u32, [f64; 3]>,
+    /// `Level.isRainingAt`.
+    pub raining_at: &'a (dyn Fn([i32; 3]) -> bool + Sync),
 }
 impl<'a> ParticleLevel<'a> {
     #[inline(always)]
@@ -1776,7 +1786,10 @@ impl ParticleEngine {
             return;
         }
         let minimal = self.calculate_particle_level(always_show) == 2;
-        if override_limiter || options.ty.override_limiter() || (d2 <= self.distance.powi(2) && !minimal) {
+        if override_limiter
+            || options.ty.override_limiter()
+            || (d2 <= self.distance.powi(2) && !minimal)
+        {
             self.create(options, p, v);
         }
     }
@@ -4926,12 +4939,15 @@ impl ParticleEngine {
                 let layer = match blend {
                     Some(ParticleBlend::Opaque) => false,
                     Some(ParticleBlend::Translucent) => true,
-                    None => sprite_translucent,
+                    None => sprite_translucent || p.no_depth,
                 };
-                if layer {
-                    crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY
-                } else {
-                    0
+                match (layer, p.no_depth) {
+                    (false, _) => 0,
+                    (true, false) => crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY,
+                    (true, true) => {
+                        crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY
+                            | crate::gfx::PARTICLE_WITHOUT_DEPTH
+                    }
                 }
             };
             let layer_hdr = overlay | (u32::from(hdr_tier(p.ty)) << 16);

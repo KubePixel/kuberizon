@@ -2,21 +2,45 @@
 //! `updateFluidOnEyes`), as its tick reads them over the scene.
 use super::super::MobWorld;
 use super::Fluids;
-use crate::blocks::Fluid;
+use crate::{
+    blocks::{BlockFacts, Fluid},
+    world::World,
+};
 use horizon_core::geometry::{Aabb, Vec3};
+
+/// FluidState.getHeight: a full block under the same fluid, else amount / 9.
+fn fluid_height(world: &World, facts: &BlockFacts, [x, y, z]: [i32; 3]) -> (Fluid, f64) {
+    let f = facts.get(world.block(x, y, z));
+    if f.fluid == Fluid::None {
+        return (Fluid::None, 0.0);
+    }
+    if facts.get(world.block(x, y + 1, z)).fluid == f.fluid {
+        return (f.fluid, 1.0);
+    }
+    (f.fluid, f64::from(f.fluid_level) / 9.0)
+}
+/// `in_water` of [`MobWorld::fluids`] for one read of an entity that keeps no fluid state:
+/// it needs the blocks alone, not a mob's whole world.
+pub fn touches_water(world: &World, facts: &BlockFacts, bounds: Aabb) -> bool {
+    let b = bounds.deflate(Vec3::new(0.001, 0.001, 0.001));
+    let (lo, hi) = (b.min_position(), b.max_position());
+    let low = [lo.x, lo.y, lo.z].map(|v| v.floor() as i32);
+    let high = [hi.x, hi.y, hi.z].map(|v| v.ceil() as i32 - 1);
+    world.may_hold(low, high, |s| facts.get(s).fluid == Fluid::Water)
+        && (low[0]..=high[0]).any(|x| {
+            (low[1]..=high[1]).any(|y| {
+                (low[2]..=high[2]).any(|z| {
+                    let (fluid, h) = fluid_height(world, facts, [x, y, z]);
+                    fluid == Fluid::Water && f64::from(y) + h >= lo.y
+                })
+            })
+        })
+}
 
 impl MobWorld<'_> {
     /// FluidState.getHeight: a full block under the same fluid, else amount / 9.
     pub fn fluid_height(&self, x: i32, y: i32, z: i32) -> (Fluid, f64) {
-        let f = self.facts.get(self.world.block(x, y, z));
-        if f.fluid == Fluid::None {
-            return (Fluid::None, 0.0);
-        }
-        let above = self.facts.get(self.world.block(x, y + 1, z));
-        if above.fluid == f.fluid {
-            return (f.fluid, 1.0);
-        }
-        (f.fluid, f64::from(f.fluid_level) / 9.0)
+        fluid_height(self.world, self.facts, [x, y, z])
     }
     /// Entity.updateFluidHeightAndDoFluidPushing heights over the deflated box,
     /// measured from the box's own bottom.
@@ -77,15 +101,17 @@ impl MobWorld<'_> {
                             }
                             // A mod's fluid is in neither tag; its own properties apply.
                             Fluid::Modded => {
-                                let kind = self.fluid_tables.fluid(self.world.block(x, y, z)).kind();
+                                let kind =
+                                    self.fluid_tables.fluid(self.world.block(x, y, z)).kind();
                                 if let Some(p) = kind.mod_props() {
                                     let m = &mut out.modded;
                                     m.pushes |= p.can_push_entity;
                                     m.extinguishes |= p.can_extinguish;
                                     if let Some(f) = kind.mod_fluid() {
-                                        let slot = m.heights.iter_mut().find(|s| {
-                                            s.is_none_or(|(g, _)| g == f)
-                                        });
+                                        let slot = m
+                                            .heights
+                                            .iter_mut()
+                                            .find(|s| s.is_none_or(|(g, _)| g == f));
                                         if let Some(slot) = slot {
                                             let d = slot.map_or(depth, |(_, d)| d.max(depth));
                                             *slot = Some((f, d));
@@ -100,17 +126,15 @@ impl MobWorld<'_> {
                                     }
                                     if let Some(fluid) = kind.mod_fluid() {
                                         let own = fluid.get();
-                                        m.swim_sound =
-                                            m.swim_sound.or(own.swim_sound.as_deref());
+                                        m.swim_sound = m.swim_sound.or(own.swim_sound.as_deref());
                                         m.splash_sound =
                                             m.splash_sound.or(own.splash_sound.as_deref());
                                     }
                                     if p.fall_distance_modifier < 1.0 {
                                         m.fall_factor = Some(
-                                            m.fall_factor
-                                                .map_or(p.fall_distance_modifier, |f| {
-                                                    f.min(p.fall_distance_modifier)
-                                                }),
+                                            m.fall_factor.map_or(p.fall_distance_modifier, |f| {
+                                                f.min(p.fall_distance_modifier)
+                                            }),
                                         );
                                     }
                                 }
@@ -238,5 +262,70 @@ mod tests {
         assert!(shallow.in_lava && !shallow.eye_in_lava);
         assert!(near(shallow.lava, 2.0 + 8.0 / 9.0 - 2.5));
         assert!(boat.in_water && near(boat.water, depth));
+    }
+
+    /// `touches_water` against `MobWorld::fluids` for boxes of several sizes, down to a marker's
+    /// of none, every eighth of a block through still, flowing and falling water, waterlogged
+    /// blocks, water under water, lava and air.
+    #[test]
+    #[ignore = "daily"]
+    fn a_box_touches_water_as_a_mobs_fluids_tell() {
+        const COLUMNS: [&str; 9] = [
+            "minecraft:water[level=0]",
+            "minecraft:water[level=3]",
+            "minecraft:water[level=7]",
+            "minecraft:water[level=8]",
+            "minecraft:oak_slab[type=bottom,waterlogged=true]",
+            "minecraft:oak_slab[type=bottom,waterlogged=false]",
+            "minecraft:kelp[age=0]",
+            "minecraft:lava[level=0]",
+            "minecraft:air",
+        ];
+        let build = |world: &mut crate::world::World,
+                     registry: &horizon_world::registry::BlockRegistry| {
+            let chunk = Arc::new(crate::chunk::Chunk::empty(0, 0));
+            world.chunks.insert((0, 0), chunk);
+            for (i, name) in COLUMNS.iter().enumerate() {
+                let state = (0..registry.len() as u32)
+                    .map(horizon_world::registry::BlockStateId)
+                    .find(|id| registry.state(*id).unwrap().serialized() == *name)
+                    .unwrap_or_else(|| panic!("no state {name}"));
+                // One block at z 1, two on top of one another at z 5.
+                for (y, z) in [(1, 1), (1, 5), (2, 5)] {
+                    world.set(i as i32 + 1, y, z, state).unwrap();
+                }
+            }
+        };
+        let mut wet = [[0; 2]; COLUMNS.len()];
+        let ran = crate::mobs::world::with_built_test_world(&[], build, |w, _| {
+            for (i, z) in (0..COLUMNS.len()).flat_map(|i| [(i, 1.5), (i, 5.5)]) {
+                for size in [0.0, 0.001, 0.25, 0.5, 1.4] {
+                    for step in 0..32 {
+                        let (x, y) = (i as f64 + 1.5, f64::from(step) / 8.0);
+                        let half = size / 2.0;
+                        let bounds = Aabb::new(
+                            Vec3::new(x - half, y, z - half),
+                            Vec3::new(x + half, y + size, z + half),
+                        );
+                        let told = super::touches_water(w.world, w.facts, bounds);
+                        assert_eq!(
+                            told,
+                            w.fluids(bounds, y).in_water,
+                            "{} at {y}, {size} wide",
+                            COLUMNS[i]
+                        );
+                        if size == 0.25 {
+                            wet[i][usize::from(told)] += 1;
+                        }
+                    }
+                }
+            }
+        });
+        assert!(ran, "the game's files are needed");
+        for (name, [dry, wet]) in COLUMNS.iter().zip(wet) {
+            let holds = name.contains("water[") || name.contains("logged=true");
+            assert!(dry > 0, "{name}");
+            assert_eq!(wet > 0, holds || name.contains("kelp"), "{name}");
+        }
     }
 }

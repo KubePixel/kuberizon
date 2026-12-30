@@ -71,10 +71,14 @@ impl Game<'_> {
     /// `Level.isRainingAt`: it rains, the sky light is 15, nothing that stops
     /// motion is above, and the biome's precipitation there is rain.
     pub(super) fn raining_at(&self, p: BlockPos) -> bool {
+        let properties = &self.pack.assets.properties;
         self.weather_levels(1.0).0 > 0.2
-            && self.world.light(p.x, p.y, p.z) >> 4 == 15
-            && self.rain_height(p.x, p.z) <= p.y
-            && self.precipitation(p.x, p.y, p.z) == Some(false)
+            && render_tick::rain_reaches(
+                &self.world,
+                self.res.biomes(),
+                properties,
+                [p.x, p.y, p.z],
+            )
     }
 
     /// `getHeight(Heightmap.Types.MOTION_BLOCKING, x, z)`: one above the

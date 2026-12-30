@@ -9,8 +9,8 @@ pub trait Hooks {
     /// it, so takes the same click refilled to an identical stack (a shift-click craft repeating on
     /// a result slot) are told as one take of what the slot lost overall, or not at all when it
     /// ends as it began. A stack whose components change in place (a bundle filled or emptied in
-    /// its slot) is no take. No player state is swapped in. Server-side, for a guest's or a
-    /// dedicated server player's click.
+    /// its slot) is no take. No player state is swapped in. Server-side, for every
+    /// player's click: a dedicated server's, a LAN guest's, and in single player the window's own.
     #[hook(
         side = "server",
         contract = "listen",

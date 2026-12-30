@@ -49,6 +49,33 @@ impl Game<'_> {
         let color = render::DYE_NAMES[usize::from(sheep.extra.color & 15)];
         Some((color.to_owned(), sheep.extra.sheared))
     }
+    /// `VillagerDataHolder.getVillagerData`: type, profession and level.
+    pub(in crate::game) fn villager_data(
+        &self,
+        entity: EntityRef,
+    ) -> Option<(String, String, i32)> {
+        let mob = self
+            .shown_mob(entity)
+            .filter(|m| matches!(m.species(), Species::Villager | Species::ZombieVillager))?;
+        let kind = render::VILLAGER_TYPES.get(usize::from(mob.extra.variant))?;
+        Some((
+            finalize::full_id(kind),
+            mob.extra.profession.id(),
+            mob.extra.villager_level,
+        ))
+    }
+    /// `TamableAnimal.isInSittingPose`.
+    pub(in crate::game) fn in_sitting_pose(&self, entity: EntityRef) -> Option<bool> {
+        self.shown_mob(entity)
+            .filter(|m| m.is_tamable_animal())
+            .map(|m| m.extra.sitting_pose)
+    }
+    /// `AreaEffectCloud.getRadius` and `isWaiting` of a cloud the server shows this client.
+    pub(in crate::game) fn effect_cloud(&self, entity: EntityRef) -> Option<(f32, bool)> {
+        self.native_client_tracked(entity)?;
+        let cloud = (self.potions.clouds.iter()).find(|c| c.id == entity.id())?;
+        Some((cloud.radius, cloud.waiting))
+    }
     /// `LivingEntity.getMainArm`.
     pub(in crate::game) fn main_arm_left(&self, entity: EntityRef) -> Option<bool> {
         match self.native_entity_read_target(entity)? {
@@ -178,6 +205,46 @@ mod tests {
             (mob.extra.color, mob.extra.sheared) = (3, true);
             assert_eq!(game.sheep_wool(sheep), Some(("light_blue".into(), true)));
             assert_eq!(game.sheep_wool(pig), None);
+
+            // What the server syncs of a villager's work and of a pet that sits.
+            let villager = spawn(game, 523, "minecraft:villager", [0; 2]);
+            let wolf = spawn(game, 524, "minecraft:wolf", [0; 2]);
+            let builtin = game.remote.as_ref().unwrap().builtin.clone();
+            let index = |registry: &str, name: &str| builtin.get(registry).unwrap().id(name);
+            let data = vec![
+                index("minecraft:villager_type", "minecraft:savanna").unwrap(),
+                index("minecraft:villager_profession", "minecraft:shepherd").unwrap(),
+                2,
+            ];
+            assert_eq!(game.in_sitting_pose(wolf), Some(false));
+            for (id, value) in [
+                (523, (19, serializer::VILLAGER_DATA, Value::Ids(data))),
+                (524, (18, serializer::BYTE, Value::Byte(5))),
+            ] {
+                let values = vec![value];
+                game.handle_packet(Clientbound::SetEntityData(SetEntityData { id, values }))
+                    .unwrap();
+            }
+            let told = game.villager_data(villager);
+            let told = told.as_ref().map(|(a, b, level)| (&**a, &**b, *level));
+            assert_eq!(told, Some(("minecraft:savanna", "minecraft:shepherd", 2)));
+            assert_eq!(game.in_sitting_pose(wolf), Some(true));
+            assert_eq!(game.villager_data(wolf), None);
+            assert_eq!(game.in_sitting_pose(villager), None);
+
+            let cloud = add(game, 525, "minecraft:area_effect_cloud", [0.0; 3]);
+            assert_eq!(game.effect_cloud(cloud), Some((3.0, false)));
+            let values = vec![
+                (8, serializer::FLOAT, Value::Float(1.5)),
+                (9, serializer::BOOLEAN, Value::Bool(true)),
+            ];
+            game.handle_packet(Clientbound::SetEntityData(SetEntityData {
+                id: 525,
+                values,
+            }))
+            .unwrap();
+            assert_eq!(game.effect_cloud(cloud), Some((1.5, true)));
+            assert_eq!(game.effect_cloud(pig), None);
 
             // What a panda shows needs both genes; its sneeze and a camel's dash are flags.
             let panda = spawn(game, 530, "minecraft:panda", [5, 0]);

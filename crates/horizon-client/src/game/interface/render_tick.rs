@@ -114,6 +114,18 @@ fn motion_blocking_leaves(
     }
     world.bottom_y()
 }
+/// `Level.isRainingAt` while it rains: the sky light is 15, nothing that stops motion is above
+/// and the biome's precipitation there is rain.
+pub(super) fn rain_reaches(
+    world: &World,
+    biomes: &Biomes,
+    properties: &Properties,
+    [x, y, z]: [i32; 3],
+) -> bool {
+    world.light(x, y, z) >> 4 == 15
+        && motion_blocking_height(world, properties, x, z) <= y
+        && rains_at(world, biomes, x, y, z)
+}
 /// `Biome.getPrecipitationAt` is rain (not snow) at this position.
 fn rains_at(world: &World, biomes: &Biomes, x: i32, y: i32, z: i32) -> bool {
     let Some(chunk) = world.chunks.get(&(x >> 4, z >> 4)) else {
@@ -177,7 +189,11 @@ impl Game<'_> {
         let fog_type = self.camera_submersion(at);
         // A mod's world fluid with a fog of its own, around the camera, in place of water's.
         let water_fog_color = if fog_type == FogType::Water {
-            let eye = [at[0].floor() as i32, at[1].floor() as i32, at[2].floor() as i32];
+            let eye = [
+                at[0].floor() as i32,
+                at[1].floor() as i32,
+                at[2].floor() as i32,
+            ];
             let state = self.world.block(eye[0], eye[1], eye[2]);
             let name = &self.res.facts().get(state).name;
             horizon_client::mod_content::fluid_fog(name).map_or(water_fog_color, |rgb| {
@@ -946,8 +962,15 @@ impl Game<'_> {
                 ]
             });
         self.particles.set_scope_eye(scope_eye);
-        let entities = horizon_client::particles::has_particle_providers()
-            .then(|| self.particle_entity_positions());
+        let (biomes, properties) = (self.res.biomes(), &self.pack.assets.properties);
+        let raining = self.weather_levels(1.0).0 > 0.2;
+        let raining_at = |pos: [i32; 3]| raining && rain_reaches(world, biomes, properties, pos);
+        let entities = horizon_client::particles::has_particle_providers().then(|| {
+            horizon_client::particles::ProvidersLevel {
+                positions: self.particle_entity_positions(),
+                raining_at: &raining_at,
+            }
+        });
         let level = ParticleLevel {
             world,
             facts,

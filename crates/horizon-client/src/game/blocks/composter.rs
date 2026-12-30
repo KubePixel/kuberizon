@@ -20,6 +20,7 @@ pub(super) fn is_composter(kind: &str) -> bool {
 pub(super) enum Effects {
     Insert {
         pos: [i32; 3],
+        item: std::sync::Arc<str>,
         before: BlockStateId,
         after: BlockStateId,
     },
@@ -85,8 +86,8 @@ impl Game<'_> {
         };
         scope.game.composter_layers(pos, provider)
     }
-    /// `ComposterBlock.addLayer` and level event 1500 for immediate vanilla callers.
-    fn composter_add(&mut self, pos: [i32; 3], layers: &serde_json::Value) -> bool {
+    /// `ComposterBlock.addLayer` of `item` and level event 1500 for immediate vanilla callers.
+    fn composter_add(&mut self, pos: [i32; 3], layers: &serde_json::Value, item: &str) -> bool {
         let layers = self.composter_layers(pos, layers);
         let before = self.world.block(pos[0], pos[1], pos[2]);
         let at = BlockPos::new(pos[0], pos[1], pos[2]);
@@ -94,6 +95,7 @@ impl Game<'_> {
         self.world.modified.insert((pos[0] >> 4, pos[2] >> 4));
         // The game event and level event 1500 happen here, before the caller goes on.
         let _ = self.process_level_events();
+        self.composter_filled(pos, item);
         after != before
     }
     /// `ComposterBlock.useItemOn` with the main-hand stack: true when it
@@ -113,7 +115,7 @@ impl Game<'_> {
             return false;
         }
         if level < 7 {
-            self.composter_add(pos, &layers);
+            self.composter_add(pos, &layers, &stack.item);
             self.native_compost_item(pos, &stack.item);
             self.award_stat("used", &stack.item, 1);
             self.consume_held();
@@ -153,7 +155,7 @@ impl Game<'_> {
         // InputContainer.getMaxStackSize is 1: one item goes in, and its
         // setChanged composts it at once.
         stack.count -= 1;
-        self.composter_add(pos, &layers);
+        self.composter_add(pos, &layers, &stack.item);
         (stack.count > 0).then_some(stack)
     }
 
@@ -177,6 +179,7 @@ impl Game<'_> {
         }
         self.after_commit(super::transactions::After::Composter(Effects::Insert {
             pos,
+            item: stack.item.clone(),
             before,
             after,
         }));
@@ -205,8 +208,14 @@ impl Game<'_> {
     }
 
     pub(super) fn commit_composter_effects(&mut self, effects: Effects) {
+        let filled = match &effects {
+            Effects::Insert { pos, item, .. } => Some((*pos, item.clone())),
+            Effects::Empty { .. } => None,
+        };
         self.with_level(|b, level, ticks| match effects {
-            Effects::Insert { pos, before, after } => {
+            Effects::Insert {
+                pos, before, after, ..
+            } => {
                 b.composter_insert_effects(
                     level,
                     ticks,
@@ -225,6 +234,9 @@ impl Game<'_> {
             }
         });
         let _ = self.process_level_events();
+        if let Some((pos, item)) = filled {
+            self.composter_filled(pos, &item);
+        }
     }
     /// `WorkAtComposter.compostItems` for the villager at `mob`: a full
     /// composter is emptied, then up to 20 wheat or beetroot seeds go in
@@ -241,6 +253,7 @@ impl Game<'_> {
             before = 0;
         }
         let mut remaining = 20;
+        let mut put = Vec::new();
         let mut amounts: Vec<(std::sync::Arc<str>, i32)> = Vec::new();
         // Pin one world generation for the whole work batch, including callbacks.
         let maps = std::sync::Arc::clone(self.mob_map_snapshot());
@@ -266,6 +279,7 @@ impl Game<'_> {
             remaining -= uses;
             for _ in 0..uses {
                 self.villager_insert_item(mob, slot, &stack, pos);
+                put.push(stack.item.clone());
                 if self.composter_level(pos) == Some(7) {
                     break 'slots;
                 }
@@ -276,6 +290,9 @@ impl Game<'_> {
             b.composter_fill_effects(level, ticks, at, after != before)
         });
         let _ = self.process_level_events();
+        for item in put {
+            self.composter_filled(pos, &item);
+        }
     }
     /// `ComposterBlock.insertItem` with a villager's stack: below level 7 a
     /// compostable item is used up and may add a layer.

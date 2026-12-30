@@ -277,8 +277,15 @@ impl mod_api::ParticleLevelReader for ParticleLevel<'_> {
     fn is_raining(&self) -> bool {
         self.world.weather.rain_level.1 > 0.2
     }
+    fn is_raining_at(&self, pos: [i32; 3]) -> bool {
+        self.entities.is_some_and(|level| (level.raining_at)(pos))
+    }
+    fn block_state_string(&self, [x, y, z]: [i32; 3]) -> String {
+        let state = self.collision.registry().state(self.block(x, y, z));
+        state.map_or_else(|| "minecraft:air".to_owned(), |state| state.serialized())
+    }
     fn entity_position(&self, id: u32) -> Option<[f64; 3]> {
-        self.entities?.get(&id).copied()
+        self.entities?.positions.get(&id).copied()
     }
 }
 
@@ -940,11 +947,16 @@ pub(super) mod tests {
         )));
         p.lifetime = 20;
         let mut tick = |at: Option<[f64; 3]>| {
-            let entities = at.map(|at| (7, at)).into_iter().collect();
+            let entities = super::super::ProvidersLevel {
+                positions: at.map(|at| (7, at)).into_iter().collect(),
+                raining_at: &|pos| pos == [1, 2, 3],
+            };
             let level = ParticleLevel {
                 entities: Some(&entities),
                 ..scene.level()
             };
+            use mod_api::ParticleLevelReader;
+            assert!(level.is_raining_at([1, 2, 3]) && !level.is_raining_at([1, 2, 4]));
             e.tick_particle(&mut p, &level);
             (p.position, p.removed)
         };

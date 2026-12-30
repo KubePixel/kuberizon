@@ -146,11 +146,11 @@ impl Game<'_> {
                     let [lo, hi] = self
                         .entity_bounding_box(entity)?
                         .map(|[x, y, z]| super::Vec3::new(x, y, z));
-                    Some(
-                        self.mob_world_base(&[])
-                            .fluids(super::Aabb::new(lo, hi), lo.y)
-                            .in_water,
-                    )
+                    Some(horizon_client::mobs::living::touches_water(
+                        &self.world,
+                        self.res.facts(),
+                        super::Aabb::new(lo, hi),
+                    ))
                 }
             };
         }

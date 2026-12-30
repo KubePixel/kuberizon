@@ -769,6 +769,12 @@ impl Game<'_> {
     /// A click on the guest's station window; false for other windows.
     pub(super) fn lan_station_click(&mut self, conn: u32, p: &play::ContainerClick) -> bool {
         let output = self.lan_station_output(conn, p.container);
+        let inputs = match &output {
+            Some((_, _, slot, ..)) if i32::from(p.slot) == *slot as i32 => {
+                self.lan_station_inputs(conn, *slot)
+            }
+            _ => Vec::new(),
+        };
         let handled = self.lan_station_op(conn, Some(p.container), |menu, env| {
             let _ = menu.click(env, i32::from(p.slot), i32::from(p.button), input(p.input));
         });
@@ -776,7 +782,7 @@ impl Game<'_> {
             && i32::from(p.slot) == slot as i32
             && handled
         {
-            self.lan_station_take(conn, menu, pos, slot, before, held);
+            self.lan_station_take(conn, menu, pos, slot, before, held, &inputs);
         }
         handled
     }
@@ -813,6 +819,23 @@ impl Game<'_> {
         Some((menu, pos, slot, before, held))
     }
 
+    /// The filled input slots of the guest's station, those before its output `slot`; none while
+    /// no mod listens to `station_result_take`.
+    fn lan_station_inputs(&self, conn: u32, slot: usize) -> Vec<mod_api::ItemStack> {
+        use super::api_values::TryIntoApi;
+        if !mod_api::__private::listened(mod_api::HookId::StationResultTake) {
+            return Vec::new();
+        }
+        let station = (self.lan.as_ref())
+            .and_then(|h| h.menus.get(&conn))
+            .and_then(|m| m.station.as_ref());
+        station
+            .into_iter()
+            .flat_map(|gs| (0..slot).filter_map(|i| gs.menu.slot(i)))
+            .filter_map(|stack| stack.try_into_api().ok())
+            .collect()
+    }
+
     /// How many of `item` the guest holds in the inventory and on the cursor.
     fn guest_held(&self, conn: u32, item: &str) -> u32 {
         let Some(g) = self.lan.as_ref().and_then(|h| h.hub.guest(conn)) else {
@@ -830,6 +853,7 @@ impl Game<'_> {
     /// `Slot.onTake` for a click that took the station's output: the count the guest now holds
     /// more of, told to the mods with the stack and what the output holds after (a recipe the
     /// inputs still allow refills it). A click that took nothing tells nothing.
+    #[allow(clippy::too_many_arguments)]
     fn lan_station_take(
         &mut self,
         conn: u32,
@@ -838,6 +862,7 @@ impl Game<'_> {
         slot: usize,
         before: ItemStack,
         held_before: u32,
+        inputs: &[mod_api::ItemStack],
     ) {
         let Some(taken_count) = self
             .guest_held(conn, &before.item)
@@ -863,6 +888,18 @@ impl Game<'_> {
         let mut taken = before;
         taken.count = taken_count;
         self.native_menu_slot_take(uuid, menu, pos, slot as i32, &taken, left.as_ref());
+        use super::api_values::TryIntoApi;
+        if mod_api::__private::listened(mod_api::HookId::StationResultTake)
+            && let Ok(taken) = taken.try_into_api()
+        {
+            self.native_station_result_take(mod_api::__private::StationResultTakeCall {
+                player: uuid,
+                menu,
+                pos,
+                inputs,
+                taken: &taken,
+            });
+        }
     }
 
     /// `ServerGamePacketListenerImpl.handleContainerButtonClick`:

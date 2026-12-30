@@ -104,6 +104,12 @@ pub trait ParticleLevelReader {
     fn can_see_sky(&self, pos: [i32; 3]) -> bool;
     /// `level.isRaining()`: the client's rain level is above 0.2.
     fn is_raining(&self) -> bool;
+    /// `level.isRainingAt(pos)`: it rains, `pos` sees the sky with nothing that stops motion above
+    /// it, and its biome has rain there and not snow.
+    fn is_raining_at(&self, pos: [i32; 3]) -> bool;
+    /// `level.getBlockState(pos).toString()` as a command takes it: the block's id, then its
+    /// properties by name, `minecraft:water_cauldron[level=2]`.
+    fn block_state_string(&self, pos: [i32; 3]) -> String;
     /// `level.getEntity(id).position()`: the feet of the entity with this network id
     /// (`EntityRef::id`) in this tick, for a particle that follows it: pass the id through the
     /// spawn's `params` or keep it in [`ModParticle::state`]. The local player too. None once the

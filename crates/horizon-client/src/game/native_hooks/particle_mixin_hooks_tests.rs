@@ -214,6 +214,32 @@ fn live(game: &mut crate::game::Game<'_>) -> Vec<(ParticleType, [f32; 4], f32, u
     live
 }
 
+/// `ParticleLevelReader::block_state_string`: a provider's tick reads a block with its properties.
+#[test]
+#[ignore = "daily"]
+fn a_particles_level_tells_a_blocks_state() {
+    with_listener(|game, _| {
+        let registry = game.pack.assets.registry;
+        let cauldron = (0..registry.len() as u32)
+            .map(horizon_world::registry::BlockStateId)
+            .find(|id| {
+                registry.state(*id).unwrap().serialized() == "minecraft:water_cauldron[level=2]"
+            });
+        game.world.set(3, 63, 3, cauldron.unwrap()).unwrap();
+        let level = ParticleLevel {
+            world: &game.world,
+            facts: game.res.facts(),
+            collision: game.collision,
+            player: None,
+            cached_chunk: std::cell::Cell::new(None),
+            entities: None,
+        };
+        let reader: &dyn mod_api::ParticleLevelReader = &level;
+        let told = [3, 4].map(|x| reader.block_state_string([x, 63, 3]));
+        assert_eq!(told, ["minecraft:water_cauldron[level=2]", "minecraft:air"]);
+    });
+}
+
 /// `particle_material`: a mod sees which block a crumb is of and makes another particle of it, or
 /// none; what carries no block is not asked about.
 #[test]

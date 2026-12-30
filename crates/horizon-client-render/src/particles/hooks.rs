@@ -19,6 +19,32 @@ pub fn native_particle_traits(call: mod_api::__private::ParticleTraitsCall<'_>) 
     mod_api::dispatch_particle_traits(call);
 }
 
+/// Hook point for native mods (`particle_depth`, the depth write of the render type
+/// `SingleQuadParticle.getLayer` names): whether a particle `particle_created` kept writes depth.
+#[inline(never)]
+pub fn native_particle_depth(call: mod_api::__private::ParticleDepthCall<'_>) {
+    mod_api::dispatch_particle_depth(call);
+}
+
+/// The mods' `particle_depth` for `particle`, just made of `options`.
+pub(super) fn particle_depth(
+    options: &ParticleOptions,
+    position: [f64; 3],
+    particle: &mut Particle,
+) {
+    if !mod_api::__private::listened(HookId::ParticleDepth) {
+        return;
+    }
+    let mut write = !particle.no_depth;
+    native_particle_depth(mod_api::__private::ParticleDepthCall {
+        particle: &particle_id(options),
+        position,
+        serial: particle.serial,
+        write: &mut write,
+    });
+    particle.no_depth = !write;
+}
+
 /// The mods' `particle_traits` for `particle`, just made of `options`.
 pub(super) fn particle_traits(
     options: &ParticleOptions,

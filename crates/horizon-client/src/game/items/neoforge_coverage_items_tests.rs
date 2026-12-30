@@ -68,6 +68,13 @@ impl Hooks for StationProbe {
     fn compost_item(&self, _: &mut dyn ServerHost, event: &mut mod_api::CompostItemEvent<'_>) {
         self.say(format!("compost_item {:?} {}", event.pos, event.item));
     }
+    fn composter_fill(&self, _: &mut dyn ServerHost, event: &mut mod_api::ComposterFillEvent<'_>) {
+        let level = event.level.dimension_id();
+        self.say(format!(
+            "composter_fill {level} {:?} {}",
+            event.pos, event.item
+        ));
+    }
     fn crafter_craft(&self, _: &mut dyn ServerHost, event: &mut mod_api::CrafterCraftEvent<'_>) {
         self.say(format!("crafter_craft {:?} {}", event.pos, event.recipe));
     }
@@ -375,8 +382,55 @@ fn adding_an_item_to_a_composter_is_reported_and_spends_it() {
     assert_eq!(counts, (2, 3));
     assert_eq!(
         *heard.lock().unwrap(),
-        ["compost_item [5, 64, 5] minecraft:wheat_seeds"]
+        [
+            "composter_fill minecraft:overworld [5, 64, 5] minecraft:wheat_seeds",
+            "compost_item [5, 64, 5] minecraft:wheat_seeds"
+        ]
     );
+}
+
+/// A composter filled by a hopper above it, by a machine through its item port and by a farmer:
+/// each item is told, and a farmer keeps ten of a kind.
+#[test]
+#[ignore = "daily"]
+fn every_item_put_into_a_composter_is_told_whoever_puts_it() {
+    use horizon_client::mobs::{Mob, villager};
+    let heard: Heard = Default::default();
+    with_probe(StationProbe::new(&heard), |game| {
+        empty_chunk(game);
+        let told = |item: &str| format!("composter_fill minecraft:overworld [5, 64, 5] {item}");
+        let filled = |game: &mut Game<'_>, put: &dyn Fn(&mut Game<'_>)| {
+            put_block(game, (5, 64, 5), "minecraft:composter");
+            put(game);
+            std::mem::take(&mut *heard.lock().unwrap())
+        };
+        let kelp = ItemStack::new("minecraft:kelp", 2);
+        let hopper = filled(game, &|game| {
+            let left = game.composter_container_insert([5, 64, 5], kelp.clone(), true);
+            assert_eq!(left.map(|s| s.count), Some(1));
+            // From the side nothing goes in.
+            let left = game.composter_container_insert([5, 64, 5], kelp.clone(), false);
+            assert_eq!(left.map(|s| s.count), Some(2));
+        });
+        assert_eq!(hopper, [told("minecraft:kelp")]);
+        let port = filled(game, &|game| {
+            assert!(game.composter_capability_insert([5, 64, 5], &kelp));
+        });
+        assert_eq!(port, [told("minecraft:kelp")]);
+        let kind = game.res.mob_types()["minecraft:villager"].clone();
+        let at = horizon_core::geometry::Vec3::new(5.5, 64.0, 4.5);
+        let mut farmer = Mob::new(77, kind, at, 0.0);
+        villager::ext_mut(&mut farmer).inventory =
+            vec![ItemStack::new("minecraft:beetroot_seeds", 12)];
+        game.mobs.push(farmer);
+        let mob = game.mobs.len() - 1;
+        let worked = filled(game, &|game| game.villager_compost_items(mob, [5, 64, 5]));
+        assert_eq!(worked, vec![told("minecraft:beetroot_seeds"); 2]);
+        assert_eq!(
+            villager::ext(&game.mobs[mob]).unwrap().inventory[0].count,
+            10
+        );
+    });
 }
 
 // ------------------------------------------------------------------ crafter_craft

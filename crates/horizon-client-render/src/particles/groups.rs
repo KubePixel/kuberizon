@@ -209,6 +209,45 @@ mod tests {
             .collect()
     }
 
+    /// `"depth_write": false` in a particle's file and a mod's `particle_depth`: both blend the
+    /// particle without depth, and leave the others as they were.
+    #[test]
+    fn a_file_or_a_mod_draws_a_particle_without_depth() {
+        use crate::gfx::{PARTICLE_WITHOUT_DEPTH, TRANSLUCENT_PARTICLE_OVERLAY};
+        struct Soft;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Soft {
+            fn particle_depth(&self, event: &mut mod_api::ParticleDepthEvent<'_>) {
+                event.write &= event.particle != "minecraft:flame";
+            }
+        }
+        let (scene, pack) = (Scene::new(), Pack::new("depth"));
+        let soft = r#"{"textures":["mymod:one"],"horizon:behaviour":{"depth_write":false}}"#;
+        std::fs::write(pack.dir.join("assets/mymod/particles/shade.json"), soft).unwrap();
+        let layers = || {
+            let mut e = pack.engine(Vec::new());
+            for options in [
+                ParticleOptions::simple(ParticleType::Flame),
+                ParticleOptions::named("mymod:plain"),
+                ParticleOptions::named("mymod:shade"),
+            ] {
+                e.add(&options, [0.0; 3], [0.0; 3]);
+            }
+            e.tick(&scene.level());
+            let mut quads = Vec::new();
+            let facing = glam::Quat::IDENTITY;
+            e.render(DVec3::ZERO, facing, 0.0, &|_| 0, &mut quads);
+            // Without the flame's HDR tier.
+            let layer = |quad: &[Vertex]| quad[0].layer & !(0xff << 16);
+            quads.chunks(4).map(layer).collect::<Vec<_>>()
+        };
+        let without = TRANSLUCENT_PARTICLE_OVERLAY | PARTICLE_WITHOUT_DEPTH;
+        assert_eq!(layers(), [0, 0, without]);
+        let mods = vec![mod_api::ModEntry::new("soft", Box::new(Soft))];
+        let told = mod_platform::testing::with_mods(mods.into(), layers);
+        assert_eq!(told, [without, 0, without]);
+    }
+
     #[test]
     fn a_registered_groups_particles_draw_after_the_built_in_ones_and_expire_normally() {
         let (scene, pack) = (Scene::new(), Pack::new("lifecycle"));

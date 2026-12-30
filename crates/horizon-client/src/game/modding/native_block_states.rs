@@ -455,18 +455,9 @@ pub(super) fn parse(
     registry.resolve(&state).ok()
 }
 
-/// `BlockStateParser.serialize`: the block, then `[key=value,...]` in the
-/// state definition's (name) order.
+/// [`BlockState::serialized`].
 pub(super) fn serialize(state: &BlockState) -> String {
-    if state.properties.is_empty() {
-        return state.name.clone();
-    }
-    let properties: Vec<String> = state
-        .properties
-        .iter()
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect();
-    format!("{}[{}]", state.name, properties.join(","))
+    state.serialized()
 }
 
 /// `Util.makeDescriptionId`: `<kind>.<namespace>.<path>`, `/` in the path as `.`.

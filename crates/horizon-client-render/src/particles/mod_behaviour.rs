@@ -51,6 +51,8 @@ pub(super) struct ModBehaviour {
     emissive: Option<bool>,
     /// Added to what is behind it (source alpha and one) instead of blended over it.
     additive: Option<bool>,
+    /// False: blended over what is behind it without writing depth. An `additive` one never does.
+    depth_write: Option<bool>,
     /// Shows a quarter of its sprite's width and height, from a random corner, mirrored left to
     /// right (`TerrainParticle.getU0` to `getV1`).
     crumb: Option<bool>,
@@ -131,6 +133,7 @@ impl ModBehaviour {
             particle.set_full_bright(true);
         }
         particle.additive = self.additive == Some(true);
+        particle.no_depth = self.depth_write == Some(false);
         if self.crumb == Some(true) {
             particle.uv = crumb_uv(random);
         }

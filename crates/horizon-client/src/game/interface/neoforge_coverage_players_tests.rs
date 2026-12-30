@@ -1979,6 +1979,20 @@ fn a_stonecutter_take_tells_the_mods_the_slot_menu_and_stack() {
                 event.taken.count()
             ));
         }
+        fn station_result_take(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::StationResultTakeEvent<'_>,
+        ) {
+            let inputs: Vec<_> = (event.inputs.iter())
+                .map(|s| (mod_api::__private::item_key_id(s.item()), s.count()))
+                .collect();
+            let (menu, pos) = (event.menu, event.pos);
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{menu} {pos:?} of {inputs:?}"));
+        }
     }
     let heard = Heard::default();
     with_listener(Listen(heard.clone()), |game| {
@@ -2069,6 +2083,10 @@ fn a_stonecutter_take_tells_the_mods_the_slot_menu_and_stack() {
                 result.count
             )),
             "no take of the result told: {told:?}"
+        );
+        assert_eq!(
+            told.last().unwrap(),
+            "minecraft:stonecutter Some([3, 63, 6]) of [(Some(\"minecraft:stone\"), 8)]"
         );
     });
 }
@@ -2847,7 +2865,13 @@ fn a_guests_beacon_choice_is_stored_and_tells_the_mods() {
         // the other ingot stayed on the cursor.
         assert_eq!(station_slot(game, 0), None, "the payment was used");
         let hub = &game.lan.as_ref().unwrap().hub;
-        let carried = hub.guests.iter().find(|g| g.conn == 12).unwrap().carried.clone();
+        let carried = hub
+            .guests
+            .iter()
+            .find(|g| g.conn == 12)
+            .unwrap()
+            .carried
+            .clone();
         assert_eq!(carried.map(|s| s.count), Some(1));
         assert_eq!(*heard.lock().unwrap(), ["guest12 [3, 63, 6] true false"]);
     });
@@ -2971,7 +2995,13 @@ fn a_totem_saves_a_guest_from_a_killing_hit_and_tells_the_mods() {
         });
         let kill = |game: &mut Game<'_>| {
             game.as_guest(12, |g| {
-                g.hurt_player_from(100.0, Some([20.0, 64.0, 5.0]), "minecraft:generic", Some(None), false)
+                g.hurt_player_from(
+                    100.0,
+                    Some([20.0, 64.0, 5.0]),
+                    "minecraft:generic",
+                    Some(None),
+                    false,
+                )
             })
             .unwrap()
         };
@@ -3225,7 +3255,11 @@ fn a_mods_own_slot_change_is_asked_and_then_told_to_the_listeners() {
                 mod_api::Flow::Continue
             }
         }
-        fn mod_slot_changed(&self, _: &dyn mod_api::Host, event: &mut mod_api::ModSlotChangedEvent<'_>) {
+        fn mod_slot_changed(
+            &self,
+            _: &dyn mod_api::Host,
+            event: &mut mod_api::ModSlotChangedEvent<'_>,
+        ) {
             self.0.lock().unwrap().push(format!(
                 "changed {} {} {}",
                 event.slot,
@@ -3238,20 +3272,12 @@ fn a_mods_own_slot_change_is_asked_and_then_told_to_the_listeners() {
     with_listener(Listen(heard.clone()), |game| {
         use crate::game::api_values::TryIntoApi;
         let holder = mod_api::EntityRef::new(game.native_lifecycle.epoch().unwrap(), 12);
-        let stone: mod_api::ItemStack =
-            horizon_client::items::ItemStack::new("minecraft:stone", 1)
-                .try_into_api()
-                .unwrap();
+        let stone: mod_api::ItemStack = horizon_client::items::ItemStack::new("minecraft:stone", 1)
+            .try_into_api()
+            .unwrap();
         let host: &mut dyn ServerHost = game;
-        let allowed = host.mod_slot_will_change(
-            holder,
-            "ring",
-            2,
-            false,
-            Some(stone.clone()),
-            None,
-            "allow",
-        );
+        let allowed =
+            host.mod_slot_will_change(holder, "ring", 2, false, Some(stone.clone()), None, "allow");
         assert!(allowed, "no listener cancelled");
         let denied = host.mod_slot_will_change(holder, "ring", 2, true, None, None, "deny");
         assert!(!denied, "a listener cancelled the change");
@@ -3424,7 +3450,10 @@ fn a_mob_entering_and_leaving_is_told_as_tracking_started_and_stopped() {
         ) {
             self.0.lock().unwrap().push(format!(
                 "start {} {} {} {}",
-                event.name, event.entity, event.uuid != 0, event.kind
+                event.name,
+                event.entity,
+                event.uuid != 0,
+                event.kind
             ));
         }
         fn player_stop_tracking(
@@ -3434,7 +3463,10 @@ fn a_mob_entering_and_leaving_is_told_as_tracking_started_and_stopped() {
         ) {
             self.0.lock().unwrap().push(format!(
                 "stop {} {} {} {}",
-                event.name, event.entity, event.uuid != 0, event.kind
+                event.name,
+                event.entity,
+                event.uuid != 0,
+                event.kind
             ));
         }
     }
@@ -3718,11 +3750,10 @@ fn a_joining_guests_saved_file_is_applied_and_the_mods_hear_its_folder() {
             _: &mut dyn ServerHost,
             event: &mut mod_api::PlayerLoadFromFileEvent<'_>,
         ) {
-            self.0.lock().unwrap().push(format!(
-                "{} {}",
-                event.name,
-                event.directory.display()
-            ));
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.directory.display()));
         }
     }
     let heard = Heard::default();
@@ -3732,7 +3763,10 @@ fn a_joining_guests_saved_file_is_applied_and_the_mods_hear_its_folder() {
         update_guest12(game, |g| {
             g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:stone", 3));
         });
-        guest12(game, |g| horizon_client::lan::playerdata::save_now(g, &root)).unwrap();
+        guest12(game, |g| {
+            horizon_client::lan::playerdata::save_now(g, &root)
+        })
+        .unwrap();
         update_guest12(game, |g| {
             g.inventory[0] = None;
             g.placed = false;
@@ -3811,7 +3845,8 @@ fn a_mod_sets_the_menu_blur_radius_the_game_validates() {
         }
     }
     let answer = Arc::new(Mutex::new(None));
-    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(answer.clone())))].into();
+    let mods: mod_api::Mods =
+        vec![ModEntry::new("coverage", Box::new(Listen(answer.clone())))].into();
     mod_platform::testing::with_mods(mods.clone(), || {
         crate::game::api_values::install_parts(&mods).unwrap();
         crate::game::native_entity_refs::tests::with_client_game(|game| {
@@ -3844,7 +3879,9 @@ fn a_mods_client_command_joins_the_chat_tree_unless_it_needs_a_level() {
             _: &mut dyn mod_api::ClientHost,
             event: &mut mod_api::RegisterClientCommandsEvent<'_>,
         ) {
-            event.commands.push(mod_api::Command::new("coverageclient <mode:word>"));
+            event
+                .commands
+                .push(mod_api::Command::new("coverageclient <mode:word>"));
             let mut op = mod_api::Command::new("coverageop");
             op.level = 2;
             event.commands.push(op);
@@ -3855,9 +3892,18 @@ fn a_mods_client_command_joins_the_chat_tree_unless_it_needs_a_level() {
         crate::game::api_values::install_parts(&mods).unwrap();
         crate::game::native_entity_refs::tests::with_client_game(|game| {
             let tree = game.chat_tree_for(None);
-            assert!(tree.find("coverageclient").is_some(), "the mod's command is there");
-            assert!(tree.find("coverageop").is_none(), "a level-2 command is left out");
-            assert!(tree.find("gamemode").is_some(), "the game's own commands stay");
+            assert!(
+                tree.find("coverageclient").is_some(),
+                "the mod's command is there"
+            );
+            assert!(
+                tree.find("coverageop").is_none(),
+                "a level-2 command is left out"
+            );
+            assert!(
+                tree.find("gamemode").is_some(),
+                "the game's own commands stay"
+            );
         });
     });
 }
@@ -3882,7 +3928,8 @@ fn a_mod_changes_how_far_the_mouse_turns_the_player() {
         }
     }
     let answer = Arc::new(Mutex::new(None));
-    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(answer.clone())))].into();
+    let mods: mod_api::Mods =
+        vec![ModEntry::new("coverage", Box::new(Listen(answer.clone())))].into();
     mod_platform::testing::with_mods(mods.clone(), || {
         crate::game::api_values::install_parts(&mods).unwrap();
         crate::game::native_entity_refs::tests::with_client_game(|game| {
@@ -3934,14 +3981,15 @@ fn a_finished_mod_export_is_told_to_the_mods_and_kept_as_the_last_status() {
             _: &mut dyn mod_api::ClientHost,
             event: &mut mod_api::ExportEndedEvent,
         ) {
-            self.0
-                .lock()
-                .unwrap()
-                .push(format!("{} {:?} {}", event.request, event.state, event.frames));
+            self.0.lock().unwrap().push(format!(
+                "{} {:?} {}",
+                event.request, event.state, event.frames
+            ));
         }
     }
     let heard = Heard::default();
-    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
+    let mods: mod_api::Mods =
+        vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
     mod_platform::testing::with_mods(mods.clone(), || {
         crate::game::api_values::install_parts(&mods).unwrap();
         crate::game::native_entity_refs::tests::with_client_game(|game| {
@@ -3958,7 +4006,7 @@ fn a_finished_mod_export_is_told_to_the_mods_and_kept_as_the_last_status() {
             game.finish_mod_export(status);
             let last = game.mod_export_status().expect("the status is kept");
             assert_eq!(last.request, 5);
-                        assert_eq!(*heard.lock().unwrap(), ["5 Finished 30"]);
+            assert_eq!(*heard.lock().unwrap(), ["5 Finished 30"]);
         });
     });
 }
@@ -4027,7 +4075,10 @@ fn a_mod_can_cancel_a_guests_trip_through_an_end_gateway() {
     assert!(available, "a cancelled trip never entered the gateway");
     let (heard, available) = gateway_visit(false);
     assert_eq!(heard[0], "guest12 [3, 64, 5]", "{heard:?}");
-    assert!(!available, "the trip entered the gateway and started its cooldown");
+    assert!(
+        !available,
+        "the trip entered the gateway and started its cooldown"
+    );
 }
 
 /// A creative or survival guest landing from a 5-block fall: its health afterwards and what the
@@ -4113,7 +4164,10 @@ fn a_mod_cancels_a_press_on_an_open_container_screen() {
             event: &mut mod_api::ContainerMouseInputPreEvent,
         ) -> mod_api::Flow {
             self.0.lock().unwrap().push(format!("{:?}", event.input));
-            if matches!(event.input, mod_api::ContainerMouseInput::Button { button: 1, .. }) {
+            if matches!(
+                event.input,
+                mod_api::ContainerMouseInput::Button { button: 1, .. }
+            ) {
                 mod_api::Flow::Cancel
             } else {
                 mod_api::Flow::Continue
@@ -4121,7 +4175,8 @@ fn a_mod_cancels_a_press_on_an_open_container_screen() {
         }
     }
     let heard = Heard::default();
-    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
+    let mods: mod_api::Mods =
+        vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
     mod_platform::testing::with_mods(mods.clone(), || {
         crate::game::api_values::install_parts(&mods).unwrap();
         crate::game::native_entity_refs::tests::with_client_game(|game| {
@@ -4141,10 +4196,22 @@ fn a_mod_cancels_a_press_on_an_open_container_screen() {
             );
             game.screen = crate::game::Screen::Inventory;
             use crate::game::native_hooks::ScreenMousePost as Post;
-            let left = Post::Button { button: 0, pressed: true };
-            let right = Post::Button { button: 1, pressed: true };
-            assert!(!game.container_mouse_input_pre(&left), "a left press goes through");
-            assert!(game.container_mouse_input_pre(&right), "a cancelled press is dropped");
+            let left = Post::Button {
+                button: 0,
+                pressed: true,
+            };
+            let right = Post::Button {
+                button: 1,
+                pressed: true,
+            };
+            assert!(
+                !game.container_mouse_input_pre(&left),
+                "a left press goes through"
+            );
+            assert!(
+                game.container_mouse_input_pre(&right),
+                "a cancelled press is dropped"
+            );
             assert_eq!(
                 *heard.lock().unwrap(),
                 [
@@ -4173,7 +4240,10 @@ fn the_dragging_stack_is_what_a_split_leaves_in_hand() {
         game.inv_drag = Some((0, vec![9, 10]));
         game.drag_view();
         assert_eq!(Host::menu_dragging_stack(game).unwrap().count(), 1);
-        assert_eq!(game.carried, Some(ItemStack::new("minecraft:cobblestone", 11)));
+        assert_eq!(
+            game.carried,
+            Some(ItemStack::new("minecraft:cobblestone", 11))
+        );
         // Eleven over eleven slots: one each, nothing left to show.
         game.inv_drag = Some((1, (9..20).collect()));
         game.drag_view();
@@ -4244,7 +4314,10 @@ fn a_mod_decides_whether_and_how_many_phantoms_spawn_near_a_player() {
             }
             0
         };
-        assert!(phantoms(game) > 0, "unanswered: the default open-sky check spawns");
+        assert!(
+            phantoms(game) > 0,
+            "unanswered: the default open-sky check spawns"
+        );
         *answer.lock().unwrap() = (Some(mod_api::PhantomSpawnResult::Allow), Some(3));
         assert_eq!(phantoms(game), 3, "the count is the mod's");
         *answer.lock().unwrap() = (Some(mod_api::PhantomSpawnResult::Allow), Some(5));

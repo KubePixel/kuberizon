@@ -18,7 +18,7 @@ pub(super) struct RemoteCloud {
     pub(super) id: u32,
     pub(super) at: [f64; 3],
     pub(super) radius: f32,
-    waiting: bool,
+    pub(super) waiting: bool,
     particle: ParticleOptions,
 }
 

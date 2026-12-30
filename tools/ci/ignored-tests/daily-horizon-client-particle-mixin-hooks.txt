@@ -5,5 +5,6 @@ horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_cancels_or_
 horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_recolours_the_lightmap lib daily resources
 horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_hears_and_cancels_a_client_entity_event lib daily resources
 horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_hears_a_new_map lib daily resources
+horizon-client game::native_hooks::particle_mixin_hooks_tests::a_particles_level_tells_a_blocks_state lib daily resources
 horizon-client game::native_hooks::particle_mixin_hooks_tests::a_potion_splash_names_its_level_event_as_the_source lib daily resources
 horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_replaces_a_particle_by_the_block_it_is_made_of lib daily resources

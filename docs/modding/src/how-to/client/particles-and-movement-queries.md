@@ -39,6 +39,8 @@ it for what a Mixin would keep in a `@Unique` field on `Particle`, and drop the 
 `Hooks::particle_traits` follows it for each particle it kept: `light` set to `Some(240)` draws the particle at
 full block light for its whole life, as a Mixin answering `getLightCoords` does, and `lifetime` is how many ticks
 it lives, to read or change.
+`Hooks::particle_depth` comes after that: set `write` to false to blend the particle over what is behind it
+without writing depth, so its see-through edge hides nothing drawn after it.
 
 `ClientHost::add_particle_with(options, at, velocity, override_limiter, always_show)` is
 `ClientLevel.addParticle` with vanilla's two flags: `override_limiter` draws past 32 blocks and under
@@ -50,6 +52,7 @@ wave's radius) travel in `ParticleOptions::with_params(vec![...])`: its `Particl
 `ModParticle::params` on every tick of that particle. `ModParticle::emissive` draws it at full
 brightness (`getLightColor` 15728880). Its `particles/<name>.json` may also declare `"emissive": true`,
 `"additive": true` (added to what is behind it, as mist and light beams are, instead of blended over it),
+`"depth_write": false` (blended without writing depth, as soft clouds are),
 `"crumb": true` (a random quarter of the sprite's width and height, as a broken block's particles show)
 and `"orientation"`: `look_at_xyz` (default, faces the camera), `look_at_y`, `look_up` (flat on the
 ground, as a shockwave ring), `movement_aligned` or `none`.
