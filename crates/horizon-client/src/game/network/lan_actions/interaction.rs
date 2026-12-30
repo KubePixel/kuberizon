@@ -1,4 +1,5 @@
 use super::*;
+use crate::game::api_values::TryIntoApi;
 
 impl Game<'_> {
     pub(super) fn guest_tick_death(&mut self, gi: usize) {
@@ -439,8 +440,27 @@ impl Game<'_> {
                 let saved = g.guest_use;
                 g.guest_use = Some(GuestUse::Item(hand));
                 let swings = g.swings_started;
+                let told = mod_api::__private::listened(mod_api::HookId::PlayerItemUsed);
+                let stack = told
+                    .then(|| g.with_hand(hand, |g| g.held()?.try_into_api().ok()))
+                    .flatten();
                 let consumed = matches!(g.use_item(), Ok(Some(_)));
                 g.guest_use = saved;
+                // A use that failed ends the click too, but consumes nothing.
+                if consumed
+                    && !g.use_failed
+                    && let Some(stack) = &stack
+                {
+                    let player = g.native_acting_id();
+                    g.native_player_item_used(mod_api::__private::PlayerItemUsedCall {
+                        player,
+                        hand: match hand {
+                            Hand::Main => mod_api::Hand::Main,
+                            Hand::Off => mod_api::Hand::Off,
+                        },
+                        stack,
+                    });
+                }
                 reset_use_attack_strength(&mut g.attack_ticks, swings, g.swings_started);
                 (g.swings_started != swings, horn, consumed)
             })

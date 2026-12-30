@@ -236,6 +236,18 @@ fn readers_of_the_movement_keys_see_the_stick() {
             !game.mapping("key.jump").unwrap().unwrap().down,
             "the stick holds only the movement keys"
         );
+        // Any mapping with a key of its own is answered for.
+        assert!(!game.mapping("key.playerlist").unwrap().unwrap().down);
+        game.keys.insert(KeyCode::Tab);
+        assert!(game.mapping("key.playerlist").unwrap().unwrap().down);
+        for unheld in [
+            "key.pickItem",
+            "key.debug.overlay",
+            "pad.radial",
+            "key.none",
+        ] {
+            assert!(game.mapping(unheld).unwrap().is_none(), "{unheld}");
+        }
         // A screen takes the stick away.
         game.screen = Screen::Paused;
         assert!(!game.mapping("key.forward").unwrap().unwrap().down);

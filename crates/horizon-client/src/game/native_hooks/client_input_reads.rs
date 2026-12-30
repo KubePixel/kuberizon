@@ -16,6 +16,10 @@ impl Game<'_> {
     pub(in crate::game) fn pointer_grabbed(&self) -> bool {
         self.captured
     }
+    /// `SpectatorGui.isMenuActive`: a spectator's hotbar menu is open.
+    pub(in crate::game) fn spectator_menu_open(&self) -> bool {
+        self.spectator_gui.is_menu_active()
+    }
     /// Milliseconds on the game's own clock (`Util.getMillis`), counting from the game's start:
     /// the clock the HUD's scrolling labels and the screens' text fields read too.
     pub(in crate::game) fn millis(&self) -> u64 {
@@ -26,23 +30,24 @@ impl Game<'_> {
     pub(in crate::game) fn modifiers(&self) -> ClientModifiers {
         ClientModifiers::new(crate::game::glfw_modifiers(self.modifiers))
     }
-    /// A vanilla mapping (`key.forward`, `key.jump`, `key.attack`…): whether
+    /// A vanilla mapping (`key.forward`, `key.playerlist`, `key.attack`…): whether
     /// it is held (`KeyMapping.isDown`), and its key's name as Controls shows
-    /// it. None for a mapping it doesn't answer for.
+    /// it. None for a mapping it doesn't answer for: one with no key held for it.
     pub(in crate::game) fn mapping(
         &self,
         name: &str,
     ) -> Result<Option<mod_api::KeyMapping>, mod_api::TextFormError> {
-        let Some(&(_, key)) = MAPPINGS.iter().find(|m| m.0 == name) else {
-            return Ok(None);
-        };
-        let down = match key {
-            Some(k) => self.movement_key_held(k),
+        use horizon_client::actions::Action;
+        let down = match Action::parse(name) {
             // The button, or the mapping's own held state (a toggle, a pad, `set_mapping_down`).
-            None => {
-                let use_key = usize::from(name == "key.use");
+            Some(action @ (Action::Attack | Action::Use)) => {
+                let use_key = usize::from(action == Action::Use);
                 self.mouse_held()[use_key] || [self.left, self.right][use_key]
             }
+            action => match action.and_then(Action::key) {
+                Some(key) => self.movement_key_held(key),
+                None => return Ok(None),
+            },
         };
         Ok(Some(mod_api::KeyMapping {
             down,

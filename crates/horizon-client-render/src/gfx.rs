@@ -9989,7 +9989,7 @@ impl Renderer {
                 .map(|(&stock, key)| {
                     let age = mod_terrain::age(key.and_then(|key| uploaded.get(&key)), now);
                     let look = key.and_then(|key| young.look(key));
-                    mod_terrain::Instance::new(stock, look, age, key)
+                    mod_terrain::Instance::new(stock, look, [age, young.seen(key, now)], key)
                 })
                 .collect();
             self.uploads.buffer(

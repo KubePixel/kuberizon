@@ -123,6 +123,11 @@ pub trait ClientViewClientHost {
     #[access(ClientSetup)]
     fn toggle_debug_entry(&mut self, id: &str) -> bool;
     /// Side: client.
+    /// `DebugScreenEntryList.isCurrentlyEnabled(id)`: whether the F3 entry `id` shows now, as
+    /// `entity_hitboxes` does after F3+B. False for an id no entry has.
+    #[access(ClientSetup)]
+    fn debug_entry_shown(&self, id: &str) -> bool;
+    /// Side: client.
     /// The window's camera type (`Options.getCameraType`), including its latest pending request.
     #[access(ClientSetup)]
     fn camera_type(&self) -> CameraType;
@@ -583,6 +588,11 @@ pub trait ClientViewClientHost {
     /// (`Sheep.getColor`, `Sheep.isSheared`). None for anything else.
     #[access(WorldOnly)]
     fn sheep_wool(&self, entity: EntityRef) -> Option<(String, bool)>;
+    /// Side: client.
+    /// Whether the main arm of a player or a mob is the left one (`LivingEntity.getMainArm`), the
+    /// window's own player's by its setting. None for anything else.
+    #[access(WorldOnly)]
+    fn main_arm_left(&self, entity: EntityRef) -> Option<bool>;
     /// Side: client.
     /// Whether a witch drinks a potion (`Witch.isDrinkingPotion`), which is no use of an item:
     /// `living_used_item_hand` has none for it. None for anything else.

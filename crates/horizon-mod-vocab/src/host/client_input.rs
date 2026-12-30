@@ -63,9 +63,15 @@ pub trait ClientInputClientHost {
     #[access(ClientSetup)]
     fn pointer_grabbed(&self) -> bool;
     /// Side: client.
-    /// A vanilla mapping (`key.forward`, `key.jump`, `key.attack`…): whether
+    /// `SpectatorGui.isMenuActive`: whether the menu a spectator opens with the hotbar keys is
+    /// open. It fades out by itself some seconds after its last use.
+    #[access(ClientSetup)]
+    fn spectator_menu_open(&self) -> bool;
+    /// Side: client.
+    /// A vanilla mapping (`key.forward`, `key.playerlist`, `key.attack`…): whether
     /// it is held (`KeyMapping.isDown`), and its key's name as Controls shows
-    /// it. `Ok(None)` for a mapping it doesn't answer for. Refuses an invalid
+    /// it. `Ok(None)` for a mapping it doesn't answer for: an unknown name, the debug keys
+    /// (`key.debug.*`) and those with no default key (`key.pickItem`). Refuses an invalid
     /// label with [`TextFormError`], including components deeper than 512 nodes.
     #[access(ClientSetup)]
     fn mapping(&self, name: &str) -> Result<Option<KeyMapping>, TextFormError>;

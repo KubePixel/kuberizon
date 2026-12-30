@@ -49,6 +49,14 @@ impl Game<'_> {
         let color = render::DYE_NAMES[usize::from(sheep.extra.color & 15)];
         Some((color.to_owned(), sheep.extra.sheared))
     }
+    /// `LivingEntity.getMainArm`.
+    pub(in crate::game) fn main_arm_left(&self, entity: EntityRef) -> Option<bool> {
+        match self.native_entity_read_target(entity)? {
+            Target::Player => Some(self.settings.main_hand_left),
+            Target::Mob(_) => self.shown_mob(entity).map(Mob::main_arm_left),
+            _ => None,
+        }
+    }
     /// `Witch.isDrinkingPotion`.
     pub(in crate::game) fn witch_drinking(&self, entity: EntityRef) -> Option<bool> {
         self.shown_mob(entity)
@@ -222,6 +230,16 @@ mod tests {
                 (Some(true), None)
             );
             assert_eq!(game.witch_drinking(trader), None);
+
+            // `Mob.isLeftHanded`.
+            assert_eq!(game.main_arm_left(witch), Some(false));
+            let values = vec![byte(15, 2)];
+            game.handle_packet(Clientbound::SetEntityData(SetEntityData {
+                id: 522,
+                values,
+            }))
+            .unwrap();
+            assert_eq!(game.main_arm_left(witch), Some(true));
         });
     }
 

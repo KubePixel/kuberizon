@@ -144,6 +144,11 @@ impl Game<'_> {
             && self.debug_entries.toggle_status(id, self.debug)
     }
 
+    pub(in crate::game) fn debug_entry_shown(&self, id: &str) -> bool {
+        self.debug_entries
+            .enabled(id, self.debug, self.reduced_debug_info())
+    }
+
     pub(super) fn native_authoritative(&self) -> bool {
         self.is_logical_server()
     }

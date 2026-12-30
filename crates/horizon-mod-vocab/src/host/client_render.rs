@@ -369,7 +369,9 @@ pub trait ClientRenderClientHost {
     /// `TerrainPoint` has `position` (from the camera) and `block` (from the section's lowest
     /// corner), in blocks, `visibility` (0 to 1) and `fade`, the colour it comes out of, as the
     /// `terrain_sections` hook left them, `age`, seconds since the section's first mesh came (3600
-    /// at most, and for far terrain), `time`, seconds of game time that start over every 1200, and
+    /// at most, and for far terrain), `seen`, seconds since the section was first in view (0 before
+    /// that, 3600 once `terrain_sections` lists it no more), `time`, seconds of game time that
+    /// start over every 1200, and
     /// `section`, the section's coordinates, each from 0 to 1023 and over again (0 for far
     /// terrain): the same for all its points, whatever the camera does.
     /// Start any other name with the mod's id. A function that does not compile is refused with
@@ -378,7 +380,7 @@ pub trait ClientRenderClientHost {
     ///
     /// Terrain blocks and fluids alone: entities, block entities and the block outline stay where
     /// they are, and a section is culled where it stands. Not under a shader pack or Improved
-    /// Transparency. Functions that move no corner and name neither `age` nor
+    /// Transparency. Functions that move no corner and name neither `age`, `seen` nor
     /// `section` cost little: only a frame with a section still coming in (`terrain_sections`) in
     /// view draws without GPU culling. With any other, every frame does. The pipelines are
     /// built in the frame after: set it once, not each tick.

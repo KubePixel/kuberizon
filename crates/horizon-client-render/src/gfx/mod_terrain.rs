@@ -119,6 +119,13 @@ impl Young {
     pub(super) fn look(&self, key: SectionKey) -> Option<&SectionLook> {
         self.section(key)?.look.as_ref()
     }
+    /// Seconds since a section still coming in was first in view, 0 before; [`OLD`] for others.
+    pub(super) fn seen(&self, key: Option<SectionKey>, now: Instant) -> f32 {
+        match key.and_then(|key| self.section(key)) {
+            Some(section) => section.seen.map_or(0.0, |at| age(Some(&at), now)),
+            None => OLD,
+        }
+    }
     /// The sections to ask about.
     fn ask(&mut self, fade_ms: u64, min_y: i32, now: Instant) -> Vec<mod_api::TerrainSection> {
         let looks = self.looks.get_or_insert_default();
@@ -157,13 +164,15 @@ impl Young {
 
 /// One section's instance for [`Pipelines`]: the stock one, then the rows of its transform, then
 /// its colour (`0xFFRRGGBB`, 0 for the fog's), its visibility (below 0 for vanilla's), the
-/// seconds since its first upload and its coordinates ([`section_bits`]).
+/// seconds since its first upload and its coordinates ([`section_bits`]), then the seconds since
+/// it was first in view ([`Young::seen`]) and nothing thrice.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(super) struct Instance {
     stock: [f32; 4],
     rows: [f32; 12],
     look: [u32; 4],
+    seen: [f32; 4],
 }
 
 /// How many stock instances one [`Instance`] takes in the instance buffer.
@@ -179,7 +188,7 @@ impl Instance {
     pub(super) fn new(
         stock: [f32; 4],
         look: Option<&SectionLook>,
-        age: f32,
+        [age, seen]: [f32; 2],
         key: Option<SectionKey>,
     ) -> Self {
         let visibility = look.and_then(|l| l.visibility).unwrap_or(-1.0);
@@ -193,6 +202,7 @@ impl Instance {
                 age.min(OLD).to_bits(),
                 key.map_or(0, section_bits),
             ],
+            seen: [seen.min(OLD), 0.0, 0.0, 0.0],
         }
     }
 }
@@ -210,6 +220,8 @@ const ADDED: &str = "
 // A section's instance past the stock one, set by the vertex entry points.
 struct HorizonSection { x: vec4<f32>, y: vec4<f32>, z: vec4<f32>, look: vec4<u32> }
 var<private> horizon_section: HorizonSection;
+// Seconds since the section was first in view, in both stages.
+var<private> horizon_seen: f32;
 // Its `look`, in the fragment stage.
 var<private> horizon_look: vec4<u32>;
 // The point's place from the camera, in both stages.
@@ -224,6 +236,8 @@ struct TerrainPoint {
     fade: vec3<f32>,
     // Seconds since the section's first mesh came, at most 3600.
     age: f32,
+    // Seconds since the section was first in view: 0 before that, 3600 once it is done.
+    seen: f32,
     // Seconds of game time, from 0 again every 1200.
     time: f32,
     // The section's coordinates, each from 0 to 1023 and over again; 0 for far terrain.
@@ -232,7 +246,7 @@ struct TerrainPoint {
 fn horizon_point(block: vec3<f32>, visibility: f32, look: vec4<u32>) -> TerrainPoint {
     var fade = globals.fog_color.rgb;
     if look.x != 0u { fade = unpack4x8unorm(look.x).bgr; }
-    return TerrainPoint(horizon_at, block, visibility, fade, bitcast<f32>(look.z),
+    return TerrainPoint(horizon_at, block, visibility, fade, bitcast<f32>(look.z), horizon_seen,
         globals.time.x * 1200.0, vec3<f32>(vec3(look.w, look.w >> 10u, look.w >> 20u) & vec3(1023u)));
 }
 fn horizon_position(position: vec3<f32>, origin: vec3<f32>, w: f32) -> vec3<f32> {
@@ -298,7 +312,8 @@ const REPLACED: [(&str, usize, &str); 9] = [
         6,
         "@location(5) origin: vec4<f32>, @location(6) horizon_x: vec4<f32>,
     @location(7) horizon_y: vec4<f32>, @location(8) horizon_z: vec4<f32>,
-    @location(9) horizon_look: vec4<u32>) -> TerrainWire {
+    @location(9) horizon_look: vec4<u32>, @location(10) seen: f32) -> TerrainWire {
+    horizon_seen = seen;
     horizon_section = HorizonSection(horizon_x, horizon_y, horizon_z, horizon_look);",
     ),
     (
@@ -311,21 +326,22 @@ const REPLACED: [(&str, usize, &str); 9] = [
         1,
         "@location(4) @interpolate(flat) e: vec4<u32>,
     @location(5) @interpolate(flat) f: vec4<u32>,
-    @location(6) g: vec3<f32>,",
+    @location(6) g: vec4<f32>,",
     ),
     (
         "w.b = vec4(o.local, o.visibility);",
         1,
         "w.b = vec4(o.local, horizon_visibility(o.visibility));
     w.f = horizon_section.look;
-    w.g = horizon_at;",
+    w.g = vec4(horizon_at, horizon_seen);",
     ),
     (
         "o.emissive_layer = w.e.w;",
         1,
         "o.emissive_layer = w.e.w;
     horizon_look = w.f;
-    horizon_at = w.g;",
+    horizon_at = w.g.xyz;
+    horizon_seen = w.g.w;",
     ),
     (
         "color = mix(globals.fog_color * vec4(1.0, 1.0, 1.0, color.a), color, in.visibility);",
@@ -352,6 +368,7 @@ const REPLACED: [(&str, usize, &str); 9] = [
 /// What stands for [`REPLACED`]'s first line where every section is whole and in its place: the
 /// instance is the stock one.
 const WHOLE: &str = "@location(5) origin: vec4<f32>) -> TerrainWire {
+    horizon_seen = 3600.0;
     horizon_section = HorizonSection(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0),
         vec4(0.0, 0.0, 1.0, 0.0), vec4(0u, bitcast<u32>(-1.0), bitcast<u32>(3600.0), 0u));";
 
@@ -360,7 +377,7 @@ const WHOLE: &str = "@location(5) origin: vec4<f32>) -> TerrainWire {
 // shortcut: found by their text, so a comment inside `point.age` hides it; parse it if one does.
 fn shades_whole(functions: &str) -> bool {
     let text: String = functions.split_whitespace().collect();
-    !["fnterrain_position(", ".age", ".section"]
+    !["fnterrain_position(", ".age", ".seen", ".section"]
         .iter()
         .any(|name| text.contains(name))
 }
@@ -502,7 +519,7 @@ impl Pipelines {
             .flat
             .as_ref()
             .map(|f| layout(&[Some(&r.terrain_layout), Some(&f.draw_layout)]));
-        let attributes = wgpu::vertex_attr_array![5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Uint32x4];
+        let attributes = wgpu::vertex_attr_array![5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Uint32x4,10=>Float32];
         let (stride, attributes) = if whole {
             (16, &attributes[..1])
         } else {
@@ -808,7 +825,7 @@ mod tests {
 }
 ";
         assert!(shades_whole(sky) && !shades_whole(CURVED));
-        for read in ["point\n    .age", "point.section.x"] {
+        for read in ["point\n    .age", "point.seen", "point.section.x"] {
             assert!(!shades_whole(&sky.replace("point.visibility", read)));
         }
         let source = shader(Some(sky), true);
@@ -865,10 +882,11 @@ mod tests {
             moved.instance(origin, 0, 0.75),
             section_instance([17.0, 24.0, -47.5], 0, 0.75)
         );
-        assert_eq!((std::mem::size_of::<Instance>(), INSTANCE_UNITS), (80, 5));
+        assert_eq!((std::mem::size_of::<Instance>(), INSTANCE_UNITS), (96, 6));
         let stock = section_instance(origin, 0, 0.75);
-        let given = Instance::new(stock, Some(&LOOK), 1.5, Some((1, 4, -2)));
+        let given = Instance::new(stock, Some(&LOOK), [1.5, 0.5], Some((1, 4, -2)));
         assert_eq!((given.stock, given.rows), (stock, LOOK.transform));
+        assert_eq!(given.seen, [0.5, 0.0, 0.0, 0.0]);
         assert_eq!(
             given.look,
             [
@@ -878,7 +896,7 @@ mod tests {
                 1 | 4 << 10 | 1022 << 20
             ]
         );
-        let whole = Instance::new(stock, None, f32::MAX, None);
+        let whole = Instance::new(stock, None, [f32::MAX; 2], None);
         assert_eq!(whole.look, [0, (-1.0_f32).to_bits(), OLD.to_bits(), 0]);
         assert_eq!(whole.rows, mod_api::TerrainSection::IN_PLACE);
     }
@@ -916,10 +934,14 @@ mod tests {
         assert!(young.changed() && young.look(b).is_none());
         // Only its first frame in view counts, and one that is done is not kept.
         assert!(!young.look_at(|key| key == b, now) && young.section(a).unwrap().seen.is_none());
+        assert_eq!(young.seen(Some(a), now), 0.0);
         for at in [now, now + Duration::from_secs(1)] {
             assert!(young.look_at(|_| true, at) && young.any());
         }
         assert_eq!(young.section(a).unwrap().seen, Some(now));
+        let later = now + Duration::from_millis(1500);
+        assert_eq!(young.seen(Some(a), later), 1.5);
+        assert_eq!([Some(b), None].map(|key| young.seen(key, later)), [OLD; 2]);
         assert!(young.section(b).is_none());
         assert_eq!(young.ask(750, -64, now).len(), 1);
         assert!(young.changed(), "it keeps its look until answered again");
