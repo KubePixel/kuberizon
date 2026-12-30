@@ -1621,6 +1621,10 @@ struct Game<'a> {
     /// The uniform blocks a mod set at run time (`set_screen_post_effect_uniforms`): std140
     /// bytes by block name, in place of the chains' JSON values.
     mod_post_uniforms: std::collections::BTreeMap<String, Vec<u8>>,
+    /// The chain a mod runs over the finished frame (`ClientHost::set_frame_post_effect`), at
+    /// most one, and its uniform blocks.
+    frame_post_effect: Vec<String>,
+    frame_post_extras: horizon_client::post_chain::Extras,
     /// A quick play join is going through `connect_server` (told to `client_connecting`).
     connecting_quick_play: bool,
     /// The game time (ticks and partial) of the last frame, for `PolyDeltaTime`.
@@ -9622,6 +9626,7 @@ impl Game<'_> {
         let shadow_only = std::mem::take(self.shadow_only_vertices.get_mut());
         let skin = std::mem::take(self.skin_frame.get_mut());
         let cloud_time = self.cloud_time_now(alpha);
+        let cloud_shape = self.cloud_shape_now();
         let frame = Frame {
             weather: &weather,
             weather_time: horizon_client::weather::Time::new(self.world.game_time, alpha as f32),
@@ -9703,6 +9708,7 @@ impl Game<'_> {
                     fast: self.settings.clouds == "fast",
                     color: sky.cloud_color,
                     height: f64::from(sky.cloud_height),
+                    shape: cloud_shape,
                 }
             }),
             entities: &entities,
@@ -9759,6 +9765,8 @@ impl Game<'_> {
                 effects: &requested_post_effects,
                 root: &self.pack.source,
                 extras: polytone_extras.as_ref(),
+                over_gui: (!self.frame_post_effect.is_empty())
+                    .then_some((&self.frame_post_effect[..], &self.frame_post_extras)),
                 menu_blur_radius: self.settings.menu_blur as f32,
                 // GlobalSettingsUniform.update.
                 globals: horizon_client::post_chain::Globals {
@@ -11970,6 +11978,8 @@ impl<'a> Game<'a> {
             post_effects: Vec::new(),
             mod_post_effect: None,
             mod_post_uniforms: Default::default(),
+            frame_post_effect: Vec::new(),
+            frame_post_extras: Default::default(),
             connecting_quick_play: false,
             polytone_post_ticks: 0.0,
             spectated_post_effect: None,

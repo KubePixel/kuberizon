@@ -571,6 +571,7 @@ impl Scene {
                 fast: c.fast,
                 color: c.color,
                 height: c.height,
+                shape: Default::default(),
             }),
             lightning: Default::default(),
             additive: &[],

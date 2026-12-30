@@ -1,0 +1,5 @@
+# A post chain over the whole frame, the shape of the clouds and any block's break particles, in a real game: needs prepared resources.
+# PACKAGE TEST TARGET daily REASON
+horizon-client game::client_ui_gap_tests::a_mod_sets_a_post_effect_over_the_whole_frame lib daily resources
+horizon-client game::native_hooks::add_hit_effects_tests::a_mod_hears_every_blocks_particles lib daily resources
+horizon-client game::native_hooks::cloud_shape::tests::a_mod_shapes_the_clouds lib daily resources

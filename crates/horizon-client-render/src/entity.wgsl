@@ -186,13 +186,19 @@ fn entity_vertex(position: vec3<f32>, uv: vec2<f32>,
     return out;
 }
 struct CloudInfo {
+    // w: the alpha's factor at a cell's bottom
     offset: vec4<f32>,
     colors: array<vec4<f32>, 4>,
+    // w: the alpha's factor at a cell's top
+    scale: vec4<f32>,
 }
 @group(1) @binding(0) var<uniform> cloud: CloudInfo;
 @vertex fn vs_cloud(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>,
     @location(2) overlay: u32, @location(3) color: vec4<f32>, @location(4) light: vec4<u32>, @location(5) normal: vec4<f32>) -> Out {
-    return entity_vertex(position + cloud.offset.xyz, uv, overlay, cloud.colors[light.x], light, normal);
+    // The mesh's cells are 4 blocks high.
+    let alpha = mix(cloud.offset.w, cloud.scale.w, position.y / 4.0);
+    let shaded = cloud.colors[light.x] * vec4(1.0, 1.0, 1.0, alpha);
+    return entity_vertex(position * cloud.scale.xyz + cloud.offset.xyz, uv, overlay, shaded, light, normal);
 }
 // rendertype_end_portal.fsh: the layer colours.
 const PORTAL_COLORS = array<vec3<f32>, 16>(

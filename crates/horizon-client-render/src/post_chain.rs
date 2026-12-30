@@ -543,6 +543,8 @@ pub struct Request<'a> {
     pub globals: Globals,
     /// What resource packs' Polytone post chains add, when a pack has some.
     pub extras: Option<&'a Extras>,
+    /// The chains a mod runs over the finished frame, the GUI included, and their uniform blocks.
+    pub over_gui: Option<(&'a [String], &'a Extras)>,
 }
 
 /// What resource packs' Polytone post chains add to every chain (#11486, wiki "Shaders"): their
@@ -595,7 +597,17 @@ impl<'a> Request<'a> {
             menu_blur_radius: 0.0,
             globals: Globals::default(),
             extras: None,
+            over_gui: None,
         }
+    }
+    /// The request for `over_gui`'s chains alone.
+    pub fn over_gui(&self) -> Option<Request<'a>> {
+        self.over_gui.map(|(effects, extras)| Request {
+            effects,
+            extras: Some(extras),
+            over_gui: None,
+            ..*self
+        })
     }
 }
 
@@ -1295,7 +1307,7 @@ impl PostEffects {
         Ok((texture, view, [info.width, info.height]))
     }
 
-    fn texture(
+    pub(crate) fn texture(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         size: [u32; 2],
@@ -1313,6 +1325,7 @@ impl PostEffects {
             format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -2224,6 +2237,7 @@ mod tests {
                 menu_blur_radius: 5.0,
                 globals: Globals::default(),
                 extras,
+                over_gui: None,
             },
             None,
         );
@@ -2491,6 +2505,7 @@ mod tests {
                 menu_blur_radius: 0.0,
                 globals: Globals::default(),
                 extras: None,
+                over_gui: None,
             },
             None,
         ));
@@ -2663,6 +2678,7 @@ mod tests {
                 menu_blur_radius: 0.0,
                 globals: Globals::default(),
                 extras: None,
+                over_gui: None,
             },
             None,
         );

@@ -209,6 +209,12 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn set_local_rotation(&mut self, yaw: f32, pitch: f32) -> Result<(), LocalRotationError>;
     /// Side: client.
+    /// `set_local_rotation` without moving the last tick's angles, as a mod that calls `setYRot`
+    /// and `setXRot` alone: the player's own body, a leash it holds and the first-person hand turn
+    /// there over the rest of the tick. The first-person camera is at the new look at once.
+    #[access(WorldOnly)]
+    fn ease_local_rotation(&mut self, yaw: f32, pitch: f32) -> Result<(), LocalRotationError>;
+    /// Side: client.
     /// Sends the local player's look to the server now (`ServerboundMovePlayerPacket.Rot`), as a
     /// mod that turns the player right before a use does: the furnace the use then places faces
     /// the new look. Call it after `set_local_rotation`; the tick's own player sync still follows.
@@ -444,6 +450,23 @@ pub trait ClientViewClientHost {
     /// world; the values end when the world does.
     #[access(WorldOnly)]
     fn set_screen_post_effect_uniforms(&mut self, block: &str, std140: &[u8]) -> bool;
+    /// Side: client.
+    /// Has every finished frame drawn through the post chain `effect`, the HUD, the screens and the
+    /// title included, as a mod does that runs one at the end of `GameRenderer.render`; None stops
+    /// it. It needs no world and stays from one to the next, until a mod sets another. The
+    /// chain's `minecraft:main` has no depth there: it reads 1. A chain id no pack has draws
+    /// nothing and is logged by the renderer. `set_screen_post_effect` is the same for the world
+    /// alone, under the HUD.
+    #[access(WorldOnly)]
+    fn set_frame_post_effect(&mut self, effect: Option<&Identifier>);
+    /// Side: client.
+    /// `set_screen_post_effect_uniforms` for the chain of `set_frame_post_effect`: the block
+    /// `block` as `std140` bytes from the next frame on, an empty slice for the JSON's own
+    /// values. It reaches that chain only, needs no world and stays until it is set again. False,
+    /// with nothing changed, past 128 bytes and for a length that isn't a whole number of 4-byte
+    /// values.
+    #[access(WorldOnly)]
+    fn set_frame_post_effect_uniforms(&mut self, block: &str, std140: &[u8]) -> bool;
     /// Side: client.
     /// The colour bytes of map `id` as this client has them (`MapItemSavedData.colors`, what
     /// `MapRenderer.MapInstance.data` holds): 128 by 128, row by row, each byte the base colour id

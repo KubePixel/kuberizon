@@ -386,6 +386,9 @@ block's JSON values from the next frame with your std140 bytes (at most 128), as
 target it writes (`minecraft:main` in and out), as vanilla's frame graph allows: the game runs it through a swap
 target and a blit back.
 
+`host.set_frame_post_effect(Some(&id))` runs a chain at the end of the frame instead, over the HUD, the screens and
+the title too, with `set_frame_post_effect_uniforms` for its blocks. It needs no world and stays from one to the next.
+
 ## Render distance from a client mod
 
 `host.set_render_distance(chunks)` sets the Render Distance option (2..=128) and applies it at once, without

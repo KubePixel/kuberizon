@@ -133,6 +133,27 @@ pub fn cells(radius: i32) -> CellIter {
     CellIter::new(radius)
 }
 
+/// What a mod gives the cells instead of vanilla's (`cloud_shape`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shape {
+    /// A cell in blocks.
+    pub size: [f32; 3],
+    /// The brightness of the bottom, the top, the north and south sides, the west and east ones.
+    pub shades: [f32; 4],
+    /// What the colour's alpha is multiplied by at a cell's bottom and at its top.
+    pub alphas: [f32; 2],
+}
+
+impl Default for Shape {
+    fn default() -> Self {
+        Self {
+            size: [12.0, 4.0, 12.0],
+            shades: [0.7, 1.0, 0.8, 0.9],
+            alphas: [1.0; 2],
+        }
+    }
+}
+
 /// Per-frame cloud inputs. Resources are immutable for the renderer's lifetime:
 /// resource-pack reloads replace the renderer and its cache together.
 pub struct Input<'a> {
@@ -146,6 +167,7 @@ pub struct Input<'a> {
     pub color: [f32; 4],
     /// The layer's bottom, in blocks (`visual/cloud_height`).
     pub height: f64,
+    pub shape: Shape,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -166,8 +188,11 @@ struct MeshKey {
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct Uniform {
+    /// Where the mesh's origin is from the camera, and the alpha's factor at the bottom.
     offset: [f32; 4],
     colors: [[f32; 4]; 4],
+    /// The cells' size over the mesh's (12, 4, 12), and the alpha's factor at the top.
+    scale: [f32; 4],
 }
 
 /// How far the clouds have drifted, in ticks: the game time within one trip across the cloud
@@ -188,13 +213,19 @@ impl Input<'_> {
         let cell_x = (x / 12.0).floor() as i64 / SNAP_CELLS * SNAP_CELLS;
         let cell_z = (z / 12.0).floor() as i64 / SNAP_CELLS * SNAP_CELLS;
         let bottom = (self.height - self.camera.y) as f32;
+        let Shape {
+            size: [size_x, thickness, size_z],
+            shades: [down, up, north_south, west_east],
+            alphas,
+        } = self.shape;
+        let (scale_x, scale_z) = (size_x / 12.0, size_z / 12.0);
         // In fast mode every filled cell emits the same flat double-sided quad regardless of
         // camera height, so vertical movement through the cloud layer needs no mesh rebuild.
         let (top, bottom_face, sub_x, sub_z) = if self.fast {
             (false, false, 0, 0)
         } else {
             let top = bottom <= 0.0;
-            let bottom_face = bottom + 4.0 >= 0.0;
+            let bottom_face = bottom + thickness >= 0.0;
             // The inward faces of the 3x3 cells around the camera are only seen from inside the
             // layer; outside it they are back-facing, so the mesh need not follow the camera there.
             let (sub_x, sub_z) = if top && bottom_face {
@@ -218,7 +249,7 @@ impl Input<'_> {
             sub_x,
             sub_z,
         };
-        let colors = [1.0, 0.7, 0.8, 0.9].map(|shade| {
+        let colors = [up, down, north_south, west_east].map(|shade| {
             let [r, g, b, a] = self.color;
             [r * shade, g * shade, b * shade, a]
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8 as f32 / 255.0)
@@ -227,12 +258,13 @@ impl Input<'_> {
             key,
             Uniform {
                 offset: [
-                    -(x - cell_x as f64 * 12.0) as f32,
+                    -(x - cell_x as f64 * 12.0) as f32 * scale_x,
                     bottom,
-                    -(z - cell_z as f64 * 12.0) as f32,
-                    0.0,
+                    -(z - cell_z as f64 * 12.0) as f32 * scale_z,
+                    alphas[0],
                 ],
                 colors,
+                scale: [scale_x, thickness / 4.0, scale_z, alphas[1]],
             },
         )
     }
@@ -666,6 +698,39 @@ impl Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The cells grow about the camera, and the faces seen follow the layer's thickness.
+    #[test]
+    fn a_shape_scales_the_cells_about_the_camera() {
+        let texture = (8, 8, vec![true; 64]);
+        let mut input = Input {
+            texture: &texture,
+            uv: [0.5; 2],
+            camera: glam::DVec3::new(15.0, 200.0, 1.0),
+            time: 0,
+            partial_tick: 0.0,
+            range: 2,
+            fast: false,
+            color: [1.0, 1.0, 1.0, 0.8],
+            height: 192.0,
+            shape: Shape::default(),
+        };
+        let (key, plain) = input.state();
+        assert_eq!(plain.scale, [1.0; 4]);
+        assert_eq!(plain.colors[1][0], 178.0 / 255.0);
+        // Above a layer 4 blocks thick, inside one of 12.
+        assert!(key.top && !key.bottom);
+        input.shape = Shape {
+            size: [18.0, 12.0, 24.0],
+            shades: [1.0; 4],
+            alphas: [1.0, 0.05],
+        };
+        let (key, shaped) = input.state();
+        assert!(key.top && key.bottom);
+        assert_eq!(shaped.scale, [1.5, 3.0, 2.0, 0.05]);
+        let [x, y, z, bottom] = plain.offset;
+        assert_eq!(shaped.offset, [x * 1.5, y, z * 2.0, bottom]);
+        assert!(shaped.colors.iter().all(|c| *c == [1.0, 1.0, 1.0, 0.8]));
+    }
     #[test]
     fn cached_mesh_tracks_geometry_but_not_subcell_motion_or_color() {
         let texture = (8, 8, (0..64).map(|i| i % 3 != 0).collect());
@@ -679,6 +744,7 @@ mod tests {
             fast: false,
             color: [1.0; 4],
             height: CLOUD_HEIGHT,
+            shape: Shape::default(),
         };
         let mut mesh = Mesh::default();
         assert!(mesh.prepare(&input).0);
@@ -757,6 +823,7 @@ mod tests {
             fast: false,
             color: [1.0; 4],
             height: CLOUD_HEIGHT,
+            shape: Shape::default(),
         };
         // One snap cell, in blocks.
         let cell = SNAP_CELLS as f64 * 12.0;
@@ -799,6 +866,7 @@ mod tests {
             fast: false,
             color: [1.0; 4],
             height: CLOUD_HEIGHT,
+            shape: Shape::default(),
         };
         let mut mesh = Mesh::default();
         assert!(mesh.prepare(&input).0);
@@ -995,6 +1063,7 @@ mod tests {
                             fast,
                             color: [1.0; 4],
                             height: CLOUD_HEIGHT,
+                            shape: Shape::default(),
                         };
                         mesh.prepare(&input);
                         let expected = reference_vertices(&input);
@@ -1024,6 +1093,7 @@ mod tests {
             fast: true,
             color: [1.0; 4],
             height: CLOUD_HEIGHT,
+            shape: Shape::default(),
         };
         let mut mesh = Mesh::default();
         assert!(mesh.prepare(&input).0);

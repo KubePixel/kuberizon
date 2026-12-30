@@ -21,6 +21,17 @@ impl Game<'_> {
                 cancel: &mut cancel,
             });
         }
+        if !cancel
+            && mod_api::__private::listened(mod_api::HookId::BlockHitParticles)
+            && let Some(face) = Direction::ALL.into_iter().find(|d| d.normal() == face)
+        {
+            self.native_block_hit_particles(super::fire::BlockHitParticlesCall {
+                state,
+                pos: BlockPos::new(pos[0], pos[1], pos[2]),
+                face,
+                cancel: &mut cancel,
+            });
+        }
         cancel
     }
 
@@ -39,7 +50,30 @@ impl Game<'_> {
                 cancel: &mut cancel,
             });
         }
+        if !cancel && mod_api::__private::listened(mod_api::HookId::BlockDestroyParticles) {
+            self.native_block_destroy_particles(super::fire::BlockDestroyParticlesCall {
+                state,
+                pos: BlockPos::new(pos[0], pos[1], pos[2]),
+                cancel: &mut cancel,
+            });
+        }
         cancel
+    }
+
+    /// Any block's crumb, for the mods that listen (`addBreakingBlockEffect`).
+    pub(in crate::game) fn native_block_hit_particles(
+        &mut self,
+        call: super::fire::BlockHitParticlesCall<'_>,
+    ) {
+        self.fire_block_hit_particles(call);
+    }
+
+    /// Any block's burst, for the mods that listen (`addDestroyBlockEffect`).
+    pub(in crate::game) fn native_block_destroy_particles(
+        &mut self,
+        call: super::fire::BlockDestroyParticlesCall<'_>,
+    ) {
+        self.fire_block_destroy_particles(call);
     }
 
     pub(in crate::game) fn native_add_hit_effects(

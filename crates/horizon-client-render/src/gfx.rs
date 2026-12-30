@@ -14559,6 +14559,44 @@ impl Renderer {
             blur_at..frame.hud.vertices.len() as u32,
             timing.as_mut(),
         );
+        // GameRenderer.render's end: a mod's chains over the finished frame, the GUI included.
+        if let Some(request) = frame.post_effects.over_gui()
+            && target_texture
+                .usage()
+                .contains(wgpu::TextureUsages::COPY_SRC)
+        {
+            let device = &self.device;
+            let size = [self.config.width, self.config.height];
+            let post = self
+                .post_effects
+                .get_or_insert_with(|| crate::post_chain::PostEffects::new(device));
+            // The layered frame's picture so far, the HUD over the world's light, which becomes
+            // the world under an empty HUD, as for the menu blur.
+            let hdr = self.hdr.as_ref().filter(|_| layered);
+            let picture = hdr.map(|hdr| {
+                let format = self.output.frame.overlay_format;
+                let picture = crate::post_chain::PostEffects::texture(device, format, size);
+                hdr.composite(encoder, &picture.1, timing.as_mut());
+                picture
+            });
+            let ran = post.apply(
+                device,
+                &self.queue,
+                encoder,
+                picture.as_ref().map_or(target_texture, |(t, _)| t),
+                view_target,
+                size,
+                None,
+                &request,
+                timing.as_mut(),
+            );
+            if let Some(hdr) = hdr.filter(|_| ran) {
+                hdr.hud_backdrop(encoder, timing.as_mut());
+                if let Some(view) = &coverage {
+                    hud_coverage::clear(encoder, view);
+                }
+            }
+        }
         if overlay.real {
             self.own_timing = timing;
         }

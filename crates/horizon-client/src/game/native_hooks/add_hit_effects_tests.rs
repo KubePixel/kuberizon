@@ -83,6 +83,73 @@ fn a_packs_emitters_run_as_its_block_is_mined_and_broken() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// Hears every block's particles, and draws stone's itself.
+struct Every(Seen, Mutex<Option<mod_api::BlockKey>>);
+impl Every {
+    fn answer(&self, state: mod_api::BlockState) -> Flow {
+        if Some(state.block()) == *self.1.lock().unwrap() {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+}
+#[mod_api::__subscriptions]
+impl Hooks for Every {
+    fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
+        *self.1.lock().unwrap() = Some(r.block_key("minecraft:stone"));
+    }
+    fn block_hit_particles(
+        &self,
+        _: &mut dyn ClientHost,
+        event: &mut mod_api::BlockHitParticlesEvent,
+    ) -> Flow {
+        self.0.lock().unwrap().push(("hit", event.pos));
+        self.answer(event.state)
+    }
+    fn block_destroy_particles(
+        &self,
+        _: &mut dyn ClientHost,
+        event: &mut mod_api::BlockDestroyParticlesEvent,
+    ) -> Flow {
+        self.0.lock().unwrap().push(("destroy", event.pos));
+        self.answer(event.state)
+    }
+}
+
+/// A mod hears the particles of blocks no part is on, but not those a part drew.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_every_blocks_particles() {
+    let seen = Seen::default();
+    let mods = vec![
+        ModEntry::new("own", Box::new(Register(Seen::default()))),
+        ModEntry::new("every", Box::new(Every(seen.clone(), Default::default()))),
+    ];
+    mod_platform::testing::with_mods(mods.into(), || {
+        with_game(|game| {
+            let registry = game.pack.assets.registry;
+            let at = BlockPos::new(5, 63, 4);
+            for (block, handled, heard) in [
+                ("minecraft:stone", true, true),
+                ("minecraft:dirt", false, true),
+                ("minecraft:glass", true, false),
+            ] {
+                let state = registry.default_state(block).unwrap();
+                let hit = game.block_hit_effects_handled(state, [5, 63, 4], [-1, 0, 0]);
+                let broken = game.block_destroy_effects_handled(state, [5, 63, 4]);
+                assert_eq!((hit, broken), (handled, handled), "{block}");
+                let told: &[_] = if heard {
+                    &[("hit", at), ("destroy", at)]
+                } else {
+                    &[]
+                };
+                assert_eq!(std::mem::take(&mut *seen.lock().unwrap()), told, "{block}");
+            }
+        });
+    });
+}
+
 struct Register(Seen);
 #[mod_api::__subscriptions]
 impl Hooks for Register {

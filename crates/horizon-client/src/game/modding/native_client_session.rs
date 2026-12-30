@@ -155,21 +155,33 @@ impl Game<'_> {
         yaw: f32,
         pitch: f32,
     ) -> Result<(), mod_api::LocalRotationError> {
+        let old = (self.yaw, self.pitch);
+        self.ease_local_rotation(yaw, pitch)?;
+        self.rope_rot_old.0 += self.yaw - old.0;
+        self.rope_rot_old.1 += self.pitch - old.1;
+        if let Some(model) = self.player_model.as_mut() {
+            model.previous_head_pitch += self.pitch - old.1;
+        }
+        Ok(())
+    }
+
+    /// `setYRot` / `setXRot` alone, as `set_local_rotation` clamps them: `yRotO` and `xRotO` stay,
+    /// so the frame turns there from the last tick's angles.
+    pub(in crate::game) fn ease_local_rotation(
+        &mut self,
+        yaw: f32,
+        pitch: f32,
+    ) -> Result<(), mod_api::LocalRotationError> {
         if self.native_session().is_none() || self.player.is_none() {
             return Err(mod_api::LocalRotationError::NoWorld);
         }
         if !(yaw.is_finite() && pitch.is_finite()) {
             return Err(mod_api::LocalRotationError::NotFinite);
         }
-        let pitch = (pitch % 360.0).clamp(-90.0, 90.0);
-        let (turned_yaw, turned_pitch) = (yaw - self.yaw, pitch - self.pitch);
-        self.rope_rot_old.0 += turned_yaw;
-        self.rope_rot_old.1 += turned_pitch;
         self.yaw = yaw;
-        self.pitch = pitch;
+        self.pitch = (pitch % 360.0).clamp(-90.0, 90.0);
         if let Some(model) = self.player_model.as_mut() {
-            model.previous_head_pitch += turned_pitch;
-            model.head_pitch = pitch;
+            model.head_pitch = self.pitch;
         }
         Ok(())
     }

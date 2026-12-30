@@ -3,6 +3,24 @@
 use super::*;
 use horizon_client::widget_hooks::{IDENTITY, moving, opacity};
 
+/// Keeps `block`'s std140 bytes, none for the chain's own; false past vanilla's block size or for
+/// a part of a 4-byte value.
+fn set_uniform_block(
+    blocks: &mut std::collections::BTreeMap<String, Vec<u8>>,
+    block: &str,
+    std140: &[u8],
+) -> bool {
+    if std140.len() > 128 || !std140.len().is_multiple_of(4) {
+        return false;
+    }
+    if std140.is_empty() {
+        blocks.remove(block);
+    } else {
+        blocks.insert(block.to_owned(), std140.to_vec());
+    }
+    true
+}
+
 impl Game<'_> {
     /// The frame shows the title's panorama, not a level: the title screen, or a
     /// LevelLoadingScreen (Reason.OTHER), which draws it too.
@@ -119,20 +137,21 @@ impl Game<'_> {
         block: &str,
         std140: &[u8],
     ) -> bool {
-        if self.title.is_some()
-            || self.player.is_none()
-            || std140.len() > 128
-            || std140.len() % 4 != 0
-        {
-            return false;
-        }
-        if std140.is_empty() {
-            self.mod_post_uniforms.remove(block);
-        } else {
-            self.mod_post_uniforms
-                .insert(block.to_owned(), std140.to_vec());
-        }
-        true
+        self.title.is_none()
+            && self.player.is_some()
+            && set_uniform_block(&mut self.mod_post_uniforms, block, std140)
+    }
+    /// `ClientHost::set_frame_post_effect`: kept from world to world.
+    pub(in crate::game) fn set_frame_post_effect(&mut self, effect: Option<&mod_api::Identifier>) {
+        self.frame_post_effect = effect.map(ToString::to_string).into_iter().collect();
+    }
+    /// `ClientHost::set_frame_post_effect_uniforms`: a block's run-time std140 bytes.
+    pub(in crate::game) fn set_frame_post_effect_uniforms(
+        &mut self,
+        block: &str,
+        std140: &[u8],
+    ) -> bool {
+        set_uniform_block(&mut self.frame_post_extras.blocks, block, std140)
     }
     /// `GameRenderer.postEffect`: the mod's chain, if it set one.
     pub(in crate::game) fn screen_post_effect(&self) -> Option<mod_api::Identifier> {

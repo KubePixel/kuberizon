@@ -359,6 +359,7 @@ fn frame<'a>(
             menu_blur_radius: 0.0,
             globals: Default::default(),
             extras: None,
+            over_gui: None,
         },
     }
 }

@@ -287,7 +287,8 @@ under them, say. To hide the chat, cancel `gui_layer_pre` for `minecraft:chat`; 
 
 ## Cloud speed
 
-`cloud_time` gives the ticks the clouds drifted by, each frame; write another `time` to speed them up or stop them.
+`cloud_time` gives the ticks the clouds drifted by, each frame; write another `time` to speed them up or stop them. `cloud_shape`
+gives their cells another size, other shades and an alpha that changes from bottom to top.
 
 ## Item frames
 

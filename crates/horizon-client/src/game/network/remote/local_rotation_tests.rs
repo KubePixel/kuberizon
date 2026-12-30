@@ -180,6 +180,17 @@ fn a_mod_set_look_is_clamped_and_sent_once_by_the_tick() {
             assert_eq!(game.set_local_rotation(450.0, 120.0), Ok(()));
             assert_eq!((game.yaw, game.pitch), (450.0, 90.0));
             assert!(sent_moves(game, &mut server).is_empty());
+            // The last tick's angles come along, or stay to turn from.
+            let old = game.rope_rot_old;
+            assert_eq!(game.set_local_rotation(440.0, 80.0), Ok(()));
+            assert_eq!(game.rope_rot_old, (old.0 - 10.0, old.1 - 10.0));
+            assert_eq!(game.ease_local_rotation(450.0, 120.0), Ok(()));
+            assert_eq!((game.yaw, game.pitch), (450.0, 90.0));
+            assert_eq!(game.rope_rot_old, (old.0 - 10.0, old.1 - 10.0));
+            assert_eq!(
+                game.ease_local_rotation(0.0, f32::NAN),
+                Err(LocalRotationError::NotFinite)
+            );
             for (yaw, pitch) in [
                 (f32::NAN, 0.0),
                 (0.0, f32::INFINITY),

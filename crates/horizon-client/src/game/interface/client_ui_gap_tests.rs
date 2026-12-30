@@ -344,6 +344,32 @@ fn a_mod_sets_and_reads_a_screen_post_effect() {
     });
 }
 
+/// The end of `GameRenderer.render`: a mod's chain over the whole frame needs no world, and is
+/// not one of the world's.
+#[test]
+#[ignore = "daily"]
+fn a_mod_sets_a_post_effect_over_the_whole_frame() {
+    with_probe(Probe::default(), |game| {
+        let chain = id("ui_gaps:warm");
+        ClientViewClientHost::set_frame_post_effect(game, Some(&chain));
+        assert_eq!(game.frame_post_effect, ["ui_gaps:warm"]);
+        assert!(game.requested_post_effects().is_empty());
+        let mut set = |bytes: &[u8]| {
+            let kept =
+                ClientViewClientHost::set_frame_post_effect_uniforms(game, "WarmConfig", bytes);
+            let blocks = &game.frame_post_extras.blocks;
+            (kept, blocks.get("WarmConfig").cloned())
+        };
+        let value = 0.5f32.to_le_bytes();
+        assert_eq!(set(&value), (true, Some(value.to_vec())));
+        assert_eq!(set(&[0; 132]), (false, Some(value.to_vec())));
+        assert_eq!(set(&[0; 3]), (false, Some(value.to_vec())));
+        assert_eq!(set(&[]), (true, None));
+        ClientViewClientHost::set_frame_post_effect(game, None);
+        assert!(game.frame_post_effect.is_empty());
+    });
+}
+
 /// `SpriteContents.AnimatedTexture`: water's frame list and its interpolation flag; a still
 /// block has no animation.
 #[test]
