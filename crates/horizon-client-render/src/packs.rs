@@ -1301,22 +1301,36 @@ pub fn resources(
     // The overlay remembers the layer it resolved over: what a file a pack
     // replaces shadows (the atlas falls back to it when a pack texture cannot
     // be decoded, #15523).
-    let (lower, packs) = (base.clone(), packs.to_vec());
+    let lower = base.clone();
+    let packs: Vec<_> = packs
+        .iter()
+        .map(|pack| {
+            let mut pack = pack.clone();
+            if let Ok(source) = pack.source.open() {
+                pack.source = Source::Opened(source);
+            }
+            (pack, Added::new())
+        })
+        .collect();
     Ok(ResourceSource::stacked(index, base, move |name, max| {
         copies(&lower, &packs, name, max)
     }))
 }
 
+/// What the mods add to one pack, asked once for all the reads of a resolved stack: a mod may go
+/// through the whole pack to answer.
+type Added = std::sync::OnceLock<Vec<(String, Vec<u8>)>>;
+
 /// `FallbackResourceManager.getResourceStack`: every pack's copy of `name` over `base`'s, lowest
 /// first. A pack's filter hides those below it; a mod's `resource_pack_file` is asked again.
 fn copies(
     base: &crate::resource_source::ResourceSource,
-    packs: &[Pack],
+    packs: &[(Pack, Added)],
     name: &str,
     max: u64,
 ) -> Vec<(String, Vec<u8>)> {
     let mut copies = base.copies(name, max);
-    for pack in packs {
+    for (pack, added) in packs {
         if pack.filter.iter().any(|filter| filter.blocks(name)) {
             copies.clear();
         }
@@ -1329,11 +1343,12 @@ fn copies(
             .find(|inner| source.contains(inner))
         else {
             let client = mod_api::PackType::ClientResources;
-            let added = mod_added(client, &pack.id, &OwnFiles(pack, &source), "assets/");
-            let own = added.into_iter().rfind(|(path, _)| path == name);
+            let added = added
+                .get_or_init(|| mod_added(client, &pack.id, &OwnFiles(pack, &source), "assets/"));
+            let own = added.iter().rfind(|(path, _)| path == name);
             copies.extend(
                 own.filter(|(_, bytes)| bytes.len() as u64 <= max)
-                    .map(|(_, bytes)| (pack.id.clone(), bytes)),
+                    .map(|(_, bytes)| (pack.id.clone(), bytes.clone())),
             );
             continue;
         };
@@ -2198,6 +2213,8 @@ mod tests {
     #[test]
     fn a_mod_adds_files_a_pack_lacks() {
         use crate::resource_source::ResourceSource;
+        use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
         struct Fallback;
         #[mod_api::__subscriptions]
         impl mod_api::Hooks for Fallback {
@@ -2209,6 +2226,7 @@ mod tests {
                 if event.pack != "file/low" {
                     return;
                 }
+                ASKED.fetch_add(1, Relaxed);
                 assert_eq!(event.pack_type, mod_api::PackType::ClientResources);
                 assert_eq!(event.files.list("../"), Vec::<String>::new());
                 for name in event.files.list("assets/demo/c/") {
@@ -2257,6 +2275,9 @@ mod tests {
                 loaded.copies("assets/demo/b/3.txt", 100),
                 [copy("file/low", "c3"), copy("file/high", "high")]
             );
+            // Once to resolve the packs and once for all the stacks read later.
+            assert_eq!(loaded.copies("assets/demo/b/none.txt", 100), []);
+            assert_eq!(ASKED.load(Relaxed), 2);
         });
         let _ = fs::remove_dir_all(&root);
     }

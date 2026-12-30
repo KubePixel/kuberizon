@@ -870,6 +870,12 @@ pub fn serve_local(
     serve_connection(Connection::local(pipe), MEMORY_ADDRESS, shared, None)
 }
 
+/// How long a connection may send nothing: `limit`, or for ever over memory, whose pipeline has
+/// no ReadTimeoutHandler in vanilla (the window's own player says nothing while its game loads).
+fn silence_limit(c: &Connection, limit: Duration) -> Option<Duration> {
+    (!c.is_memory()).then_some(limit)
+}
+
 fn serve_connection(
     mut c: Connection,
     address: std::net::SocketAddr,
@@ -877,7 +883,8 @@ fn serve_connection(
     counted: Option<super::Counted>,
 ) -> Result<(), String> {
     let e = |e: horizon_protocol::Error| e.to_string();
-    c.reader.set_read_timeout(Some(LOGIN_TIMEOUT)).map_err(e)?;
+    let limit = silence_limit(&c, LOGIN_TIMEOUT);
+    c.reader.set_read_timeout(limit).map_err(e)?;
     let (id, payload) = c.recv().map_err(e)?;
     // Proxy forwarding carries data after the host (for example Floodgate's).
     let forwarding = shared.config.forwarding_secret.is_some()
@@ -1648,7 +1655,8 @@ fn login_and_configure(
         }
         _ => return Err("unexpected packet during login".into()),
     }
-    c.reader.set_read_timeout(Some(READ_TIMEOUT)).map_err(e)?;
+    let limit = silence_limit(c, READ_TIMEOUT);
+    c.reader.set_read_timeout(limit).map_err(e)?;
     // Configuration.
     let payload_transport = Transport::new(shared.payload_local.clone(), Side::Server);
     let mut config_io =
@@ -2659,8 +2667,9 @@ fn play(
         session.closed();
         return;
     }
+    let timeout = silence_limit(&c, READ_TIMEOUT).unwrap_or(Duration::MAX);
     let (socket, reader, writer) = c.detach();
-    io_pool::adopt(socket, (reader, writer), outbox, session, READ_TIMEOUT);
+    io_pool::adopt(socket, (reader, writer), outbox, session, timeout);
 }
 
 /// A player's play state on its network thread.
@@ -3518,6 +3527,16 @@ mod tests {
                 "play.example".to_owned()
             )]
         );
+    }
+
+    #[test]
+    fn only_a_socket_has_a_limit_on_silence() {
+        let (pipe, _server) = horizon_protocol::connection::Pipe::pair();
+        assert_eq!(silence_limit(&Connection::local(pipe), READ_TIMEOUT), None);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let socket = Connection::from_stream(socket).unwrap();
+        assert_eq!(silence_limit(&socket, READ_TIMEOUT), Some(READ_TIMEOUT));
     }
 
     /// arismoko/horizon#3209: a client may announce its channels while the server waits on a configuration
